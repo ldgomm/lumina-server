@@ -20,13 +20,14 @@ async function offer(w){assert.equal((await w.admin.post('/plans',{name:'Video d
 async function review(w,title,platforms=[]){const r=await request(w,{title});assert.equal((await w.admin.post(work(w,r.location+'/state'),{status:'APPROVED'})).status,303);assert.equal((await w.admin.post(work(w,r.location+'/pieces'),{title:'Entrega '+title})).status,303);const p=w.db.get('SELECT * FROM pieces WHERE request_id=?',id(r));assert.equal((await w.admin.post(work(w,r.location+'/pieces/'+p.id+'/edit'),{revision:String(p.revision),status:'REVIEW',notes:''})).status,303);for(const platform of platforms)w.db.run('INSERT INTO request_platforms VALUES(?,?,?)',w.id,id(r),platform);return r;}
 
 test('solicitudes simples precargan teléfono, conservan tres formatos sociales y reducen las demás áreas',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-05T15:00:00Z')});
  const w=await setup(t);
  for(const [area,codes] of Object.entries({SOCIAL:['VIDEO','PHOTO','GRAPHIC'],WEB:['WEBSITE','MAINTENANCE'],WALLET:['WALLET'],MAPS:['MAPS_PROFILE'],BRAND:['IDENTITY']})){
   const page=await w.client.get('/requests/new?area='+area);assert.equal(page.status,200);assert.match(page.body,/name="phone"[^>]*required[^>]*value="\+593991234567"/);assert.match(page.body,/name="contact_version" value="1"/);
   assert.deepEqual([...page.body.matchAll(/name="service" value="([^"]+)"/g)].map(m=>m[1]),codes);
   assert.match(page.body,/<details class="request-options">/);assert.doesNotMatch(page.body,/name="platform/);
  }
- for(const path of ['/courtesy','/content?view=requests','/content/recording'])assert.match((await w.client.get(path)).body,/name="phone"[^>]*value="\+593991234567"/);
+ for(const path of ['/december-videos','/content?view=requests','/content/recording'])assert.match((await w.client.get(path)).body,/name="phone"[^>]*value="\+593991234567"/);
 });
 
 test('teléfono de cada solicitud se conserva al cambiar el contacto del negocio y permite llamar',async t=>{
@@ -46,10 +47,11 @@ test('teléfono vacío o inválido conserva el borrador escapado y no crea solic
  assert.equal((await w.client.post('/requests',{...idea,phone:undefined})).status,400);
 });
 
-test('cortesía valida teléfono, conserva error y sigue siendo única sin plataformas',async t=>{
- const w=await setup(t),data={...idea,type:'COURTESY',title:'Mi primer video'};
- const bad=await w.client.post('/requests',{...data,phone:''});assert.equal(bad.status,400);assert.match(bad.body,/value="Mi primer video"/);assert.match(bad.body,/name="type" value="COURTESY"/);
- const good=await w.client.post('/requests',data),again=await w.client.post('/requests',{...data,phone:'0991111111'});assert.equal(good.status,303);assert.equal(again.location,good.location);assert.equal(w.db.get('SELECT contact_phone FROM requests').contact_phone,data.phone);assert.equal(w.db.get('SELECT count(*) n FROM request_platforms').n,0);
+test('la promoción valida el teléfono y permite varios pedidos sin contratar Contenido',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-05T15:00:00Z')});
+ const w=await setup(t),data={...idea,campaign:'DECEMBER_VIDEO',production_on:'2026-12-18',request_key:uuid(),title:'Mi primer video'};
+ const bad=await w.client.post('/requests',{...data,phone:''});assert.equal(bad.status,400);assert.match(bad.body,/value="Mi primer video"/);assert.match(bad.body,/name="campaign" value="DECEMBER_VIDEO"/);
+ const good=await w.client.post('/requests',data),again=await w.client.post('/requests',data);assert.equal(good.status,303);assert.equal(again.location,good.location);assert.equal(w.db.get('SELECT contact_phone FROM requests').contact_phone,data.phone);assert.equal(w.db.get('SELECT count(*) n FROM request_platforms').n,0);
 });
 
 test('grabación guarda contacto y horario sugerido, no inventa una visita confirmada',async t=>{
@@ -125,4 +127,21 @@ test('redes de Lúmina apuntan a luminadigital360 en las tres superficies y usan
 test('navegación selecciona solo la página más específica y no ofrece activar planes históricos',async t=>{
  const w=await setup(t),page=await w.client.get('/management/reports');assert.equal(page.status,200);assert.equal((page.body.match(/aria-current="page"/g)||[]).length,1);assert.match(page.body,/href="\/management\/reports" aria-current="page"/);
  const p=await offer(w),r=await request(w,{type:'PLAN',plan:p});await w.admin.post(work(w,r.location+'/state'),{status:'APPROVED'});const detail=await w.admin.get(work(w,r.location));assert.equal(detail.status,200);assert.doesNotMatch(detail.body,/action="[^\"]*\/plans\/activate|Activar este plan/);assert.match(detail.body,/mediante una propuesta aceptada por el dueño/);
+});
+
+test('el catálogo usa la fecha de realización para el precio de diciembre y conserva la tarifa de enero',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-05T15:00:00Z')});
+ const w=await setup(t),id=await offer(w);
+ const catalog=(await w.client.get('/plans')).body;
+ assert.match(catalog,new RegExp('id="offer-'+id+'"[^>]*data-price="1000" data-price-next="2550"'));
+ for(const [when,day,minor] of [['TODAY','2026-12-20',1000],['NEXT_MONTH','2027-01-10',2550]]){
+   const sent=await w.client.post('/plans/request',{key:uuid(),['qty_'+id]:'2',start_when:when,phone:'0991234567'});
+   assert.equal(sent.status,303);
+   const order=sent.location.split('/').pop();
+   const line=w.db.get('SELECT * FROM package_order_lines WHERE order_id=?',order);
+   assert.equal(line.catalog_minor,2550);assert.equal(line.unit_minor,minor);
+   const r=await w.admin.post(work(w,sent.location+'/quote'),{revision:'1',['price_'+line.id]:'25.50',['start_'+line.id]:day,['end_'+line.id]:day,terms:'Dos videos para publicar.'});
+   assert.equal(r.status,303);
+   assert.equal(w.db.get('SELECT unit_minor*units AS total FROM package_order_lines WHERE id=?',line.id).total,minor*2);
+ }
 });

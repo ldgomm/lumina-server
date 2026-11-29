@@ -31,7 +31,7 @@ ROOT_FILES = {'README.md', 'AGENTS.md', '.gitignore', '.gitattributes', '.editor
 SOURCE_DIRS = {'src', 'gradle', 'scripts', 'docs', 'lumina-agency'}
 SUITES = {
     'test': {'com.premierdarkcoffee.loyalty.access.ContactPhoneTest': 3, 'com.premierdarkcoffee.loyalty.access.EcuadorIdentityTest': 4, 'com.premierdarkcoffee.loyalty.billing.WalletSubscriptionTest': 9, 'com.premierdarkcoffee.loyalty.infrastructure.production.ProductionGuardTest': 8,'com.premierdarkcoffee.loyalty.campaigns.BlackFridayTest': 8,'com.premierdarkcoffee.loyalty.businesses.LuminaRegistrationTest': 4,'com.premierdarkcoffee.loyalty.businesses.AdministrationTest': 4, 'com.premierdarkcoffee.loyalty.wallet.WalletHealthTest': 4, 'com.premierdarkcoffee.loyalty.analytics.OperationsReportTest': 8, 'com.premierdarkcoffee.loyalty.access.TeamManagementTest': 4, 'com.premierdarkcoffee.loyalty.fidelity.PurchaseReviewTest': 8, 'com.premierdarkcoffee.loyalty.wallet.presentation.WalletPriorityTest': 8, 'com.premierdarkcoffee.loyalty.wallet.WalletFeaturedRewardTest': 8, 'com.premierdarkcoffee.loyalty.wallet.WalletRedemptionPreviewTest': 8, 'com.premierdarkcoffee.loyalty.wallet.WalletClarityTest': 8, 'com.premierdarkcoffee.loyalty.wallet.WalletIdentityTest': 10, 'com.premierdarkcoffee.loyalty.wallet.WalletStudioTest': 2, 'com.premierdarkcoffee.loyalty.wallet.WalletCompositionTest': 10, 'com.premierdarkcoffee.loyalty.wallet.WalletSignatureTest': 10, 'com.premierdarkcoffee.loyalty.businesses.BusinessCategoriesTest': 7, 'com.premierdarkcoffee.loyalty.wallet.presentation.WalletJourneyTest': 9, 'com.premierdarkcoffee.loyalty.wallet.presentation.WalletEarningRulesTest': 9, 'com.premierdarkcoffee.loyalty.wallet.WalletVisualExperienceTest': 8, 'com.premierdarkcoffee.loyalty.businesses.OwnerExperienceTest': 6, 'com.premierdarkcoffee.loyalty.wallet.artwork.WalletArtworkTest': 9, 'com.premierdarkcoffee.loyalty.analytics.CustomerWorkspaceTest': 4, 'com.premierdarkcoffee.loyalty.businesses.BusinessProfileTest': 8, 'com.premierdarkcoffee.loyalty.shared.DomainTest': 13, 'com.premierdarkcoffee.loyalty.application.ServerTest': 1, 'com.premierdarkcoffee.loyalty.application.HttpContractTest': 2, 'com.premierdarkcoffee.loyalty.infrastructure.persistence.SqlFingerprintTest': 8, 'com.premierdarkcoffee.loyalty.billing.CommercialDomainTest': 8, 'com.premierdarkcoffee.loyalty.wallet.WalletDomainTest': 14, 'com.premierdarkcoffee.loyalty.infrastructure.local.LocalStagingTest': 3, 'com.premierdarkcoffee.loyalty.infrastructure.local.LocalWalletTest': 4, 'com.premierdarkcoffee.loyalty.wallet.WalletFirstDomainTest': 3, 'com.premierdarkcoffee.loyalty.wallet.presentation.WalletPresentationTest': 4, 'com.premierdarkcoffee.loyalty.wallet.providers.AppleWalletExperienceTest': 16, 'com.premierdarkcoffee.loyalty.wallet.providers.GoogleWalletExperienceTest': 18, 'com.premierdarkcoffee.loyalty.marketing.EngagementDomainTest': 10, 'com.premierdarkcoffee.loyalty.marketing.EngagementGoogleTest': 4, 'com.premierdarkcoffee.loyalty.wallet.WalletDeliveryDiagnosticsTest': 3, 'com.premierdarkcoffee.loyalty.wallet.presentation.WalletRewardGuidanceTest': 6, 'com.premierdarkcoffee.loyalty.fidelity.RewardBenefitPresentationTest': 8},
-    'postgresTest': {'com.premierdarkcoffee.loyalty.billing.WalletSubscriptionPostgresTest': 31, 'com.premierdarkcoffee.loyalty.infrastructure.production.ProductionGuardPostgresTest': 4,'com.premierdarkcoffee.loyalty.campaigns.BlackFridayPostgresTest': 8,'com.premierdarkcoffee.loyalty.businesses.LuminaRegistrationPostgresTest': 7,'com.premierdarkcoffee.loyalty.businesses.AdministrationPostgresTest': 16, 'com.premierdarkcoffee.loyalty.analytics.OperationsPostgresTest': 20, 'com.premierdarkcoffee.loyalty.analytics.ManagementPostgresTest': 18, 'com.premierdarkcoffee.loyalty.fidelity.PurchaseReviewPostgresTest': 11, 'com.premierdarkcoffee.loyalty.wallet.WalletFeaturedRewardPostgresTest': 6, 'com.premierdarkcoffee.loyalty.businesses.BusinessCategoriesPostgresTest': 7, 'com.premierdarkcoffee.loyalty.fidelity.RewardGoalPostgresTest': 7, 'com.premierdarkcoffee.loyalty.analytics.ReturnRadarPostgresTest': 11, 'com.premierdarkcoffee.loyalty.businesses.OwnerExperiencePostgresTest': 16, 'com.premierdarkcoffee.loyalty.analytics.CustomerWorkspacePostgresTest': 18, 'com.premierdarkcoffee.loyalty.businesses.BusinessProfilePostgresTest': 12, 'com.premierdarkcoffee.loyalty.fidelity.PostgresTest': 15, 'com.premierdarkcoffee.loyalty.billing.CommercialPostgresTest': 29, 'com.premierdarkcoffee.loyalty.wallet.WalletPostgresTest': 40, 'com.premierdarkcoffee.loyalty.infrastructure.local.LocalStagingPostgresTest': 4, 'com.premierdarkcoffee.loyalty.wallet.WalletFirstPostgresTest': 19, 'com.premierdarkcoffee.loyalty.businesses.PlatformBranchesPostgresTest': 8, 'com.premierdarkcoffee.loyalty.marketing.EngagementPostgresTest': 27, 'com.premierdarkcoffee.loyalty.fidelity.PromotionLifecyclePostgresTest': 17, 'com.premierdarkcoffee.loyalty.analytics.CustomerActivityPostgresTest': 12},
+    'postgresTest': {'com.premierdarkcoffee.loyalty.billing.WalletSubscriptionPostgresTest': 32, 'com.premierdarkcoffee.loyalty.infrastructure.production.ProductionGuardPostgresTest': 4,'com.premierdarkcoffee.loyalty.campaigns.BlackFridayPostgresTest': 8,'com.premierdarkcoffee.loyalty.businesses.LuminaRegistrationPostgresTest': 7,'com.premierdarkcoffee.loyalty.businesses.AdministrationPostgresTest': 16, 'com.premierdarkcoffee.loyalty.analytics.OperationsPostgresTest': 20, 'com.premierdarkcoffee.loyalty.analytics.ManagementPostgresTest': 18, 'com.premierdarkcoffee.loyalty.fidelity.PurchaseReviewPostgresTest': 11, 'com.premierdarkcoffee.loyalty.wallet.WalletFeaturedRewardPostgresTest': 6, 'com.premierdarkcoffee.loyalty.businesses.BusinessCategoriesPostgresTest': 7, 'com.premierdarkcoffee.loyalty.fidelity.RewardGoalPostgresTest': 7, 'com.premierdarkcoffee.loyalty.analytics.ReturnRadarPostgresTest': 11, 'com.premierdarkcoffee.loyalty.businesses.OwnerExperiencePostgresTest': 16, 'com.premierdarkcoffee.loyalty.analytics.CustomerWorkspacePostgresTest': 18, 'com.premierdarkcoffee.loyalty.businesses.BusinessProfilePostgresTest': 12, 'com.premierdarkcoffee.loyalty.fidelity.PostgresTest': 15, 'com.premierdarkcoffee.loyalty.billing.CommercialPostgresTest': 29, 'com.premierdarkcoffee.loyalty.wallet.WalletPostgresTest': 40, 'com.premierdarkcoffee.loyalty.infrastructure.local.LocalStagingPostgresTest': 4, 'com.premierdarkcoffee.loyalty.wallet.WalletFirstPostgresTest': 19, 'com.premierdarkcoffee.loyalty.businesses.PlatformBranchesPostgresTest': 8, 'com.premierdarkcoffee.loyalty.marketing.EngagementPostgresTest': 27, 'com.premierdarkcoffee.loyalty.fidelity.PromotionLifecyclePostgresTest': 17, 'com.premierdarkcoffee.loyalty.analytics.CustomerActivityPostgresTest': 12},
 }
 
 
@@ -372,7 +372,11 @@ def create_checkpoint(project, tested, evidence, run_id, validation):
         identity = 'Loyalty Checkpoint <checkpoint@loyalty.local>'
         commit_env.update(GIT_AUTHOR_NAME='Loyalty Checkpoint', GIT_AUTHOR_EMAIL='checkpoint@loyalty.local', GIT_COMMITTER_NAME='Loyalty Checkpoint', GIT_COMMITTER_EMAIL='checkpoint@loyalty.local')
     try:
-        with tempfile.TemporaryDirectory(prefix='loyalty-git-') as tmp:
+        staging = project/'.local-staging'
+        if staging.resolve()!=staging:
+            raise RuntimeError('Revisa la carpeta .local-staging del proyecto.')
+        staging.mkdir(mode=0o700,exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix='loyalty-git-',dir=staging) as tmp:
             prepared = Path(tmp)/'tested.index'
             kept = Path(tmp)/'preserved.index'
             staged_env = dict(commit_env, GIT_INDEX_FILE=str(prepared))
@@ -444,7 +448,7 @@ def require_development_checkout(project, environment=None):
 def main(arguments=None, updates=None, origin=None):
     parser = argparse.ArgumentParser(description='Validar Loyalty, guardar un commit local y generar evidencia.')
     parser.add_argument('--project', default=str(Path(__file__).resolve().parents[1]) if '__file__' in globals() else DEFAULT_PROJECT)
-    parser.add_argument('--output-dir', default=str(Path.home()/'Downloads'))
+    parser.add_argument('--output-dir', help='Directorio de informes dentro de .local-staging del proyecto.')
     parser.add_argument('--check-only', action='store_true')
     parser.add_argument('--verify-only', action='store_true', help='Ejecutar todas las pruebas sobre un commit limpio sin crear otro commit.')
     parser.add_argument('--staging-run', help='Identificador privado de Docker para validar un despliegue sin reutilizar el piloto local.')
@@ -459,9 +463,16 @@ def main(arguments=None, updates=None, origin=None):
         args.https = True
     os.umask(0o077)
     project = Path(args.project).expanduser().resolve()
-    output = Path(args.output_dir).expanduser().resolve()
-    if output == project or project in output.parents:
-        raise RuntimeError('La evidencia debe guardarse fuera del proyecto, por ejemplo en Downloads.')
+    staging = project/'.local-staging'
+    if staging.is_symlink():
+        raise RuntimeError('Revisa la carpeta .local-staging del proyecto.')
+    output = Path(args.output_dir).expanduser().resolve() if args.output_dir else staging/'reports'
+    if staging not in output.parents:
+        raise RuntimeError('Guarda los informes dentro de .local-staging del proyecto.')
+    temporary = staging/'tmp'
+    if temporary.resolve() != temporary:
+        raise RuntimeError('Revisa la carpeta temporal del proyecto.')
+    temporary.mkdir(parents=True, exist_ok=True, mode=0o700)
     output.mkdir(parents=True, exist_ok=True)
     run_id = 'loyalty_'+VERSION+'_resultado_'+datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')+'_'+secrets.token_hex(3)
     folder = output/run_id
@@ -545,6 +556,8 @@ def main(arguments=None, updates=None, origin=None):
         else:
             require_git_ready(project)
         env = os.environ.copy()
+        env.update(TMPDIR=str(temporary),TMP=str(temporary),TEMP=str(temporary),PYTHONDONTWRITEBYTECODE='1',GRADLE_USER_HOME=str(staging/'gradle'))
+        env['JAVA_TOOL_OPTIONS']=(env.get('JAVA_TOOL_OPTIONS','') + f' -XX:-UsePerfData "-Djava.io.tmpdir={temporary}"').strip()
         if sys.platform == 'darwin' and Path('/usr/libexec/java_home').exists():
             result = subprocess.run(['/usr/libexec/java_home', '-v', '21'], capture_output=True, text=True)
             if result.returncode == 0:

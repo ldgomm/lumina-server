@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { button, card, check, displayAmount, esc, form, hidden, input, localLink } from './components.mjs';
-import { inTrial, paidFrom } from '../../memberships/trial.mjs';
+import { paidFrom } from '../../memberships/trial.mjs';
 import { inclusiveEnd } from '../../memberships/orders.mjs';
 import { localDay } from '../../shared/domain.mjs';
 import { upcomingWalletCharge } from './billing-account-pages.mjs';
@@ -26,7 +26,7 @@ export function subscriptionPage(actor, status, offer = null, error = '', enable
     explanation = 'Tu plan sigue disponible hasta el ' + lastDay + ', inclusive.';
   } else if (historicalTrial) {
     heading = 'Acuerdo de la prueba gratuita';
-    explanation = inTrial(today) ? 'Tu prueba es gratuita hasta el 31 de diciembre de 2026. Desde enero podrás elegir un plan.' : 'La prueba gratuita terminó el 31 de diciembre de 2026. La decisión de contratar un plan es tuya.';
+    explanation = 'Consulta las fechas de tu prueba y tus opciones para continuar en Mi suscripción de Wallet.';
   } else {
     heading = 'Acuerdo anterior de Wallet';
     explanation = status.endsOn ? 'Este acuerdo terminó el ' + lastDay + '.' : 'Consulta aquí la información conservada de tu acuerdo.';
@@ -35,7 +35,7 @@ export function subscriptionPage(actor, status, offer = null, error = '', enable
     ? `<p class="billing-plan-price"><strong>${esc(displayAmount(total))}</strong> / ${period}</p>${Number.isSafeInteger(status.unitMinor) && status.branches?.length ? `<p>${status.branches.length} ${status.branches.length === 1 ? 'sucursal' : 'sucursales'} × ${esc(displayAmount(status.unitMinor))} por sucursal.</p>` : ''}` : '';
   const upcoming = renewing || covered
     ? upcomingWalletCharge(status.nextChargeOn, status.nextBranchCharge, date) : '';
-  let action = localLink('/plans/wallet', historicalTrial && inTrial(today) ? 'Ver mi prueba' : 'Ver mi suscripción de Wallet', 'btn');
+  let action = localLink('/plans/wallet', 'Ver mi suscripción de Wallet', 'btn');
   if (enabled && (renewing || covered)) action = localLink('/wallet','Abrir Wallet','btn');
   else if (!enabled && covered) action = form('/plans/wallet/resume',actor,hidden('confirm','yes')+button('Activar mi Wallet'));
   const cancel = renewing ? `<details class="member-manage"><summary>Desactivar renovación</summary><p>${lastDay ? 'Podrás usar Wallet hasta el ' + esc(lastDay) + ', inclusive. ' : 'Conservarás el período vigente. '}Los cargos por el período utilizado seguirán en tu cuenta.</p>${form('/plans/wallet/cancel', actor, hidden('version',status.version)+hidden('requestKey',randomUUID())+check('confirm','Quiero detener las próximas renovaciones.',false,true)+button('Desactivar renovación','secondary'))}</details>` : '';

@@ -14,7 +14,7 @@ export const includesWallet = order => order.lines.some(walletLine);
 // A read-only preview. No GET grants access, signs an agreement or changes a price.
 // Work with unspecified prices/delivery dates still needs a real quotation.
 export function walletCheckout(db, order, branches=order.initial_branches||1) {
-  if(order.trial_archive || inTrial()&&includesWallet(order))return null;
+  if(order.trial_archive || inTrial(db,order.company_id)&&includesWallet(order))return null;
   if(order.status==='QUOTED' && order.lines.some(l=>standardIds.includes(l.plan_id))){
     const lines=order.lines.map(l=>({...l,branchCount:standardIds.includes(l.plan_id)?branches:1}));
     const checkoutHash=createHash('sha256').update(JSON.stringify([order.id,order.revision,lines,order.terms])).digest('hex');
@@ -42,7 +42,7 @@ export function validateWalletCheckout(db, actor, company, id, data, branches) {
   requireThat(actor.company_id === company.id && db.get("SELECT id FROM accounts WHERE id=? AND company_id=? AND kind='OWNER' AND active=1 AND revision=?", actor.id, company.id, actor.revision), 'Tu cuenta cambió. Ingresa nuevamente.', 403);
   requireOperating(db, company.id);
   const order = getOrder(db, actor, company, id);
-  requireThat(!order.trial_archive && !(inTrial()&&includesWallet(order)),trialMessage,409);
+  requireThat(!order.trial_archive && !(inTrial(db,order.company_id)&&includesWallet(order)),trialMessage,409);
   requireThat(includesWallet(order)||order.start_when==='NEXT_MONTH'&&order.lines.every(l=>l.term==='MONTHLY'&&l.unit_minor!==null), 'Esta contratación necesita una propuesta.',409);
   requireThat(data.confirm === 'yes', 'Confirma el precio, el período y las condiciones.');
   requireThat(String(order.revision) === String(data.revision), 'La propuesta cambió. Revisa la versión actual.', 409);
@@ -66,7 +66,7 @@ export function validateWalletCheckout(db, actor, company, id, data, branches) {
     requireThat((line.starts_on <= coveredThrough(db,company.id,localDay()) || continuing || order.start_when==='NEXT_MONTH' && line.starts_on>=nextCut(localDay())) && line.ends_before > localDay(), 'Este período de Wallet todavía no comienza o ya terminó. Revisa sus fechas.', 409);
     requireThat(!db.get(`SELECT c.id FROM contracts c JOIN plan_items i ON i.plan_id=c.plan_id AND i.service='WALLET'
       WHERE c.company_id=? AND c.cancelled_at IS NULL AND c.starts_on<? AND c.ends_before>?
-      AND EXISTS(SELECT 1 FROM package_order_lines l JOIN package_orders o ON o.id=l.order_id WHERE l.id=c.order_line_id AND date(o.accepted_at,'-5 hours')>='2027-01-01')
+      AND EXISTS(SELECT 1 FROM package_order_lines l JOIN package_orders o ON o.id=l.order_id WHERE l.id=c.order_line_id AND (o.rolling_wallet=1 OR date(o.accepted_at,'-5 hours')>='2027-01-01'))
       AND (c.order_line_id IS NULL OR c.order_line_id NOT IN (SELECT id FROM package_order_lines WHERE order_id=?)) LIMIT 1`, company.id, line.ends_before, line.starts_on, id),
     'Wallet ya está incluida en un acuerdo para ese período. Abre tu Wallet o revisa tus acuerdos para evitar contratarla dos veces.', 409);
   }

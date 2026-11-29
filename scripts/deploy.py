@@ -24,7 +24,7 @@ SOURCE = Path(__file__).resolve().parents[1]
 WORK = SOURCE
 STATE = Path('/var/lib/lumina/runtime')
 CONFIG = Path('/etc/lumina/production.json')
-EVIDENCE = Path('/root/lumina-deploy')
+EVIDENCE = SOURCE/'.local-staging'/'deploy'
 STEP = 'PREFLIGHT'
 
 class Blocked(RuntimeError): pass
@@ -263,7 +263,10 @@ def deploy_locked(expected_commit):
     # production configuration or secret is passed as an environment variable.
     environment={k:v for k,v in os.environ.items() if k in ('PATH','LANG','LC_ALL','JAVA_HOME','TZ')}
     environment.update(PATH='/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',LANG='C.UTF-8',
-        JAVA_HOME='/usr/lib/jvm/java-21-openjdk-amd64',GRADLE_USER_HOME='/var/cache/lumina-gradle-v074',PYTHONDONTWRITEBYTECODE='1')
+        JAVA_HOME='/usr/lib/jvm/java-21-openjdk-amd64',GRADLE_USER_HOME=str(SOURCE/'.local-staging'/'gradle'),PYTHONDONTWRITEBYTECODE='1')
+    temporary=safe(SOURCE/'.local-staging'/'tmp')
+    temporary.mkdir(mode=0o700,parents=True,exist_ok=True)
+    environment.update(TMPDIR=str(temporary),TMP=str(temporary),TEMP=str(temporary))
     cache=safe(environment['GRADLE_USER_HOME']);cache.mkdir(mode=0o700,exist_ok=True)
     properties=safe(cache/'gradle.properties')
     if not properties.exists():

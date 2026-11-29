@@ -1,13 +1,14 @@
+import { decemberPackagePrice } from '../campaigns/december-video.mjs';
 import { offerAvailable, requireCampaignOpen } from '../campaigns/season.mjs';
 import { requestPhone } from '../shared/contact.mjs';
 import { requireAgency, requireOwner } from '../access/accounts.mjs';
 import { dateOnly, event, integer, isId, localDay, salePrice, priceFromInput, now, requireThat, text, uuid } from '../shared/domain.mjs';
-import { addSchedule, applyDueServices, coveredThrough, periodEnd, queueServices, selectionStart, walletLine } from './calendar.mjs';
+import { nextCut, addSchedule, applyDueServices, coveredThrough, periodEnd, queueServices, selectionStart, walletLine } from './calendar.mjs';
 import { checkSelection } from './coverage.mjs';
 import { dirtyCalendar, inTrial, standardFor, standardIds, trialMessage } from './trial.mjs';
 import { getPlan, purchasePlan } from './billing.mjs';
 
-export const walletCalendarTerms='Wallet es gratis hasta el 31 de diciembre de 2026 inclusive. Enero se cobra el 1 de febrero de 2027. Después, el cargo mensual se registra el día 1 por el mes terminado. La prueba termina sin renovación automática. El dueño elige el plan desde enero. Si empiezas a mitad de mes, pagas los días usados. La tarifa anual se registra una vez, al cierre de su primer mes completo. En planes por sucursal, antes de añadir un local el dueño acepta el importe proporcional desde su apertura hasta el fin del período. Se registra el día 1 del mes siguiente. Puedes pagar hasta el día 15 inclusive. Desde el 16, un saldo vencido de Wallet pausa el servicio y las tarjetas hasta registrar el pago.';
+export const walletCalendarTerms='El primer mes de Wallet es gratuito desde la primera activación del negocio. Al terminar, el dueño puede confirmar un plan mensual o anual. El cargo mensual se registra el día 1 por el mes terminado. Si empiezas a mitad de mes, pagas los días usados. La tarifa anual se registra una vez, al cierre de su primer mes completo. En planes por sucursal, antes de añadir un local el dueño acepta el importe proporcional desde su apertura hasta el fin del período. Se registra el día 1 del mes siguiente. Puedes pagar hasta el día 15 inclusive. Desde el 16, un saldo vencido de Wallet pausa el servicio y las tarjetas hasta registrar el pago.';
 const commercial = (actor,company) => {
   requireThat(actor.kind==='AGENCY'||actor.kind==='OWNER'&&actor.company_id===company.id,'Tu acceso no incluye contrataciones.',403);
 };
@@ -93,11 +94,13 @@ export function submitOrder(db,actor,company,data,walletNotBefore=null) {
     db.run(`INSERT INTO package_orders(id,company_id,submitted_by,submission_key,status,notes,created_at,contact_phone,start_when,wallet_not_before)
       VALUES(?,?,?,?,'REQUESTED',?,?,?,?,?)`,id,company.id,actor.id,data.key,notes,now(),phone,startWhen,walletNotBefore);
     for(const {plan:source,units,previous,regularRenewal} of selections) {
-      const plan=purchasePlan(db,source);
-      const price=previous&&!regularRenewal&&source.id===plan.id?salePrice(previous.agreed_minor/previous.units):plan.price_minor;
+      const plan=purchasePlan(db,source,company.id);
+      const baseline=previous&&!regularRenewal&&source.id===plan.id?salePrice(previous.agreed_minor/previous.units):plan.price_minor;
+      const requestedDay=startWhen==='NEXT_MONTH'?nextCut(localDay()):localDay();
+      const price=decemberPackagePrice(plan,requestedDay)??baseline;
       requireThat(price===null||Number.isSafeInteger(price),'Revisa el precio unitario del acuerdo.');
       db.run(`INSERT INTO package_order_lines(id,company_id,order_id,plan_id,name,term,wallet,units,items_json,catalog_minor,unit_minor,renewal_of,quoted_other_minor)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,uuid(),company.id,id,plan.id,plan.name,plan.term,plan.wallet,units,JSON.stringify(plan.items),price,price,previous?.id||null,plan.other_minor??null);
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,uuid(),company.id,id,plan.id,plan.name,plan.term,plan.wallet,units,JSON.stringify(plan.items),baseline,price,previous?.id||null,plan.other_minor??null);
     }
     const saved=getOrder(db,actor,company,id);
     checkSelection(db,saved,saved.lines);
@@ -105,16 +108,16 @@ export function submitOrder(db,actor,company,data,walletNotBefore=null) {
     return id;
   });
 }
-const checkVersion = (order,data) => {
+const checkVersion = (db,order,data) => {
   requireThat(!order.trial_archive,'Esta solicitud pertenece al historial de la prueba gratuita.',409);
-  if(inTrial() && order.lines.some(walletLine))requireThat(false,trialMessage,409);
+  if(inTrial(db,order.company_id) && order.lines.some(walletLine))requireThat(false,trialMessage,409);
   return requireThat(order.revision===integer(data.revision,'versión',{min:1}),
   'La propuesta cambió. Revisa la versión actual antes de continuar.',409);
 };
 export function offerOrder(db,actor,company,id,data) {
   requireAgency(actor);
   return db.transaction(()=>{
-    const order=getOrder(db,actor,company,id);checkVersion(order,data);
+    const order=getOrder(db,actor,company,id);checkVersion(db,order,data);
     requireThat(['REQUESTED','QUOTED'].includes(order.status),'La propuesta ya fue aceptada o cerrada.',409);
     const quotedTerms=text(data.terms,'alcance y condiciones',5,4000);
     const terms=order.lines.some(l=>walletLine(l)&&l.term==='MONTHLY')?quotedTerms+'\n'+walletCalendarTerms:quotedTerms;
@@ -126,10 +129,16 @@ export function offerOrder(db,actor,company,id,data) {
       const end=line.term==='MONTHLY'?(walletLine(line)?periodEnd(starts,line.months):monthlyEnd(starts,previous?.renewal_anchor||previous?.starts_on||starts,line.months)):
         afterDay(dateOnly(data['end_'+line.id],'último día del trabajo puntual'));
       requireThat(end>starts,'El último día debe ser igual o posterior al inicio.');
-      const amount=priceFromInput(data['price_'+line.id]);
+      const seasonal=decemberPackagePrice(line,starts);
+      const supplied=data['price_'+line.id];
+      if(line.campaign && seasonal!==null && supplied){
+        const proposed=priceFromInput(supplied);
+        requireThat(proposed===seasonal || proposed===line.catalog_minor,'La tarifa de diciembre es de $10 por video.',409);
+      }
+      const amount=seasonal??priceFromInput(supplied);
       requireThat(!standardIds.includes(line.plan_id)||amount===line.catalog_minor,'La tarifa de Wallet por sucursal es fija.',409);
       requireThat(!line.other_minor || line.other_minor<=amount,'El importe total debe cubrir los otros servicios incluidos.');
-      requireThat(!line.campaign||amount===line.catalog_minor,'Conserva el precio promocional seleccionado. Para otro alcance prepara una oferta nueva.',409);
+      requireThat(seasonal!==null||!line.campaign||amount===line.catalog_minor,'Conserva el precio promocional seleccionado. Para otro alcance prepara una oferta nueva.',409);
       return {...line,starts_on:starts,ends_before:end,unit_minor:amount};
     });
     orderTotals(lines);
@@ -142,14 +151,18 @@ export function offerOrder(db,actor,company,id,data) {
 export function acceptOrder(db,actor,company,id,data) {
   requireOwner(actor);
   return db.transaction(()=>{
-    const order=getOrder(db,actor,company,id);checkVersion(order,data);
+    const order=getOrder(db,actor,company,id);checkVersion(db,order,data);
     if(['ACCEPTED','ACTIVE'].includes(order.status))return;
     requireThat(order.status==='QUOTED','La agencia debe preparar la propuesta primero.',409);
     requireThat(data.confirm==='yes','Confirma los importes, fechas y condiciones.');
-    for(const line of order.lines)requireCampaignOpen(getPlan(db,line.plan_id));
+    for(const line of order.lines){
+      requireCampaignOpen(getPlan(db,line.plan_id));
+      const rate=decemberPackagePrice(line,line.starts_on);
+      requireThat(rate===null || rate===line.unit_minor,'El precio de diciembre cambió. Pide a Lúmina que actualice la propuesta antes de aceptarla.',409);
+    }
     requireThat(order.lines.every(l=>l.starts_on>=localDay()),'Las fechas vencieron. Solicita a Lúmina una propuesta actualizada.',409);
     checkSelection(db,order,order.lines);
-    db.run("UPDATE package_orders SET status='ACCEPTED',accepted_at=? WHERE id=?",now(),id);
+    db.run("UPDATE package_orders SET status='ACCEPTED',accepted_at=?,rolling_wallet=? WHERE id=?",now(),Number(order.lines.some(walletLine)),id);
     event(db,actor,company.id,'ORDER',id,'PROPUESTA_ACEPTADA','Versión '+order.revision);
   });
 }
@@ -166,7 +179,7 @@ export function activateCatalogOrder(db,actor,company,id,data) {
 }
 function activateAccepted(db,actor,company,id,data) {
   return db.transaction(()=>{
-    const order=getOrder(db,actor,company,id);checkVersion(order,data);
+    const order=getOrder(db,actor,company,id);checkVersion(db,order,data);
     if(order.status==='ACTIVE')return;
     requireThat(order.status==='ACCEPTED','El dueño debe aceptar esta propuesta antes de activarla.',409);
     requireThat(order.lines.every(l=>l.starts_on>=localDay()),'Las fechas vencieron. Cierra esta propuesta y prepara una nueva.',409);
@@ -191,7 +204,7 @@ function activateAccepted(db,actor,company,id,data) {
 export function cancelOrder(db,actor,company,id,data) {
   commercial(actor,company);
   return db.transaction(()=>{
-    const order=getOrder(db,actor,company,id);checkVersion(order,data);
+    const order=getOrder(db,actor,company,id);checkVersion(db,order,data);
     if(order.status==='CANCELLED')return;
     requireThat(order.status!=='ACTIVE','Gestiona cada acuerdo activo por separado.',409);
     const reason=text(data.reason,'motivo',5,500);

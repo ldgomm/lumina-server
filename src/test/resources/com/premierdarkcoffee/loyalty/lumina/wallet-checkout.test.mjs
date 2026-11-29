@@ -11,15 +11,17 @@ import {openDatabase} from '../../../../../../main/resources/com/premierdarkcoff
 import {getPlan} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/billing.mjs';
 import {localDay, priceFromInput} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/shared/domain.mjs';
 
-import {standardIds} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/trial.mjs';
+import {standardIds,trialChoice,trialEnd} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/trial.mjs';
 import {advanceCalendar,firstStatement,nextCut,expiryAlerts} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/calendar.mjs';
 
-async function world(t,configuration={},date='2027-01-22T17:00:00Z') {
+async function world(t,configuration={},date='2027-01-22T17:00:00Z',launchCustomer=true) {
  t.mock.timers.enable({apis:['Date'],now:new Date(date)});
  const native=await fakeLoyalty(t,null,configuration),w=await portal(t,native.origin,{platformToken:native.platformToken}),admin=await agency(w),client=w.session(),document=documentFor('checkout');
  const r=await client.post('/register',{company:'Comercio sin verificar',name:'Dueña',document,ruc:document+'001',phone:'0991234567',password,consent:'yes',category:'CAFE'});assert.equal(r.status,303);
  await client.get('/welcome');await client.post('/welcome',{service:'LATER'});await client.get('/services');
  const id=w.db.get('SELECT id FROM companies').id;
+ // These checkout scenarios use a business that already participated in the launch.
+ if(launchCustomer)w.db.run("INSERT INTO wallet_trials VALUES(?,'2026-11-15','2027-01-01')",id);
  return {...w,admin,client,id,native};
 }
 async function plan(w,extra={}) {
@@ -193,8 +195,8 @@ test('cancelling a scheduled replacement keeps the original plan and fee',async 
 test('first statement counts the enrollment date and actual calendar days',()=>{
  assert.deepEqual(firstStatement('2027-04-22',499),{cut:'2027-05-01',due:'2027-05-15',days:9,monthDays:30,amount:150});
  assert.equal(firstStatement('2028-02-29',499).amount,17);
- assert.deepEqual(firstStatement('2026-11-22',499),{cut:null,due:null,days:0,monthDays:0,amount:0});
- assert.equal(firstStatement('2026-12-31',499,'2027-01-01').amount,0);
+ assert.deepEqual(firstStatement('2026-11-22',499),{cut:'2026-12-01',due:'2026-12-15',days:9,monthDays:30,amount:150});
+ assert.equal(firstStatement('2026-12-31',499,'2027-01-01').amount,16);
  assert.equal(firstStatement('2027-01-22',499).amount,161);
  assert.equal(firstStatement('2027-02-01',499).cut,'2027-03-01');
  assert.equal(firstStatement('2027-01-01',5000,null,12).amount,5000);
@@ -205,7 +207,7 @@ test('free Wallet has a single reversible choice and never creates a purchase in
  for(const date of ['2026-11-20T17:00:00Z','2026-12-31T23:00:00Z']){
   t.mock.timers.setTime(new Date(date).getTime());await signIn(w);
   const page=await w.client.get('/plans/wallet');
-  assert.match(page.body,/el cargo de enero se registra el 1 de febrero de 2027 y puedes pagarlo hasta el 15 de febrero de 2027/);
+  assert.match(page.body,/El cargo se registra el 1 de febrero de 2027 y puedes pagarlo hasta el 15 de febrero de 2027/);
   assert.match(page.body,/Activar prueba gratuita/);assert.doesNotMatch(page.body,/Lealtad|qty_|4,99/);
   const catalog=await w.client.get('/plans');assert.doesNotMatch(catalog.body,new RegExp('qty_'+p));
   assert.equal((await w.client.post('/requests',{type:'PLAN',plan:p})).status,409);
@@ -460,4 +462,56 @@ test('los acuerdos de una renovación usan el número histórico de sucursales a
    assert.deepEqual(visibleContracts(rows).map(c=>c.agreed_minor),[2*unit,3*unit]);
    assert.equal(visibleContracts([later])[0].agreed_minor,null);
  }
+});
+
+test('el primer mes se cuenta desde la activación y respeta el último día de febrero',()=>{
+ const cases=[
+  ['2026-11-10','2026-12-11'],['2027-03-10','2027-04-11'],['2027-04-10','2027-05-11'],
+  ['2027-01-29','2027-03-01'],['2027-01-31','2027-03-01'],['2028-01-31','2028-03-01'],
+  ['2026-12-31','2027-02-01'],['2027-11-30','2027-12-31']
+ ];
+ for(const [start,end] of cases)assert.equal(trialEnd(start),end,start);
+ assert.deepEqual(firstStatement('2027-04-11',500),{cut:'2027-05-01',due:'2027-05-15',days:20,monthDays:30,amount:333});
+ assert.equal(firstStatement('2027-05-11',500).amount,339);
+ assert.equal(firstStatement('2027-05-01',500).amount,500);
+});
+
+test('una prueba real atraviesa el aniversario en Ecuador y solo el dueño inicia el período de pago',async t=>{
+ const w=await world(t,{},'2027-03-03T16:00:00Z',false);
+ assert.equal(trialChoice(w.db,w.id).endsBefore,null);
+ const at=async date=>{t.mock.timers.setTime(Date.parse(date));await signIn(w);};
+ await at('2027-03-10T15:00:00Z');
+ for(const choice of ['start','stop','start','start'])assert.equal((await w.client.post('/plans/wallet/choice',{choice})).status,303);
+ assert.equal(trialChoice(w.db,w.id).endsBefore,'2027-04-11');
+ await at('2027-04-11T04:59:59Z');
+ assert.equal(trialChoice(w.db,w.id).enabled,true);
+ assert.equal((await w.client.post('/plans/request',{key:randomUUID(),['qty_'+standardIds[0]]:'1'})).status,409);
+ assert.equal(count(w,'wallet_schedules'),0);
+ t.mock.timers.setTime(Date.parse('2027-04-11T05:00:00Z'));
+ assert.equal((await w.client.get('/wallet')).location,'/plans/wallet');
+ assert.equal((await w.client.post('/plans/wallet/choice',{choice:'start'})).status,409);
+ assert.equal(count(w,'contracts'),0);
+ const offer=await selection(w,[standardIds[0]]);
+ assert.match(offer.body,/3,33/);
+ assert.equal((await w.client.post(offer.path+'/accept',offer.data)).status,303);
+ const row=w.db.get('SELECT * FROM wallet_schedules WHERE company_id=?',w.id);
+ assert.equal(row.starts_on,'2027-04-11');assert.equal(row.consent_on,row.starts_on);
+ advanceCalendar(w.db,'2027-05-01');
+ const periods=w.db.all('SELECT starts_on,ends_before FROM contracts WHERE schedule_id=? ORDER BY starts_on',row.id);
+ assert.deepEqual(periods.map(p=>[p.starts_on,p.ends_before]),[['2027-04-11','2027-05-01'],['2027-05-01','2027-06-01']]);
+ assert.equal(w.db.get('SELECT count(*) n FROM wallet_trials').n,1);
+});
+
+test('esperar después de la prueba nunca factura los días sin plan',async t=>{
+ const w=await world(t,{},'2026-12-10T18:00:00Z',false);
+ await w.client.post('/plans/wallet/choice',{choice:'start'});
+ assert.equal(trialChoice(w.db,w.id).endsBefore,'2027-01-11');
+ t.mock.timers.setTime(Date.parse('2027-02-22T15:00:00Z'));await signIn(w);
+ advanceCalendar(w.db);
+ assert.equal(count(w,'wallet_schedules'),0);assert.equal(count(w,'contracts'),0);
+ await w.client.post('/plans/wallet/choice',{choice:'later'});
+ const offer=await selection(w,[standardIds[0]]);
+ assert.match(offer.body,/1,25/);
+ assert.equal((await w.client.post(offer.path+'/accept',offer.data)).status,303);
+ assert.equal(w.db.get('SELECT starts_on FROM wallet_schedules').starts_on,'2027-02-22');
 });

@@ -1,3 +1,4 @@
+import { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir,mkdtemp,rm} from 'node:fs/promises';
@@ -14,6 +15,7 @@ const cleanup=[],t={after:fn=>cleanup.push(fn)},output=process.env.LUMINA_UI_EVI
 const mockPng=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aB9sAAAAASUVORK5CYII=','base64');
 let browser;
 try {
+  mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-05T15:00:00Z')});
   const native=await fakeLoyalty(t,fileURLToPath(new URL('../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty/',import.meta.url)));
   const dir=await mkdtemp(resolve(tmpdir(),'lumina-studio-'));
   cleanup.push(()=>rm(dir,{recursive:true,force:true}));
@@ -92,15 +94,15 @@ try {
       if(path==='/wallet'){await page.locator('.wallet-desk').waitFor();await page.locator('.overview-metrics').waitFor();}
       await fits(page);if(['negocio','contenido','wallet'].includes(name))await snap(page,name,width);
       if(path==='/home' || path==='/content') {
-        const notice=page.getByRole('complementary',{name:'Video de cortesía'});
+        const notice=page.getByRole('complementary',{name:'Promoción de videos de diciembre'});
         const details=notice.locator('#courtesy-description'),toggle=notice.getByRole('button');
-        const action=notice.getByRole('link',{name:'Solicitar mi video'});
+        const action=notice.getByRole('link',{name:'Solicitar videos'});
         const expanded=await notice.boundingBox();
         await toggle.click();
         await details.waitFor({state:'hidden'});
         await notice.locator('button[aria-expanded="false"]:not([aria-disabled])').waitFor();
         assert.equal(await notice.getByRole('heading').count(),0);
-        assert.match(await notice.innerText(),/Video gratis/);
+        assert.match(await notice.innerText(),/Videos a \$10/);
         const strip=await notice.boundingBox(),button=await toggle.boundingBox(),link=await action.boundingBox();
         assert.ok(strip.height<=60 && strip.height<=expanded.height*0.65, 'Aviso compacto en '+path+' a '+width+' px');
         assert.ok(Math.abs(button.y-link.y)<2 && button.x+button.width<=link.x, 'Controles en una sola fila');
@@ -158,13 +160,13 @@ try {
   await off.page.setViewportSize({width:320,height:750});
   for(const path of ['/','/home','/content','/services/brand']){await go(off.page,path);await fits(off.page);}
   await go(off.page,'/home');
-  const gift=off.page.getByRole('complementary',{name:'Video de cortesía'});
+  const gift=off.page.getByRole('complementary',{name:'Promoción de videos de diciembre'});
   await gift.getByRole('button',{name:/Minimizar/}).click();
-  await gift.getByRole('button',{name:/Video gratis/}).waitFor();
+  await gift.getByRole('button',{name:/Videos a \$10/}).waitFor();
   await go(off.page,'/content');
   assert.equal(await gift.getByRole('heading').count(),0);
-  await gift.getByRole('link',{name:'Solicitar mi video'}).click();
-  assert.equal(new URL(off.page.url()).pathname,'/courtesy');
+  await gift.getByRole('link',{name:'Solicitar videos'}).click();
+  assert.equal(new URL(off.page.url()).pathname,'/december-videos');
   assert.deepEqual(errors,[]);
   console.log('RESULTADO=LUMINA_2_BROWSER_PASS');
 } finally {

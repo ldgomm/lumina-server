@@ -65,7 +65,7 @@ test('agency and collaborator cannot acquire owner service controls or activate 
 test('package explanations are public and do not invent prices offers or create contracts',async t=>{
  const w=await portal(t),before=snapshot(w.db),response=await w.session().get('/');
  assert.match(response.body,/id="ways-to-work"/);for(const label of ['Un trabajo puntual','Un plan mensual','Tu combinación'])assert.ok(response.body.includes(label));
- assert.doesNotMatch(response.body,/<form\b|action="\/plans|\$\d/);assert.deepEqual(snapshot(w.db),before);
+ assert.doesNotMatch(response.body,/<form\b|action="\/plans/);assert.deepEqual(snapshot(w.db),before);
 });
 test('setup keeps the public layout and closes after agency registration',async t=>{
  const w=await portal(t),client=w.session(),page=await client.get('/setup');assert.equal(page.status,200);assert.match(page.body,/class="public-access"/);assert.match(page.body,/action="\/setup"/);assert.doesNotMatch(page.body,/terminal local muestra/i);
@@ -88,10 +88,10 @@ test('owner sees the trial decision once per choice and never again after a sign
  w.db.run("UPDATE wallet_choices SET declined=0,legacy_until='2027-01-18' WHERE company_id=?",a.id);
  assert.equal(walletHomeEntry(w.db,{id:a.id,loyalty_tenant:'linked'},'2027-02-01').choosePlan,false);
  assert.equal(walletHomeEntry(w.db,{id:a.id,loyalty_tenant:'linked'},'2027-02-01').checkPayment,true);
- assert.equal(walletTrialReminder(true,'2026-12-24'),null);
- assert.equal(walletTrialReminder(true,'2026-12-25').type,'trial');
+ assert.equal(walletTrialReminder({enabled:true,endsBefore:'2027-01-01',lastDay:'2026-12-31'},'2026-12-24'),null);
+ assert.equal(walletTrialReminder({enabled:true,endsBefore:'2027-01-01',lastDay:'2026-12-31'},'2026-12-25').type,'trial');
  assert.equal(walletTrialReminder(false,'2026-12-31'),null);
- assert.equal(walletTrialReminder(true,'2027-01-01'),null);
+ assert.equal(walletTrialReminder({enabled:true,endsBefore:'2027-01-01',lastDay:'2026-12-31'},'2027-01-01'),null);
 });
 
 test('Wallet entry keeps a quiet owner link and shows only confirmed Wallet debt',async ()=>{

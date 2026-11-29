@@ -75,7 +75,7 @@ test('new versions preserve old files and invalidate stale approval forms',async
 test('stale upload, unrelated asset and closed delivery do not change files',async t=>{
  const w=await setup(t);await w.upload();const before=w.db.all('SELECT * FROM audit');
  assert.equal((await w.upload({values:{revision:'-1'}})).status,409);assert.equal((await w.upload({values:{asset:uuid()}})).status,404);assert.deepEqual(w.db.all('SELECT * FROM audit'),before);
- await w.admin.post(selected(w.path+'/edit',w.id),{status:'REVIEW',revision:w.revision()});await w.client.post(w.path+'/review',{status:'APPROVED',revision:w.revision()});await w.admin.post(selected(w.path+'/edit',w.id),{status:'DELIVERED',revision:w.revision()});
+ await w.admin.post(selected(w.path+'/edit',w.id),{status:'REVIEW',revision:w.revision()});await w.client.post(w.path+'/review',{status:'APPROVED',revision:w.revision()});await w.admin.post(selected(w.path+'/edit',w.id),{status:'DELIVERED',revision:w.revision(),recorded:'2026-06-01T11:00'});
  assert.equal((await w.upload()).status,409);assert.equal(files(w).length,1);
 });
 test('comments refer to the exact version, escape text and reject replay with changes',async t=>{

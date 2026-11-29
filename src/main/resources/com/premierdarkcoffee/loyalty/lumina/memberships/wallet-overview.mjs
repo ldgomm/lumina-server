@@ -2,7 +2,7 @@ import { serviceState } from '../businesses/services.mjs';
 import { localDay, Problem } from '../shared/domain.mjs';
 import { contractsFor } from './billing.mjs';
 import { pricedContracts } from './cut-outlook.mjs';
-import { paidFrom } from './trial.mjs';
+import { nativeConsent } from './trial.mjs';
 
 // Open Wallet selections have their own queue. A later Content or Web order
 // must never displace the link needed to finish or discard a Wallet selection.
@@ -35,7 +35,7 @@ export async function walletPlanContext(db,wallets,actor,company) {
   if(company.loyalty_tenant)try{
     account=await wallets.account(actor);
     const plan=account.membership?.plan;
-    legacy=!contracts.length && Boolean(plan?.walletAgreement?.activationOn>=paidFrom && (plan.recurring||!plan.walletEndsOn||plan.walletEndsOn>today));
+    legacy=!contracts.length && Boolean(nativeConsent(plan?.walletAgreement) && (plan.recurring||!plan.walletEndsOn||plan.walletEndsOn>today));
     if(account.access?.effectiveState && account.access.effectiveState!=='ACTIVE')active=false;
   }catch(issue){
     if(!(issue instanceof Problem))throw issue;

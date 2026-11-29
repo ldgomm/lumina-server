@@ -69,7 +69,7 @@ export async function register(db, key, data) {
     // The historical NOT NULL UNIQUE column is an opaque internal value, never a fabricated email.
     db.run(`INSERT INTO accounts(id,company_id,name,email,document,kind,password,welcome_done) VALUES(?,?,?,?,?,'OWNER',?,0)`,
       accountId,companyId,name,'account:'+accountId,document,password);
-    event(db,{id:accountId,name},companyId,'COMPANY',companyId,'REGISTRO','Video de cortesía disponible.');
+    event(db,{id:accountId,name},companyId,'COMPANY',companyId,'REGISTRO','Cuenta de negocio creada.');
     return accountId;
   });
 }

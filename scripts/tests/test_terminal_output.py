@@ -14,16 +14,17 @@ class TerminalOutputTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='lumina-output-test-') as folder:
             root=Path(folder);project=root/'project';project.mkdir()
             if valid:(project/'gradlew').write_text('#!/bin/sh\n')
+            evidence=project/'.local-staging'/'evidence'
             stdout=io.StringIO();stderr=io.StringIO()
             with contextlib.redirect_stdout(stdout),contextlib.redirect_stderr(stderr):
-                code=checkpoint.main(['--project',str(project),'--output-dir',str(root/'evidence'),'--check-only'])
-            reports=list((root/'evidence').glob('*/RESULTADO.json'))
+                code=checkpoint.main(['--project',str(project),'--output-dir',str(evidence),'--check-only'])
+            reports=list(evidence.glob('*/RESULTADO.json'))
             self.assertEqual(len(reports),1)
             report=json.loads(reports[0].read_text())
             self.assertEqual(stdout.getvalue(),'RESULTADO='+report['status']+'\n')
             self.assertEqual(stderr.getvalue(),'')
             self.assertNotEqual(report['auto_commit']['status'],'CREATED')
-            self.assertEqual(len(list((root/'evidence').glob('*.zip'))),1)
+            self.assertEqual(len(list(evidence.glob('*.zip'))),1)
             return code,report
 
     def test_preflight_prints_only_its_actual_result(self):

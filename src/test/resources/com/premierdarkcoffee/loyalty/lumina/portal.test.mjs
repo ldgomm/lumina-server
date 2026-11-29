@@ -12,10 +12,11 @@ const reviewData = {title:'Campaña de noviembre',channel:'INSTAGRAM',service:'R
 const redirectId = response => response.location.split('?')[0].split('/').at(-1);
 
 test('registro, cortesía idempotente, privacidad de cédula y credencial',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-05T15:00:00Z')});
   const world = await portal(t);
   const { client,id } = await owner(world,'Negocio de bienvenida','1');
   const intro = await client.get('/home');
-  assert.match(intro.body,/Tu video de cortesía/);
+  assert.match(intro.body,/cada video cuesta \$10/i);
   const company = world.db.get('SELECT * FROM companies WHERE id=?',id);
   assert.equal(company.document_hint,'9844');
   assert.equal(company.registration_key.length,64);
@@ -23,9 +24,9 @@ test('registro, cortesía idempotente, privacidad de cédula y credencial',async
   assert.ok(!world.db.get("SELECT password FROM accounts WHERE company_id=?",id).password.includes(password));
   const data = {...reviewData,type:'COURTESY',quantity:'10'};
   const results = await Promise.all([client.post('/requests',data),client.post('/requests',data)]);
-  assert.ok(results.every(result=>result.status===303));
+  assert.ok(results.every(result=>result.status===409));
   assert.equal(results[0].location,results[1].location);
-  assert.equal(world.db.get("SELECT quantity FROM requests WHERE company_id=? AND type='COURTESY'",id).quantity,1);
+  assert.equal(world.db.get("SELECT count(*) n FROM requests WHERE company_id=? AND type='COURTESY'",id).n,0);
   const session = world.session();
   const duplicate = await session.post('/register',{company:'Negocio de Bienvenida',name:'Otro',document:'1706707138',ruc:company.ruc,
     phone:'0991234567',password,consent:'yes'});

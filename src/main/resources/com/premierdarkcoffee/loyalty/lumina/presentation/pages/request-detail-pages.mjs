@@ -1,3 +1,4 @@
+import { socialVideo, videoTerms } from '../../campaigns/december-video.mjs';
 import { workHold } from '../../businesses/operation-state.mjs';
 import { deliveryFiles } from './delivery-files.mjs';
 import { can } from '../../access/accounts.mjs';
@@ -17,15 +18,19 @@ const dateField = (name,title,state,initial='',required=true) => input(name,titl
 const field = (state,name,title,extra='',initial='') => textarea(name,title,extra,state.value(name,initial));
 const part = (id,title,body) => `<section class="card detail-section" id="${id}" aria-labelledby="${id}-title"><h2 id="${id}-title">${esc(title)}</h2>${body}</section>`;
 
-function quotePanel({actor,base,quote,request,feedback}) {
+function quotePanel({actor,base,quote,request,feedback,pieces=[]}) {
   if(actor.kind==='COLLABORATOR'||request.type==='COURTESY')return '';
   const offer=agency(actor)&&['NEW','REVIEW','QUOTED'].includes(request.status);
-  if(!quote&&!offer)return '';
+  if(!quote&&!offer&&!pieces.some(piece=>piece.promotion))return '';
+  const priced=pieces.filter(piece=>piece.promotion && !piece.contract_id);
+  const realized=priced.reduce((sum,piece)=>sum+piece.promotion.unit_minor,0);
+  const actual=priced.length?'<p><strong>'+esc(displayAmount(realized))+'</strong> por '+priced.length+(priced.length===1?' video realizado':' videos realizados')+' en diciembre.</p>':'';
   const accept=formState(feedback,'/accept'),send=formState(feedback,'/quote');
-  return part('quote','Cotización',`${quote?`<div class="detail-quote"><strong>${esc(displayAmount(quote.amount_minor))}</strong>${badge(quote.status)}<span>Versión ${quote.revision}</span></div><p class="prewrap">${esc(quote.terms)}</p>`:''}
+  return part('quote','Cotización',`${actual}${quote?`<div class="detail-quote"><strong>${esc(displayAmount(quote.amount_minor))}</strong>${badge(quote.status)}<span>Versión ${quote.revision}</span></div><p class="prewrap">${esc(quote.terms)}</p>`:''}
     ${quote?.status==='OFFERED'&&actor.kind==='OWNER'&&request.status==='QUOTED'?operationForm(actor,base('/accept'),hidden('quote',accept.value('quote',quote.id))+button('Aceptar esta cotización'),accept,base('')+'#quote'):''}
     ${offer?operationPanel(quote?'Revisar cotización':'Preparar cotización',operationForm(actor,base('/quote'),revisionField(send,request.revision)+
-      input('amount','Precio total en USD','text','required inputmode="decimal"',send.value('amount'))+
+      (request.videoOrder?'<p>'+esc(videoTerms)+'</p>':(socialVideo(request.channel,request.service)?input('production_on','Fecha prevista de realización','date','required',send.value('production_on')):'')+
+      input('amount','Precio total en USD','text',socialVideo(request.channel,request.service)?'inputmode="decimal"':'required inputmode="decimal"',send.value('amount')))+
       field(send,'terms','Qué incluye y cuándo se entrega','required minlength="5" maxlength="4000" rows="4"')+button('Enviar cotización'),send,base('')+'#quote'),send,'send-quote',!quote):''}`);
 }
 
@@ -87,13 +92,13 @@ function pieceView({actor,base,request,piece,feedback,nextReview}) {
     ${publicationBody}</div></details>`:'';
   return `<article class="delivery-card${review?' delivery-review':''}" id="piece-${piece.id}" aria-labelledby="title-${piece.id}">
     <div class="split"><h3 id="title-${piece.id}">${esc(piece.title)}</h3>${workHold(request)?`<span class="work-last-state">Última etapa: ${esc(label(piece.status))}</span>`:badge(piece.status)}</div>
-    ${reviewRecord(piece,nextReview)}${piece.recorded_at?`<p class="muted">Grabado: ${esc(timestamp(piece.recorded_at))}</p>`:''}${piece.observations?`<p class="prewrap">${esc(piece.observations)}</p>`:''}${files}${deliveryFiles({actor,request,piece,route,base,editable,feedback})}
+    ${piece.promotion&&actor.kind!=='COLLABORATOR'?'<p>Promoción de diciembre · '+esc(displayAmount(piece.promotion.unit_minor))+(piece.contract_id?' · Incluido en el cupo de tu plan.':' por este video.')+'</p>':''}${reviewRecord(piece,nextReview)}${piece.recorded_at?`<p class="muted">Grabado: ${esc(timestamp(piece.recorded_at))}</p>`:''}${piece.observations?`<p class="prewrap">${esc(piece.observations)}</p>`:''}${files}${deliveryFiles({actor,request,piece,route,base,editable,feedback})}
     ${review?`<section class="delivery-decision" aria-label="Revisar entregable"><h4>¿Está listo para entregar?</h4>
       ${operationForm(actor,route('/review'),hidden('status','APPROVED')+revisionField(approve,piece.revision)+button('Aprobar entrega'),approve,currentUrl,'approve-delivery')}
       ${operationPanel('Pedir cambios',operationForm(actor,route('/review'),hidden('status','PRODUCTION')+revisionField(changes,piece.revision)+
         field(changes,'notes','¿Qué necesitas que cambiemos?','required minlength="5" maxlength="1000" rows="4" placeholder="Ejemplo: cambiar el texto del cierre…"')+button('Enviar cambios'),changes,currentUrl),changes,'changes-'+piece.id)}</section>`:''}
     ${editable?operationPanel('Actualizar entregable',operationForm(actor,route('/edit'),revisionField(edit,piece.revision)+
-      `<div class="fields two">${select('status','Estado',by(editOptions),edit.value('status',piece.status))}${request.channel==='SOCIAL'?dateField('recorded','Fecha de grabación',edit,localValue(piece.recorded_at),false):hidden('recorded',edit.value('recorded',localValue(piece.recorded_at)))}</div>`+
+      `<div class="fields two">${select('status','Estado',by(editOptions),edit.value('status',piece.status))}${request.channel==='SOCIAL'?dateField('recorded',socialVideo(request.channel,piece.service)?'Fecha de realización del video':'Fecha de realización',edit,localValue(piece.recorded_at),false):hidden('recorded',edit.value('recorded',localValue(piece.recorded_at)))}</div>`+
       field(edit,'notes','Notas de producción','maxlength="2000" rows="3"',piece.observations)+button('Guardar entregable'),edit,currentUrl),edit,'edit-'+piece.id):''}
     ${agency(actor)&&piece.status!=='CANCELLED'&&request.status!=='CANCELLED'?operationPanel('Añadir enlace externo',operationForm(actor,route('/evidence'),revisionField(attach,piece.revision)+
       input('label','Nombre del archivo','text','required minlength="2" maxlength="100"',attach.value('label'))+
@@ -132,11 +137,11 @@ function recovery(feedback,currentUrl) {
 
 export function requestDetail({actor,company,url,request,quote,pieces,visits,audit,contracts,plan,feedback=null}) {
   const base=suffix=>url('/requests/'+request.id+suffix),admin=agency(actor),work=!['PLAN','VISIT'].includes(request.type);
-  const states={NEW:['REVIEW','APPROVED','CANCELLED'],REVIEW:['APPROVED','CANCELLED'],QUOTED:['CANCELLED'],APPROVED:['CANCELLED'],SCHEDULED:['CANCELLED'],PRODUCTION:['CANCELLED'],DELIVERED:[],CANCELLED:request.type==='COURTESY'?['NEW']:[]};
+  const states={NEW:['REVIEW','APPROVED','CANCELLED'],REVIEW:['APPROVED','CANCELLED'],QUOTED:['CANCELLED'],APPROVED:['CANCELLED'],SCHEDULED:['CANCELLED'],PRODUCTION:['CANCELLED'],DELIVERED:[],CANCELLED:[]};
   const options=states[request.status].filter(state=>state!=='APPROVED'||company.approved&&(!plan||plan.price_minor!==null));
   const change=formState(feedback,'/state'),create=formState(feedback,'/pieces');
   const addPiece=admin&&company.approved&&work&&['APPROVED','SCHEDULED','PRODUCTION'].includes(request.status)&&pieces.filter(p=>p.status!=='CANCELLED').length<request.quantity;
-  const quota=contracts.filter(c=>!c.cancelled_at&&c.starts_on<=localDay()&&c.ends_before>localDay()).flatMap(c=>c.items
+  const quota=(request.videoOrder?[]:contracts).filter(c=>!c.cancelled_at&&c.starts_on<=localDay()&&c.ends_before>localDay()).flatMap(c=>c.items
     .filter(i=>(request.channel==='SOCIAL'?compatibleContentQuota(request.service,i.service):i.service===request.service)&&i.quantity>i.used+i.reserved)
     .map(i=>[c.id+':'+i.service,c.name+' · '+label(i.service)+' · '+(i.quantity-i.used-i.reserved)+' disponibles']));
   const context={actor,company,url,base,request,quote,pieces,visits,feedback,addPiece};
@@ -153,9 +158,9 @@ export function requestDetail({actor,company,url,request,quote,pieces,visits,aud
   const deliverables=work?part('deliverables','Entregables',`<p class="detail-count">${hold?'Registro conservado · ':''}${pieces.filter(p=>p.status==='DELIVERED').length} de ${request.quantity} entregados${!hold&&pieces.some(p=>p.status==='REVIEW')?' · '+pieces.filter(p=>p.status==='REVIEW').length+' en revisión':''}</p>${allPieces||message('El trabajo aún no tiene archivos para entregar.')}
     ${addPiece?operationPanel('Crear entregable',operationForm(actor,base('/pieces'),revisionField(create,request.revision)+
       input('title','Nombre del entregable','text','required minlength="2" maxlength="150"',create.value('title',request.title))+
-      (request.type!=='COURTESY'&&quota.length?select('allocation','Usar un cupo de tu acuerdo',[['','Sin asignar a un cupo'],...quota],create.value('allocation')):'')+
+      (request.type!=='COURTESY'&&!request.videoOrder&&quota.length?select('allocation','Usar un cupo de tu acuerdo',[['','Sin asignar a un cupo'],...quota],create.value('allocation')):'')+
       button('Crear entregable'),create,base('')+'#deliverables'),create,'create-deliverable',!pieces.length):''}`):'';
-  const info=part('details','Tu solicitud',`<div class="tags">${badge(request.type)}${badge(request.channel)}${workBadge(request)}</div><dl class="detail-facts"><div><dt>Servicio</dt><dd>${esc(request.channel==='SOCIAL'&&actor.kind!=='AGENCY'?contentName(request.service):label(request.service))}</dd></div>${work?`<div><dt>Cantidad</dt><dd>${request.quantity}</dd></div>`:''}<div><dt>Recibida</dt><dd>${esc(timestamp(request.created_at))}</dd></div></dl>
+  const info=part('details','Tu solicitud',`<div class="tags">${badge(request.type)}${badge(request.channel)}${request.videoOrder?badge('Videos de diciembre'):''}${workBadge(request)}</div><dl class="detail-facts"><div><dt>Servicio</dt><dd>${esc(request.channel==='SOCIAL'&&actor.kind!=='AGENCY'?contentName(request.service):label(request.service))}</dd></div>${work?`<div><dt>Cantidad</dt><dd>${request.quantity}</dd></div>`:''}<div><dt>Recibida</dt><dd>${esc(timestamp(request.created_at))}</dd></div>${request.videoOrder?'<div><dt>Realización prevista</dt><dd>'+esc(request.videoOrder.production_on)+'</dd></div>':''}</dl>
     ${request.brief?`<h3>Lo que solicitaste</h3><p class="prewrap">${esc(request.brief)}</p>`:''}${contactLine(request.contact_phone,company.phone)}
     ${admin&&options.length?operationPanel('Cambiar estado',operationForm(actor,base('/state'),revisionField(change,request.revision)+select('status','Estado',by(options),change.value('status'))+
       field(change,'notes','Motivo u observaciones','maxlength="1000" rows="3"')+button('Guardar estado'),change,base('')+'#details'),change,'request-state'):''}
@@ -164,7 +169,7 @@ export function requestDetail({actor,company,url,request,quote,pieces,visits,aud
   const tabs=[...(work?[['deliverables','Entregables']]:[]),...(quoteBody?[['quote','Cotización']]:[]),...(visitBody?[['visits','Visitas']]:[]),['details','Solicitud'],['history','Historial']];
   const history=`<details class="disclosure detail-history" id="history"><summary>Historial de la solicitud <span>Últimos ${audit.length} movimientos</span></summary><div>${table(['Fecha','Responsable','Movimiento','Detalle'],audit.map(row=>[esc(timestamp(row.happened_at)),esc(row.actor_name),esc(row.action.replaceAll('_',' ')),esc(row.details)]),'Todavía no hay movimientos.')}</div></details>`;
   const panels=quoteBody+deliverables+visitBody+info+history;
-  return `<div class="request-detail" data-request-detail><p class="detail-back">${request.type==='COURTESY'&&actor.kind==='OWNER'&&!can(actor,'SOCIAL')?localLink(actor.welcome_done?'/home':'/welcome','← Volver a mi negocio'):localLink(url(request.channel==='SOCIAL'?'/content':'/requests',request.channel==='SOCIAL'?{view:'requests'}:{}),'← Todas las solicitudes')}</p>
+  return `<div class="request-detail" data-request-detail><p class="detail-back">${(request.type==='COURTESY'||request.videoOrder)&&actor.kind==='OWNER'&&!can(actor,'SOCIAL')?localLink(actor.welcome_done?'/home':'/welcome','← Volver a mi negocio'):localLink(url(request.channel==='SOCIAL'?'/content':'/requests',request.channel==='SOCIAL'?{view:'requests'}:{}),'← Todas las solicitudes')}</p>
     ${admin&&request.type==='COURTESY'&&!hold&&request.status!=='DELIVERED'?localLink('/admin/businesses/'+company.id+'/courtesy','Registrar entrega del video de cortesía','btn secondary'):''}
     ${feedback&&!panels.includes(' data-detail-error>')?recovery(feedback,base('')):''}
     <section class="delivery-next"><div><span class="eyebrow">${hold?'CONSULTA DEL HISTORIAL':'SIGUIENTE PASO'}</span><h2>${esc(heading)}</h2><p>${esc(explanation)}</p></div>${localLink(anchor,caption,'btn')}</section>${timeline}

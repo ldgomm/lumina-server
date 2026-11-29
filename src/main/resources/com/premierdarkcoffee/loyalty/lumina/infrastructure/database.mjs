@@ -1,13 +1,18 @@
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync, mkdirSync, chmodSync, lstatSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { existsSync, readFileSync, mkdirSync, chmodSync, lstatSync, readdirSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 
-export const portalExtensions = ['membership-calendar','subscription-periods','wallet-consent','commercial-prices','courtesy-video','piece-reviews','video-comment-moments','agency-follow-through'];
+export const portalExtensions = ['membership-calendar','subscription-periods','wallet-consent','commercial-prices','courtesy-video','piece-reviews','video-comment-moments','agency-follow-through','rolling-wallet-trial','december-video'];
 
 export function dataDirectory() {
-  const folder = resolve(process.env.LUMINA_DATA_DIR || resolve(homedir(), '.lumina-digital', 'agency'));
+  const sourceRoot=fileURLToPath(new URL('../../../../../../../../',import.meta.url));
+  if(!process.env.LUMINA_DATA_DIR && !existsSync(join(sourceRoot,'settings.gradle.kts')))throw new Error('Indica la carpeta de datos de esta instalación con LUMINA_DATA_DIR.');
+  const folder=resolve(process.env.LUMINA_DATA_DIR || join(sourceRoot,'.lumina-digital','agency'));
+  if(!process.env.LUMINA_DATA_DIR && !existsSync(join(folder,"agency.sqlite")) && existsSync(join(homedir(),".lumina-digital","agency","agency.sqlite"))) throw new Error("Hay una instalación local anterior. Define LUMINA_DATA_DIR con su carpeta de datos para abrirla.");
+  if(!process.env.LUMINA_DATA_DIR && existsSync(dirname(folder)) && lstatSync(dirname(folder)).isSymbolicLink())throw new Error('La carpeta de datos local debe estar dentro del proyecto.');
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const stat = lstatSync(folder);
   if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Selecciona una carpeta de datos privada de Lúmina.');
@@ -45,7 +50,9 @@ export function openDatabase(path) {
     // One coherent private snapshot of the original database precedes all pending migrations.
     if (version > 0 && path !== ':memory:' && target===version+1) {
       const folder=join(dirname(resolve(path)),'migrations');
-      mkdirSync(folder,{recursive:true,mode:0o700});
+      if(!process.env.LUMINA_DATA_DIR && !existsSync(join(folder,"agency.sqlite")) && existsSync(join(homedir(),".lumina-digital","agency","agency.sqlite"))) throw new Error("Hay una instalación local anterior. Define LUMINA_DATA_DIR con su carpeta de datos para abrirla.");
+  if(!process.env.LUMINA_DATA_DIR && existsSync(dirname(folder)) && lstatSync(dirname(folder)).isSymbolicLink())throw new Error('La carpeta de datos local debe estar dentro del proyecto.');
+  mkdirSync(folder,{recursive:true,mode:0o700});
       const stat=lstatSync(folder);
       if(!stat.isDirectory()||stat.isSymbolicLink()){db.close();throw new Error('Carpeta de respaldo inválida.');}
       chmodSync(folder,0o700);

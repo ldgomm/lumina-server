@@ -1,7 +1,7 @@
 import { contentKind } from '../content/service-options.mjs';
 import { localDay, requireThat } from '../shared/domain.mjs';
 import { serviceName } from './catalog.mjs';
-import { inTrial, paidFrom, trialMessage, walletOnly } from './trial.mjs';
+import { nativeConsent, inTrial, paidFrom, trialMessage, walletOnly } from './trial.mjs';
 import { periodEnd, selectionStart, walletLine } from './calendar.mjs';
 
 const openEnd='9999-12-31';
@@ -38,7 +38,7 @@ export function coverageFor(db,company,today=localDay()) {
     return plans.get(id);
   };
   const records=db.all(`SELECT CASE WHEN EXISTS(SELECT 1 FROM wallet_schedules s WHERE s.id=c.schedule_id AND s.consent_on IS NOT NULL)
-    OR EXISTS(SELECT 1 FROM package_orders o JOIN package_order_lines l ON l.order_id=o.id WHERE l.id=c.order_line_id AND date(o.accepted_at,'-5 hours')>='2027-01-01') THEN 0 ELSE 1 END AS trialOnly,c.plan_id,c.starts_on AS start,c.ends_before AS end,p.name,p.term,p.wallet,coalesce(b.months,1) months
+    OR EXISTS(SELECT 1 FROM package_orders o JOIN package_order_lines l ON l.order_id=o.id WHERE l.id=c.order_line_id AND (o.rolling_wallet=1 OR date(o.accepted_at,'-5 hours')>='2027-01-01')) THEN 0 ELSE 1 END AS trialOnly,c.plan_id,c.starts_on AS start,c.ends_before AS end,p.name,p.term,p.wallet,coalesce(b.months,1) months
     FROM contracts c JOIN plans p ON p.id=c.plan_id LEFT JOIN plan_billing b ON b.plan_id=p.id
     WHERE c.company_id=? AND c.cancelled_at IS NULL AND c.ends_before>?`,company,today);
   const schedules=db.all(`SELECT s.consent_on IS NULL AS trialOnly,s.plan_id,s.starts_on AS start,s.ends_before AS end,p.name,p.term,p.wallet,coalesce(b.months,1) months
@@ -60,7 +60,7 @@ export function coverageFor(db,company,today=localDay()) {
 export function selectionConflict(db,order,lines,records=coverageFor(db,order.company_id),today=localDay()) {
   const occupied=records.filter(r=>!order.id || r.order_id!==order.id);
   for(const line of lines){
-    if(inTrial(today)&&walletOnly(line))return trialMessage;
+    if(inTrial(db,order.company_id,today)&&walletOnly(line))return trialMessage;
     const wanted=services(line);
     if(!wanted.size)continue;
     if(wanted.has('WALLET') && line.units>1)return 'Wallet se contrata una sola vez por negocio. Elige una unidad.';
@@ -97,7 +97,7 @@ export function withEligibility(db,company,plans,native=null) {
 }
 export function legacySelection(membership,line,today=localDay()) {
   const plan=membership?.plan;
-  if(plan?.startedOn && (plan.walletAgreement?.activationOn||plan.startedOn)<paidFrom)return {};
+  if(plan?.startedOn && (plan.walletAgreement?!nativeConsent(plan.walletAgreement):plan.startedOn<paidFrom))return {};
   const until=plan?.walletEndsOn || membership?.coveredUntil || membership?.nextChargeOn;
   if(!walletLine(line) || !plan || !plan.recurring && (!until || until<=today))return {};
   const same=plan.recurring && line.term==='MONTHLY' && (line.months||1)===(plan.intervalMonths||1) && services(line).size===1;

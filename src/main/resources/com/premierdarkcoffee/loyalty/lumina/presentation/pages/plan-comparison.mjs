@@ -10,7 +10,7 @@ export function planComparisonPanel(model) {
     const through=billingDate(new Date(Date.parse(stop)-86400000).toISOString().slice(0,10));
     return `<li><strong>${esc(c.name)}</strong> · ${c.agreed_minor===null?'Importe por confirmar':money(c.agreed_minor)} ${c.months===12?'por año':c.term==='MONTHLY'?'por este período mensual':'por este trabajo'}<small>${replaced?'Cambia al terminar el período':'Período contratado'} hasta el ${esc(through)}.</small></li>`;
   });
-  if(trial)currentRows.push('<li><strong>Prueba de Wallet</strong> · $0 hasta el 31 de diciembre de 2026.</li>');
+  if(trial)currentRows.push('<li><strong>Prueba de Wallet</strong> · $0 durante tu prueba.</li>');
   if(outlook.available&&!trial&&!current.some(walletLine)){
     for(const line of outlook.lines.filter(r=>r.walletMinor>0))currentRows.push(`<li><strong>${esc(line.name)}</strong> · ${money(line.walletMinor)} de Wallet en el próximo corte.</li>`);
   }

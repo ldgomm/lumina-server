@@ -48,7 +48,7 @@ test('agency has an administration entry while owner and collaborator cannot adm
  const directory=await w.admin.get('/businesses');
  assert.match(directory.body,new RegExp(w.base));assert.ok(directory.body.includes(w.base+'?view=wallet'));
  const trial=await w.admin.get(w.base+'?view=wallet');
- assert.equal(trial.status,200);assert.match(trial.body,/Sin cobros pendientes de Wallet/);assert.match(trial.body,/31 de diciembre de 2026/);
+ assert.equal(trial.status,200);assert.match(trial.body,/Sin cobros pendientes de Wallet/);assert.doesNotMatch(trial.body,/desde enero|31 de diciembre de 2026/i);
  assert.doesNotMatch(trial.body,/name="invoiceId"|Eliminar negocio|Registrar un cargo acordado/);
  assert.equal((await w.client.get('/billing?view=wallet')).status,400);
  assert.equal((await w.client.get(w.base+'?view=wallet')).status,403);

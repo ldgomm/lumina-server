@@ -1,4 +1,4 @@
-import { inTrial, paidFrom } from '../../memberships/trial.mjs';
+import { trialChoice, trialDate, paidFrom } from '../../memberships/trial.mjs';
 import { serviceCatalog, serviceState } from '../../businesses/services.mjs';
 import { localDay } from '../../shared/domain.mjs';
 import { can } from '../../access/accounts.mjs';
@@ -6,20 +6,20 @@ import { button, card, esc, form, hidden, localLink } from './components.mjs';
 import { icon } from './icons.mjs';
 
 function walletRoster(db, company, status) {
-  const trial=inTrial();
-  if(status==='ACTIVE')return {label:trial?'Prueba gratuita':'Activo', detail:trial?'Gratis hasta el 31 de diciembre. En enero decides si continúas.':''};
+  const choice=trialChoice(db,company),trial=choice.available;
+  if(status==='ACTIVE')return {label:trial?'Prueba gratuita':'Activo', detail:trial&&choice.lastDay?'Gratis hasta el '+trialDate(choice.lastDay)+'. Tú decides si continúas.':''};
   if(!trial) {
-    const scheduled=db.get(`SELECT min(starts_on) AS start FROM wallet_schedules WHERE company_id=? AND consent_on>=?
-      AND starts_on>? AND (ends_before IS NULL OR ends_before>starts_on)`,company,paidFrom,localDay());
+    const scheduled=db.get(`SELECT min(starts_on) AS start FROM wallet_schedules WHERE company_id=? AND consent_on IS NOT NULL
+      AND starts_on>? AND (ends_before IS NULL OR ends_before>starts_on)`,company,localDay());
     if(scheduled?.start) {
       const day=new Intl.DateTimeFormat('es-EC',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(scheduled.start+'T12:00:00Z'));
       return {label:'Programada',detail:'Tu plan empieza el '+day+'.',action:'Ver mi suscripción'};
     }
   }
-  const choice=db.get('SELECT trial_active,declined FROM wallet_choices WHERE company_id=?',company);
-  if(status==='SETUP' && (choice?.declined || trial && choice?.trial_active===0))
+
+  if(status==='SETUP' && (choice?.declined || trial && choice.used&&!choice.enabled))
     return {label:'En pausa',detail:'Puedes volver cuando lo necesites.',action:trial?'Volver a la prueba':'Ver planes'};
-  return {label:status==='SETUP'?'Por activar':'Disponible', detail:trial?'Prueba gratuita hasta el 31 de diciembre.':'Elige mensual o anual cuando quieras empezar.',action:trial?'Ver prueba gratuita':'Ver planes de Wallet'};
+  return {label:status==='SETUP'?'Por activar':'Disponible', detail:trial?'Tu primer mes es gratis desde que activas Wallet.':'Elige mensual o anual cuando quieras empezar.',action:trial?'Ver prueba gratuita':'Ver planes de Wallet'};
 }
 
 function serviceRows(list,actor,wallet) {
@@ -43,7 +43,7 @@ export function welcomePage(actor,{cash=false}={}) {
  const owner=actor.kind==='OWNER';
  const options=Object.entries(serviceCatalog).filter(([code])=>can(actor,code)||code==='WALLET'&&cash);
  return `<section class="welcome-panel"><div class="welcome-heading"><span class="eyebrow">${owner?'TU NEGOCIO, A TU RITMO':'TU ESPACIO DE TRABAJO'}</span><h2>Hola, ${esc(actor.name.split(' ')[0])}.</h2><p>${owner?'Elige con qué quieres empezar. Los demás servicios quedan disponibles para después.':'Ya eres parte de '+esc(actor.company_name)+'. Aquí encontrarás las tareas que te asignaron.'}</p></div>
- ${form('/welcome',actor,owner?`<fieldset class="welcome-options"><legend>¿Por dónde empezamos?</legend>${Object.entries(serviceCatalog).map(([code,s])=>`<label class="welcome-option"><input type="radio" name="service" value="${code}"><span class="service-symbol">${icon(s.icon)}</span><span><strong>${esc(s.name)}</strong><small>${esc(s.description)}</small></span></label>`).join('')}<label class="welcome-option welcome-later"><input type="radio" name="service" value="LATER" checked><span>Explorar primero</span></label></fieldset><p class="welcome-note">Si eliges Wallet, podrás revisar ${inTrial()?'la prueba gratuita':'los planes y sus precios'} antes de activar el servicio.</p><div class="welcome-footer">${button('Continuar')}</div>`:`<div class="welcome-access">${options.length?options.map(([code,s])=>`<div>${icon(s.icon)}<strong>${esc(code==='WALLET'&&cash?'Wallet · Caja':s.name)}</strong><span>Acceso asignado</span></div>`).join(''):'<p>Tu cuenta está lista. El dueño todavía debe asignarte una tarea o activar el servicio correspondiente.</p>'}</div><p class="welcome-note">Tu cédula y contraseña sirven en todos tus módulos.</p><div class="welcome-footer">${button('Entrar a mi espacio')}</div>`)}
+ ${form('/welcome',actor,owner?`<fieldset class="welcome-options"><legend>¿Por dónde empezamos?</legend>${Object.entries(serviceCatalog).map(([code,s])=>`<label class="welcome-option"><input type="radio" name="service" value="${code}"><span class="service-symbol">${icon(s.icon)}</span><span><strong>${esc(s.name)}</strong><small>${esc(s.description)}</small></span></label>`).join('')}<label class="welcome-option welcome-later"><input type="radio" name="service" value="LATER" checked><span>Explorar primero</span></label></fieldset><p class="welcome-note">Si eliges Wallet, podrás revisar la prueba y las condiciones antes de activar el servicio.</p><div class="welcome-footer">${button('Continuar')}</div>`:`<div class="welcome-access">${options.length?options.map(([code,s])=>`<div>${icon(s.icon)}<strong>${esc(code==='WALLET'&&cash?'Wallet · Caja':s.name)}</strong><span>Acceso asignado</span></div>`).join(''):'<p>Tu cuenta está lista. El dueño todavía debe asignarte una tarea o activar el servicio correspondiente.</p>'}</div><p class="welcome-note">Tu cédula y contraseña sirven en todos tus módulos.</p><div class="welcome-footer">${button('Entrar a mi espacio')}</div>`)}
  </section>`;
 }
 export function inactiveServicePage(actor,service) {

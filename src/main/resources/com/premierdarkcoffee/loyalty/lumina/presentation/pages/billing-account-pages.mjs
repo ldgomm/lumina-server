@@ -2,7 +2,7 @@ import { walletDues } from '../../memberships/wallet-balance.mjs';
 import { contractSummary } from './contract-summary.mjs';
 import { randomUUID } from 'node:crypto';
 import { inclusiveEnd } from '../../memberships/orders.mjs';
-import { periodBranchCount, standardIds, inTrial, paidFrom, walletLine } from '../../memberships/trial.mjs';
+import { periodBranchCount, standardIds, trialDate, paidFrom, walletLine } from '../../memberships/trial.mjs';
 import { localDay } from '../../shared/domain.mjs';
 import { badge, button, card, check, displayAmount, esc, form, hidden, input, localLink, number, select, table, textarea } from './components.mjs';
 
@@ -72,8 +72,8 @@ function agencySubscriptionSummary(account, base) {
   const signed=saved?.walletAgreement?.activationOn||saved?.startedOn;
   const plan=signed&&signed<'2027-01-01'?null:saved,agreement=plan?.walletAgreement;
   const state=account.access?.walletSubscriptionState;
-  if(account.today<'2027-01-01' || state==='INACTIVE')return card('Wallet',account.today<'2027-01-01'?
-    '<p><strong>Prueba gratuita hasta el 31 de diciembre de 2026.</strong> El dueño podrá elegir un plan desde enero. Importe de Wallet durante la prueba: $0,00.</p>'+(state==='TRIAL'?'<p>Prueba activa.</p>':state==='INACTIVE'?'<p>Prueba desactivada.</p>':''):
+  if(state==='TRIAL' || state==='INACTIVE')return card('Wallet',state==='TRIAL'?
+    '<p><strong>Primer mes gratuito de Wallet.</strong> El dueño podrá elegir un plan al terminar la prueba. Importe de Wallet durante la prueba: $0,00.</p>'+(state==='TRIAL'?'<p>Prueba activa.</p>':state==='INACTIVE'?'<p>Prueba desactivada.</p>':''):
     '<p>Sin suscripción activa. El dueño puede elegir mensual o anual cuando quiera volver.</p>' + upcomingWalletCharge(account.nextWalletChargeOn, account.nextBranchCharge));
   if (!plan) return card('Wallet', upcomingWalletCharge(account.nextWalletChargeOn, account.nextBranchCharge) || localLink(base+'?view=wallet','Ver el estado de Wallet'));
   const total = membership.branchMonthlyMinor ?? plan.feeMinor;
@@ -133,11 +133,11 @@ function ownerBalance(account, base, view) {
 function ownerWallet(account, options) {
   const today = account.today, membership = account.membership, plan = membership?.plan;
   const action = (text, path = '/plans/wallet') => localLink(path, text);
-  if (inTrial(today)) {
+  if (options.trial || account.access?.walletSubscriptionState==='TRIAL') {
     const enabled = options.trial?.enabled ?? (account.access?.walletSubscriptionState === 'TRIAL');
-    return card('Wallet', `<p><strong>Prueba gratuita hasta el 31 de diciembre de 2026.</strong></p><p>${enabled ? 'Tu prueba está activa.' : 'Puedes activarla cuando quieras.'} Desde el 1 de enero tú decides si contratas un plan.</p>${action(enabled ? 'Gestionar mi prueba' : 'Ver la prueba gratuita')}`);
+    return card('Wallet', `<p><strong>Primer mes de Wallet gratis.</strong></p><p>${enabled ? 'Tu prueba está activa.' : 'Puedes activarla cuando quieras.'} ${options.trial?.lastDay?'Último día gratuito: '+esc(trialDate(options.trial.lastDay))+'. ':''}Al terminar decides si contratas un plan.</p>${action(enabled ? 'Gestionar mi prueba' : 'Ver la prueba gratuita')}`);
   }
-  const walletContracts = (options.contracts || []).filter(c => !c.cancelled_at && (c.consent_on || c.accepted_on || '') >= paidFrom && walletLine(c));
+  const walletContracts = (options.contracts || []).filter(c => !c.cancelled_at && (c.consent_on || c.rolling_wallet || (c.accepted_on || '')>=paidFrom) && walletLine(c));
   const current = walletContracts.find(c => c.starts_on <= today && today < c.ends_before);
   const next = walletContracts.filter(c => c.starts_on > today).sort((a,b) => a.starts_on.localeCompare(b.starts_on))[0];
   const nextCharge = Object.hasOwn(account, 'nextWalletChargeOn') ? account.nextWalletChargeOn : membership?.nextChargeOn;

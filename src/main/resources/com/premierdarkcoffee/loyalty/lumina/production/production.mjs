@@ -1,3 +1,4 @@
+import { decemberVideoDay, promoUnits, socialVideo, videoPromotionOpen, videoTerms, videoUnitMinor } from '../campaigns/december-video.mjs';
 import { checkRevision } from '../shared/revision.mjs';
 import { requestBusinessSql } from '../businesses/operation-state.mjs';
 import { requireOperating } from '../businesses/control.mjs';
@@ -9,7 +10,7 @@ import { canRequest, platformTargets, requestAccessSql } from '../access/content
 import { can, requireAccess, requireAgency, requireOwner, requireBusinessActor } from '../access/accounts.mjs';
 import { inTrial, trialMessage, walletOnly, walletLine } from '../memberships/trial.mjs';
 import { checkCapacity, getPlan } from '../memberships/billing.mjs';
-import { channels, areas, choice, event, formats, httpsUrl, integer, isId, localInstant, now, requireThat, socialChannels, text, uuid } from '../shared/domain.mjs';
+import { channels, areas, choice, event, formats, httpsUrl, integer, isId, dateOnly, localDay, localInstant, now, requireThat, socialChannels, text, uuid } from '../shared/domain.mjs';
 
 const productionStates = ['APPROVED','SCHEDULED','PRODUCTION'];
 const finalStates = ['DELIVERED','CANCELLED'];
@@ -27,18 +28,21 @@ export function visibleRequests(db, actor, companyId, channel, page = 0, {q='',s
   const counts=Object.fromEntries(Object.entries(stage).map(([key,sql])=>[key,db.get(`SELECT count(*) n ${base} AND ${sql} AND (?='' OR r.channel=?) AND (?='' OR instr(lower(r.title||' '||r.brief),lower(?))>0)`,companyId,...policy.params,area||'',area||'',q,q).n]));
   const total=db.get(`SELECT count(*) n ${base} AND ${filter} AND ${stage[view]}`,companyId,...policy.params,...values).n;
   const currentPage=Math.min(page,Math.max(0,Math.ceil(total/30)-1));
-  const rows=db.all(`SELECT r.*,${requestBusinessSql},${requestProgressSql}
+  const rows=db.all(`SELECT r.*,${promoUnits} AS quantity,${requestBusinessSql},${requestProgressSql}
     FROM requests r WHERE r.company_id=? AND ${policy.sql} AND ${filter} AND ${stage[view]}
     ORDER BY r.created_at DESC,r.id LIMIT 31 OFFSET ?`,companyId,...policy.params,...values,currentPage*30);
   return {rows:rows.slice(0,30).map(row=>({...row,platforms:platformTargets(db,row)})),more:rows.length>30,total,counts,page:currentPage};
 }
 export function requestCounts(db, actor, companyId) {
   const policy=requestAccessSql(actor);
-  return db.all(`SELECT channel,type,status,count(*) AS count,sum(quantity) AS pieces FROM requests r WHERE company_id=? AND ${policy.sql} GROUP BY channel,type,status`,companyId,...policy.params);
+  return db.all(`SELECT channel,type,status,count(*) AS count,sum(${promoUnits}) AS pieces FROM requests r WHERE company_id=? AND ${policy.sql} GROUP BY channel,type,status`,companyId,...policy.params);
 }
 export function getRequest(db, actor, companyId, id) {
-  const request=db.get(`SELECT r.*,${requestBusinessSql} FROM requests r WHERE company_id=? AND id=?`,companyId,id||'');
-  if(request)request.platforms=platformTargets(db,request);
+  const request=db.get(`SELECT r.*,${promoUnits} AS quantity,${requestBusinessSql} FROM requests r WHERE company_id=? AND id=?`,companyId,id||'');
+  if(request){
+    request.platforms=platformTargets(db,request);
+    request.videoOrder=db.get('SELECT production_on,units FROM december_video_orders WHERE request_id=?',request.id);
+  }
   requireThat(request && canRequest(actor,request),'Solicitud no encontrada.',404);
   return request;
 }
@@ -46,25 +50,33 @@ export function createRequest(db, actor, company, data) {
   requireOperating(db,company.id);
   requireBusinessActor(actor,company);
   const type = choice(data.type,['CONTENT','QUOTE','VISIT','COURTESY','PLAN'],'tipo de solicitud');
-  if (['COURTESY','PLAN'].includes(type)) requireOwner(actor);
+  if(type==='COURTESY'){
+    requireOwner(actor);
+    const old=db.get("SELECT id FROM requests WHERE company_id=? AND id=? AND type='COURTESY'",company.id,data.request_key||'');
+    if(old)return old.id;
+    requireThat(false,'El video de bienvenida ya no está disponible. Consulta las promociones de Contenido.',409);
+  }
+  const campaign=data.campaign==='DECEMBER_VIDEO';
+  if(type==='PLAN' || campaign)requireOwner(actor);
   if (type === 'QUOTE') requireThat(actor.kind !== 'COLLABORATOR','Solo el dueño puede solicitar cotizaciones.',403);
   const original=type==='PLAN'?'GENERAL':choice(data.channel,Object.keys(channels),'área');
   const channel=socialChannels.includes(original)?'SOCIAL':original;
-  if(type!=='COURTESY') {
+  if(!campaign) {
     if(Object.hasOwn(areas,channel))requireService(db,company.id,channel);
     if(socialChannels.includes(original))requireAccess(actor,original,'REQUEST');
     requireAccess(actor,channel,'REQUEST');
   }
   const service = type === 'PLAN' ? 'PLAN' : choice(data.service,formats[channel],'servicio del canal');
-  if(type==='COURTESY')requireThat(channel==='SOCIAL' && ['VIDEO','REEL','SHORT'].includes(service),
-    'Elige un formato de video para la cortesía.');
+  if(campaign)requireThat(type==='CONTENT' && socialVideo(channel,service),'La promoción se aplica a solicitudes de videos para redes.');
+  const productionOn=campaign?dateOnly(data.production_on,'fecha de realización'):null;
+  if(campaign)requireThat(decemberVideoDay(productionOn),'Selecciona un día del 1 al 31 de diciembre de 2026.');
   if (type === 'VISIT') requireThat(channel==='SOCIAL','Elige un canal de video para la visita.');
   const plan = type === 'PLAN' ? getPlan(db,data.plan) : null;
   requireThat(!plan || plan.published,'El plan ya no se ofrece.',409);
-  if(plan && inTrial() && walletLine(plan))requireThat(false,walletOnly(plan)?trialMessage:'Elige los otros servicios desde Paquetes y servicios. Wallet está en prueba gratuita.',409);
+  if(plan && inTrial(db,company.id) && walletLine(plan))requireThat(false,walletOnly(plan)?trialMessage:'Elige los otros servicios desde Paquetes y servicios. Wallet está en prueba gratuita.',409);
   requireThat(!plan?.campaign,'Solicita la promoción desde Paquetes y servicios para revisar sus condiciones.',409);
-  const quantity = ['COURTESY','PLAN','VISIT'].includes(type) ? 1 :
-    integer(data.quantity,'cantidad',{ min:1,max:100 });
+  const quantity = ['PLAN','VISIT'].includes(type) ? 1 :
+    integer(data.quantity,'cantidad',{min:1,max:campaign?Math.floor(Number.MAX_SAFE_INTEGER/videoUnitMinor):100});
   const title = plan ? `Contratar ${plan.name}` : text(data.title,'título',2,150);
   const brief = text(data.brief || '', 'indicaciones',0,4000);
   const phone=requestPhone(data,company);
@@ -78,25 +90,22 @@ export function createRequest(db, actor, company, data) {
     if (existing) {
       const expected = {company_id:company.id,owner_id:actor.id,type,channel,service,quantity,title,brief,
         contact_phone:phone,requested_at:preferred,plan_id:plan?.id ?? null};
-      requireThat(Object.entries(expected).every(([key,value])=>existing[key]===value),
+      const prior=db.get('SELECT production_on,units FROM december_video_orders WHERE request_id=?',requestKey);
+      if(prior)existing.quantity=prior.units;
+      requireThat((prior?.production_on??null)===productionOn && Object.entries(expected).every(([key,value])=>existing[key]===value),
         'Este formulario ya fue enviado. Abre una nueva solicitud para pedir otro trabajo.',409);
       return existing.id;
     }
-    if (type === 'COURTESY') {
-      const prior=db.get("SELECT id,status,revision FROM requests WHERE company_id=? AND type='COURTESY'",company.id);
-      if(prior) {
-        if(prior.status==='CANCELLED' && data.courtesy_revision===String(prior.revision)) {
-          db.run("UPDATE requests SET title=?,brief=?,contact_phone=?,status='NEW',revision=revision+1 WHERE id=?",title,brief,phone,prior.id);
-          event(db,actor,company.id,'REQUEST',prior.id,'CORTESIA_SOLICITADA_DE_NUEVO',title,channel);
-        }
-        return prior.id;
-      }
-      requireThat(!db.get('SELECT company_id FROM courtesy_deliveries WHERE company_id=?',company.id),
-        'Lúmina ya registró la entrega de tu video de cortesía.',409);
-    }
+    if(campaign)requireThat(videoPromotionOpen() && productionOn>=localDay(),'La fecha solicitada para la promoción ya pasó.',409);
     const id = requestKey;
     db.run(`INSERT INTO requests(id,company_id,owner_id,type,channel,service,quantity,title,brief,status,plan_id,requested_at,created_at,contact_phone)
-      VALUES(?,?,?,?,?,?,?,?,?,'NEW',?,?,?,?)`,id,company.id,actor.id,type,channel,service,quantity,title,brief,plan?.id ?? null,preferred,now(),phone);
+      VALUES(?,?,?,?,?,?,?,?,?,'NEW',?,?,?,?)`,id,company.id,actor.id,type,channel,service,Math.min(quantity,100),title,brief,plan?.id ?? null,preferred,now(),phone);
+    if(campaign){
+      db.run('INSERT INTO december_video_orders(request_id,production_on,units) VALUES(?,?,?)',id,productionOn,quantity);
+      db.run("INSERT INTO quotes(id,company_id,request_id,revision,amount_minor,terms,status,created_at) VALUES(?,?,?,1,?,?,'OFFERED',?)",
+        uuid(),company.id,id,quantity*videoUnitMinor,videoTerms,now());
+      db.run("UPDATE requests SET status='QUOTED' WHERE id=?",id);
+    }
     event(db,actor,company.id,'REQUEST',id,'SOLICITUD_RECIBIDA',title,channel);
     return id;
   });
@@ -114,7 +123,7 @@ export function updateRequest(db, actor, company, request, data) {
   const note = text(data.notes || '','observaciones',target === 'CANCELLED' ? 5 : 0,1000);
   requireThat(allowed[request.status].includes(target),'Ese cambio de estado no está disponible.',409);
   if (target === 'APPROVED') requireThat(company.approved,'Verifica primero el negocio.',409);
-  if (target === 'NEW') requireThat(request.type === 'COURTESY','Solo la cortesía puede reabrirse desde aquí.',409);
+  requireThat(target!=='NEW','La solicitud está cerrada. Abre una nueva para pedir otro trabajo.',409);
   if (request.type === 'PLAN' && target === 'APPROVED') {
     requireThat(getPlan(db,request.plan_id).price_minor !== null,'Envía una cotización para este plan a medida.',409);
   }
@@ -186,6 +195,7 @@ export function addPiece(db, actor, company, request, data) {
   db.transaction(() => {
     const existing = db.get("SELECT count(*) AS total FROM pieces WHERE request_id=? AND status<>'CANCELLED'",request.id).total;
     requireThat(existing < request.quantity,'Ya se crearon todos los entregables solicitados.',409);
+    requireThat(!request.videoOrder || !contract,'Los videos de la promoción se gestionan por separado de los cupos de un plan.',409);
     if (contract) checkCapacity(db,company.id,contract,service);
     const id = uuid();
     db.run(`INSERT INTO pieces(id,company_id,request_id,contract_id,title,service,status,observations,created_at)
@@ -207,10 +217,14 @@ export function editPiece(db, actor, company, request, piece, data) {
   requireThat(String(piece.revision) === data.revision,'El entregable cambió. Recarga el formulario.',409);
   const states = piece.status === 'APPROVED' ? ['APPROVED','DELIVERED','CANCELLED'] : ['PRODUCTION','REVIEW','CANCELLED'];
   const status = choice(data.status,states,'estado de la pieza');
-  const recorded = localInstant(data.recorded,'fecha de grabación',true);
+  const recorded = data.recorded===undefined ? piece.recorded_at : localInstant(data.recorded,'fecha de realización',true);
   requireThat(!recorded || recorded <= now(),'La grabación registrada no puede estar en el futuro.');
   const observations = text(data.notes || '', 'observaciones',status === 'CANCELLED' ? 5 : 0,2000);
   if (status === 'DELIVERED') {
+    if(socialVideo(request.channel,piece.service) && request.type!=='COURTESY'){
+      if(request.videoOrder || localDay()>='2026-12-01')requireThat(recorded,'Indica la fecha de realización del video antes de entregarlo.');
+      if(request.videoOrder)requireThat(decemberVideoDay(localDay(new Date(recorded))),'Esta propuesta cubre videos realizados en diciembre de 2026. Para otra fecha, acuerda una nueva propuesta con el negocio.',409);
+    }
     requireThat(piece.status === 'APPROVED','El cliente debe aprobar la pieza antes de entregarla.',409);
   }
   db.transaction(() => {
@@ -218,6 +232,10 @@ export function editPiece(db, actor, company, request, piece, data) {
       status,recorded,observations,piece.id);
     event(db,actor,company.id,'REQUEST',request.id,'PIEZA_' + status,piece.title,request.channel);
     if (status === 'DELIVERED') {
+      if(recorded && socialVideo(request.channel,piece.service) && request.type!=='COURTESY'){
+        const day=localDay(new Date(recorded));
+        if(decemberVideoDay(day))db.run('INSERT INTO december_video_deliveries(piece_id,produced_on,unit_minor) VALUES(?,?,?)',piece.id,day,videoUnitMinor);
+      }
       const done = db.get("SELECT count(*) AS total FROM pieces WHERE request_id=? AND status='DELIVERED'",request.id).total;
       if (done === request.quantity) db.run("UPDATE requests SET status='DELIVERED',revision=revision+1 WHERE id=?",request.id);
     }

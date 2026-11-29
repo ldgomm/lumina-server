@@ -7,7 +7,7 @@ export const publicBrand = (compact = false) => `<a class="home-brand" href="/" 
 
 const stories={
   login:['TU ESPACIO EN LÚMINA','Las ideas crecen.','El trabajo fluye.','Contenido, proyectos y clientes que vuelven. Todo lo que tienes en marcha, desde tu cuenta.'],
-  register:['EMPECEMOS POR TU NEGOCIO','Una buena idea.','Un nuevo comienzo.','Tu primer video de cortesía te espera. Después eliges los servicios que necesita tu negocio.'],
+  register:['EMPECEMOS POR TU NEGOCIO','Una buena idea.','Un nuevo comienzo.','Elige los servicios que necesita tu negocio. El primer mes de Wallet es gratis desde que lo activas.'],
   activate:['PARTE DEL MISMO EQUIPO','Tu trabajo importa.','Tu espacio también.','Una cuenta personal para las tareas que te asignó tu negocio, con acceso a sus servicios.'],
   legacy:['EL MISMO ESPACIO, TU NUEVO ACCESO','Tus proyectos siguen.','Tu cuenta también.','Actualiza tu forma de ingresar y continúa con el trabajo que ya tienes en Lúmina.'],
   setup:['LÚMINA DIGITAL / AGENCIA','Aquí empiezan','las buenas ideas.','Un espacio para acompañar a tus negocios, coordinar proyectos y dar seguimiento a cada entrega.'],

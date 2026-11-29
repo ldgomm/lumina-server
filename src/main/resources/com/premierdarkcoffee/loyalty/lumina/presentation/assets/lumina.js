@@ -209,3 +209,13 @@ for(const form of document.querySelectorAll('form.courtesy-display')) {
     }
   });
 }
+
+for(const field of document.querySelectorAll('[data-video-quantity]')){
+  const total=field.form.querySelector('[data-video-total]');
+  const update=()=>{
+    const n=field.valueAsNumber;
+    total.textContent=Number.isSafeInteger(n)&&n>0?n+' × $10 = '+new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'}).format(n*10):'Cada video cuesta $10.';
+  };
+  field.addEventListener('input',update);
+  update();
+}

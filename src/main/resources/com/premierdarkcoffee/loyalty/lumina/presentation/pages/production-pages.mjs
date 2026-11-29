@@ -17,12 +17,6 @@ export function companiesPage(companies, q) {
 }
 export function requestForm(actor,url,courtesy = false,selected='',onlySocial=false,values={}) {
   if (actor.kind==='AGENCY') return '';
-  if(courtesy && actor.kind!=='OWNER')return '';
-  if (courtesy) return form(url('/requests'),actor,`
-    ${hidden('request_key',values.request_key||uuid())}${values.courtesy_revision?hidden('courtesy_revision',values.courtesy_revision):''}${hidden('type','COURTESY')}${hidden('channel','SOCIAL')}${hidden('service','VIDEO')}
-    ${input('title','¿Qué quieres mostrar en tu video?','text','required minlength="2" maxlength="150"',values.title||'')}
-    ${textarea('brief','Cuéntanos tu idea','maxlength="4000" rows="3"',values.brief||'')}${contactField(values.phone)}
-    ${button('Solicitar mi video gratis')}`);
   if(onlySocial)return composer(actor,url,{area:'SOCIAL',onlySocial:true,values});
   return Object.hasOwn(areas,selected)?composer(actor,url,{area:selected,values}):serviceChoices(actor,url);
 }

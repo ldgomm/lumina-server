@@ -14,7 +14,7 @@ export function courtesyState(db,companyId,accountId=null) {
 
 export function setCourtesyDisplay(db,actor,compact) {
   requireOwner(actor);
-  requireThat(['0','1'].includes(compact),'Elige cómo mostrar tu video de cortesía.');
+  requireThat(['0','1'].includes(compact),'Elige cómo mostrar la promoción de videos.');
   if(compact==='1')db.run('INSERT INTO courtesy_display(account_id) VALUES(?) ON CONFLICT DO NOTHING',actor.id);
   else db.run('DELETE FROM courtesy_display WHERE account_id=?',actor.id);
   return compact==='1';
@@ -26,6 +26,7 @@ export function markCourtesyDelivered(db,actor,company,data) {
     requireOperating(db,company.id);
     const {request,status}=courtesyState(db,company.id);
     if(status==='delivered')return;
+    requireThat(request && status==='requested','La cortesía terminó. Solo se pueden entregar solicitudes anteriores pendientes.',409);
     requireThat(data.confirm==='yes','Confirma que el negocio ya recibió el video.');
     requireThat(data.request_id===(request?.id||'') && data.revision===String(request?.revision||0),
       'La solicitud cambió. Revisa el estado actual antes de confirmar la entrega.',409);

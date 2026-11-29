@@ -81,7 +81,11 @@ class ProductionTests(unittest.TestCase):
                 self.assertEqual(db.execute('SELECT count(*) FROM video_comment_moments').fetchone(),(0,))
 
     def test_config_requires_explicit_private_data_and_origins(self):
-        self.assertEqual(p.load_config(self.config)['native'],self.n)
+        # Model the installed source separately from the fictional production data.
+        with patch.object(p,'ROOT',self.root/'source'):
+            self.assertEqual(p.load_config(self.config)['native'],self.n)
+        with patch.object(p,'ROOT',self.root),self.assertRaisesRegex(p.Blocked,'PRODUCTION_PATH_INSIDE_SOURCE'):
+            p.load_config(self.config)
     def test_public_config_is_rejected(self):
         self.config.chmod(0o644)
         with self.assertRaises(p.Blocked):p.load_config(self.config)

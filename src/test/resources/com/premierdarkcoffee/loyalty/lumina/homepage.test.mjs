@@ -11,13 +11,14 @@ const retired=/WhatsApp Business|asistentes con IA|Business e IA|href="\/coming-
 const snapshot=db=>Object.fromEntries(['accounts','companies','company_services','contracts','requests','sessions','audit'].map(name=>[name,db.all('SELECT * FROM '+name)]));
 
 test('public homepage presents the five services without login or account creation',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-05T15:00:00Z')});
  const w=await portal(t),before=snapshot(w.db),response=await w.session().get('/');
  assert.equal(response.status,200);assert.equal(response.location,null);assert.match(response.body,/<title>Lúmina Digital/);
  assert.equal((response.body.match(/<h1\b/g)||[]).length,1);
  for(const id of ['content','web','maps','brand','loyalty'])assert.match(response.body,new RegExp('id="service-'+id+'"'));
  assert.match(response.body,/href="\/login"/);assert.match(response.body,/href="\/register"/);
- assert.match(response.body,/<a\b[^>]*href="\/register"[^>]*>\s*Pedir mi video gratis/);
- assert.match(response.body,/video de cortesía por negocio/i);assert.match(response.body,/sin contratar un plan de Contenido/i);
+ assert.match(response.body,/<a\b[^>]*href="\/register"[^>]*>\s*Pedir videos de diciembre/);
+ assert.match(response.body,/\$10 por video/);assert.doesNotMatch(response.body,/video de cortesía|video gratis/i);
  assert.doesNotMatch(response.body,/name="password"|method="post"|lumina-csrf|Configurar la agencia/);assert.doesNotMatch(response.body,retired);
  assert.deepEqual(snapshot(w.db),before);assert.equal(response.headers.get('set-cookie'),null);
 });

@@ -748,9 +748,11 @@ def main(argv=None):
     parser.add_argument('--configure-stable-https', action='store_true')
     parser.add_argument('--renew-test-url', action='store_true')
     parser.add_argument('--origin-script', type=Path)
-    parser.add_argument('--output-dir', type=Path, default=Path.home() / 'Downloads')
+    parser.add_argument('--output-dir', type=Path)
     args = parser.parse_args(argv)
     root = args.project.expanduser().resolve()
+    if args.output_dir is None:
+        args.output_dir=root/'.local-staging'/'reports'
     report = {'status': 'HTTPS_SETUP_FAILED', 'device_test': 'PENDING'}
     lock = root / '.loyalty-wallet.lock'
     owned = False

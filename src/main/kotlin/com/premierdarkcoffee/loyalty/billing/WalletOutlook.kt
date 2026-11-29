@@ -23,7 +23,7 @@ private fun outlookLine(name:String,start:LocalDate,end:LocalDate,months:Int,uni
         "branchCount" to branches,"branchNames" to branchNames,"walletMinor" to wallet,"otherMinor" to other)
 
 internal fun CommercialService.forecast(c:java.sql.Connection,tenant:String,day:LocalDate):JsonObject {
-    val month=maxOf(day.withDayOfMonth(1),WALLET_PROMOTION_END)
+    val month=day.withDayOfMonth(1)
     val cut=month.plusMonths(1)
     val roster=c.rows("SELECT b.name,(b.created_at AT TIME ZONE t.timezone) AS opened FROM branches b JOIN tenants t ON t.id=b.tenant_id WHERE b.tenant_id=? ORDER BY b.created_at,b.id",tenant) {
         it.getString(1) to it.getTimestamp(2).toLocalDateTime()
@@ -69,7 +69,7 @@ internal fun CommercialService.forecast(c:java.sql.Connection,tenant:String,day:
         tenant,Date.valueOf(month),Date.valueOf(cut)){it.getDate(1).toLocalDate() to json.decodeFromString<MembershipPlan>(it.getString(2))}.forEach { (s,p)->native[s]=p }
     for((start,old) in native) {
         val agreement=old.walletAgreement?:continue
-        if(billingDate(agreement.activationOn)<WALLET_PROMOTION_END)continue
+        if(!agreement.authorizesPayment())continue
         val branches=walletPeriodBranches(c,tenant,agreement,start)
         val end=walletPeriodEnd(start,old.intervalMonths)
         val amount=periodFee(Math.multiplyExact(old.feeMinor,branches.toLong()),start,end,old.intervalMonths)
@@ -82,7 +82,7 @@ internal fun CommercialService.forecast(c:java.sql.Connection,tenant:String,day:
     val history=roster.groupingBy { (_,opened) ->
         if(opened.toLocalTime()==java.time.LocalTime.MIDNIGHT)opened.toLocalDate() else opened.toLocalDate().plusDays(1)
     }.eachCount().map { (effective,count)->obj("on" to effective,"count" to count) }
-    val legacyActive=legacy!=null && legacy.first.walletAgreement?.activationOn?.let(::billingDate)?.let{it in WALLET_PROMOTION_END..day}==true &&
+    val legacyActive=legacy!=null && legacy.first.walletAgreement?.let{it.authorizesPayment() && billingDate(it.activationOn)<=day}==true &&
         (transfer==null || day<transfer) && (legacy.first.recurring || legacy.first.walletEndsOn?.let(::billingDate)?.let{day<it}==true)
     return obj("branchHistory" to history,"legacyActive" to legacyActive,"cut" to cut,"due" to cut.withDayOfMonth(15),"revision" to revision,"branches" to roster.size,"lines" to lines)
 }
@@ -116,9 +116,9 @@ internal fun CommercialService.captureCut(c:java.sql.Connection,tenant:String,da
 fun CommercialService.walletOutlook(tenant:String, requested:String?=null):JsonObject = db.tx { c ->
     c.exec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
     val day=today(c,tenant)
-    val upcoming=nextCalendarCut(maxOf(day,WALLET_PROMOTION_END))
+    val upcoming=nextCalendarCut(day)
     val cut=requested?.let(::billingDate)?:upcoming
-    need(cut.dayOfMonth==1 && cut>=WALLET_PROMOTION_END.plusMonths(1) && cut<=upcoming,"INVALID_CUT","Selecciona un corte disponible.")
+    need(cut.dayOfMonth==1 && cut>=LocalDate.of(2026,12,1) && cut<=upcoming,"INVALID_CUT","Selecciona un corte disponible.")
     val live=cut==upcoming
     val prior=if(!live)c.one("SELECT lines::text,observed_on FROM wallet_cut_previews WHERE tenant_id=? AND cut_on=?",tenant,Date.valueOf(cut)){
         json.parseToJsonElement(it.getString(1)).jsonArray to it.getDate(2).toLocalDate()

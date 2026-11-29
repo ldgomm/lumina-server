@@ -1,3 +1,4 @@
+import { decemberPackagePrice, decemberVideoDay, socialVideo, videoTerms, videoUnitMinor } from '../campaigns/december-video.mjs';
 import { checkRevision } from '../shared/revision.mjs';
 import { attachCampaign, offerAvailable } from '../campaigns/season.mjs';
 import { checkSelection } from './coverage.mjs';
@@ -7,10 +8,11 @@ import { normalizeOffer } from './offers.mjs';
 import { requireAgency, requireOwner } from '../access/accounts.mjs';
 import { choice, dateOnly, event, integer, localDay, priceFromInput, nextMonth, now, requireThat, services, text, uuid } from '../shared/domain.mjs';
 
-export function listPlans(db, includeHidden = false) {
+export function listPlans(db, includeHidden = false, company = null) {
   const plans=db.all('SELECT p.*,coalesce(b.months,1) months,b.other_minor FROM plans p LEFT JOIN plan_billing b ON b.plan_id=p.id WHERE (published=1 OR ?=1) AND NOT EXISTS(SELECT 1 FROM wallet_trial_variants v WHERE v.plan_id=p.id) ORDER BY term,name,created_at DESC', Number(includeHidden))
     .map(plan => ({ ...attachCampaign(db,plan), items: db.all('SELECT service,quantity FROM plan_items WHERE plan_id=? ORDER BY service',plan.id) })).filter(plan=>includeHidden||offerAvailable(plan)).filter(p=>!standardIds.includes(p.id));
-  if(includeHidden || inTrial())return plans;
+  if(includeHidden)return plans;
+  if(inTrial(db,company))return plans.map(plan=>trialOffer(plan,true)).filter(Boolean);
   return [...plans.filter(p=>!standardFor(p)),...standards];
 }
 export function getPlan(db, id) {
@@ -24,19 +26,20 @@ export function getPlan(db, id) {
 }
 // Store the exact items and price to which the owner agreed. A trial bundle grants
 // the other services only. Wallet can subsequently be paused or resumed independently.
-export function purchasePlan(db,plan) {
+export function purchasePlan(db,plan,company) {
+  const free=inTrial(db,company);
   const standard=standardFor(plan);
   if(standard){
     plan=standard;
-    requireThat(!inTrial(),'Wallet está en prueba gratuita.',409);
+    requireThat(!free,'Wallet está en prueba gratuita.',409);
     db.run("INSERT OR IGNORE INTO plans(id,name,term,price_minor,wallet,description,created_at) VALUES(?,?,'MONTHLY',?,'INCLUDED',?,?)",plan.id,plan.name,plan.price_minor,plan.description,now());
     db.run("INSERT OR IGNORE INTO plan_items(plan_id,service,quantity) VALUES(?,'WALLET',1)",plan.id);
     db.run('INSERT OR IGNORE INTO plan_billing VALUES(?,?,NULL)',plan.id,plan.months);
     return plan;
   }
-  if(!inTrial()||!walletLine(plan))return plan;
-  const offer=trialOffer(plan);
-  requireThat(offer,'Wallet es gratis hasta el 31 de diciembre. Activa la prueba desde Mi suscripción de Wallet.',409);
+  if(!free||!walletLine(plan))return plan;
+  const offer=trialOffer(plan,free);
+  requireThat(offer,'Tu primer mes de Wallet es gratis. Activa la prueba desde Mi suscripción de Wallet.',409);
   let variant=db.get('SELECT plan_id FROM wallet_trial_variants WHERE source_id=?',plan.id);
   if(!variant){
     const id=uuid();
@@ -89,10 +92,10 @@ export function hidePlan(db, actor, id) {
 }
 export function contractsFor(db, companyId, {walletSince=null}={}) {
   const walletFilter=walletSince?`AND c.cancelled_at IS NULL AND c.ends_before>?
-    AND coalesce(ws.consent_on,date(o.accepted_at,'-5 hours'),'')>=?
+    AND (ws.consent_on IS NOT NULL OR o.rolling_wallet=1 OR date(o.accepted_at,'-5 hours')>=?)
     AND (p.wallet IN ('INCLUDED','GIFT') OR EXISTS(SELECT 1 FROM plan_items i WHERE i.plan_id=p.id AND i.service='WALLET'))`:'';
   const params=walletSince?[companyId,walletSince,paidFrom]:[companyId];
-  return db.all(`SELECT c.*,ws.consent_on,ws.other_minor,b.other_minor AS catalog_other_minor,ws.initial_branches,ws.starts_on AS schedule_start,date(o.accepted_at,'-5 hours') AS accepted_on,ws.ends_before AS stop_on,ws.amount_minor AS monthly_minor,p.name,p.term,p.wallet,coalesce(b.months,1) months,s.year AS campaign_year,s.base_plan_id FROM contracts c JOIN plans p ON p.id=c.plan_id LEFT JOIN package_order_lines l ON l.id=c.order_line_id LEFT JOIN package_orders o ON o.id=l.order_id LEFT JOIN wallet_schedules ws ON ws.id=c.schedule_id AND ws.company_id=c.company_id LEFT JOIN plan_billing b ON b.plan_id=p.id LEFT JOIN seasonal_offers s ON s.plan_id=p.id
+  return db.all(`SELECT c.*,o.rolling_wallet,ws.consent_on,ws.other_minor,b.other_minor AS catalog_other_minor,ws.initial_branches,ws.starts_on AS schedule_start,date(o.accepted_at,'-5 hours') AS accepted_on,ws.ends_before AS stop_on,ws.amount_minor AS monthly_minor,p.name,p.term,p.wallet,coalesce(b.months,1) months,s.year AS campaign_year,s.base_plan_id FROM contracts c JOIN plans p ON p.id=c.plan_id LEFT JOIN package_order_lines l ON l.id=c.order_line_id LEFT JOIN package_orders o ON o.id=l.order_id LEFT JOIN wallet_schedules ws ON ws.id=c.schedule_id AND ws.company_id=c.company_id LEFT JOIN plan_billing b ON b.plan_id=p.id LEFT JOIN seasonal_offers s ON s.plan_id=p.id
     WHERE c.company_id=? ${walletFilter} ORDER BY starts_on DESC,created_at DESC`,...params).map(contract => ({
     ...contract,
     items: db.all(`SELECT i.service,i.quantity * ? AS quantity,
@@ -124,6 +127,9 @@ export function activateContract(db, actor, company, data) {
     } else {
       requireThat(plan.published,'Selecciona un plan publicado.',409);
     }
+    const seasonal=decemberPackagePrice(plan,startsOn);
+    if(seasonal!==null && origin)requireThat(amount===seasonal,'Actualiza la propuesta al precio de diciembre antes de activar el acuerdo.',409);
+    amount=seasonal??amount;
     requireThat(amount !== null,'Registra el monto acordado.');
     checkSelection(db,{company_id:company.id,start_when:'TODAY'},[{...plan,units:1,starts_on:startsOn,ends_before:endsBefore,campaign:true}]);
     const overlap = db.get(`SELECT id FROM contracts WHERE company_id=? AND plan_id=? AND cancelled_at IS NULL
@@ -169,9 +175,13 @@ export function currentQuote(db, companyId, requestId) {
 export function offerQuote(db, actor, company, request, input) {
   requireAgency(actor);
   checkRevision(request,input);
-  requireThat(request.type !== 'COURTESY','El video de bienvenida es de cortesía.',409);
-  const amount = priceFromInput(input.amount);
-  const terms = text(input.terms,'condiciones de la cotización',5,4000);
+  requireThat(request.type !== 'COURTESY','Esta entrega corresponde a una cortesía ya acordada.',409);
+  const scheduled=request.videoOrder?.production_on || (socialVideo(request.channel,request.service) && input.production_on?dateOnly(input.production_on,'fecha de realización'):null);
+  if(socialVideo(request.channel,request.service) && localDay()>='2026-12-01')requireThat(scheduled,'Indica la fecha de realización para calcular el precio de los videos.');
+  const promo=decemberVideoDay(scheduled);
+  const amount=promo?request.quantity*videoUnitMinor:priceFromInput(input.amount);
+  const scope=text(input.terms,'condiciones de la cotización',5,4000);
+  const terms=promo?scope+'\n'+scheduled+' · '+videoTerms:scope;
   db.transaction(() => {
     requireThat(['NEW','REVIEW','QUOTED'].includes(request.status), 'La solicitud ya tiene otro estado.',409);
     const previous = currentQuote(db,company.id,request.id);

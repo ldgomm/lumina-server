@@ -1,3 +1,4 @@
+import { mock } from 'node:test';
 // Real presentation scripts in a DOM with fictional HTTP fixtures, not visual browser QA.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -13,6 +14,7 @@ function dom(html,scripts=['lumina.js','requests.js','packages.js']){
  cleanups.push(()=>w.close());return w;
 }
 try{
+ mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-05T15:00:00Z')});
  const world=await portal(t),admin=await agency(world),{client}=await owner(world,'Negocio ficticio','1');
  const home=dom((await client.get('/home')).body),gift=home.document.querySelector('.courtesy-notice');
  const toggle=gift.querySelector('.courtesy-toggle'),claim=gift.querySelector('.courtesy-action');
@@ -23,16 +25,16 @@ try{
  home.fetch=async(_url,options)=>{writes++;assert.equal(options.body.get('compact'),'1');return new Promise(resolve=>{finishSave=resolve;});};
  assert.equal(toggle.getAttribute('aria-expanded'),'true');toggle.click();toggle.click();
  assert.equal(writes,1);assert.equal(gift.dataset.compact,'true');assert.equal(details.hidden,true);
- assert.equal(claim.textContent,'Solicitar mi video');assert.equal(claim.getAttribute('href'),'/courtesy');
+ assert.equal(claim.textContent,'Solicitar videos');assert.equal(claim.getAttribute('href'),'/december-videos');
  finishSave({ok:true,json:async()=>({compact:true})});await new Promise(resolve=>setImmediate(resolve));
  home.fetch=async(_url,options)=>({ok:true,json:async()=>({compact:options.body.get('compact')==='1'})});
- assert.match(gift.querySelector('.courtesy-summary').textContent,/gratis/i);await changeGift();assert.equal(toggle.getAttribute('aria-expanded'),'true');
+ assert.match(gift.querySelector('.courtesy-summary').textContent,/Videos a \$10/);await changeGift();assert.equal(toggle.getAttribute('aria-expanded'),'true');
  home.fetch=async()=>({ok:false});await changeGift();
  assert.equal(gift.dataset.compact,'false');assert.equal(details.hidden,false);assert.equal(toggle.hasAttribute('aria-disabled'),false);assert.match(gift.querySelector('[role=status]').textContent,/Vuelve a intentarlo/);
- const claimPage=dom((await client.get('/courtesy')).body);
+ const claimPage=dom((await client.get('/december-videos')).body);
  assert.equal(claimPage.document.querySelector('[name=phone]').value,'+593991234567');
  assert.equal(claimPage.document.querySelector('[name=title]').required,true);
- checks.push('La cortesía conserva su acción minimizada y recupera un fallo de guardado');
+ checks.push('La promoción conserva su acción minimizada y recupera un fallo de guardado');
  for(const path of ['/home','/content']){
   const w=dom((await client.get(path)).body),d=w.document,menu=d.querySelector('.menu-toggle'),nav=d.querySelector('#workspace-nav'),close=nav.querySelector('.navigation-close'),backdrop=d.querySelector('.navigation-backdrop');
   const field=d.querySelector('input:not([type=hidden])');field.focus();d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(d.activeElement,field);
@@ -53,7 +55,7 @@ try{
  const catalog=dom((await client.get('/plans')).body),c=catalog.document,q=s=>c.querySelector(s),change=e=>e.dispatchEvent(new catalog.Event('input',{bubbles:true}));
  assert.equal(q('[data-catalog-filters]').open,false);assert.equal(q('[data-selection-jump]').hidden,true);assert.equal(q('form[action="/logout"]'),null); // Sign out belongs to Mi cuenta.
  const submit=q('.package-selection button[type=submit]');assert.equal(submit.disabled,true);assert.equal(q('[data-package-totals]').textContent,'');
- const card=name=>q('[data-name="'+name+'"]');card('Video individual').querySelector('[data-quantity-change="1"]').click();card('Video individual').querySelector('[data-quantity-change="1"]').click();assert.match(q('[data-package-totals]').textContent,/51[,.]00/);assert.doesNotMatch(q('[data-package-totals]').textContent,/Por mes/);assert.equal(q('[data-selection-jump]').hidden,false);
+ const card=name=>q('[data-name="'+name+'"]');card('Video individual').querySelector('[data-quantity-change="1"]').click();card('Video individual').querySelector('[data-quantity-change="1"]').click();assert.match(q('[data-package-totals]').textContent,/20[,.]00/);assert.doesNotMatch(q('[data-package-totals]').textContent,/Por mes/);assert.equal(q('[data-selection-jump]').hidden,false);
  card('Contenido mensual').querySelector('[data-quantity-change="1"]').click();q('[name=catalog_term]').value='MONTHLY';q('[name=catalog_term]').dispatchEvent(new catalog.Event('change',{bubbles:true}));assert.equal(card('Video individual').hidden,true);assert.match(q('[data-package-lines]').textContent,/2 × Video individual/);assert.match(q('[data-package-totals]').textContent,/90[,.]00/);
  q('[data-clear-filters]').click();assert.equal(card('Video individual').hidden,false);assert.equal(q('[name=catalog_term]').value,'');card('Web a medida').querySelector('[data-quantity-change="1"]').click();assert.match(q('[data-package-totals]').textContent,/Subtotal conocido, no total final/);
  q('[data-selection-jump]').click();assert.equal(c.activeElement,q('#your-selection'));const contact=q('.package-selection [name=phone]');contact.value='0987654321';change(contact);assert.equal(contact.value,'0987654321');assert.match(q('[data-package-lines]').textContent,/2 × Video individual/);

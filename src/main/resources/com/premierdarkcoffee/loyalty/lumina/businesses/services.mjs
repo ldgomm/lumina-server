@@ -1,5 +1,5 @@
 import { event, now, requireThat } from '../shared/domain.mjs';
-import { inTrial, paidWallet, trialChoice } from '../memberships/trial.mjs';
+import { paidWallet, trialChoice } from '../memberships/trial.mjs';
 import { requireOperating } from './control.mjs';
 
 export const serviceCatalog = Object.freeze({
@@ -11,7 +11,7 @@ export const serviceCatalog = Object.freeze({
 });
 export function serviceState(db,companyId,service) {
   if(service==='WALLET'){
-    if(inTrial() && !trialChoice(db,companyId).enabled || !inTrial()&&!paidWallet(db,companyId)){
+    if(!trialChoice(db,companyId).enabled && !paidWallet(db,companyId)){
       const raw=db.get("SELECT status FROM company_services WHERE company_id=? AND service='WALLET'",companyId)?.status;
       return raw?'SETUP':'INACTIVE';
     }

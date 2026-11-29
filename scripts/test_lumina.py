@@ -11,7 +11,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 SUITE_PATH = Path('src/test/resources/com/premierdarkcoffee/loyalty/lumina')
 EXPECTED_SUITES = 42
-EXPECTED_TESTS = 543
+EXPECTED_TESTS = 549
 TEST_TIMEOUT_SECONDS = 900
 CLEANUP_TIMEOUT_SECONDS = 10
 
@@ -37,13 +37,18 @@ def stop_process_group(process):
 
 def run_node(command, *, cwd, timeout=TEST_TIMEOUT_SECONDS):
     """Keep partial TAP output without waiting on inherited child pipe handles."""
-    with tempfile.TemporaryFile(mode='w+', encoding='utf-8', errors='replace') as log:
+    temporary = Path(cwd).resolve()/'.local-staging'/'tmp'
+    if temporary.resolve()!=temporary:
+        raise RuntimeError('Revisa la carpeta temporal del proyecto.')
+    temporary.mkdir(mode=0o700,parents=True,exist_ok=True)
+    environment=dict(os.environ,TMPDIR=str(temporary),TMP=str(temporary),TEMP=str(temporary))
+    with tempfile.TemporaryFile(mode='w+', encoding='utf-8', errors='replace', dir=temporary) as log:
         old_sigterm = signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
         process = None
         interrupted = False
         timed_out = False
         try:
-            process = subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL,
+            process = subprocess.Popen(command, cwd=cwd, env=environment, stdin=subprocess.DEVNULL,
                                        stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
             try:
                 code = process.wait(timeout=timeout)

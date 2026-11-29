@@ -127,13 +127,33 @@ class WalletSubscriptionPostgresTest {
             assertEquals(unit*5,balance(f))
         }
     }
+    @Test fun `rolling trial and two calendar charges follow the local anniversary exactly`() {
+        time.value=Instant.parse("2027-03-10T16:00:00Z")
+        val f=fixture()
+        val trial=CatalogCalendar(f.registration.companyId,1,emptyList(),true,"2027-04-11")
+        service.commercial.updateCalendar(f.tenant,trial)
+        fun canOperate()=service.commercial.publicAccess(f.tenant).getValue("canOperate").jsonPrimitive.boolean
+        time.value=Instant.parse("2027-04-11T04:59:59Z")
+        assertTrue(canOperate());assertEquals(0L,balance(f))
+        time.value=Instant.parse("2027-04-11T05:00:00Z")
+        assertFalse(canOperate());assertTrue(invoices(f).isEmpty())
+        val monthly=CatalogSchedule(id(),"Wallet mensual","2027-04-11",null,500L,"2027-06-01",consentOn="2027-04-11",perBranch=true)
+        val active=trial.copy(revision=2,trialActive=false,entries=listOf(monthly))
+        assertFailsWith<Problem>{service.commercial.updateCalendar(f.tenant,active.copy(entries=listOf(monthly.copy(startsOn="2027-04-10",consentOn="2027-04-10"))))}
+        service.commercial.updateCalendar(f.tenant,active)
+        assertTrue(canOperate());assertEquals(0L,balance(f))
+        time.value=Instant.parse("2027-05-01T05:00:00Z")
+        assertEquals(333L,balance(f));assertEquals(1,invoices(f).size)
+        time.value=Instant.parse("2027-06-01T05:00:00Z")
+        assertEquals(833L,balance(f));assertEquals(2,invoices(f).size)
+    }
     @Test fun `preview preserves consent and rounding without posting any charge`() {
         time.value=Instant.parse("2026-12-31T15:00:00Z")
         val f=fixture()
         val trial=CatalogCalendar(f.registration.companyId,1,emptyList(),true)
         service.commercial.updateCalendar(f.tenant,trial)
         val empty=service.commercial.walletOutlook(f.tenant)
-        assertEquals("2027-02-01",empty.str("cut"))
+        assertEquals("2027-01-01",empty.str("cut"))
         assertTrue(empty["lines"]!!.jsonArray.isEmpty())
         time.value=Instant.parse("2027-01-22T15:00:00Z")
         val monthly=CatalogSchedule(id(),"Wallet","2027-01-22",null,500L,"2027-02-01",consentOn="2027-01-22",perBranch=true,initialBranches=1)

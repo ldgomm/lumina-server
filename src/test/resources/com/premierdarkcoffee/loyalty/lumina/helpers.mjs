@@ -102,3 +102,10 @@ export async function acceptedContract(world,admin,client,company,plan,price) {
 }
 
 export const teamRevision = (world,id) => String(world.db.get("SELECT revision FROM accounts WHERE id=?",id).revision);
+
+// A request promised by the retired welcome campaign, recovered from an earlier version.
+export function legacyGift(db,company,title='Video de bienvenida'){
+ const id=uuid(),owner=db.get("SELECT id FROM accounts WHERE company_id=? AND kind='OWNER'",company);
+ db.run("INSERT INTO requests(id,company_id,owner_id,type,channel,service,quantity,title,brief,status,created_at,contact_phone) VALUES(?,?,?,'COURTESY','SOCIAL','VIDEO',1,?,'','NEW','2026-11-10T15:00:00Z','+593991234567')",id,company,owner.id,title);
+ return {id,location:'/requests/'+id,status:303};
+}

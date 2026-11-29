@@ -26,7 +26,6 @@ internal fun nextBranchCharge(c: Connection, tenant: String): UpcomingBranchChar
 
 internal fun CommercialService.branchOffer(c:Connection,tenant:String,excludeBranch:String?=null):JsonObject? {
     val day=today(c,tenant)
-    if(day<WALLET_PROMOTION_END)return null
     val terms=c.one("""SELECT id,starts_on,consent_on,ends_before,months,fee_minor-other_minor AS rate,per_branch FROM wallet_catalog_schedules
         WHERE tenant_id=? AND consent_on IS NOT NULL AND starts_on<=? AND (ends_before IS NULL OR ends_before>?)
         ORDER BY starts_on DESC LIMIT 1""",tenant,Date.valueOf(day),Date.valueOf(day)){
@@ -41,7 +40,7 @@ internal fun CommercialService.branchOffer(c:Connection,tenant:String,excludeBra
         val agreement=effective.walletAgreement?:return null
         val first=billingDate(agreement.paidFrom)
         val end=effective.walletEndsOn?.let(::billingDate)
-        if(billingDate(agreement.activationOn)<WALLET_PROMOTION_END||!effective.recurring&&(end==null||end<=day))return null
+        if(!agreement.authorizesPayment()||!effective.recurring&&(end==null||end<=day))return null
         val stop=listOfNotNull(end,selectedStart.takeIf{it>day}).minOrNull()
         BranchTerms(agreement.hash,first,stop,effective.intervalMonths,effective.feeMinor,agreement.paidFrom==agreement.activationOn)
     }

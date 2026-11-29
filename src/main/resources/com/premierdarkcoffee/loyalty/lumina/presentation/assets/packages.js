@@ -27,6 +27,9 @@ for(const catalog of document.querySelectorAll('.catalog-layout')) {
     for(const card of cards){
       const field=card.querySelector('[data-package-quantity]');if(!field)continue;
       const holder=field.closest('.offer-selection'), next=catalog.querySelector('[name=start_when]')?.value==='NEXT_MONTH';
+      const price=next && card.hasAttribute('data-price-next')?card.dataset.priceNext:card.dataset.price;
+      const amountLabel=card.querySelector('[data-offer-amount]');
+      if(amountLabel && card.hasAttribute('data-price-next'))amountLabel.textContent=price===''?'Por cotizar':format(Number(price));
       const blocked=next?holder?.dataset.next:holder?.dataset.now;
       field.disabled=Boolean(blocked);
       const note=holder?.querySelector('[data-period-note]');if(note){note.hidden=!blocked;note.textContent=blocked||'';}
@@ -36,10 +39,10 @@ for(const catalog of document.querySelectorAll('.catalog-layout')) {
       if(!units)continue;selected+=units;
       const row=document.createElement('div');row.className='basket-line';
       const name=document.createElement('span');name.textContent=`${units} × ${card.dataset.name}`;
-      const amount=document.createElement('strong');amount.textContent=card.dataset.price===''?'Por cotizar':format(Number(card.dataset.price)*units)+(card.dataset.term==='ANNUAL'?' / año':card.dataset.term==='MONTHLY'?' / mes':'');
+      const amount=document.createElement('strong');amount.textContent=price===''?'Por cotizar':format(Number(price)*units)+(card.dataset.term==='ANNUAL'?' / año':card.dataset.term==='MONTHLY'?' / mes':'');
       const remove=document.createElement('button');remove.type='button';remove.className='basket-remove';remove.textContent='Quitar';remove.setAttribute('aria-label','Quitar '+card.dataset.name);remove.addEventListener('click',()=>{field.value='0';field.dispatchEvent(new Event('input',{bubbles:true}));});
       row.append(name,amount,remove);lines.append(row);
-      if(card.dataset.price==='')pending[card.dataset.term]++;else{totals[card.dataset.term]+=Number(card.dataset.price)*units;known[card.dataset.term]++;}
+      if(price==='')pending[card.dataset.term]++;else{totals[card.dataset.term]+=Number(price)*units;known[card.dataset.term]++;}
     }
     summary.replaceChildren();const container=document.createElement('div');container.className='commercial-totals';
     for(const [term,title] of [['MONTHLY','Por mes'],['ANNUAL','Por año'],['ONE_OFF','Pago único']]){

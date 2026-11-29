@@ -5,7 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,mkdtempSync,rmSync,readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {portal,agency,password,documentFor,owner,acceptedContract} from './helpers.mjs';
+import {legacyGift,portal,agency,password,documentFor,owner,acceptedContract} from './helpers.mjs';
 import {fakeLoyalty} from './loyalty-fixture.mjs';
 import {documentNumber,rucNumber,whatsappNumber} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/access/identity.mjs';
 import {hashPassword,digest,fingerprint} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/access/security.mjs';
@@ -41,8 +41,9 @@ test('public forms ask for personal cedula business RUC and WhatsApp without new
  const p=await w.session().get('/register');assert.match(p.body,/name="ruc"[^>]+required/);assert.match(p.body,/WhatsApp del negocio/);assert.match(p.body,/data-identity="phone"/);
 });
 test('fresh signup creates no Wallet no service no charge and returns one-screen welcome',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-05T15:00:00Z')});
  const w=await world(t),o=await signup(w);assert.equal(w.db.get('SELECT loyalty_tenant FROM companies WHERE id=?',o.id).loyalty_tenant,null);assert.equal(w.db.get('SELECT count(*) n FROM company_services').n,0);assert.equal(w.native.registrations.size,0);
- const p=await o.client.get('/welcome');assert.equal(p.status,200);assert.match(p.body,/Explorar primero/);assert.match(p.body,/value="LATER" checked/);assert.doesNotMatch(p.body,/value="WALLET" checked|name="email"/);assert.match(p.body,/video de cortesía/);
+ const p=await o.client.get('/welcome');assert.equal(p.status,200);assert.match(p.body,/Explorar primero/);assert.match(p.body,/value="LATER" checked/);assert.doesNotMatch(p.body,/value="WALLET" checked|name="email"/);assert.match(p.body,/cada video cuesta \$10/i);
  assert.equal((await o.client.get('/home')).location,'/welcome');
 });
 test('exploring and reading administration or account never activates or provisions a service',async t=>{
@@ -52,8 +53,9 @@ test('exploring and reading administration or account never activates or provisi
  const page=await o.client.get('/home');assert.doesNotMatch(page.body,/action="\/requests"/);assert.match(page.body,/Mis servicios/);
 });
 test('choosing Content activates only Content and presents the courtesy without choosing a network',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-05T15:00:00Z')});
  const w=await world(t),o=await signup(w);const r=await o.client.post('/welcome',{service:'SOCIAL'});assert.equal(r.location,'/content');assert.equal((await o.client.get('/content')).status,200);
- const home=await o.client.get('/home');assert.match(home.body,/Tu video de cortesía/);assert.doesNotMatch(home.body,/Publicar la misma pieza en/);assert.equal(w.db.get('SELECT count(*) n FROM company_services').n,1);assert.equal(w.native.registrations.size,0);
+ const home=await o.client.get('/home');assert.match(home.body,/cada video cuesta \$10/i);assert.doesNotMatch(home.body,/Publicar la misma pieza en/);assert.equal(w.db.get('SELECT count(*) n FROM company_services').n,1);assert.equal(w.native.registrations.size,0);
 });
 test('disabled services reject direct operations and enabled services retain normal permissions',async t=>{
  const w=await world(t),o=await signup(w);await o.client.post('/welcome',{service:'LATER'});
@@ -141,20 +143,22 @@ test('accepting content packages works without a Wallet and does not silently en
 });
 test('accepting a quoted package activates its Wallet without another subscription or admin confirmation',async t=>{
  t.mock.timers.enable({apis:['Date'],now:new Date('2027-01-22T16:00:00Z')});
- const w=await world(t),o=await signup(w);await o.client.post('/welcome',{service:'SOCIAL'});await w.admin.post('/agency/businesses/verify?company='+o.id);await w.admin.post('/plans',{name:'Video con Wallet',term:'MONTHLY',price:'50',VIDEO:'1',wallet:'GIFT'});const plan=w.db.get('SELECT id FROM plans').id;await acceptedContract(w,w.admin,o.client,o.id,plan);assert.equal(serviceState(w.db,o.id,'WALLET'),'ACTIVE');assert.equal((await o.client.get('/wallet')).status,200);assert.equal(w.db.get('SELECT count(*) n FROM contracts').n,1);
+ const w=await world(t),o=await signup(w);w.db.run("INSERT INTO wallet_trials VALUES(?,'2026-11-22','2027-01-01')",o.id);await o.client.post('/welcome',{service:'SOCIAL'});await w.admin.post('/agency/businesses/verify?company='+o.id);await w.admin.post('/plans',{name:'Video con Wallet',term:'MONTHLY',price:'50',VIDEO:'1',wallet:'GIFT'});const plan=w.db.get('SELECT id FROM plans').id;await acceptedContract(w,w.admin,o.client,o.id,plan);assert.equal(serviceState(w.db,o.id,'WALLET'),'ACTIVE');assert.equal((await o.client.get('/wallet')).status,200);assert.equal(w.db.get('SELECT count(*) n FROM contracts').n,1);
 });
 test('a confirmed manual service charge may prepare billing infrastructure but never enables Wallet',async t=>{
  const w=await world(t,{administration:async call=>({body:call.method==='POST'?{id:randomUUID()}:{today:'2026-11-14',business:{id:call.path.split('/')[4],name:'Prueba'},membership:null,summary:{balanceMinor:0,overdueMinor:0,invoiceCount:0},invoices:[],payments:[],paymentCount:0}})}),o=await signup(w);const base='/admin/businesses/'+o.id;
  assert.equal((await w.admin.get(base+'?view=charges')).status,200);assert.equal(w.native.registrations.size,0);assert.equal((await w.admin.post(base+'/charge',{requestKey:randomUUID(),description:'Video acordado con el negocio',amount:'20',dueOn:'2026-12-01',confirm:'yes'})).status,303);assert.equal(w.native.registrations.size,1);assert.equal(serviceState(w.db,o.id,'WALLET'),'INACTIVE');assert.equal((await o.client.get('/wallet')).location,'/plans/wallet');
 });
 
+const campaignForm=()=>({type:'CONTENT',channel:'SOCIAL',service:'VIDEO',title:'Mostrar el taller',campaign:'DECEMBER_VIDEO',quantity:'3',production_on:'2026-12-18',phone:'0991234567',request_key:randomUUID()});
 const giftForm=()=>({type:'COURTESY',channel:'SOCIAL',service:'VIDEO',title:'Mostrar el taller del negocio',phone:'0991234567',request_key:randomUUID()});
 
 test('la bienvenida ofrece el video sin plan y conserva la vista compacta entre sesiones, inicio y Contenido',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-05T15:00:00Z')});
  const w=await world(t),o=await signup(w),other=await signup(w,'second');
  const first=await o.client.get('/welcome');
- assert.match(first.body,/class="courtesy-notice"[^>]+data-compact="false"[^>]+data-status="available"/);
- assert.match(first.body,/href="\/courtesy">Solicitar mi video/);
+ assert.match(first.body,/class="courtesy-notice"[^>]+data-compact="false"[^>]+data-status="promotion"/);
+ assert.match(first.body,/href="\/december-videos">Solicitar videos/);
  assert.equal((await o.client.post('/courtesy/display',{compact:'1',_csrf:'otra'})).status,403);
  assert.equal((await o.client.post('/courtesy/display',{compact:'oculto'})).status,400);
  for(const destination of ['//example.test','/home/..//example.test','https://example.test'])assert.equal((await o.client.post('/courtesy/display',{compact:'0',return_to:destination})).location,'/home');
@@ -164,54 +168,47 @@ test('la bienvenida ofrece el video sin plan y conserva la vista compacta entre 
  assert.match((await another.get('/welcome')).body,/data-compact="true"/);
  assert.match((await other.client.get('/welcome')).body,/data-compact="false"/);
  await o.client.post('/welcome',{service:'LATER'});
- const home=await o.client.get('/home');assert.match(home.body,/id="courtesy-description" hidden/);assert.match(home.body,/href="\/courtesy">Solicitar mi video/);
+ const home=await o.client.get('/home');assert.match(home.body,/id="courtesy-description" hidden/);assert.match(home.body,/href="\/december-videos">Solicitar videos/);
  assert.equal((await o.client.get('/content')).status,409);
- const data=giftForm();
+ const data=campaignForm();
  const error=await o.client.post('/requests',{...data,phone:'x'});assert.equal(error.status,400);assert.ok(error.body.includes(data.title));assert.ok(error.body.includes(data.request_key));
  assert.equal((await o.client.post('/requests',{...data,service:'PHOTO'})).status,400);
- const copies=await Promise.all([o.client.post('/requests',data),another.post('/requests',giftForm())]);
+ const copies=await Promise.all([o.client.post('/requests',data),another.post('/requests',data)]);
  assert.equal(copies[0].status,303);assert.equal(copies[1].location,copies[0].location);
  assert.equal(w.db.get('SELECT count(*) n FROM requests').n,1);
  assert.equal(w.db.get('SELECT count(*) n FROM contracts').n,0);assert.equal(w.db.get('SELECT count(*) n FROM company_services').n,0);
- assert.equal((await o.client.get('/courtesy')).location,copies[0].location);
- assert.match((await o.client.get(copies[0].location)).body,/← Volver a mi negocio/);
+ assert.equal((await o.client.get('/courtesy')).location,'/december-videos');
+ assert.match((await o.client.get(copies[0].location)).body,/30,00/);
  await o.client.post('/services/activate',{service:'SOCIAL'});
- const content=await o.client.get('/content');assert.match(content.body,/data-compact="true" data-status="requested"/);assert.match(content.body,/Ver mi solicitud/);
+ const content=await o.client.get('/content');assert.match(content.body,/data-compact="true" data-status="promotion"/);assert.match(content.body,/Solicitar videos/);
  const expanded=await another.post('/courtesy/display',{compact:'0'},{headers:{Accept:'application/json'}});
  assert.deepEqual(JSON.parse(expanded.body),{compact:false});
- assert.match((await o.client.get('/home')).body,/data-compact="false" data-status="requested"/);
- assert.match((await other.client.get('/welcome')).body,/data-status="available"/);
+ assert.match((await o.client.get('/home')).body,/data-compact="false" data-status="promotion"/);
+ assert.match((await other.client.get('/welcome')).body,/data-status="promotion"/);
 });
 
-test('solo administración puede registrar una entrega externa sin crear pedidos, activar servicios ni repetirla',async t=>{
+test('la entrega externa exige una solicitud anterior y mantiene el historial del negocio',async t=>{
  const w=await world(t),o=await signup(w),other=await signup(w,'separate');
- const path='/admin/businesses/'+o.id+'/courtesy',form={request_id:'',revision:'0',confirm:'yes',video_url:'https://video.example.test/cortesia'};
- assert.match((await w.admin.get('/admin/businesses/'+o.id)).body,/Gestionar cortesía/);
- assert.equal((await o.client.post(path,form)).status,403);
+ const path='/admin/businesses/'+o.id+'/courtesy',data={request_id:'',revision:'0',confirm:'yes',video_url:'https://video.example.test/cortesia'};
+ assert.doesNotMatch((await w.admin.get('/admin/businesses/'+o.id)).body,/Gestionar cortesía/);
+ assert.equal((await o.client.post(path,data)).status,403);
+ assert.equal((await w.admin.post(path,data)).status,409);
+ const old=legacyGift(w.db,o.id),form={...data,request_id:old.id,revision:'1'};
  assert.equal((await w.admin.post(path,{...form,confirm:''})).status,400);
  assert.equal((await w.admin.post(path,{...form,video_url:'enlace inválido'})).status,400);
- assert.equal(w.db.get('SELECT count(*) n FROM courtesy_deliveries').n,0);
- assert.equal((await w.admin.post(path,form)).location,path);assert.equal((await w.admin.post(path,form)).location,path);
+ assert.equal((await w.admin.post(path,form)).location,path);
+ assert.equal((await w.admin.post(path,form)).location,path);
  assert.equal(w.db.get("SELECT count(*) n FROM audit WHERE action='CORTESIA_ENTREGADA'").n,1);
- assert.match((await w.admin.get(path)).body,/Video entregado/);
- const welcome=await o.client.get('/welcome');assert.match(welcome.body,/data-status="delivered"/);assert.doesNotMatch(welcome.body,/Solicitar mi video/);
- assert.match((await o.client.get('/courtesy')).body,/href="https:\/\/video.example.test\/cortesia"/);
- assert.equal((await o.client.post('/requests',giftForm())).location,'/courtesy');
- assert.equal(w.db.get('SELECT count(*) n FROM requests').n,0);assert.equal(w.db.get('SELECT count(*) n FROM company_services').n,0);
- assert.doesNotMatch((await other.client.get('/welcome')).body,/video.example.test|data-status="delivered"/);
+ assert.match((await o.client.get('/courtesy')).body,/video.example.test/);
+ assert.equal((await o.client.post('/requests',giftForm())).status,409);
  assert.equal((await other.client.get(path)).status,403);
- await o.client.post('/welcome',{service:'SOCIAL'});
- assert.match((await o.client.get('/home')).body,/<strong>1<\/strong><span>Videos entregados/);
- assert.match((await o.client.get('/content')).body,/<span>Piezas entregadas<\/span><strong>1<\/strong>/);
- const deliveries=await o.client.get('/content?view=deliveries&q=cortes%C3%ADa');
- assert.equal(deliveries.status,200);assert.match(deliveries.body,/class="piece-summary"/);assert.match(deliveries.body,/Consultar entrega →/);
- assert.doesNotMatch((await o.client.get('/content?view=deliveries&q=otra')).body,/class="piece-summary"/);
- assert.match((await w.admin.get('/agency/content?view=deliveries')).body,/Consultar entrega →/);
+ assert.equal((await other.client.get(old.location)).status,404);
+ assert.equal(w.db.get('SELECT count(*) n FROM company_services').n,0);
 });
 
 test('una entrega registrada cierra el trabajo de cortesía exacto y conserva archivos e historial de borradores',async t=>{
  const w=await world(t),o=await signup(w),path='/admin/businesses/'+o.id+'/courtesy';
- const claim=await o.client.post('/requests',giftForm()),id=claim.location.split('/').at(-1),scope=q=>'/agency'+claim.location+q+'?company='+o.id;
+ const claim=legacyGift(w.db,o.id),id=claim.id,scope=q=>'/agency'+claim.location+q+'?company='+o.id;
  const stale=await w.admin.post(path,{request_id:'',revision:'0',confirm:'yes'});
  assert.equal(stale.status,409);assert.equal(w.db.get('SELECT count(*) n FROM courtesy_deliveries').n,0);
  await w.admin.post('/agency/businesses/verify?company='+o.id,{});
@@ -236,7 +233,7 @@ test('una entrega registrada cierra el trabajo de cortesía exacto y conserva ar
 
 test('el dueño puede revisar el video gratuito sin contratar Contenido y la entrega normal actualiza el aviso',async t=>{
  const w=await world(t),o=await signup(w),other=await signup(w,'otra cuenta');
- const claim=await o.client.post('/requests',giftForm()),id=claim.location.split('/').at(-1),scope=q=>'/agency'+claim.location+q+'?company='+o.id;
+ const claim=legacyGift(w.db,o.id),id=claim.id,scope=q=>'/agency'+claim.location+q+'?company='+o.id;
  await w.admin.post('/agency/businesses/verify?company='+o.id,{});
  await w.admin.post(scope('/state'),{revision:'1',status:'APPROVED'});
  await w.admin.post(scope('/pieces'),{revision:'2',title:'Video de bienvenida'});
@@ -248,19 +245,57 @@ test('el dueño puede revisar el video gratuito sin contratar Contenido y la ent
  assert.equal((await o.client.post(claim.location+'/pieces/'+piece.id+'/review',{revision:revision(),status:'APPROVED'})).status,303);
  assert.equal((await w.admin.post(scope('/pieces/'+piece.id+'/edit'),{revision:revision(),status:'DELIVERED'})).status,303);
  assert.equal(w.db.get('SELECT count(*) n FROM courtesy_deliveries').n,0);
- assert.match((await o.client.get('/welcome')).body,/data-status="delivered"/);
+ assert.doesNotMatch((await o.client.get('/welcome')).body,/Solicitar mi video gratis/);
  assert.match((await o.client.get('/courtesy')).body,/Consultar entrega y archivos/);
  assert.match((await w.admin.get('/admin/businesses/'+o.id+'/courtesy')).body,/Video entregado/);
  assert.equal((await o.client.get('/content')).status,409);
 });
 
-test('la cortesía cancelada se puede volver a pedir sin duplicarla ni reabrirla por un reintento antiguo',async t=>{
- const w=await world(t),o=await signup(w),data=giftForm(),claim=await o.client.post('/requests',data),id=claim.location.split('/').at(-1);
- const cancel=await w.admin.post('/agency'+claim.location+'/state?company='+o.id,{revision:'1',status:'CANCELLED',notes:'El negocio pospuso la grabación.'});assert.equal(cancel.status,303);
- assert.equal((await o.client.post('/requests',data)).location,claim.location);assert.equal(w.db.get('SELECT status FROM requests WHERE id=?',id).status,'CANCELLED');
- assert.match((await o.client.get('/welcome')).body,/Volver a solicitar/);
- assert.match((await o.client.get('/courtesy')).body,/name="courtesy_revision" value="2"/);
- const renewed=await o.client.post('/requests',{...giftForm(),courtesy_revision:'2',title:'Idea para otra fecha'});
- assert.equal(renewed.location,claim.location);assert.equal(w.db.get('SELECT count(*) n FROM requests').n,1);
- assert.equal(w.db.get('SELECT status FROM requests WHERE id=?',id).status,'NEW');assert.match((await o.client.get(renewed.location)).body,/Idea para otra fecha/);
+test('una cortesía cancelada conserva su historial y no se reabre por un reintento',async t=>{
+ const w=await world(t),o=await signup(w),claim=legacyGift(w.db,o.id);
+ const cancel=await w.admin.post('/agency'+claim.location+'/state?company='+o.id,{revision:'1',status:'CANCELLED',notes:'El negocio pospuso la grabación.'});
+ assert.equal(cancel.status,303);
+ assert.equal((await o.client.post('/requests',{...giftForm(),request_key:claim.id})).location,claim.location);
+ assert.equal((await o.client.post('/requests',giftForm())).status,409);
+ assert.equal(w.db.get('SELECT status FROM requests WHERE id=?',claim.id).status,'CANCELLED');
+});
+
+test('la promoción calcula por unidad, admite más de cien videos y cierra a medianoche de Ecuador',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-31T22:00:00Z')});
+ const w=await world(t),o=await signup(w),data={...campaignForm(),production_on:'2026-12-31',quantity:'125'};
+ for(const day of ['2026-11-30','2027-01-01','2026-12-35'])assert.equal((await o.client.post('/requests',{...data,production_on:day})).status,400);
+ const a=await o.client.post('/requests',data);assert.equal(a.status,303);
+ const q=w.db.get('SELECT * FROM quotes WHERE request_id=?',data.request_key);assert.equal(q.amount_minor,125000);
+ const view=(await o.client.get(a.location)).body;assert.match(view,/<dt>Cantidad<\/dt><dd>125<\/dd>/);
+ const another=await o.client.post('/requests',{...data,request_key:randomUUID(),quantity:'1'});assert.equal(another.status,303);
+ assert.equal(w.db.get('SELECT count(*) n FROM december_video_orders').n,2);
+ t.mock.timers.setTime(Date.parse('2027-01-01T05:00:00Z'));
+ assert.doesNotMatch((await o.client.get('/home')).body,/data-status="promotion"/);
+ assert.equal((await o.client.post('/requests',{...data,request_key:randomUUID()})).status,409);
+ assert.equal((await o.client.post('/requests',data)).location,a.location);
+ assert.equal((await o.client.get(a.location)).status,200);
+});
+
+test('el precio de entrega comprueba el día de realización y cubre también la solicitud ordinaria',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-19T18:00:00Z')});
+ const w=await world(t),o=await signup(w);
+ await w.admin.post('/agency/businesses/verify?company='+o.id,{});
+ await o.client.post('/services/activate',{service:'SOCIAL'});
+ const create=await o.client.post('/requests',{...campaignForm(),campaign:'',quantity:'1'});
+ assert.equal(create.status,303);
+ const id=create.location.split('/').pop(),scope=q=>'/agency'+create.location+q+'?company='+o.id;
+ const offer={revision:'1',amount:'99',terms:'Un video para las redes del local.'};
+ assert.equal((await w.admin.post(scope('/quote'),offer)).status,400);
+ assert.equal((await w.admin.post(scope('/quote'),{...offer,production_on:'2026-12-18'})).status,303);
+ const quote=w.db.get('SELECT * FROM quotes WHERE request_id=?',id);assert.equal(quote.amount_minor,1000);
+ assert.equal((await o.client.post(create.location+'/accept',{quote:quote.id})).status,303);
+ assert.equal((await w.admin.post(scope('/pieces'),{title:'Video del local',revision:'3'})).status,303);
+ const piece=w.db.get('SELECT id FROM pieces WHERE request_id=?',id);
+ const path='/pieces/'+piece.id,revision=()=>String(w.db.get('SELECT revision FROM pieces WHERE id=?',piece.id).revision);
+ assert.equal((await w.admin.post(scope(path+'/edit'),{revision:revision(),status:'REVIEW'})).status,303);
+ assert.equal((await o.client.post(create.location+path+'/review',{revision:revision(),status:'APPROVED'})).status,303);
+ assert.equal((await w.admin.post(scope(path+'/edit'),{revision:revision(),status:'DELIVERED'})).status,400);
+ assert.equal((await w.admin.post(scope(path+'/edit'),{revision:revision(),status:'DELIVERED',recorded:'2026-12-18T11:00'})).status,303);
+ assert.deepEqual({...w.db.get('SELECT produced_on,unit_minor FROM december_video_deliveries WHERE piece_id=?',piece.id)},{produced_on:'2026-12-18',unit_minor:1000});
+ assert.match((await o.client.get(create.location)).body,/por 1 video realizado en diciembre/);
 });

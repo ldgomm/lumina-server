@@ -1,4 +1,4 @@
-import { periodBranchCount, standardIds } from '../../memberships/trial.mjs';
+import { periodBranchCount, standardIds, standards, trialDate, trialEnd, lastTrialDay } from '../../memberships/trial.mjs';
 import { serviceName } from '../../memberships/catalog.mjs';
 import { inclusiveEnd } from '../../memberships/orders.mjs';
 import { firstStatement, nextCut, paidFrom, walletLine } from '../../memberships/calendar.mjs';
@@ -20,8 +20,9 @@ const choiceForm = (actor,choice,title,css='') => form('/plans/wallet/choice',ac
 const fact = (label,value) => '<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>';
 
 function trialPage(actor,trial,pending) {
-  const end='31 de diciembre de 2026', benefit='Tus clientes guardan su tarjeta en Apple Wallet o Google Wallet y acumulan premios en tu negocio.';
-  const first=firstStatement(paidFrom,0);
+  const until=trial.endsBefore||trialEnd(localDay());
+  const end=trialDate(lastTrialDay(until)), benefit='Tus clientes guardan su tarjeta en Apple Wallet o Google Wallet y acumulan premios en tu negocio.';
+  const first=firstStatement(until,standards[0].price_minor);
   const action=trial.enabled
     ? pending?localLink('/plans/wallet','Actualizar estado','btn'):localLink('/wallet','Abrir Wallet','btn')
     : choiceForm(actor,'start','Activar prueba gratuita');
@@ -29,10 +30,10 @@ function trialPage(actor,trial,pending) {
     <div class="wallet-symbol">${icon('wallet')}</div><h2>${trial.enabled?'Tu prueba está activa':'Prueba Wallet gratis'}</h2>
     <p>${trial.enabled?'La prueba cubre todas tus sucursales. Si decides continuar, tus clientes conservarán sus tarjetas y sus puntos.':benefit}</p>
     ${pending&&trial.enabled?'<p role="status">Estamos preparando el acceso a tus tarjetas.</p>':''}<div class="actions">${action}</div>
-    </div><dl class="wallet-facts">${fact('Precio de la prueba',displayAmount(0))}${fact('Último día de la prueba',end)}</dl></section>
-    <section class="wallet-next"><div class="wallet-mark">${icon('calendar')}</div><div><h3>El 1 de enero tú decides</h3>
+    </div><dl class="wallet-facts">${fact('Precio de la prueba',displayAmount(0))}${fact(trial.used?'Último día de la prueba':'Si activas hoy, usas Wallet gratis hasta',end)}</dl></section>
+    <section class="wallet-next"><div class="wallet-mark">${icon('calendar')}</div><div><h3>Al terminar la prueba, tú decides</h3>
     <p>Para seguir usando Wallet, tendrás que elegir y confirmar un plan mensual o anual. También puedes dejarlo en pausa y volver más adelante.</p>
-    ${disclosure('¿Cuándo se paga el primer mes?','<p>Si activas el plan mensual el '+esc(dayLabel(paidFrom))+', el cargo de enero se registra el '+esc(dayLabel(first.cut))+' y puedes pagarlo hasta el '+esc(dayLabel(first.due))+'. Si empiezas a mitad de mes, el primer cargo se calcula por los días de servicio.</p>')}</div></section>
+    ${disclosure('¿Cuándo se paga el primer mes?','<p>Si activas el plan mensual el '+esc(dayLabel(until))+', son '+first.days+' de '+first.monthDays+' días, a '+money(first.amount)+' por sucursal. El cargo se registra el '+esc(dayLabel(first.cut))+' y puedes pagarlo hasta el '+esc(dayLabel(first.due))+'. Si empiezas a mitad de mes, el primer cargo se calcula por los días de servicio.</p>')}</div></section>
     ${trial.enabled?disclosure('Desactivar la prueba','<p>Las tarjetas se pausarán. Si vuelves, tus clientes conservarán sus tarjetas y sus puntos.</p>'+choiceForm(actor,'stop','Desactivar prueba','secondary')):''}
     ${localLink('/wallet/benefits','Qué incluye Wallet')}</div>`;
 }

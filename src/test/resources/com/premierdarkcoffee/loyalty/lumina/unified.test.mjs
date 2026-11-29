@@ -1,3 +1,4 @@
+import { legacyGift } from './helpers.mjs';
 import { acceptedContract } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -105,8 +106,8 @@ test('solicitudes, contenido y cortesía no solicitan una red; enlaces antiguos 
 test('cortesía sin destinos permite publicar después, conserva gratuidad y no se duplica',async t=>{
  const {world,admin,client,id}=await context(t);
  const gift={type:'COURTESY',channel:'SOCIAL',service:'VIDEO',title:'Nuestro primer video',brief:'Mostrar la cocina'};
- const first=await client.post('/requests',gift);assert.equal(first.status,303);
- assert.equal((await client.post('/requests',gift)).location,first.location);
+ const first=legacyGift(world.db,id);assert.equal((await client.post('/requests',gift)).status,409);
+ assert.equal((await client.post('/requests',{...gift,request_key:first.id})).location,first.location);
  assert.equal(world.db.get("SELECT count(*) AS n FROM requests WHERE type='COURTESY'").n,1);
  const giftId=first.location.split('/').pop();
  assert.equal(world.db.get('SELECT count(*) AS n FROM request_platforms').n,0);

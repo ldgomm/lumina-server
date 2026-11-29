@@ -127,8 +127,8 @@ PG_CALENDAR = 'infrastructure/persistence/extensions/membership-calendar.sql'
 PORTAL_CALENDAR = 'lumina/infrastructure/extensions/membership-calendar.sql'
 
 MEMBERSHIP_EXTENSIONS = ('membership-calendar', 'subscription-periods', 'wallet-consent')
-PG_EXTENSIONS = (*MEMBERSHIP_EXTENSIONS, 'purchase-description', 'wallet-operations')
-PORTAL_EXTENSIONS = (*MEMBERSHIP_EXTENSIONS, 'commercial-prices', 'courtesy-video', 'piece-reviews', 'video-comment-moments', 'agency-follow-through')
+PG_EXTENSIONS = (*MEMBERSHIP_EXTENSIONS, 'purchase-description', 'wallet-operations', 'rolling-wallet-trial')
+PORTAL_EXTENSIONS = (*MEMBERSHIP_EXTENSIONS, 'commercial-prices', 'courtesy-video', 'piece-reviews', 'video-comment-moments', 'agency-follow-through', 'rolling-wallet-trial', 'december-video')
 MEMBERSHIP_SQL = tuple(PG_CALENDAR.replace('membership-calendar', name) for name in PG_EXTENSIONS) + tuple(
     PORTAL_CALENDAR.replace('membership-calendar', name) for name in PORTAL_EXTENSIONS
 )
@@ -244,8 +244,12 @@ def package(c,receipt):
     # The wrapper locates its own JAR but Gradle resolves the project from cwd.
     # Deployment may be invoked from /root or any other working directory.
     build_env=safe_environment({})
-    if os.environ.get('GRADLE_USER_HOME'):
-        build_env['GRADLE_USER_HOME']=os.environ['GRADLE_USER_HOME']
+    temporary=ROOT/'.local-staging'/'tmp'
+    need(temporary.resolve()==temporary,'SYMLINK_FORBIDDEN')
+    temporary.mkdir(mode=0o700,parents=True,exist_ok=True)
+    build_env.update(TMPDIR=str(temporary),TMP=str(temporary),TEMP=str(temporary),
+                     GRADLE_USER_HOME=str(ROOT/'.local-staging'/'gradle'),
+                     JAVA_TOOL_OPTIONS='-XX:-UsePerfData "-Djava.io.tmpdir='+str(temporary)+'"')
     run([str(ROOT/'gradlew'),'installDist','--no-daemon','--console=plain'],env=build_env,
         timeout=900,cwd=ROOT,log_path=Path(c['runtime_dir'])/'package-build.log')
     need(tested==checkpoint.manifest(checkpoint.snapshot(ROOT)),'SOURCE_CHANGED_DURING_PACKAGE')
@@ -345,7 +349,10 @@ def verify_backup(c,folder):
         need(all(company in companies and (companies[company] is None or companies[company]==tenant) for company,tenant in links.items()),'CROSS_STORE_RECONCILIATION_REQUIRED')
         need(all(not tenant or links.get(company)==tenant for company,tenant in companies.items()),'CROSS_STORE_RECONCILIATION_REQUIRED')
         run(['docker','exec','-i',container,'psql','-X','-q','-U','postgres','-v','ON_ERROR_STOP=1'],input=pg_calendar_script().encode(),timeout=120)
-        with tempfile.TemporaryDirectory() as temporary:
+        staging=ROOT/'.local-staging'/'tmp'
+        need(staging.resolve()==staging,'SYMLINK_FORBIDDEN')
+        staging.mkdir(mode=0o700,parents=True,exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=staging) as temporary:
             copy=Path(temporary)/'agency.sqlite'
             shutil.copyfile(folder/'agency.sqlite',copy)
             apply_portal_calendar(copy)

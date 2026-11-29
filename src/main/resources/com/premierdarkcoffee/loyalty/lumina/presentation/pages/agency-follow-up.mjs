@@ -33,9 +33,9 @@ export function agencyOutlookPage(data) {
 export function followUpPage(data,actor) {
   const {view,q,rows,unavailable}=data,path='/businesses/follow-up';
   const today=localDay();
-  const label=view==='wallet'?'Pendiente la primera compra':'Pendiente de entregar el video';
+  const label=view==='wallet'?'Pendiente la primera compra':'Videos pendientes de entrega';
   return localLink('/businesses','← Negocios')+'<section class="card"><nav class="workday-tabs" aria-label="Motivo de seguimiento">'+
-    [['courtesy','Videos de cortesía'],['wallet','Primera compra en Wallet']].map(([id,label])=>`<a href="${esc(url(path,{view:id,q}))}" ${id===view?'aria-current="page"':''}>${label}</a>`).join('')+'</nav>'+search(path,q,hidden('view',view))+
+    [['courtesy','Videos pendientes'],['wallet','Primera compra en Wallet']].map(([id,label])=>`<a href="${esc(url(path,{view:id,q}))}" ${id===view?'aria-current="page"':''}>${label}</a>`).join('')+'</nav>'+search(path,q,hidden('view',view))+
     (unavailable?`<p role="status">Falta verificar la actividad de ${unavailable} ${unavailable===1?'negocio':'negocios'}. Vuelve a consultar para completar la lista.</p>`:'')+
     '<h2>'+label+'</h2>'+ (rows.length?rows.map(row=>{
       const day=localDay(new Date(row.since)),days=Math.max(0,(Date.parse(today)-Date.parse(day))/86400000);
@@ -43,6 +43,6 @@ export function followUpPage(data,actor) {
       const contacts=row.contacts||[],latest=contacts[0];
       const history=contacts.map(c=>'<li><strong>'+esc(c.actor_name)+'</strong> · '+esc(timestamp(c.happened_at))+'<p>'+esc(c.note)+'</p></li>').join('');
       const management=actor?`<details><summary>Registrar contacto</summary><form method="post" action="/businesses/follow-up/contact">${hidden('_csrf',actor.csrf)+hidden('kind',view)+hidden('case_id',row.caseId)+hidden('company',row.id)+hidden('previous',latest?.id||'')+hidden('q',q)+hidden('page',data.page)+hidden('request_key',uuid())}${textarea('note','¿Qué acordaron?','required minlength="2" maxlength="500"')}${input('next_on','Próximo contacto (opcional)','date','min="'+today+'"')}${button('Guardar contacto')}</form>${history?'<h4>Contactos recientes</h4><ol>'+history+'</ol>':''}</details>`:'';
-      return `<article class="follow-up-row" id="case-${esc(row.id)}"><div><h3>${esc(row.name)}</h3><p>${days===0?'Desde hoy':days===1?'Desde ayer':'Hace '+days+' días'} · ${billingDate(day)}</p>${latest?'<p>Atendió '+esc(latest.actor_name)+' · '+esc(latest.note)+'</p>'+(latest.next_on?'<p><strong>'+(latest.next_on<today?'Contacto pendiente desde el ':latest.next_on===today?'Contactar hoy · ':'Próximo contacto · ')+esc(billingDate(latest.next_on))+'</strong></p>':''):''}${management}</div>${localLink(target,view==='wallet'?'Abrir negocio':'Abrir solicitud','btn secondary')}</article>`;
+      return `<article class="follow-up-row" id="case-${esc(view==='courtesy'?row.request:row.id)}"><div><h3>${esc(row.name)}</h3><p>${days===0?'Desde hoy':days===1?'Desde ayer':'Hace '+days+' días'} · ${billingDate(day)}</p>${latest?'<p>Atendió '+esc(latest.actor_name)+' · '+esc(latest.note)+'</p>'+(latest.next_on?'<p><strong>'+(latest.next_on<today?'Contacto pendiente desde el ':latest.next_on===today?'Contactar hoy · ':'Próximo contacto · ')+esc(billingDate(latest.next_on))+'</strong></p>':''):''}${management}</div>${localLink(target,view==='wallet'?'Abrir negocio':'Abrir solicitud','btn secondary')}</article>`;
     }).join(''):'<p>'+ (q?'Sin coincidencias.':unavailable?'Sin casos confirmados en los datos disponibles.':'Todo al día.')+'</p>')+paging({...data,path,url,params:{view,q}})+'</section>';
 }

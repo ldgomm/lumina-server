@@ -3,13 +3,13 @@ import { firstStatement, nextCut, selectionStart, walletLine } from './calendar.
 import { inTrial, paidFrom, standardIds, trialChoice, visibleContracts } from './trial.mjs';
 import { contractsFor } from './billing.mjs';
 
-export const upcomingCut=(today=localDay())=>nextCut(today<paidFrom?paidFrom:today);
+export const upcomingCut=(today=localDay())=>nextCut(today);
 
 export async function accountOutlook(db,wallets,actor,company,today=localDay(),selectedCut=null) {
   const cut=selectedCut||upcomingCut(today);
   const unknown={cut,lines:[],available:false};
   if(!company.loyalty_tenant) {
-    const scheduled=db.get('SELECT 1 FROM wallet_schedules WHERE company_id=? AND consent_on>=? LIMIT 1',company.id,paidFrom);
+    const scheduled=db.get('SELECT 1 FROM wallet_schedules WHERE company_id=? AND consent_on IS NOT NULL LIMIT 1',company.id);
     return {cut,lines:[],available:!scheduled,referenceAvailable:!scheduled,bills:[]};
   }
   try {
@@ -66,7 +66,7 @@ function ratesAfterChange(contracts,changes,outlook) {
 export function planComparison(db,company,order,outlook,today=localDay()) {
   const contracts=visibleContracts(withPeriodBranches(contractsFor(db,company.id),outlook));
   const current=contracts.filter(c=>!c.cancelled_at && c.starts_on<=today && today<c.ends_before);
-  const trial=inTrial(today)&&trialChoice(db,company.id).enabled;
+  const trial=trialChoice(db,company.id,today).enabled;
   const changes=order.lines.map(line=>{
     const start=line.starts_on||selectionStart(db,order,line,today);
     const priced=line.unit_minor!==null;

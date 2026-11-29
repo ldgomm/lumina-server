@@ -6,7 +6,9 @@ import com.premierdarkcoffee.loyalty.infrastructure.persistence.rows
 import com.premierdarkcoffee.loyalty.shared.*
 import com.premierdarkcoffee.loyalty.access.Security
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 import java.sql.Connection
 import java.sql.Date
 import java.sql.Timestamp
@@ -14,12 +16,12 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 @Serializable data class CatalogSchedule(val id: String, val name: String, val startsOn: String, val endsBefore: String? = null, val feeMinor: Long, val billBefore: String? = null, val replacesLegacy: Boolean = true, val months: Int = 1, val otherMinor: Long = 0, val consentOn: String? = null, val perBranch: Boolean = false, val initialBranches: Int = 1)
-@Serializable data class CatalogCalendar(val companyId: String, val revision: Long, val entries: List<CatalogSchedule>, val trialActive: Boolean? = null)
+@Serializable data class CatalogCalendar(val companyId: String, val revision: Long, val entries: List<CatalogSchedule>, val trialActive: Boolean? = null, val trialEndsBefore: String? = null)
 
 fun nextCalendarCut(day: LocalDate): LocalDate = day.withDayOfMonth(1).plusMonths(1)
-internal fun invoiceDate(start: LocalDate): LocalDate = nextCalendarCut(walletPaidFrom(start))
+internal fun invoiceDate(start: LocalDate): LocalDate = nextCalendarCut(start)
 internal fun walletPeriodEnd(start:LocalDate,months:Int):LocalDate =
-    if(start.dayOfMonth==1 && start>=WALLET_PROMOTION_END)start.plusMonths(months.toLong()) else nextCalendarCut(start)
+    if(start.dayOfMonth==1)start.plusMonths(months.toLong()) else nextCalendarCut(start)
 internal fun periodFee(fee:Long, start:LocalDate, end:LocalDate, months:Int):Long {
     if(end==start.plusMonths(months.toLong()) && start.dayOfMonth==1)return fee
     val divisor=start.lengthOfMonth().toLong()*months
@@ -37,7 +39,10 @@ fun CommercialService.updateCalendar(tenant: String, calendar: CatalogCalendar) 
         "BUSINESS_MISMATCH","El calendario corresponde a otro negocio.",403)
     need(calendar.revision>0 && (calendar.entries.isNotEmpty() || calendar.trialActive!=null),"INVALID_CALENDAR","Revisa las fechas de la suscripción.")
     val ordered=calendar.entries.sortedWith(compareBy<CatalogSchedule>({it.startsOn},{it.endsBefore?: "9999"},{it.id}))
-    val fingerprint=Security.hash(json.encodeToString(calendar.copy(entries=ordered)))
+    val serialized=json.encodeToJsonElement(calendar.copy(entries=ordered)).jsonObject
+    // Old clients hashed the same calendar without the new optional field.
+    val canonical=if(calendar.trialEndsBefore==null)JsonObject(serialized-"trialEndsBefore") else serialized
+    val fingerprint=Security.hash(canonical.toString())
     val saved=c.one("SELECT revision,fingerprint FROM wallet_catalog_calendars WHERE tenant_id=?",tenant){it.getLong(1) to it.getString(2)}
     if(saved!=null && saved.first>=calendar.revision){
         need(saved.first!=calendar.revision || saved.second==fingerprint,"CALENDAR_CHANGED","La revisión recibida ya tiene otras condiciones.",409)
@@ -47,6 +52,10 @@ fun CommercialService.updateCalendar(tenant: String, calendar: CatalogCalendar) 
     val historical=c.rows("SELECT id FROM wallet_catalog_schedules WHERE tenant_id=?",tenant){it.getString(1)}
     need(ids.size==ordered.size && ids.containsAll(historical),"INCOMPLETE_CALENDAR","Faltan períodos de este negocio.",409)
     c.exec("INSERT INTO wallet_catalog_calendars(tenant_id,revision,fingerprint) VALUES(?,?,?) ON CONFLICT DO NOTHING",tenant,calendar.revision,fingerprint)
+    val incomingEnd=calendar.trialEndsBefore?.let(::billingDate)
+    val storedEnd=c.one("SELECT trial_ends_before FROM wallet_catalog_calendars WHERE tenant_id=?",tenant){it.getDate(1)?.toLocalDate()}
+    need(incomingEnd==null || storedEnd==null || incomingEnd==storedEnd,"TRIAL_CHANGED","La fecha de la primera prueba ya quedó registrada.",409)
+    val trialEnd=storedEnd ?: incomingEnd ?: WALLET_PROMOTION_END
     var previousEnd:LocalDate?=null
     var hasCoverage=false
     for(entry in ordered) {
@@ -57,7 +66,7 @@ fun CommercialService.updateCalendar(tenant: String, calendar: CatalogCalendar) 
         uuid(entry.id); text(entry.name,100)
         need(entry.months in setOf(1,12) && entry.otherMinor in 0..entry.feeMinor && entry.feeMinor in 0..1_000_000_000 && (end==null||end>=start),"INVALID_CALENDAR","Importe o fechas inválidos.")
         val consent=entry.consentOn?.let(::billingDate)
-        need(consent==null || consent>=WALLET_PROMOTION_END && consent<=start && consent<=today(c,tenant),"CONSENT_REQUIRED","El dueño debe elegir su plan desde enero.",409)
+        need(consent==null || consent>=trialEnd && consent<=start && consent<=today(c,tenant),"CONSENT_REQUIRED","El plan debe empezar después de la prueba gratuita.",409)
         need(entry.initialBranches>=1,"INVALID_CALENDAR","Revisa las sucursales.")
         if(end!=start && consent!=null) {
             need(!hasCoverage || previousEnd!=null && start>=previousEnd,"OVERLAPPING_PERIOD","Wallet ya está incluida en estas fechas.",409)
@@ -76,7 +85,7 @@ fun CommercialService.updateCalendar(tenant: String, calendar: CatalogCalendar) 
             tenant,entry.id,entry.name,Date.valueOf(start),end?.let(Date::valueOf),Date.valueOf(start),entry.feeMinor,Date.valueOf(billBefore),entry.replacesLegacy,entry.months,entry.otherMinor,consent?.let(Date::valueOf),entry.perBranch,entry.initialBranches,Date.valueOf(today(c,tenant)))
         need(saved==1,"AGREEMENT_CHANGED","Las fechas del acuerdo ya cambiaron.",409)
     }
-    c.exec("UPDATE wallet_catalog_calendars SET revision=?,fingerprint=?,trial_active=coalesce(?,trial_active) WHERE tenant_id=?",calendar.revision,fingerprint,calendar.trialActive,tenant)
+    c.exec("UPDATE wallet_catalog_calendars SET revision=?,fingerprint=?,trial_active=coalesce(?,trial_active),trial_ends_before=coalesce(trial_ends_before,?) WHERE tenant_id=?",calendar.revision,fingerprint,calendar.trialActive,incomingEnd?.let(Date::valueOf),tenant)
     c.exec("UPDATE wallet_passes SET next_scan_at=least(next_scan_at,?) WHERE tenant_id=?",Timestamp.from(clock.instant()),tenant)
     sync(c,tenant,today(c,tenant))
     obj("revision" to calendar.revision)
@@ -131,7 +140,7 @@ internal fun CommercialService.syncCatalog(c:Connection,tenant:String,today:Loca
             val end=minOf(stop?:boundary,boundary)
             if(end>limit)break // The portal has not committed the full coverage period yet.
             val due=Date.valueOf(nextCalendarCut(start).withDayOfMonth(15))
-            val from=if(row.replacesLegacy && row.consentOn!=null && start>=WALLET_PROMOTION_END)uncoveredStart(c,tenant,start,end) else start
+            val from=if(row.replacesLegacy && row.consentOn!=null)uncoveredStart(c,tenant,start,end) else start
             val branches=catalogBranchCount(c,tenant,row,start,activation)
             val fee=catalogWalletFee(row,start,end,from,branches)
             val locations=if(row.perBranch) " · $branches "+(if(branches==1L)"sucursal" else "sucursales") else ""
@@ -154,16 +163,17 @@ internal fun CommercialService.syncCatalog(c:Connection,tenant:String,today:Loca
 
 // A stopped or replaced agreement still owes its last earned period at its original rate.
 internal fun CommercialService.retainEarnedPeriod(c:Connection,tenant:String,p:Triple<MembershipPlan,Int,LocalDate>,date:LocalDate) {
-    if(p.first.walletAgreement?.activationOn?.let(::billingDate)?.let{it>=WALLET_PROMOTION_END}==true && p.first.recurring && p.third>=WALLET_PROMOTION_END && p.third<=date)
+    if(p.first.walletAgreement?.let{it.authorizesPayment() && p.third>=billingDate(it.paidFrom)}==true && p.first.recurring && p.third<=date)
         c.exec("INSERT INTO wallet_opening_periods(tenant_id,starts_on,version) VALUES(?,?,?) ON CONFLICT DO NOTHING",tenant,Date.valueOf(p.third),p.second)
 }
 internal fun coveredUntil(p:Triple<MembershipPlan,Int,LocalDate>,today:LocalDate):LocalDate {
     if(!p.first.recurring)return p.first.walletEndsOn?.let(::billingDate)?:today
-    val start=walletPaidFrom(p.third)
+    val start=maxOf(p.third,p.first.walletAgreement?.paidFrom?.let(::billingDate) ?: walletPaidFrom(p.third))
     return if(start>today)start else walletPeriodEnd(start,p.first.intervalMonths)
 }
 internal fun CommercialService.issueWalletPeriod(c:Connection,tenant:String,start:LocalDate,plan:MembershipPlan,version:Int) {
-    if(start<WALLET_PROMOTION_END || plan.walletAgreement?.activationOn?.let(::billingDate)?.let{it>=WALLET_PROMOTION_END}!=true)return
+    val agreement=plan.walletAgreement ?: return
+    if(!agreement.authorizesPayment() || start<billingDate(agreement.paidFrom))return
     val end=walletPeriodEnd(start,plan.intervalMonths)
     val branches=plan.walletAgreement?.let{walletPeriodBranches(c,tenant,it,start)}?:1
     val fee=periodFee(Math.multiplyExact(branches.toLong(),plan.feeMinor),start,end,plan.intervalMonths)

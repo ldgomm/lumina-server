@@ -86,11 +86,11 @@ test('propuesta sin aceptar caduca aunque se hubiese solicitado antes',async t=>
  t.mock.timers.setTime(boundary);assert.equal((await w.client.post(o.path+'/accept',{revision:'2',confirm:'yes'})).status,409);
  assert.equal(w.db.get('SELECT count(*) n FROM contracts').n,0);
 });
-test('aceptación conserva el precio para completar el trabajo después de noviembre',async t=>{
+test('la propuesta aceptada conserva los $10 por cada video que se realizará en diciembre',async t=>{
  const w=await setup(t),c=await campaign(w),o=await order(w,c.id);assert.equal((await quote(w,o)).status,303);
  assert.equal((await w.client.post(o.path+'/accept',{revision:'2',confirm:'yes'})).status,303);
  t.mock.timers.setTime(boundary);assert.equal((await w.admin.post(selected(o.path+'/activate',w.id),{revision:'2'})).status,303);
- const contract=w.db.get('SELECT * FROM contracts');assert.equal(contract.agreed_minor,14992);assert.equal(contract.plan_id,c.id);assert.equal(contract.units,2);
+ const contract=w.db.get('SELECT * FROM contracts');assert.equal(contract.agreed_minor,4000);assert.equal(contract.plan_id,c.id);assert.equal(contract.units,2);
 });
 test('la agencia no puede aumentar el precio promocional en la propuesta ni aceptar por el cliente',async t=>{
  const w=await setup(t),c=await campaign(w),o=await order(w,c.id),line=w.db.get('SELECT id FROM package_order_lines WHERE order_id=?',o.id);

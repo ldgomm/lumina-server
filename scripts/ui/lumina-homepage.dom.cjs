@@ -20,7 +20,7 @@ async function run() {
   assert.equal(demo.hidden, true);
   assert.equal(status.textContent, '4 de 5 sellos');
   assert.equal(status.getAttribute('aria-live'), 'polite');
-  assert.equal(document.querySelector('.hero a[href="/register"]').textContent.includes('Pedir mi video gratis'), true);
+  assert.equal(document.querySelector('.hero a[href="/register"]').textContent.includes('Pedir videos de diciembre') || document.querySelector('.hero a[href="/register"]').textContent.includes('Crear mi cuenta'), true);
   for (const element of document.querySelectorAll('[aria-labelledby]')) {
     for (const id of element.getAttribute('aria-labelledby').split(/\s+/)) assert.ok(document.getElementById(id), id);
   }

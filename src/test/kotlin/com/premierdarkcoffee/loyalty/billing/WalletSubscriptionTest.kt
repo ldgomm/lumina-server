@@ -10,10 +10,10 @@ import kotlin.test.*
 
 class WalletSubscriptionTest {
     private val provider=WalletProviderLegal("Agencia de prueba","1234567890001","Quito, dirección ficticia","soporte@example.test","0991234567","https://example.test/privacidad")
-    @Test fun `promotion has one fixed end for November and December activations`() {
+    @Test fun `legacy launch agreements retain their originally promised free period`() {
         for(day in listOf("2026-11-19","2026-12-03","2026-12-31"))assertEquals(LocalDate.parse("2027-01-01"),walletPaidFrom(LocalDate.parse(day)))
     }
-    @Test fun `later activations have no renewed promotion or retroactive charge`() {
+    @Test fun `legacy paid agreement starts at its confirmed date after the launch`() {
         for(day in listOf("2027-01-01","2027-02-15","2027-11-19"))assertEquals(LocalDate.parse(day),walletPaidFrom(LocalDate.parse(day)))
     }
     @Test fun `terms disclose final price monthly account charge cancellation and actual provider`() {

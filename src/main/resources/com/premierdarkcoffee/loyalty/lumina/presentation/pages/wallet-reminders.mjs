@@ -1,25 +1,24 @@
-import { inTrial, paidFrom, paidWallet, trialChoice } from '../../memberships/trial.mjs';
+import { trialDate, paidFrom, paidWallet, trialChoice } from '../../memberships/trial.mjs';
 import { walletDues } from '../../memberships/wallet-balance.mjs';
 import { localDay } from '../../shared/domain.mjs';
 import { displayAmount } from './components.mjs';
 
 const date = new Intl.DateTimeFormat('es-EC', {day:'numeric', month:'long', timeZone:'UTC'});
-const trialReminderFrom = '2026-12-25';
-
-export function trialEnding(day = localDay()) {
-  return day >= trialReminderFrom && inTrial(day);
+export function trialEnding(day,endsBefore) {
+  if(!endsBefore || day>=endsBefore)return false;
+  return Date.parse(endsBefore)-Date.parse(day)<=7*86400000;
 }
 
 // Only a business that used the trial and has never made its next choice needs the invitation.
 export function walletHomeEntry(db, company, day = localDay()) {
-  const choice = trialChoice(db, company.id);
-  if (inTrial(day)) return {trial:choice.enabled, counterAvailable:choice.enabled, trialEnding:choice.enabled && trialEnding(day)};
+  const choice = trialChoice(db, company.id, day);
+  if (choice.available) return {trial:choice.enabled, counterAvailable:choice.enabled, trialEnding:choice.enabled && trialEnding(day,choice.endsBefore), lastDay:choice.lastDay};
   const chosePlan = db.get(`SELECT 1 FROM wallet_choices WHERE company_id=? AND legacy_until IS NOT NULL
-    UNION ALL SELECT 1 FROM wallet_schedules WHERE company_id=? AND consent_on>=?
+    UNION ALL SELECT 1 FROM wallet_schedules WHERE company_id=? AND consent_on IS NOT NULL
     UNION ALL SELECT 1 FROM package_orders o JOIN package_order_lines l ON l.order_id=o.id
-    WHERE o.company_id=? AND date(o.accepted_at,'-5 hours')>=? AND l.wallet<>'NONE' LIMIT 1`,
-    company.id, company.id, paidFrom, company.id, paidFrom);
-  return {choosePlan:choice.enabled && !choice.declined && !chosePlan, counterAvailable:paidWallet(db,company.id,day),
+    WHERE o.company_id=? AND (o.rolling_wallet=1 OR date(o.accepted_at,'-5 hours')>=?) AND l.wallet<>'NONE' LIMIT 1`,
+    company.id, company.id, company.id, paidFrom);
+  return {choosePlan:choice.participated && !choice.declined && !chosePlan, counterAvailable:paidWallet(db,company.id,day),
     checkPayment:Boolean(company.loyalty_tenant && chosePlan)};
 }
 
@@ -45,8 +44,8 @@ export function walletPaymentReminder(account) {
   return {type,title,description:detail.trim(),href:'/billing?view=charges#pago-wallet',action:'Revisar pago'};
 }
 
-export function walletTrialReminder(enabled, day=localDay()) {
-  if (!enabled || !trialEnding(day)) return null;
-  return {type:'trial', title:'Tu prueba termina el 31 de diciembre',
-    description:'Desde el 1 de enero podrás elegir si quieres continuar. Hoy sigues usando Wallet gratis.'};
+export function walletTrialReminder(trial, day=localDay()) {
+  if (!trial?.enabled || !trialEnding(day,trial.endsBefore)) return null;
+  return {type:'trial', title:'Tu prueba termina el '+trialDate(trial.lastDay),
+    description:'Al terminar puedes elegir un plan mensual o anual. Hoy sigues usando Wallet gratis.'};
 }

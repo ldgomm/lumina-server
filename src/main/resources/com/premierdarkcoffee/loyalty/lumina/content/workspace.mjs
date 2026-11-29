@@ -1,3 +1,4 @@
+import { promoUnits } from '../campaigns/december-video.mjs';
 import { operatingSql, requestBusinessSql } from '../businesses/operation-state.mjs';
 import { can, requireAccess } from '../access/accounts.mjs';
 import { canRequest, requestAccessSql } from '../access/content-policy.mjs';
@@ -91,7 +92,7 @@ export function contentData(db,actor,company,query) {
       CASE WHEN v.status='SCHEDULED' THEN v.starts_at END,v.starts_at DESC,v.id DESC`;
     title='Visitas y grabaciones';
   } else {
-    sql=`SELECT r.*,${requestBusinessSql},c.name AS company_name,${requestProgressSql} FROM ${from} WHERE ${where} AND ${view==='requests'?requestStages[filter]:'1=1'} AND ${!company&&filter!=='blocked'?operatingSql():'1=1'} ORDER BY r.created_at DESC,r.id DESC`;
+    sql=`SELECT r.*,${promoUnits} AS quantity,${requestBusinessSql},c.name AS company_name,${requestProgressSql} FROM ${from} WHERE ${where} AND ${view==='requests'?requestStages[filter]:'1=1'} AND ${!company&&filter!=='blocked'?operatingSql():'1=1'} ORDER BY r.created_at DESC,r.id DESC`;
   }
   const total=db.get(`SELECT count(*) AS total FROM (${sql})`,...values).total;
   const page=Math.min(requestedPage,Math.max(0,Math.ceil(total/20)-1));

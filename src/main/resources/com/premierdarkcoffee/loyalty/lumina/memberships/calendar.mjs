@@ -8,11 +8,9 @@ import { dirtyCalendar as dirty, paidFrom, standardIds, trialChoice, walletLine 
 export {paidFrom,walletLine};
 export function periodEnd(start,months=1) {
   if(months!==12)return nextCut(start);
-  if(start<paidFrom)return paidFrom;
   return start.endsWith('-01')?(Number(start.slice(0,4))+1)+start.slice(4):nextCut(start);
 }
 export function firstStatement(start, amount, end=null, months=1) {
-  if(start<paidFrom)return {cut:null,due:null,days:0,monthDays:0,amount:0};
   const from=start,cut=nextCut(from);
   const stop=end&&end<cut?end:cut;
   const days=Math.max(0,(Date.parse(stop)-Date.parse(from))/86400000);
@@ -38,11 +36,11 @@ export function selectionStart(db, order, line, today=localDay()) {
   let start=order.start_when==='NEXT_MONTH'?nextCut(today):today;
   if(order.start_when==='NEXT_MONTH') {
     const wanted=new Set(line.items.map(i=>contentKind(i.service)));
-    const fixed=db.all(`SELECT c.ends_before,i.service,date(o.accepted_at,'-5 hours') AS accepted_on,ws.consent_on FROM contracts c JOIN plan_items i ON i.plan_id=c.plan_id LEFT JOIN wallet_schedules ws ON ws.id=c.schedule_id LEFT JOIN package_order_lines l ON l.id=c.order_line_id LEFT JOIN package_orders o ON o.id=l.order_id
+    const fixed=db.all(`SELECT c.ends_before,i.service,o.rolling_wallet,date(o.accepted_at,'-5 hours') AS accepted_on,ws.consent_on FROM contracts c JOIN plan_items i ON i.plan_id=c.plan_id LEFT JOIN wallet_schedules ws ON ws.id=c.schedule_id LEFT JOIN package_order_lines l ON l.id=c.order_line_id LEFT JOIN package_orders o ON o.id=l.order_id
       WHERE c.company_id=? AND c.cancelled_at IS NULL AND c.starts_on<=? AND c.ends_before>?
         AND (i.service='WALLET' OR EXISTS(SELECT 1 FROM plans p WHERE p.id=c.plan_id AND p.term='MONTHLY'))`,order.company_id,today,start);
     for(const period of fixed){
-      if(period.service==='WALLET' && (period.consent_on||period.accepted_on||'')<paidFrom)continue;
+      if(period.service==='WALLET' && !period.consent_on && !period.rolling_wallet && (period.accepted_on||'')<paidFrom)continue;
       if(wanted.has(contentKind(period.service)) && period.ends_before>start)start=period.ends_before;
     }
     if(walletLine(line) && order.wallet_not_before && order.wallet_not_before>start)start=order.wallet_not_before;
@@ -91,7 +89,7 @@ export function applyDueServices(db,today=localDay()) {
     AND coalesce(b.state,'ACTIVE')='ACTIVE' AND b.pending_id IS NULL`,today,today);
   for(const row of due) {
     for(const {service} of db.all('SELECT service FROM plan_items WHERE plan_id=?',row.plan_id)) {
-      const area=serviceArea(service); if(!area || area==='WALLET' && !db.get('SELECT 1 FROM package_orders o JOIN package_order_lines l ON l.order_id=o.id JOIN contracts c ON c.order_line_id=l.id WHERE c.id=? AND date(o.accepted_at,\'-5 hours\')>=?',row.contract_id,paidFrom))continue;
+      const area=serviceArea(service); if(!area || area==='WALLET' && !db.get('SELECT 1 FROM package_orders o JOIN package_order_lines l ON l.order_id=o.id JOIN contracts c ON c.order_line_id=l.id WHERE c.id=? AND (o.rolling_wallet=1 OR date(o.accepted_at,\'-5 hours\')>=?)',row.contract_id,paidFrom))continue;
       db.run(`INSERT INTO company_services VALUES(?,?,'ACTIVE',?,?) ON CONFLICT(company_id,service) DO UPDATE SET status='ACTIVE'`,row.company_id,area,row.submitted_by,now());
     }
     db.run('UPDATE scheduled_services SET applied=1 WHERE contract_id=?',row.contract_id);
@@ -134,8 +132,9 @@ export function calendarSnapshot(db,company) {
   }
   const fixed=db.all(`SELECT c.id,p.name,c.starts_on AS "startsOn",CASE WHEN c.cancelled_at IS NULL THEN c.ends_before ELSE max(c.starts_on,min(c.ends_before,date(c.cancelled_at,'-5 hours'))) END AS "endsBefore",c.ends_before AS "billBefore",date(o.accepted_at,'-5 hours') AS "consentOn"
     FROM contracts c JOIN plans p ON p.id=c.plan_id JOIN package_order_lines l ON l.id=c.order_line_id JOIN package_orders o ON o.id=l.order_id
-    WHERE c.company_id=? AND c.schedule_id IS NULL AND l.wallet<>'NONE' AND date(o.accepted_at,'-5 hours')>=?`,company,paidFrom);
-  return {companyId:company,revision:state.revision,trialActive:trialChoice(db,company).enabled,
+    WHERE c.company_id=? AND c.schedule_id IS NULL AND l.wallet<>'NONE' AND (o.rolling_wallet=1 OR date(o.accepted_at,'-5 hours')>=?)`,company,paidFrom);
+  const trial=trialChoice(db,company);
+  return {companyId:company,revision:state.revision,trialActive:trial.enabled,trialEndsBefore:trial.endsBefore,
     entries:[...coverage.map(c=>({...c,billBefore:c.endsBefore,replacesLegacy:false})),...fixed.map(c=>({...c,feeMinor:0})),
       ...entries.map(({plan_id,...e})=>({...e,perBranch:standardIds.includes(plan_id)}))]};
 }

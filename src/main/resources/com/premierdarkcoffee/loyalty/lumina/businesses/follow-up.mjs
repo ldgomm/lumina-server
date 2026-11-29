@@ -11,7 +11,7 @@ export async function agencyCut(db,wallets,actor,params) {
   const month=params.get('month')||latest.slice(0,7);
   requireThat(/^\d{4}-\d{2}$/.test(month),'Selecciona un mes de corte.');
   const cut=dateOnly(month+'-01');
-  requireThat(cut>='2027-02-01'&&cut<=latest,'Selecciona un corte disponible.');
+  requireThat(cut>='2026-12-01'&&cut<=latest,'Selecciona un corte disponible.');
   const where="FROM companies c WHERE instr(search_text(c.name),search_text(?))>0 AND (?='' OR c.id=?)";
   const total=db.get('SELECT count(*) n '+where,q,company,company).n;
   const size=12,page=Math.min(requested,Math.max(0,Math.ceil(total/size)-1)),rows=[];
@@ -36,6 +36,8 @@ export async function agencyCut(db,wallets,actor,params) {
   return {q,company,total,page,size,rows,cut,latest,amounts};
 }
 
+const pendingVideo=`r.status NOT IN ('DELIVERED','CANCELLED') AND ((r.type='COURTESY' AND NOT EXISTS(SELECT 1 FROM courtesy_deliveries d WHERE d.company_id=c.id)) OR EXISTS(SELECT 1 FROM december_video_orders v WHERE v.request_id=r.id))`;
+
 export async function followUp(db,wallets,actor,params) {
   requireAgency(actor);
   const q=text(params.get('q')||'','negocio',0,100),view=params.get('view')||'courtesy';
@@ -46,8 +48,7 @@ export async function followUp(db,wallets,actor,params) {
   let rows=[],unavailable=0,total;
   if(view==='courtesy'){
     const from=`FROM requests r JOIN companies c ON c.id=r.company_id
-      WHERE ${scope} AND r.type='COURTESY' AND r.status NOT IN ('DELIVERED','CANCELLED')
-      AND NOT EXISTS(SELECT 1 FROM courtesy_deliveries d WHERE d.company_id=c.id)`;
+      WHERE ${scope} AND ${pendingVideo}`;
     total=db.get('SELECT count(*) n '+from,q).n;
     const page=Math.min(requested,Math.max(0,Math.ceil(total/size)-1));
     rows=db.all(`SELECT c.id,c.name,r.id AS request,
@@ -115,7 +116,7 @@ export async function recordContact(db,wallets,actor,data) {
   db.transaction(()=>{
     if(replay())return;
     if(kind==='wallet')requireThat(walletCase(),'El negocio cambió durante la consulta.',409);
-    if(kind==='courtesy')requireThat(db.get(`SELECT 1 FROM requests r JOIN companies c ON c.id=r.company_id WHERE c.id=? AND r.id=? AND ${scope} AND r.type='COURTESY' AND r.status NOT IN ('DELIVERED','CANCELLED') AND NOT EXISTS(SELECT 1 FROM courtesy_deliveries d WHERE d.company_id=c.id)`,company,caseId),'Este video ya salió de seguimiento.',409);
+    if(kind==='courtesy')requireThat(db.get(`SELECT 1 FROM requests r JOIN companies c ON c.id=r.company_id WHERE c.id=? AND r.id=? AND ${scope} AND ${pendingVideo}`,company,caseId),'Este video ya salió de seguimiento.',409);
     const last=db.get('SELECT id FROM follow_up_contacts WHERE company_id=? AND kind=? AND case_id=? ORDER BY happened_at DESC,rowid DESC LIMIT 1',company,kind,caseId);
     requireThat((data.previous||'')===(last?.id||''),'Otra persona registró un contacto. Revisa el último acuerdo antes de guardar.',409);
     db.run('INSERT INTO follow_up_contacts VALUES(?,?,?,?,?,?,?,?,?)',key,company,kind,caseId,actor.id,actor.name,note,next,now());

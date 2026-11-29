@@ -1,46 +1,27 @@
-import { button, card, check, esc, external, form, hidden, input, localLink, timestamp } from './components.mjs';
-import { requestForm } from './production-pages.mjs';
+import { button, card, check, textarea, displayAmount, esc, external, form, hidden, input, localLink, timestamp } from './components.mjs';
+import { localDay, uuid } from '../../shared/domain.mjs';
+import { videoEnd, videoStart, videoTerms, videoUnitMinor } from '../../campaigns/december-video.mjs';
+import { contactField } from './contact.mjs';
 import { icon } from './icons.mjs';
 
-const states = {
-  available: {
-    summary: 'Video gratis', title: 'Un video gratis para tus redes',
-    detail: 'Tu video de cortesía está incluido desde el registro, incluso sin un plan de Contenido.',
-    next: 'Cuéntanos qué quieres mostrar y confirma tu teléfono para que Lúmina te contacte.',
-    action: 'Solicitar mi video'
-  },
-  requested: {
-    summary: 'Video solicitado', title: 'Recibimos tu solicitud de video',
-    detail: 'Abre tu solicitud para seguir el avance y revisar el video cuando esté listo.',
-    action: 'Ver mi solicitud'
-  },
-  cancelled: {
-    summary: 'Video gratis', title: 'Tu video de cortesía sigue disponible',
-    detail: 'La solicitud anterior se canceló. Puedes volver a pedir el video gratis para tu negocio.',
-    action: 'Volver a solicitar'
-  },
-  delivered: {
-    summary: 'Video entregado', title: 'Tu video de cortesía ya se entregó',
-    detail: 'Puedes consultar el registro de entrega desde tu cuenta.',
-    action: 'Ver entrega'
-  }
-};
-
-export function courtesyNotice(actor, state, returnTo) {
-  const {compact, status} = state;
-  const copy = states[status];
+export function courtesyNotice(actor,state,returnTo) {
+  const {compact}=state;
+  const copy={summary:'Videos a $10 · Diciembre',title:'En diciembre, cada video cuesta $10',
+    detail:'Para los videos que hagamos del 1 al 31 de diciembre de 2026. Uno cuesta $10, tres cuestan $30. Puedes pedir la cantidad que necesites.',
+    action:'Solicitar videos'};
+  const status='promotion';
   const toggle = form('/courtesy/display', actor, hidden('compact', compact ? '0' : '1') + hidden('return_to', returnTo) +
     `<button type="submit" class="courtesy-toggle" aria-expanded="${!compact}" aria-controls="courtesy-description">
-      <span class="courtesy-summary">${esc(copy.summary)}<span class="sr-only">. Mostrar detalles del video de cortesía</span></span>
-      <span class="courtesy-minimize">Minimizar<span class="sr-only"> aviso del video de cortesía</span></span>
+      <span class="courtesy-summary">${esc(copy.summary)}<span class="sr-only">. Mostrar detalles de la promoción</span></span>
+      <span class="courtesy-minimize">Minimizar<span class="sr-only"> aviso de la promoción</span></span>
       <span class="courtesy-chevron" aria-hidden="true"></span>
     </button>`, 'courtesy-display');
-  return `<aside class="courtesy-notice" aria-label="Video de cortesía" data-compact="${compact}" data-status="${status}">
+  return `<aside class="courtesy-notice" aria-label="Promoción de videos de diciembre" data-compact="${compact}" data-status="${status}">
     <div class="courtesy-details" id="courtesy-description"${compact ? ' hidden' : ''}>
-      <span class="courtesy-symbol" aria-hidden="true">${icon(status === 'delivered' ? 'check' : 'social')}</span>
-      <div><h2>${esc(copy.title)}</h2><p>${esc(copy.detail)}</p>${copy.next ? `<p>${esc(copy.next)}</p>` : ''}</div>
+      <span class="courtesy-symbol" aria-hidden="true">${icon('social')}</span>
+      <div><h2>${esc(copy.title)}</h2><p>${esc(copy.detail)}</p></div>
     </div>
-    ${toggle}${localLink('/courtesy', copy.action, 'btn courtesy-action')}
+    ${toggle}${localLink('/december-videos', copy.action, 'btn courtesy-action')}
     <span class="courtesy-error" role="status"></span></aside>`;
 }
 
@@ -55,13 +36,26 @@ export function courtesyOwnerPage(actor,company,state,values={},error='') {
       (state.request?localLink('/requests/'+state.request.id+'#deliverables','Consultar entrega y archivos','btn'):'')+
       ' <p>'+back+'</p>')};
   }
-  return {title:'Solicita tu video de cortesía',omitCourtesy:true,body:card('Un video gratis para tus redes',
-    alert+requestForm(actor,path=>path,true,'',false,{phone:company.phone,...values,courtesy_revision:state.request?.revision})+'<p>'+back+'</p>',
-    'Cuéntanos qué quieres mostrar. Lúmina te contactará para coordinar el video. Puedes pedirlo sin contratar un plan.')};
+  return {title:'Video de cortesía',omitCourtesy:true,body:card('Solicitud anterior',back)};
+}
+
+export function decemberVideosPage(actor,company,values={},error='') {
+  const today=localDay(),minimum=today>videoStart?today:videoStart;
+  return {title:'Videos de diciembre',omitCourtesy:true,body:card('Cada video cuesta $10',
+    (error?'<p class="notice" role="alert">'+esc(error)+'</p>':'')+
+    form('/requests',actor,hidden('type','CONTENT')+hidden('channel','SOCIAL')+hidden('service','VIDEO')+
+      hidden('campaign','DECEMBER_VIDEO')+hidden('request_key',values.request_key||uuid())+
+      input('title','¿Qué quieres mostrar?','text','required minlength="2" maxlength="150"',values.title||'')+
+      input('quantity','Cantidad de videos','number','required min="1" step="1" data-video-quantity',values.quantity||'1')+
+      input('production_on','¿Qué día de diciembre te gustaría realizar los videos?','date','required min="'+minimum+'" max="'+videoEnd+'"',values.production_on||'')+
+      textarea('brief','Cuéntanos tu idea (opcional)','maxlength="4000" rows="3"',values.brief||'')+contactField(values.phone??company.phone)+
+      '<p aria-live="polite" data-video-total>Precio por video: '+displayAmount(videoUnitMinor)+'.</p>'+button('Revisar mi solicitud'))+
+      localLink('/home','Volver a mi negocio'),videoTerms)};
 }
 
 export function courtesyAdminSummary(company,state) {
-  const copy={available:'El negocio todavía puede solicitar su video gratis.',cancelled:'Solicitud cancelada. La cortesía sigue disponible.',requested:'El negocio ya solicitó su video.',delivered:'Video entregado.'}[state.status];
+  if(!state.delivery && (!state.request||state.status==='cancelled'))return '';
+  const copy={requested:'El negocio ya solicitó su video.',delivered:'Video entregado.'}[state.status];
   return card('Video de cortesía','<p>'+esc(copy)+'</p>'+localLink('/admin/businesses/'+company.id+'/courtesy',state.status==='delivered'?'Consultar entrega':'Gestionar cortesía','btn secondary'));
 }
 
@@ -75,14 +69,14 @@ export function courtesyAdminPage(actor,company,state,operating,values={},error=
       (receipt?'<p>'+esc(timestamp(receipt.delivered_at))+'</p>':'')+
       (receipt?.video_url?external(receipt.video_url,'Ver video'):'');
   } else {
-    const current={available:'Este negocio todavía no ha solicitado el video.',requested:'El negocio ya solicitó su video.',cancelled:'La solicitud anterior está cancelada.'}[state.status];
+    const current={available:'Este negocio no tiene una cortesía pendiente.',requested:'El negocio ya solicitó su video.',cancelled:'La solicitud anterior está cancelada.'}[state.status];
     body='<p>'+esc(current)+'</p>';
-    if(operating)body+=form(base+'/courtesy',actor,hidden('request_id',state.request?.id||'')+hidden('revision',state.request?.revision||0)+
+    if(operating && state.request && state.status==='requested')body+=form(base+'/courtesy',actor,hidden('request_id',state.request?.id||'')+hidden('revision',state.request?.revision||0)+
       '<p>Registra la entrega cuando el negocio ya haya recibido el video, incluso si se lo enviaste por otro medio.</p>'+
       (['SCHEDULED','PRODUCTION'].includes(state.request?.status)?'<p>Al confirmar, se cierra esta solicitud y se cancelan los borradores y grabaciones pendientes. El historial se conserva.</p>':'')+
       input('video_url','Enlace al video (opcional)','url','maxlength="1500" placeholder="https://…"',values.video_url||'')+
       check('confirm','Confirmo que '+company.name+' ya recibió su video gratis.',false,true)+button('Marcar como entregado'));
-    else body+='<p>El negocio debe estar activo para registrar una entrega.</p>';
+
   }
   return {title:'Video de cortesía · '+company.name,body:card(delivered?'Video entregado':'Entrega del video de cortesía',
     (error?`<p role="alert" class="notice">${esc(error)}</p>`:'')+body+'<div class="actions">'+reqLink+back+'</div>')};

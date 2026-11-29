@@ -58,25 +58,25 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
 
     internal fun nextWalletCharge(c:Connection,tenant:String,p:Triple<MembershipPlan,Int,LocalDate>?,
                                   addition: UpcomingBranchCharge? = nextBranchCharge(c,tenant)):LocalDate? {
-        val pending=c.one("""SELECT min(starts_on) FROM wallet_opening_periods o JOIN billing_plan_versions v ON v.tenant_id=o.tenant_id AND v.version=o.version WHERE o.tenant_id=? AND NOT o.billed AND (v.config->'walletAgreement'->>'activationOn')>='2027-01-01' AND starts_on>=?""",
-            tenant,Date.valueOf(WALLET_PROMOTION_END)){it.getDate(1)?.toLocalDate()}
-        val scheduled=c.one("""SELECT min(greatest(next_start,?::date)) FROM wallet_catalog_schedules WHERE tenant_id=?
-            AND consent_on IS NOT NULL AND fee_minor>other_minor AND (ends_before IS NULL OR greatest(next_start,?::date)<ends_before)""",
-            Date.valueOf(WALLET_PROMOTION_END),tenant,Date.valueOf(WALLET_PROMOTION_END)){it.getDate(1)?.toLocalDate()}
+        val pending=c.one("""SELECT min(starts_on) FROM wallet_opening_periods o JOIN billing_plan_versions v ON v.tenant_id=o.tenant_id AND v.version=o.version WHERE o.tenant_id=? AND NOT o.billed AND ((v.config->'walletAgreement'->>'version' LIKE 'wallet-%' AND v.config->'walletAgreement'->>'version'>='wallet-2026-11-29-') OR v.config->'walletAgreement'->>'activationOn'>='2027-01-01') AND starts_on>=(v.config->'walletAgreement'->>'paidFrom')::date""",
+            tenant){it.getDate(1)?.toLocalDate()}
+        val scheduled=c.one("""SELECT min(next_start) FROM wallet_catalog_schedules WHERE tenant_id=?
+            AND consent_on IS NOT NULL AND fee_minor>other_minor AND (ends_before IS NULL OR next_start<ends_before)""",
+            tenant){it.getDate(1)?.toLocalDate()}
         val transfer=if(p!=null)catalogTakesOver(c,tenant) else null
         val legacy=p?.takeIf{paidAgreement(it.first) && it.first.recurring && it.first.feeMinor>0 && (transfer==null || it.third<transfer)}?.third
-        val planCut=listOfNotNull(pending,scheduled,legacy).minOrNull()?.let(::invoiceDate)
+        val planCut=listOfNotNull(pending,scheduled,legacy).minOrNull()?.let(::nextCalendarCut)
         return listOfNotNull(planCut, addition?.cutOn).minOrNull()
     }
-    private fun paidAgreement(p:MembershipPlan) = p.walletAgreement?.activationOn?.let(::billingDate)?.let{it>=WALLET_PROMOTION_END}==true
+    private fun paidAgreement(p:MembershipPlan) = p.walletAgreement?.authorizesPayment()==true
     internal fun effective(c: Connection, tenant: String, access: JsonObject, date: LocalDate): JsonObject {
         val p = plan(c, tenant)
         val unpaidWallet = c.one("""SELECT EXISTS(SELECT 1 FROM billing_invoices WHERE tenant_id=? AND wallet_due
             AND voided_at IS NULL AND paid_minor<amount_minor AND due_on<?)""",tenant,Date.valueOf(date)) { it.getBoolean(1) }!!
         val lateBefore=date.withDayOfMonth(1).minusMonths(if(date.dayOfMonth>15)0 else 1)
         val unbilled = c.one("""SELECT EXISTS(SELECT 1 FROM wallet_catalog_schedules WHERE tenant_id=?
-            AND greatest(next_start,?::date)<least(bill_before,coalesce(ends_before,'infinity'::date),?::date)
-            AND consent_on IS NOT NULL AND fee_minor>other_minor)""",tenant,Date.valueOf(WALLET_PROMOTION_END),Date.valueOf(lateBefore)) { it.getBoolean(1) }!!
+            AND next_start<least(bill_before,coalesce(ends_before,'infinity'::date),?::date)
+            AND consent_on IS NOT NULL AND fee_minor>other_minor)""",tenant,Date.valueOf(lateBefore)) { it.getBoolean(1) }!!
         val calendar=p!=null && calendarPlan(c,tenant,p.first)
         val transfer=if(calendar)catalogTakesOver(c,tenant) else null
         val calendarLate = p != null && paidAgreement(p.first) && calendar && (transfer==null || p.third<transfer) && p.first.recurring && p.first.feeMinor>0 &&
@@ -92,7 +92,12 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
         }!!
         val nativeEnded = p?.first?.walletEndsOn?.let { date>=billingDate(it) } ?: false
         val linked=c.one("SELECT EXISTS(SELECT 1 FROM lumina_business_registrations WHERE tenant_id=?)",tenant){it.getBoolean(1)}!!
-        val choice=c.one("SELECT trial_active FROM wallet_catalog_calendars WHERE tenant_id=?",tenant){it.getObject(1) as? Boolean}
+        val trial=c.one("SELECT trial_active,trial_ends_before FROM wallet_catalog_calendars WHERE tenant_id=?",tenant){
+            (it.getObject(1) as? Boolean) to it.getDate(2)?.toLocalDate()
+        }
+        val choice=trial?.first
+        val trialEnd=trial?.second ?: WALLET_PROMOTION_END
+        val withinTrial=date<trialEnd
         val prepaidAfterConsent = linked && date>=WALLET_PROMOTION_END && c.one("""SELECT EXISTS(
             SELECT 1 FROM wallet_catalog_schedules old WHERE old.tenant_id=? AND NOT old.replaces_legacy
             AND old.starts_on<=? AND old.ends_before>? AND EXISTS(
@@ -101,12 +106,13 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
             tenant,Date.valueOf(date),Date.valueOf(date),Date.valueOf(date),Date.valueOf(date)){it.getBoolean(1)}!!
         val paid=catalog.first>0 || prepaidAfterConsent || p!=null && paidAgreement(p.first) && !nativeEnded
         val ended=if(linked) {
-            if(date<WALLET_PROMOTION_END) choice==false || choice==null && catalog.second==0 && p==null
+            if(withinTrial && !paid) choice==false || choice==null && catalog.second==0 && p==null
             else !paid
         } else catalog.first==0 && (nativeEnded || catalog.second>0 && p?.first?.recurring!=true)
         val manual = access.getValue("state").jsonPrimitive.content
         return JsonObject(access + mapOf("effectiveState" to JsonPrimitive(if (manual == "ACTIVE" && (late || ended)) "SUSPENDED" else manual),
-            "walletSubscriptionState" to JsonPrimitive(if(late)"OVERDUE" else if(!linked)"LEGACY" else if(date<WALLET_PROMOTION_END && !ended)"TRIAL" else if(paid)"ACTIVE" else "INACTIVE"),
+            "walletSubscriptionState" to JsonPrimitive(if(late)"OVERDUE" else if(!linked)"LEGACY" else if(withinTrial && !paid && !ended)"TRIAL" else if(paid)"ACTIVE" else "INACTIVE"),
+            "trialUntil" to (trial?.second?.minusDays(1)?.toString()?.let { JsonPrimitive(it) } ?: JsonNull),
             "overdueSuspension" to JsonPrimitive(manual == "ACTIVE" && late)))
     }
     fun requireActive(c: Connection, tenant: String) {
@@ -132,7 +138,7 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
         val calendar=calendarPlan(c,tenant,p.first)
         val transfer=if(calendar)catalogTakesOver(c,tenant) else null
         if(calendar && !paidAgreement(p.first))return
-        if(calendar && next<WALLET_PROMOTION_END)next=WALLET_PROMOTION_END
+        if(calendar)next=maxOf(next,p.first.walletAgreement?.paidFrom?.let(::billingDate) ?: next)
         while ((if(calendar) invoiceDate(next) else next) <= date && (transfer==null || next<transfer)) {
             need(++cycles <= 1200, "BILLING_BACKLOG", "Revisa las fechas de membresía antes de continuar.", 409)
             if(calendar) {
