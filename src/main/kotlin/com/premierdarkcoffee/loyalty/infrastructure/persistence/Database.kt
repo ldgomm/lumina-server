@@ -14,7 +14,6 @@ import com.premierdarkcoffee.loyalty.wallet.WalletFirstMigration
 import com.premierdarkcoffee.loyalty.wallet.WalletHealthMigration
 import com.premierdarkcoffee.loyalty.wallet.WalletMigration
 
-import com.premierdarkcoffee.loyalty.campaigns.BlackFridayMigration
 
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
@@ -63,7 +62,7 @@ class Database(val source: DataSource) : AutoCloseable {
         WalletHealthMigration.apply(c)
         AdministrationMigration.apply(c)
         LuminaRegistrationMigration.apply(c)
-        BlackFridayMigration.apply(c)
+        LegacyPromotionMigration.apply(c)
         com.premierdarkcoffee.loyalty.businesses.WalletOnboardingMigration.apply(c)
         com.premierdarkcoffee.loyalty.analytics.CustomerContactMigration.apply(c)
         MembershipSchema.apply(c)

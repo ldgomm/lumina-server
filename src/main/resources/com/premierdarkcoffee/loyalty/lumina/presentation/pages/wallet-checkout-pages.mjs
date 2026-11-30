@@ -25,10 +25,10 @@ function trialPage(actor,trial,pending) {
   const first=firstStatement(until,standards[0].price_minor);
   const action=trial.enabled
     ? pending?localLink('/plans/wallet','Actualizar estado','btn'):localLink('/wallet','Abrir Wallet','btn')
-    : choiceForm(actor,'start','Activar prueba gratuita');
+    : choiceForm(actor,'start',trial.used?'Reanudar mi prueba gratuita':'Activar prueba gratuita');
   return `<div class="wallet-flow"><section class="wallet-hero"><div>
-    <div class="wallet-symbol">${icon('wallet')}</div><h2>${trial.enabled?'Tu prueba está activa':'Prueba Wallet gratis'}</h2>
-    <p>${trial.enabled?'La prueba cubre todas tus sucursales. Si decides continuar, tus clientes conservarán sus tarjetas y sus puntos.':benefit}</p>
+    <div class="wallet-symbol">${icon('wallet')}</div><h2>${trial.enabled?'Tu prueba está activa':trial.used?'Tu prueba está en pausa':'Tu primer mes de Wallet es gratis'}</h2>
+    <p>${trial.enabled?'La prueba cubre todas tus sucursales. Si decides continuar, tus clientes conservarán sus tarjetas y sus puntos.':trial.used?'Conservas tu fecha original de fin de prueba. Puedes reanudarla hasta ese día.':benefit+' La prueba comienza al activar Wallet e incluye el mismo día del mes siguiente. Si ese día no existe, termina el último día de ese mes.'}</p>
     ${pending&&trial.enabled?'<p role="status">Estamos preparando el acceso a tus tarjetas.</p>':''}<div class="actions">${action}</div>
     </div><dl class="wallet-facts">${fact('Precio de la prueba',displayAmount(0))}${fact(trial.used?'Último día de la prueba':'Si activas hoy, usas Wallet gratis hasta',end)}</dl></section>
     <section class="wallet-next"><div class="wallet-mark">${icon('calendar')}</div><div><h3>Al terminar la prueba, tú decides</h3>

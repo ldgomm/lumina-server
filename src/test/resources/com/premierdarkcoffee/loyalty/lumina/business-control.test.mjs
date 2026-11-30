@@ -44,11 +44,13 @@ async function world(t,{walletCharges=false}={}){
   command:(state='SUSPENDED',revision=0)=>({state,reason:'Revisión solicitada por administración',confirm:'yes',requestKey:newId(),revision:String(revision)})};
 }
 test('agency has an administration entry while owner and collaborator cannot administer businesses',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2028-02-10T17:00:00Z')});
  const w=await world(t);const member=await colleague(w,w.client,{name:'Persona',document:'1738277993',view:['WALLET']});
+ w.db.run("INSERT INTO wallet_trials(company_id,started_on,ends_before) VALUES(?,'2028-02-10','2028-03-11')",w.id);
  const directory=await w.admin.get('/businesses');
  assert.match(directory.body,new RegExp(w.base));assert.ok(directory.body.includes(w.base+'?view=wallet'));
  const trial=await w.admin.get(w.base+'?view=wallet');
- assert.equal(trial.status,200);assert.match(trial.body,/Sin cobros pendientes de Wallet/);assert.doesNotMatch(trial.body,/desde enero|31 de diciembre de 2026/i);
+ assert.equal(trial.status,200);assert.match(trial.body,/Sin cobros pendientes de Wallet/);assert.match(trial.body,/10 de marzo de 2028/);assert.doesNotMatch(trial.body,/desde enero|31 de diciembre de 2026/i);
  assert.doesNotMatch(trial.body,/name="invoiceId"|Eliminar negocio|Registrar un cargo acordado/);
  assert.equal((await w.client.get('/billing?view=wallet')).status,400);
  assert.equal((await w.client.get(w.base+'?view=wallet')).status,403);

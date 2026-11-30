@@ -719,9 +719,9 @@ Las instrucciones de esta sección sustituyen los permisos administrativos de Wa
 - SQLite permanece en v5. Preservar SQL, Kotlin, motor Wallet, credenciales privadas, asociaciones y emisión Apple/Google. Esta actualización modifica la autorización del portal y su presentación; no reinicia datos ni HTTPS.
 - Gate: 14 suites / 130 pruebas HTTP del portal, 130 Python, 580 nativas, Docker y 114 comprobaciones gateway antes de commit local; sin push. DOM en `lumina-team.dom.mjs`, `lumina-practical.dom.mjs` y `lumina-management.dom.mjs`; navegador/dispositivos requieren evidencia propia. Terminal conserva RESULTADO y URL solo tras arranque verificado. Guía: `docs/lumina-equipo-v050.md`.
 
-## Campaign contract — v051
+## Retired offers and Wallet trials
 
-Black Friday metadata belongs to a single November/year. Server admission and redemption guards must enforce the exclusive December 1 midnight America/Guayaquil limit. Preserve regular offers, accepted work, wallet identities, balances and ledger. Do not remove or rewrite seasonal markers to extend a campaign. Monthly promotional renewal uses the regular base offer and explicit new acceptance. Do not seed public discounts. Preserve old Program/SimplePromotionSetup serialization when optional campaign fields are absent. New migrations: PostgreSQL V015 and SQLite 006; previous migrations remain immutable. Native suites total 596; portal contracts total 146. Physical wallet/device and visual browser validation remain separate gates.
+Do not offer or reactivate retired seasonal plans or program templates. Keep signed contracts, original prices, closed records and native card identities. The first Wallet activation per business starts the free month in any season. Use the business trial dates on every commercial surface.
 
 ## Lúmina v013 / Loyalty v052 — entrada de colaboradores a Wallet
 

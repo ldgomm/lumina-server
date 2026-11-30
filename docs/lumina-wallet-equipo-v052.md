@@ -12,13 +12,6 @@ La base de esta entrega es el código real del resultado v051r1 del 12 de noviem
 - Los descuentos aplicados a una compra requieren compras y canjes. El perfil de sólo canjes permite entregar premios directos; se mantienen los controles nativos de identidad, consentimiento, saldo, versión y recibo.
 - La agencia continúa en consulta; no opera como el negocio. Las comprobaciones del servidor, la revocación inmediata y las restricciones por empresa/sucursal siguen siendo obligatorias.
 
-## Viernes Negro
-
-- Agencia: resumen de campañas disponibles, programadas, finalizadas y retiradas; creación desplegable, precio habitual, ahorro, condiciones y fechas legibles. Se conserva el borrador si falla una validación.
-- Negocio: catálogo con ahorro visible, condiciones desplegables y claridad del primer período mensual. Las contrataciones siguen centralizadas en Lúmina.
-- Wallet: resumen de campañas vigentes, futuras, pausadas y finalizadas. Caja consulta sólo campañas en vigencia para su sucursal; esa consulta no concede configuración ni garantiza saldo para un premio.
-- Toda campaña pertenece a un noviembre/año. El cierre máximo es **1 de diciembre, 00:00 de Ecuador continental**; una fecha anterior también se respeta. No vuelve a activarse al llegar el noviembre siguiente. Los trabajos aceptados, saldos e historial se conservan.
-
 ## Instalación
 
 Con Docker Desktop abierto, detén la Terminal anterior de Lúmina con Control+C y ejecuta:

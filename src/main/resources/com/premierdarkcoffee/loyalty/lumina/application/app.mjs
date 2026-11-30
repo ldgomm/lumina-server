@@ -16,7 +16,7 @@ import { canonicalTarget, legacyRedirectAllowed } from '../shared/routes.mjs';
 import { serviceState, requireService, serviceCatalog, beginService, completeWalletActivation, finishWelcome, routeService } from '../businesses/services.mjs';
 import { serviceStatus } from '../businesses/service-status.mjs';
 import { businessStatusPage, collaboratorServicesPage } from '../presentation/pages/service-status-pages.mjs';
-import { walletHomeEntry, walletPaymentReminder, walletTrialReminder } from '../presentation/pages/wallet-reminders.mjs';
+import { walletHomeEntry, walletPaymentReminder, walletTrialNotice, walletTrialReminder } from '../presentation/pages/wallet-reminders.mjs';
 import { welcomePage, servicesPage, inactiveServicePage } from '../presentation/pages/welcome-pages.mjs';
 import { promoUnits, videoPromotionOpen } from '../campaigns/december-video.mjs';
 import { courtesyState, markCourtesyDelivered, setCourtesyDisplay } from '../production/courtesy.mjs';
@@ -29,8 +29,6 @@ import { businessControl, requireOperating, requestBusinessChange, createBusines
 import { controlPage, accountPage as billingAccountPage } from '../presentation/pages/business-control-pages.mjs';
 import { paymentInput, chargeInput, emptyAccount } from '../billing/payment-input.mjs';
 import { walletComparison } from '../presentation/pages/wallet-benefits.mjs';
-import { campaignPage, campaignBanner } from '../presentation/pages/campaign-pages.mjs';
-import { campaignBases, createCampaignOffer } from '../campaigns/offers.mjs';
 import { legalProfile, saveLegalProfile } from '../billing/subscription.mjs';
 import { subscriptionPage, legalProfilePage } from '../presentation/pages/subscription-pages.mjs';
 import { openWalletOrders, walletPlanContext } from '../memberships/wallet-overview.mjs';
@@ -99,11 +97,7 @@ const assets = {
   '/assets/identity-rules.mjs':['identity-rules.mjs','text/javascript; charset=utf-8'],
   '/assets/billing-workspace.css':['billing-workspace.css','text/css; charset=utf-8'],
   '/assets/billing-workspace.js':['billing-workspace.js','text/javascript; charset=utf-8'],
-  '/assets/wallet-campaigns.js':['wallet-campaigns.js','text/javascript; charset=utf-8'],
-  '/assets/black-friday.css':['black-friday.css','text/css; charset=utf-8'],
-  '/assets/black-friday.js':['black-friday.js','text/javascript; charset=utf-8'],
   '/assets/wallet-subscription.js':['wallet-subscription.js','text/javascript; charset=utf-8'],
-  '/assets/wallet-season.js':['wallet-season.js','text/javascript; charset=utf-8'],
   '/assets/account.css': ['account.css','text/css; charset=utf-8'],
   '/assets/team.css': ['team.css','text/css; charset=utf-8'],
   '/assets/team.js': ['team.js','text/javascript; charset=utf-8'],
@@ -184,9 +178,13 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       const blocked=Boolean(businessState&&businessState!=='ACTIVE');
       const viewer=actor?{...actor,agencyWork,businessState,businessBlocked:blocked,
         readOnlyCompany:actor.kind==='AGENCY'&&Boolean(company)&&(!agencyWork||blocked)}:null;
-      if(status===200 && videoPromotionOpen() && viewer?.kind==='OWNER' && viewer.document && !blocked && !view.omitCourtesy && view.layout!=='access') {
+      if(status===200 && videoPromotionOpen() && viewer?.kind==='OWNER' && viewer.document && !blocked && !view.omitCourtesy && !path.startsWith('/plans/wallet') && view.layout!=='access') {
         const state=courtesyState(db,viewer.company_id,viewer.id);
         view={...view,body:courtesyNotice(viewer,state,req.url)+view.body};
+      }
+      if (status===200 && viewer?.kind==='OWNER' && !blocked &&
+          (path==='/home' || path==='/services' || path==='/plans' && (new URL(req.url,'http://localhost').searchParams.get('view')||'catalog')==='catalog')) {
+        view={...view,body:walletTrialNotice(trialChoice(db,viewer.company_id))+view.body};
       }
       return send(res,status,(view.layout==='content'?contentShell:view.layout==='access'?accessShell:page)({actor:viewer,company,path,cash,...view}));
     };
@@ -204,6 +202,9 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       securityHeaders(res,['/cashier','/platform','/wallet','/wallet/management','/management/view'].includes(path),path.startsWith('/management'));
       requireThat(['GET','POST'].includes(method) || (path.startsWith('/wallet-api/')||path.startsWith('/management-api/')) && ['PUT','DELETE'].includes(method),'Método no permitido.',405);
       if (method!=='GET') requireThat(req.headers.origin === origin,'Esta acción requiere el formulario del portal.',403);
+      if (/^\/(?:agency\/)?(?:plans|paquetes)\/(?:black-friday|viernes-negro)\/?$/.test(path) || path.startsWith('/assets/') && !Object.hasOwn(sourceAssets,path)) {
+        throw new Problem('Página no encontrada.',404);
+      }
       if(method==='GET'&&target.href!==originalTarget.href&&legacyRedirectAllowed(path))return redirect(res,target.pathname+target.search);
       if (method==='GET' && Object.hasOwn(sourceAssets,path)) {
         const asset = sourceAssets[path];
@@ -228,7 +229,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         if (actor) return redirect(res,!actor.document&&['/login','/legacy-login'].includes(path)?'/account/identity':'/home');
         const setupAvailable = !db.get("SELECT id FROM accounts WHERE kind='AGENCY'");
         if (path==='/setup') requireThat(setupAvailable,'La cuenta de agencia ya está configurada.',404);
-        return render(publicPage(path,setupAvailable));
+        return render(publicPage(path,setupAvailable,{values:{service:target.searchParams.get('service')}}));
       }
       if (method==='POST' && ['/login','/register','/activate','/setup','/legacy-login'].includes(path)) {
         requireThat(!actor,'Cierra la sesión actual para usar otra cuenta.',409);
@@ -242,7 +243,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           if(path==='/legacy-login')return startSession(await authenticateLegacy(db,data),'/account/identity');
           if (path==='/register') {
             const account=await register(db,key,data);
-            return startSession(account,'/welcome');
+            return startSession(account,data.service==='WALLET'?'/welcome?service=WALLET':'/welcome');
           }
           if (path==='/activate') return startSession(await activate(db,data),'/welcome');
           return startSession(await createAgency(db,data));
@@ -326,7 +327,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           return render({title:'Abrir Wallet',body:walletPage({actor,company,error:issue.status>=500?'Wallet no está disponible en este momento. Tu cuenta y tus tarjetas se conservan. Vuelve a intentarlo en unos minutos.':issue.message,blocked})},issue.status);
         }
         company=companyFor(db,actor,company.id);
-        return send(res,200,loyaltyWorkspaceHtml(actor,section,sections,company,cash));
+        return send(res,200,loyaltyWorkspaceHtml(actor,section,sections,company,cash,actor.kind==='OWNER'?trialChoice(db,actor.company_id):null));
       }
       if (method==='GET' && /^\/join\/[a-z0-9-]+$/.test(path)) {
         if(target.searchParams.has('company')){actor={...actor,wallet_company:target.searchParams.get('company')};target.searchParams.delete('company');}
@@ -443,7 +444,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         requireThat(actor.kind!=='AGENCY','Esta bienvenida pertenece al negocio y su equipo.',403);
         company=companyFor(db,actor);
         if(path==='/welcome') {
-          if(method==='GET')return render({title:'Bienvenido a Lúmina',body:welcomePage(actor,{cash})});
+          if(method==='GET')return render({title:'Bienvenido a Lúmina',body:welcomePage(actor,{cash,trial:actor.kind==='OWNER'?trialChoice(db,company.id):null,wantsWallet:target.searchParams.get('service')==='WALLET'})});
           if(actor.kind==='COLLABORATOR'){requireThat(!data.service,'Solo el dueño activa servicios.',403);finishWelcome(db,actor);return redirect(res,'/home');}
           if(data.service==='LATER'){finishWelcome(db,actor);return redirect(res,'/home');}
           beginService(db,actor,data.service);finishWelcome(db,actor);
@@ -520,7 +521,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           let account=company.loyalty_tenant?null:emptyAccount(company,localDay());if(company.loyalty_tenant)try{account=await wallets.administration(actor,company.id,'account',{offset:panel.offset});}catch(error){issueText=issueText||error.message;}
           const walletOnly=panel.view==='wallet';
           const commands=walletOnly?[]:db.all('SELECT * FROM business_commands WHERE company_id=? ORDER BY created_at DESC LIMIT 50',company.id);
-          const details=walletOnly?{}:{courtesy:courtesyState(db,company.id),work:businessWorkSummary(db,actor,company.id),serviceStatus:serviceStatus(db,actor,company.id,{nativeAccess:account?.access??null}),contracts:await pricedContracts(db,wallets,actor,company,contractsFor(db,company.id))};
+          const details=walletOnly?{trial:trialChoice(db,company.id)}:{courtesy:courtesyState(db,company.id),work:businessWorkSummary(db,actor,company.id),serviceStatus:serviceStatus(db,actor,company.id,{nativeAccess:account?.access??null}),contracts:await pricedContracts(db,wallets,actor,company,contractsFor(db,company.id))};
           return render({title:walletOnly?'Cobros de Wallet · '+company.name:'Administrar negocio',body:controlPage(actor,company,businessControl(db,company.id),commands,account,issueText,data||{},{...details,view:panel.view,action:method==='POST'?administration[2]:'',notice:{charge:'Cargo registrado.',reverse:'Registro de pago revertido.',void:'Cargo anulado.',state:'Estado actualizado.',delete:'Negocio eliminado. Su historial se conserva.',restore:'Negocio restaurado.',retry:'Sincronización confirmada.'}[target.searchParams.get('saved')]||''})},status);
         };
         if(method==='POST')try {
@@ -770,7 +771,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       }
       const companyId = target.searchParams.get('company');
       if(path==='/team'||path.startsWith('/team/'))requireOwner(actor);
-      const catalog = ['/plans','/plans/withdraw','/plans/new','/plans/black-friday'].includes(path);
+      const catalog = ['/plans','/plans/withdraw','/plans/new'].includes(path);
       if (actor.kind==='AGENCY' && !companyId && !catalog) {
         if (method==='GET' && path==='/home') return redirect(res,'/dashboard');
         throw new Problem('Selecciona un negocio desde Clientes.',404);
@@ -808,7 +809,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const upcoming=db.get(`SELECT count(*) AS count FROM visits v JOIN requests r ON r.company_id=v.company_id AND r.id=v.request_id
           WHERE v.company_id=? AND ${policy.sql} AND v.status='SCHEDULED' AND r.status<>'CANCELLED' AND v.starts_at>=?`,company.id,...policy.params,now()).count;
         return render({title:actor.kind==='AGENCY'?'Información del negocio':'Mi jornada',
-          body:(actor.kind==='OWNER'?campaignBanner(listPlans(db,false,company?.id),url):'')+homePage({actor,company,url,groups,upcoming,cash,walletEntry:actor.kind==='OWNER'?walletHomeEntry(db,company):null,overview:actor.kind!=='AGENCY'?businessOverview(db,actor,company.id):null,
+          body:homePage({actor,company,url,groups,upcoming,cash,walletEntry:actor.kind==='OWNER'?walletHomeEntry(db,company):null,overview:actor.kind!=='AGENCY'?businessOverview(db,actor,company.id):null,
             videoRequested:videos.reduce((sum,row)=>sum+row.quantity,0),videoDelivered:videos.reduce((sum,row)=>sum+row.delivered,0)})});
       }
       if (path==='/businesses/verify' && method==='POST') {
@@ -899,13 +900,6 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       }
       if (path.startsWith('/plans')) {
         requireThat(actor.kind!=='COLLABORATOR','Tu acceso no incluye contratos ni precios.',403);
-        if(path==='/plans/black-friday') {
-          const screen=(values={},error='')=>campaignPage({actor,company,url,plans:actor.kind==='AGENCY'?listPlans(db,true):listPlans(db,false,company?.id),bases:actor.kind==='AGENCY'?campaignBases(db):[],values,error});
-          if(method==='GET')return render({title:'Viernes Negro',body:screen({base:target.searchParams.get('base')||''})});
-          requireAgency(actor);requireThat(!actor.readOnlyCompany,'Publica desde el catálogo de Lúmina.',403);
-          try { createCampaignOffer(db,actor,data);return redirect(res,url('/plans/black-friday')); }
-          catch(issue){if(!(issue instanceof Problem)||![400,409].includes(issue.status))throw issue;return render({title:'Revisa tu promoción',body:screen(data,issue.message)},issue.status);}
-        }
         if(method==='GET'&&path==='/plans/new') {requireAgency(actor);requireThat(!actor.readOnlyCompany,'Publica las ofertas desde el catálogo de Lúmina.',403);return render({title:'Crear oferta',body:offerEditor(actor,url)});}
         if (method==='GET' && path==='/plans') {
           let plans = listPlans(db,actor.kind==='AGENCY',company?.id);
@@ -974,7 +968,6 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
               comparison=planComparisonPanel(planComparison(db,company,reviewed,outlook));
             }
             return orderPage({actor,company,url,order:reviewed,comparison,...options,
-              campaignLive:actor.kind==='OWNER'&&listPlans(db,false,company?.id).some(p=>p.campaign),
               audit:db.all("SELECT * FROM audit WHERE company_id=? AND subject='ORDER' AND subject_id=? ORDER BY seq DESC LIMIT 100",company.id,id)});
           };
           if(method==='GET'&&!action){

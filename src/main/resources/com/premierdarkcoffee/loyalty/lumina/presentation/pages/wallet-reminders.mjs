@@ -1,12 +1,25 @@
 import { trialDate, paidFrom, paidWallet, trialChoice } from '../../memberships/trial.mjs';
 import { walletDues } from '../../memberships/wallet-balance.mjs';
 import { localDay } from '../../shared/domain.mjs';
-import { displayAmount } from './components.mjs';
+import { displayAmount, esc, localLink } from './components.mjs';
+import { icon } from './icons.mjs';
 
 const date = new Intl.DateTimeFormat('es-EC', {day:'numeric', month:'long', timeZone:'UTC'});
 export function trialEnding(day,endsBefore) {
   if(!endsBefore || day>=endsBefore)return false;
   return Date.parse(endsBefore)-Date.parse(day)<=7*86400000;
+}
+
+export function walletTrialNotice(trial) {
+  if (!trial?.available) return '';
+  const end = trial.lastDay && trialDate(trial.lastDay);
+  const title = trial.enabled ? 'Wallet gratis hasta el '+end
+    : trial.used ? 'Tu prueba de Wallet está en pausa' : 'Tu primer mes de Wallet es gratis';
+  const detail = trial.enabled ? 'Al terminar, tú eliges si continúas con un plan mensual o anual.'
+    : trial.used ? 'Puedes volver a usarla gratis hasta el '+end+'.'
+    : 'Actívalo cualquier mes del año. La prueba empieza el día que tú elijas.';
+  const action = trial.enabled ? 'Ver mi suscripción' : trial.used ? 'Ver mi prueba' : 'Probar Wallet gratis';
+  return `<section class="trial-invitation" aria-label="Prueba de Wallet"><span class="trial-symbol" aria-hidden="true">${icon('wallet')}</span><div><h2>${esc(title)}</h2><p>${esc(detail)}</p></div>${localLink('/plans/wallet',action,'btn')}</section>`;
 }
 
 // Only a business that used the trial and has never made its next choice needs the invitation.

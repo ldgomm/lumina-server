@@ -1,3 +1,4 @@
+import { trialDate } from '../../memberships/trial.mjs';
 import { walletDues } from '../../memberships/wallet-balance.mjs';
 import { maximumPaymentMinor } from '../../billing/payment-input.mjs';
 import { isId, localDay } from '../../shared/domain.mjs';
@@ -18,6 +19,11 @@ export function walletCollections(actor, company, account, error, values, option
   const retrying = options.action === 'payment' && values.walletCut === 'yes' && isId(values.invoiceId) && isId(values.requestKey);
   const state = account && walletStatus(account);
   const nav = `<div class="actions">${localLink('/businesses','← Negocios')}${localLink(base,'Administrar negocio')}${localLink(base+'?view=payments','Ver pagos y comprobantes')}${localLink('/businesses/wallet-outlook?company='+company.id,'Previsión del próximo corte')}</div>`;
+  const trial=options.trial;
+  const trialDetail=trial?.available && !cut && !['ACTIVE','LEGACY','OVERDUE'].includes(account?.access?.walletSubscriptionState)
+    ? trial.lastDay ? (trial.enabled?'Prueba de Wallet activa':'Prueba de Wallet en pausa')+' · Gratis hasta el '+trialDate(trial.lastDay)+'.'
+      : 'Primer mes de Wallet gratis. El período empieza cuando el dueño activa Wallet por primera vez.'
+    : '';
   const heading = state ? badge(state, state === 'Pago vencido' ? 'warning' : '') : '';
   const alert = error ? `<p class="notice" role="alert">${esc(error)}</p>` : '';
   const settle = cut && {id: cut.invoiceId, walletCutMinor: cut.remainingMinor};
@@ -60,6 +66,6 @@ export function walletCollections(actor, company, account, error, values, option
       ${balance.balanceMinor > cut.remainingMinor ? `<p>Quedan <strong>${money(balance.balanceMinor)}</strong> pendientes entre todos los vencimientos de Wallet. Se muestra primero el más antiguo.</p>` : ''}`;
   }
   return `<div class="billing-workspace">${nav}${alert}
-    <section class="card"><div class="split"><h2>${esc(company.name)}</h2>${heading}</div>${detail}</section>
+    <section class="card"><div class="split"><h2>${esc(company.name)}</h2>${heading}</div>${trialDetail?'<p><strong>'+esc(trialDetail)+'</strong></p>':''}${detail}</section>
     ${action}<div class="actions">${localLink(base+'?view=charges','Ver cargos de todos los servicios','btn secondary')}</div></div>`;
 }

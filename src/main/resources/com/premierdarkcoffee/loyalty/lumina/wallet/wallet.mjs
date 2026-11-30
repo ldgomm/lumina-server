@@ -153,6 +153,10 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     requireThat(walletRouteAllowed('OWNER',method,path)&&allowed(fresh),message,403);
     requireThat(!/^\/api\/staff\/(team(?:\/|$)|credentials(?:\/|$))/.test(path),'Administra las personas y sus permisos desde Equipos y roles de Lúmina.',403);
     if(method!=='GET')requireOperating(db,fresh.company_id);
+    if (['POST','PUT'].includes(method) && /^\/api\/staff\/(?:programs(?:\/[^/]+)?|promotion-setups)$/.test(path)) {
+      const program=body?.program??body;
+      requireThat(program?.blackFridayYear==null && !program?.blackFridayMessage,'Esta promoción fue retirada.',409);
+    }
     const {item,data:dashboard}=await validated(actor);
     if(surface==='wallet')requireThat(!dashboard.walletAccess || dashboard.walletAccess.effectiveState==='ACTIVE',
       'Wallet está suspendida. El dueño puede revisar el saldo en Mi cuenta y pagos.',423);

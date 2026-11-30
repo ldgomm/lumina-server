@@ -39,7 +39,7 @@ try{
    return fetch(url,{...options,headers:h});
   };
   for(const name of ['app.js','commercial.js','promotion-editor.js','jsqr.js','scanner.js','wallet-ui.js','engagement.js','experience.js'])load(w,name,true);
-  load(w,'wallet-campaigns.js');load(w,'cashier.js');await settle(()=>w.document.querySelector('#lookup'));
+  load(w,'cashier.js');await settle(()=>w.document.querySelector('#lookup'));
   assert.equal(w.document.querySelector('[data-tab=qr]'),null);assert.equal(w.document.querySelector('[data-tab=design]'),null);assert.equal(w.document.querySelector('#staffLogin'),null);assert.equal(w.document.querySelector('#exit').textContent,'Volver a Lúmina');return w;
  }
  async function lookup(w){const f=w.document.querySelector('#lookup');f.elements.value.value='FICTIONAL-CARD';f.requestSubmit(f.querySelector('button'));await settle(()=>w.document.querySelector('#counterChoose')&&!f.hasAttribute('aria-busy'));}
@@ -74,14 +74,6 @@ try{
  assert.equal(rewards.document.querySelector('#rewardId').value,reward.id);
  assert.equal(native.calls.filter(c=>c.path==='/api/staff/counter-redemptions').length,1);
  checks.push('Purchases-only and rewards-only roles retain useful operations without design, recovery or unauthorized controls');
- const seasonal=dom('<div></div>',world.origin+'/cashier');load(seasonal,'wallet-campaigns.js');
- const program=(name,extra={})=>({config:{name,kind:'STAMPS',active:true,blackFridayYear:2026,blackFridayMessage:'Condiciones propias',branchIds:[],...extra}});
- const seasonalData={branchId:branch,programs:[program('Vigente'),program('Pausada',{active:false}),program('Otra sucursal',{branchIds:['foreign']}),program('Futura',{window:{startsAt:'2026-11-29T05:00:00Z'}}),program('<img src=x>',{blackFridayYear:2025})]};
- const at=Date.parse('2026-11-20T15:00:00Z'),summary=seasonal.luminaCampaignSummary(seasonalData,{cashier:true,at});assert.equal(summary.querySelectorAll('article').length,1);assert.match(summary.textContent,/Vigente/);assert.doesNotMatch(summary.textContent,/Pausada|Otra sucursal|Futura/);
- const all=seasonal.luminaCampaignSummary(seasonalData,{at});assert.equal(all.querySelectorAll('article').length,5);assert.match(all.textContent,/Pausada|Finalizada|Programada/);assert.equal(all.querySelector('img'),null);
- assert.ok(seasonal.luminaCampaignSummary(seasonalData,{cashier:true,at:Date.parse('2026-12-01T04:59:59Z')}));
- assert.equal(seasonal.luminaCampaignSummary(seasonalData,{cashier:true,at:Date.parse('2026-12-01T05:00:00Z')}),null);
- assert.equal(seasonal.luminaCampaignSummary(seasonalData,{cashier:true,at:Date.parse('2027-11-20T15:00:00Z')}),null);
- checks.push('Campaign summary filters cashier branch and paused/future campaigns; exact Ecuador deadline and no next-year reactivation');
+ assert.equal(purchases.document.querySelector('[data-bf-summary],#createWalletBF'),null);
  assert.deepEqual(errors,[]);console.log(JSON.stringify({status:'LUMINA_CASHIER_DOM_PASS',checks},null,2));
 }finally{for(const cleanup of cleanups.reverse())await cleanup();}

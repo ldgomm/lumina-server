@@ -92,8 +92,8 @@ fun LoyaltyService.resolveProfileCorrection(tenant: String, requestId: String, i
     fun validate() {
         program.validate(); text(rewardName)
         rewardBenefit?.validate()
-        need(rewardBenefit==null || program.blackFridayYear!=null,"INVALID_PROMOTION_SETUP","El beneficio adicional requiere una campaña de noviembre.")
-        need((program.kind in setOf(Kind.POINTS,Kind.CASHBACK) || program.blackFridayYear!=null && program.kind==Kind.STAMPS) && rewardCost in 1..1_000_000_000,
+        need(rewardBenefit==null,"INVALID_PROMOTION_SETUP","Configura los descuentos desde los premios del negocio.")
+        need(program.kind in setOf(Kind.POINTS,Kind.CASHBACK) && rewardCost in 1..1_000_000_000,
             "INVALID_PROMOTION_SETUP", "Revisa el tipo de acumulación y el saldo necesario para el premio.")
     }
 }

@@ -208,7 +208,7 @@ test('free Wallet has a single reversible choice and never creates a purchase in
   t.mock.timers.setTime(new Date(date).getTime());await signIn(w);
   const page=await w.client.get('/plans/wallet');
   assert.match(page.body,/El cargo se registra el 1 de febrero de 2027 y puedes pagarlo hasta el 15 de febrero de 2027/);
-  assert.match(page.body,/Activar prueba gratuita/);assert.doesNotMatch(page.body,/Lealtad|qty_|4,99/);
+  assert.match(page.body,/Reanudar mi prueba gratuita/);assert.doesNotMatch(page.body,/Lealtad|qty_|4,99/);
   const catalog=await w.client.get('/plans');assert.doesNotMatch(catalog.body,new RegExp('qty_'+p));
   assert.equal((await w.client.post('/requests',{type:'PLAN',plan:p})).status,409);
   for(const start_when of ['TODAY','NEXT_MONTH'])assert.equal((await w.client.post('/plans/request',{key:randomUUID(),['qty_'+p]:'1',start_when})).status,409);

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { requireOwner } from '../access/accounts.mjs';
 import { requireOperating } from '../businesses/control.mjs';
 import { event, localDay, requireThat } from '../shared/domain.mjs';
-import { offerAvailable } from '../campaigns/season.mjs';
+import { offerAvailable } from './offers.mjs';
 import { checkSelection } from './coverage.mjs';
 import { inTrial, standardIds, trialMessage } from './trial.mjs';
 import { getPlan } from './billing.mjs';

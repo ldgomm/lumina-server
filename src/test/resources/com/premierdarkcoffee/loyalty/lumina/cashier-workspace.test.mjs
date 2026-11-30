@@ -14,7 +14,7 @@ test('Wallet es la entrada única de un cajero sin permisos de servicios y conse
  const w=await setup(t);assert.equal((await w.assign({purchases:'yes',rewards:'yes'})).status,303);
  const home=await w.person.session.get('/home');assert.match(home.body,/href="\/wallet"/);assert.doesNotMatch(home.body,/Loyalty · Caja/);
  const wallet=await w.person.session.get('/wallet');assert.equal(wallet.status,303);assert.equal(wallet.location,'/cashier');
- const cash=await w.person.session.get('/cashier');assert.equal(cash.status,200);assert.match(cash.body,/lumina-loyalty lumina-cashier/);assert.match(cash.body,/loyalty-workspace.css/);assert.match(cash.body,/practical.css/);assert.match(cash.body,/Volver a Lúmina/);assert.match(cash.body,/wallet-campaigns.js/);
+ const cash=await w.person.session.get('/cashier');assert.equal(cash.status,200);assert.match(cash.body,/lumina-loyalty lumina-cashier/);assert.match(cash.body,/loyalty-workspace.css/);assert.match(cash.body,/practical.css/);assert.match(cash.body,/Volver a Lúmina/);assert.doesNotMatch(cash.body,/wallet-campaigns\.js|wallet-season\.js|Viernes Negro/i);
  assert.doesNotMatch(cash.body,/name="credential"|name="password"|Tus servicios de Wallet/);
  assert.equal(w.db.get('SELECT COUNT(*) AS n FROM wallet_access WHERE account_id=?',w.person.id).n,0);
 });

@@ -1,4 +1,10 @@
-import { areas, choice, integer, requireThat, services } from '../shared/domain.mjs';
+import { areas, choice, integer, requireThat, salePrice, services } from '../shared/domain.mjs';
+
+export const offerAvailable = plan => Boolean(plan.published && !plan.campaign);
+export function offerSnapshot(db, plan) {
+  const campaign = db.get('SELECT base_plan_id, conditions FROM seasonal_offers WHERE plan_id=?', plan.id) || null;
+  return {...plan, price_minor:salePrice(plan.price_minor), other_minor:salePrice(plan.other_minor), campaign};
+}
 
 // New offers use a small vocabulary. Historical service codes remain untouched.
 export const offerGroups = Object.freeze({
@@ -10,7 +16,7 @@ export const offerGroups = Object.freeze({
 });
 export const offerHelp = Object.freeze({
   SOCIAL:'Grabación, fotografía y diseño. El alcance se describe en tu oferta.',
-  WALLET:'Configuración o gestión de puntos, sellos, recompensas y tarjetas. El espacio Wallet ya está activo.',
+  WALLET:'Configuración o gestión de puntos, sellos, recompensas y tarjetas. El primer mes es gratis desde la primera activación del negocio.',
   MAPS:'Agrupa aquí información, fotos, reseñas y seguimiento. Detalla lo incluido en la descripción.',
   WEB:'El proyecto puede ser una página, tienda, catálogo, menú o reservas. Descríbelo sin crear otro tipo de servicio.',
   BRAND:'Logo, identidad y aplicaciones de marca, según el alcance acordado. Se contrata por trabajo.',

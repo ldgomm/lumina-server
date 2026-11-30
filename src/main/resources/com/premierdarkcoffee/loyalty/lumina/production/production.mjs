@@ -74,7 +74,7 @@ export function createRequest(db, actor, company, data) {
   const plan = type === 'PLAN' ? getPlan(db,data.plan) : null;
   requireThat(!plan || plan.published,'El plan ya no se ofrece.',409);
   if(plan && inTrial(db,company.id) && walletLine(plan))requireThat(false,walletOnly(plan)?trialMessage:'Elige los otros servicios desde Paquetes y servicios. Wallet está en prueba gratuita.',409);
-  requireThat(!plan?.campaign,'Solicita la promoción desde Paquetes y servicios para revisar sus condiciones.',409);
+  requireThat(!plan?.campaign,'Esta oferta fue retirada. Elige un servicio del catálogo.',409);
   const quantity = ['PLAN','VISIT'].includes(type) ? 1 :
     integer(data.quantity,'cantidad',{min:1,max:campaign?Math.floor(Number.MAX_SAFE_INTEGER/videoUnitMinor):100});
   const title = plan ? `Contratar ${plan.name}` : text(data.title,'título',2,150);

@@ -19,7 +19,7 @@ export function publicPage(path,setupAvailable,{values={},error=''}={}) {
       input('document','Tu cédula','text','required inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="username" data-identity="document"',values.document||'')+
       `<div class="access-wide">${password('password','Crea una contraseña','required minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="password-hint"')}<p class="field-hint" id="password-hint">Usa al menos 12 caracteres.</p></div>`,'02');
     view={title:'Dale espacio a tu negocio.',description:'Crea tu cuenta y elige con qué quieres empezar.',mode:'register',
-      body:form('/register',null,business+personal+
+      body:form('/register',null,(values.service==='WALLET'?'<input type="hidden" name="service" value="WALLET"><p class="access-help"><strong>Tu primer mes de Wallet es gratis.</strong> Una vez creada la cuenta, tú eliges cuándo activar la prueba.</p>':'')+business+personal+
         `<p class="registration-note">Tu cédula identifica tu cuenta; el RUC, al negocio. Comprobamos el formato, sin certificar identidad ni estado tributario.</p>`+
         check('consent','Autorizo el registro de estos datos para gestionar mi cuenta.',values.consent==='yes',true)+
         submit('Crear mi cuenta','Creando tu cuenta…'),'access-form')+foot('¿Ya tienes una cuenta?','/login','Ingresar')};

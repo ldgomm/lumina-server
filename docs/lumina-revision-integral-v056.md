@@ -26,7 +26,6 @@ Actualización local sobre Loyalty v055 (`4baa7968`). El despliegue queda pausad
 - Una pieza de contenido se solicita una sola vez. Las redes se eligen al registrar publicaciones y métricas.
 - La cortesía, el teléfono de contacto y las contrataciones centralizadas en Lúmina se conservan.
 - El precio a cotizar no se convierte en cero. Mensualidad y pago único se mantienen separados; aceptar no ejecuta cobros bancarios.
-- Viernes Negro mantiene su caducidad al terminar noviembre del año correspondiente. No se cambian acuerdos ya aceptados.
 
 ## Continuidad de Wallet
 

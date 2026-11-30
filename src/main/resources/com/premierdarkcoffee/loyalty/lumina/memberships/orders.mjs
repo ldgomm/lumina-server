@@ -1,5 +1,5 @@
 import { decemberPackagePrice } from '../campaigns/december-video.mjs';
-import { offerAvailable, requireCampaignOpen } from '../campaigns/season.mjs';
+import { offerAvailable } from './offers.mjs';
 import { requestPhone } from '../shared/contact.mjs';
 import { requireAgency, requireOwner } from '../access/accounts.mjs';
 import { dateOnly, event, integer, isId, localDay, salePrice, priceFromInput, now, requireThat, text, uuid } from '../shared/domain.mjs';
@@ -122,7 +122,7 @@ export function offerOrder(db,actor,company,id,data) {
     const quotedTerms=text(data.terms,'alcance y condiciones',5,4000);
     const terms=order.lines.some(l=>walletLine(l)&&l.term==='MONTHLY')?quotedTerms+'\n'+walletCalendarTerms:quotedTerms;
     const lines=order.lines.map(line=>{
-      requireCampaignOpen(getPlan(db,line.plan_id));
+      requireThat(!line.campaign,'Esta oferta ya está retirada. Elige un servicio del catálogo.',409);
       const previous=line.renewal_of?renewable(db,company,line.renewal_of):null;
       const starts=previous?.ends_before||dateOnly(data['start_'+line.id],'fecha de inicio');
       requireThat(starts>=localDay() && (order.start_when!=='NEXT_MONTH'||starts>=selectionStart(db,order,line)),'Revisa la fecha de inicio solicitada por el negocio.');
@@ -131,14 +131,9 @@ export function offerOrder(db,actor,company,id,data) {
       requireThat(end>starts,'El último día debe ser igual o posterior al inicio.');
       const seasonal=decemberPackagePrice(line,starts);
       const supplied=data['price_'+line.id];
-      if(line.campaign && seasonal!==null && supplied){
-        const proposed=priceFromInput(supplied);
-        requireThat(proposed===seasonal || proposed===line.catalog_minor,'La tarifa de diciembre es de $10 por video.',409);
-      }
       const amount=seasonal??priceFromInput(supplied);
       requireThat(!standardIds.includes(line.plan_id)||amount===line.catalog_minor,'La tarifa de Wallet por sucursal es fija.',409);
       requireThat(!line.other_minor || line.other_minor<=amount,'El importe total debe cubrir los otros servicios incluidos.');
-      requireThat(seasonal!==null||!line.campaign||amount===line.catalog_minor,'Conserva el precio promocional seleccionado. Para otro alcance prepara una oferta nueva.',409);
       return {...line,starts_on:starts,ends_before:end,unit_minor:amount};
     });
     orderTotals(lines);
@@ -156,7 +151,7 @@ export function acceptOrder(db,actor,company,id,data) {
     requireThat(order.status==='QUOTED','La agencia debe preparar la propuesta primero.',409);
     requireThat(data.confirm==='yes','Confirma los importes, fechas y condiciones.');
     for(const line of order.lines){
-      requireCampaignOpen(getPlan(db,line.plan_id));
+      requireThat(!line.campaign,'Esta oferta ya está retirada. Elige un servicio del catálogo.',409);
       const rate=decemberPackagePrice(line,line.starts_on);
       requireThat(rate===null || rate===line.unit_minor,'El precio de diciembre cambió. Pide a Lúmina que actualice la propuesta antes de aceptarla.',409);
     }

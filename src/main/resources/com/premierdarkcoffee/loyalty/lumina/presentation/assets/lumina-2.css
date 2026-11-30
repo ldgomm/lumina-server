@@ -283,3 +283,17 @@ html:has(.content-app .courtesy-notice[data-compact="true"]) { --courtesy-top:96
   .daybook-tools { grid-template-columns:minmax(0,1fr); }
   .daybook-tools a { padding-block:10px; min-height:44px; }
 }
+
+.trial-invitation { display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin:0 0 16px; padding:18px 22px; color:#152c44; border:1px solid #aacbbc; border-inline-start:4px solid #34715b; border-radius:14px; background:#edf6f0; }
+.trial-invitation .trial-symbol { display:grid; place-items:center; width:42px; height:42px; border-radius:12px; color:#275c48; background:#d4eadc; }
+.trial-invitation .trial-symbol svg { width:24px; height:24px; }
+.trial-invitation > div { flex:1 1 220px; }
+.trial-invitation h2 { margin:0; font-size:1.2rem; letter-spacing:normal; }
+.trial-invitation p { margin:5px 0 0; line-height:1.45; }
+.trial-invitation .btn { margin:0; }
+.wallet-trial-end { display:inline-block; margin-inline-end:9px; padding:3px 9px; border-radius:7px; color:#204736; background:#dceddf; font-weight:600; }
+@media (max-width:540px) {
+  .trial-invitation { padding:16px; gap:10px; }
+  .trial-invitation .btn { width:100%; text-align:center; }
+  .loyalty-breadcrumb:has(.wallet-trial-end) { flex-wrap:wrap; }
+}

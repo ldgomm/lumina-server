@@ -103,10 +103,6 @@ Inicio con pendientes y accesos directos, solicitudes con teléfono, navegación
 
 Equipo con búsqueda, estados, permisos claros, historial y protección ante formularios antiguos. Baja inmediata incluso si Wallet no responde, recuperación de acceso con permisos vigentes y vista de consulta sin edición. Revisión de los flujos de solicitudes, contenido, métricas, paquetes y administración. [Guía y alcance de la revisión](docs/lumina-equipo-v050.md).
 
-## Campañas de noviembre · v051
-
-[Promociones personalizables, vigencia y validación](docs/lumina-viernes-negro-v051.md).
-
 ### Lúmina v022 / Loyalty v061
 
 Teléfono para colaboradores y clientes Wallet, alta más clara, contacto editable según permisos y corrección del acceso a Caja desde la ficha. [Guía de actualización](docs/lumina-contacto-simple-v061.md).

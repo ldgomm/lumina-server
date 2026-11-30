@@ -1,16 +1,15 @@
 import { decemberPackagePrice, decemberVideoDay, socialVideo, videoTerms, videoUnitMinor } from '../campaigns/december-video.mjs';
 import { checkRevision } from '../shared/revision.mjs';
-import { attachCampaign, offerAvailable } from '../campaigns/season.mjs';
 import { checkSelection } from './coverage.mjs';
 import { dirtyCalendar, inTrial, paidFrom, standardFor, standardIds, standards, trialOffer, walletLine } from './trial.mjs';
 import { stopSchedule } from './calendar.mjs';
-import { normalizeOffer } from './offers.mjs';
+import { normalizeOffer, offerSnapshot } from './offers.mjs';
 import { requireAgency, requireOwner } from '../access/accounts.mjs';
 import { choice, dateOnly, event, integer, localDay, priceFromInput, nextMonth, now, requireThat, services, text, uuid } from '../shared/domain.mjs';
 
 export function listPlans(db, includeHidden = false, company = null) {
-  const plans=db.all('SELECT p.*,coalesce(b.months,1) months,b.other_minor FROM plans p LEFT JOIN plan_billing b ON b.plan_id=p.id WHERE (published=1 OR ?=1) AND NOT EXISTS(SELECT 1 FROM wallet_trial_variants v WHERE v.plan_id=p.id) ORDER BY term,name,created_at DESC', Number(includeHidden))
-    .map(plan => ({ ...attachCampaign(db,plan), items: db.all('SELECT service,quantity FROM plan_items WHERE plan_id=? ORDER BY service',plan.id) })).filter(plan=>includeHidden||offerAvailable(plan)).filter(p=>!standardIds.includes(p.id));
+  const plans=db.all('SELECT p.*,coalesce(b.months,1) months,b.other_minor FROM plans p LEFT JOIN plan_billing b ON b.plan_id=p.id WHERE (published=1 OR ?=1) AND NOT EXISTS(SELECT 1 FROM seasonal_offers s WHERE s.plan_id=p.id) AND NOT EXISTS(SELECT 1 FROM wallet_trial_variants v WHERE v.plan_id=p.id) ORDER BY term,name,created_at DESC', Number(includeHidden))
+    .map(plan => ({ ...offerSnapshot(db,plan), items: db.all('SELECT service,quantity FROM plan_items WHERE plan_id=? ORDER BY service',plan.id) })).filter(p=>!standardIds.includes(p.id));
   if(includeHidden)return plans;
   if(inTrial(db,company))return plans.map(plan=>trialOffer(plan,true)).filter(Boolean);
   return [...plans.filter(p=>!standardFor(p)),...standards];
@@ -22,7 +21,7 @@ export function getPlan(db, id) {
   const plan = db.get('SELECT p.*,coalesce(b.months,1) months,b.other_minor FROM plans p LEFT JOIN plan_billing b ON b.plan_id=p.id WHERE p.id=?',id || '');
   requireThat(plan, 'Ese plan no está disponible.', 404);
   const source=variant?getPlan(db,variant.source_id):null;
-  return { ...attachCampaign(db,plan), ...(source?{published:source.published,campaign:source.campaign,trialBundle:true}:{}), items: db.all('SELECT service,quantity FROM plan_items WHERE plan_id=? ORDER BY service',id) };
+  return { ...offerSnapshot(db,plan), ...(source?{published:source.published,campaign:source.campaign,trialBundle:true}:{}), items: db.all('SELECT service,quantity FROM plan_items WHERE plan_id=? ORDER BY service',id) };
 }
 // Store the exact items and price to which the owner agreed. A trial bundle grants
 // the other services only. Wallet can subsequently be paused or resumed independently.
@@ -110,7 +109,7 @@ export function activateContract(db, actor, company, data) {
   requireThat(company.approved,'Verifica el negocio antes de activar un plan.',409);
   const plan = getPlan(db,data.plan);
   requireThat(!walletLine(plan),'Solo el dueño puede activar una suscripción de Wallet.',409);
-  requireThat(!plan.campaign,'Las promociones requieren una propuesta aceptada desde Paquetes y servicios.',409);
+  requireThat(!plan.campaign,'Esta oferta ya está retirada. Elige un servicio del catálogo.',409);
   const startsOn = dateOnly(data.startsOn,'la fecha de inicio');
   const endsBefore = plan.term === 'MONTHLY' ? nextMonth(startsOn) : dateOnly(data.endsBefore,'la fecha de fin exclusiva');
   requireThat(endsBefore > startsOn,'La fecha de fin debe ser posterior al inicio.');
