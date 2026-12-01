@@ -1,7 +1,7 @@
 import { serviceState } from '../businesses/services.mjs';
 import { localDay, Problem } from '../shared/domain.mjs';
 import { contractsFor } from './billing.mjs';
-import { pricedContracts } from './cut-outlook.mjs';
+import { accountOutlook, pricedContracts, withPeriodBranches } from './cut-outlook.mjs';
 import { nativeConsent } from './trial.mjs';
 
 // Open Wallet selections have their own queue. A later Content or Web order
@@ -26,22 +26,22 @@ export function openWalletOrders(db, companyId) {
   return {rows:[...orders.values()].map(order=>({...order,names:order.names.join(' + ')}))};
 }
 
-export async function walletPlanContext(db,wallets,actor,company,read=null) {
+export async function walletPlanContext(db,wallets,actor,company,read=null,{showOutlook=false}={}) {
   const today=localDay();
-  const all=await pricedContracts(db,wallets,actor,company,contractsFor(db,company.id,{walletSince:today}));
-  const contracts=all.filter(c=>c.starts_on<=today);
-  const booked=all.filter(c=>c.starts_on>today);
+  const rows=contractsFor(db,company.id,{walletSince:today});
   let active=serviceState(db,company.id,'WALLET')==='ACTIVE',legacy=false,error='',account=null;
   if(company.loyalty_tenant)try{
     if(read && !read.account)throw new Problem('Estado de Wallet por confirmar.',503);
     account=read ? read.account : await wallets.account(actor);
     const plan=account.membership?.plan;
-    legacy=!contracts.length && Boolean(nativeConsent(plan?.walletAgreement) && (plan.recurring||!plan.walletEndsOn||plan.walletEndsOn>today));
+    legacy=!rows.some(c=>c.starts_on<=today) && Boolean(nativeConsent(plan?.walletAgreement) && (plan.recurring||!plan.walletEndsOn||plan.walletEndsOn>today));
     if(account.access?.effectiveState && account.access.effectiveState!=='ACTIVE')active=false;
   }catch(issue){
     if(!(issue instanceof Problem))throw issue;
     error='No pudimos consultar el saldo de Wallet. Vuelve a intentarlo para verificar tu cuenta.';
   }
   const pending=Boolean(db.get('SELECT 1 FROM wallet_calendar_sync WHERE company_id=? AND sent<revision',company.id));
-  return {contracts,booked,active,legacy,error,account,pending};
+  const outlook=showOutlook && account && !error && !pending ? await accountOutlook(db,wallets,actor,company,today) : null;
+  const all=showOutlook ? withPeriodBranches(rows,outlook) : await pricedContracts(db,wallets,actor,company,rows);
+  return {contracts:all.filter(c=>c.starts_on<=today),booked:all.filter(c=>c.starts_on>today),active,legacy,error,account,pending,outlook};
 }

@@ -75,7 +75,7 @@ export function subscriptionStatus(db,company,{account=null,unavailable=false,to
   const addition=account?.nextBranchCharge;
   const branchCut=addition?.amountMinor>0&&addition.branchCount>0?addition.cutOn:null;
   const chargeOn=plan||upcoming||past ? [account?.nextWalletChargeOn,branchCut].filter(Boolean).sort()[0] : null;
-  return {key,companyId:company,business,rate,trial:eligible?trial:null,planName:(plan||upcoming||past)?.name??null,
+  return {key,companyId:company,today,business,rate,trial:eligible?trial:null,planName:(plan||upcoming||past)?.name??null,
     startedOn:plan?plan.start:upcoming?null:past?.start??(trialPeriod?trial.startedOn:null),
     lastDay:plan?.stop?lastTrialDay(plan.stop):past&&!plan&&!upcoming?lastTrialDay(past.stop):trialPeriod?trial.lastDay:null,
     renewsOn:plan?.renewal??null,scheduledOn:upcoming?.start??null,scheduledName:upcoming?.name??null,

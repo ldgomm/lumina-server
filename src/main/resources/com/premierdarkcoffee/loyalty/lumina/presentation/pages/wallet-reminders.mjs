@@ -1,4 +1,4 @@
-import { trialDate, paidFrom, paidWallet, trialChoice } from '../../memberships/trial.mjs';
+import { paidFrom, paidWallet, trialChoice } from '../../memberships/trial.mjs';
 import { walletDues } from '../../memberships/wallet-balance.mjs';
 import { localDay } from '../../shared/domain.mjs';
 import { displayAmount } from './components.mjs';
@@ -7,6 +7,12 @@ const date = new Intl.DateTimeFormat('es-EC', {day:'numeric', month:'long', time
 export function trialEnding(day,endsBefore) {
   if(!endsBefore || day>=endsBefore)return false;
   return Date.parse(endsBefore)-Date.parse(day)<=7*86400000;
+}
+export function trialDeadline(day,trial) {
+  if(!trial?.lastDay || !trialEnding(day,trial.endsBefore))return '';
+  const days=(Date.parse(trial.lastDay)-Date.parse(day))/86400000;
+  if(days===0)return 'Hoy es el último día de tu prueba.';
+  return days===1?'Tu prueba termina mañana.':'Tu prueba termina en '+days+' días.';
 }
 
 // Only a business that used the trial and has never made its next choice needs the invitation.
@@ -45,7 +51,8 @@ export function walletPaymentReminder(account) {
 }
 
 export function walletTrialReminder(trial, day=localDay()) {
-  if (!trial?.enabled || !trialEnding(day,trial.endsBefore)) return null;
-  return {type:'trial', title:'Tu prueba termina el '+trialDate(trial.lastDay),
+  const title=trial?.enabled && trialDeadline(day,trial);
+  if (!title) return null;
+  return {type:'trial', title,
     description:'Al terminar puedes elegir un plan mensual o anual. Hoy sigues usando Wallet gratis.'};
 }

@@ -8,7 +8,8 @@ import { button, check, disclosure, displayAmount, esc, form, hidden, localLink 
 import { contactField } from './contact.mjs';
 import { icon } from './icons.mjs';
 import { upcomingWalletCharge } from './billing-account-pages.mjs';
-
+import { outlookDetail } from './plan-comparison.mjs';
+import { trialDeadline } from './wallet-reminders.mjs';
 import { walletStatusPanel } from './subscription-status.mjs';
 
 const dateFormat = new Intl.DateTimeFormat('es-EC', { dateStyle:'long', timeZone:'UTC' });
@@ -21,21 +22,32 @@ const interval = plan => plan.months===12?'año':plan.term==='MONTHLY'?'mes':'tr
 const choiceForm = (actor,choice,title,css='') => form('/plans/wallet/choice',actor,hidden('choice',choice)+button(title,css));
 const fact = (label,value) => '<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>';
 
-function trialPage(actor,trial,pending,status) {
-  const until=trial.endsBefore||trialEnd(localDay());
+function trialPage(actor,trial,pending,status,account) {
+  const today=status?.today||localDay(), until=trial.endsBefore||trialEnd(today);
   const end=trialDate(lastTrialDay(until)), benefit='Tus clientes guardan su tarjeta en Apple Wallet o Google Wallet y acumulan premios en tu negocio.';
-  const first=firstStatement(until,standards[0].price_minor);
+  const branches=Number.isSafeInteger(account?.branchCount)&&account.branchCount>0?account.branchCount:null;
+  const scale=branches||1;
+  const first=firstStatement(until,standards[0].price_minor*scale);
+  const yearlyRate=standards[1].price_minor*scale;
+  const annual=firstStatement(until,yearlyRate,null,standards[1].months);
+  const scope=branches?'por '+branchesLabel(branches):'por sucursal';
+  const annualExample=annual.days===annual.monthDays?'Ese mismo corte incluiría el año completo.':
+    'El año completo se cobraría el '+esc(dayLabel(nextCut(annual.cut)))+' por '+money(yearlyRate)+' '+scope+'.';
+  const deadline=trialDeadline(today,trial);
+  const prices=standards.map(plan=>fact(plan.months===12?'Plan anual':'Plan mensual',displayAmount(plan.price_minor*scale)+(plan.months===12?' al año':' al mes'))).join('');
   const action=trial.enabled
     ? pending?localLink('/plans/wallet','Actualizar estado','btn'):localLink('/wallet','Abrir Wallet','btn')
     : choiceForm(actor,'start',trial.used?'Reanudar mi prueba gratuita':'Activar prueba gratuita');
   return `<div class="wallet-flow"><section class="wallet-hero" aria-label="Suscripción de Wallet"${status?' data-wallet-status="'+esc(status.key)+'"':''}><div>
     <div class="wallet-symbol">${icon('wallet')}</div><h2>${pending&&trial.enabled?'Estamos activando tu prueba':trial.enabled?'Tu prueba está activa':trial.used?'Tu prueba está en pausa':'Tu primer mes de Wallet es gratis'}</h2>
     <p>${trial.enabled?'La prueba cubre todas tus sucursales. Si decides continuar, tus clientes conservarán sus tarjetas y sus puntos.':trial.used?'Conservas tu fecha original de fin de prueba. Puedes reanudarla hasta ese día.':benefit+' La prueba comienza al activar Wallet e incluye el mismo día del mes siguiente. Si ese día no existe, termina el último día de ese mes.'}</p>
-    ${pending&&trial.enabled?'<p role="status">Estamos preparando el acceso a tus tarjetas.</p>':''}<div class="actions">${action}</div>
+    ${deadline?'<p><strong>'+esc(deadline)+'</strong></p>':''}${pending&&trial.enabled?'<p role="status">Estamos preparando el acceso a tus tarjetas.</p>':''}<div class="actions">${action}</div>
     </div><dl class="wallet-facts">${trial.startedOn?fact('Activación de la prueba',trialDate(trial.startedOn)):''}${fact('Precio de la prueba',displayAmount(0))}${fact(trial.used?'Último día de la prueba':'Si activas hoy, usas Wallet gratis hasta',end)}</dl></section>
-    <section class="wallet-next"><div class="wallet-mark">${icon('calendar')}</div><div><h3>Al terminar la prueba, tú decides</h3>
-    <p>Para seguir usando Wallet, tendrás que elegir y confirmar un plan mensual o anual. También puedes dejarlo en pausa y volver más adelante.</p>
-    ${disclosure('¿Cuándo se paga el primer mes?','<p>Si activas el plan mensual el '+esc(dayLabel(until))+', son '+first.days+' de '+first.monthDays+' días, a '+money(first.amount)+' por sucursal. El cargo se registra el '+esc(dayLabel(first.cut))+' y puedes pagarlo hasta el '+esc(dayLabel(first.due))+'. Si empiezas a mitad de mes, el primer cargo se calcula por los días de servicio.</p>')}</div></section>
+    <section class="wallet-next" aria-labelledby="after-trial"><div class="wallet-mark">${icon('calendar')}</div><div><h3 id="after-trial">Al terminar la prueba, tú decides</h3>
+    <p>Wallet queda en pausa hasta que confirmes un plan. Puedes volver cuando quieras.</p>
+    <h4>${branches?'Precios para '+branchesLabel(branches):'Precios por sucursal'}</h4><dl class="wallet-trial-prices">${prices}</dl>
+    ${disclosure('¿Cuándo se paga el primer mes?','<p>Si confirmas el plan mensual el '+esc(dayLabel(until))+', usarías '+first.days+' de los '+first.monthDays+' días de ese mes. El primer cargo sería de <strong>'+money(first.amount)+'</strong> '+scope+'. Se registraría el '+esc(dayLabel(first.cut))+' y podrías pagarlo hasta el '+esc(dayLabel(first.due))+'.</p>'+
+      '<p>Si eliges el anual ese mismo día, el primer cargo sería de <strong>'+money(annual.amount)+'</strong> '+scope+'. '+annualExample+'</p>')}</div></section>
     ${trial.enabled?disclosure('Desactivar la prueba','<p>Las tarjetas se pausarán. Si vuelves, tus clientes conservarán sus tarjetas y sus puntos.</p>'+choiceForm(actor,'stop','Desactivar prueba','secondary')):''}
     ${localLink('/wallet/benefits','Qué incluye Wallet')}</div>`;
 }
@@ -155,9 +167,9 @@ function subscriptionSummary(actor,{current,booked,account,active,legacy,pending
     ${facts.length?'<dl class="wallet-facts">'+facts.join('')+'</dl>':''}</section>`;
 }
 
-export function walletCheckoutPage({actor,company,plans=[],contracts=[],orders={rows:[]},active,legacy=false,error='',selectionError='',filter='all',booked=[],account=null,pending=false,trial=null,status=null}) {
+export function walletCheckoutPage({actor,company,plans=[],contracts=[],orders={rows:[]},active,legacy=false,error='',selectionError='',filter='all',booked=[],account=null,pending=false,trial=null,status=null,outlook=null}) {
   if(actor.businessBlocked)return walletStatusPanel(status,{detail:true})+'<div class="wallet-flow"><section class="wallet-next"><div class="wallet-mark">'+icon('wallet')+'</div><div><h2>Wallet en pausa</h2><p>El negocio tiene el acceso restringido. Puedes consultar sus cargos y pagos registrados.</p>'+localLink('/billing?view=charges','Ver cuenta y pagos','btn secondary')+'</div></section></div>';
-  if(trial)return (error?'<p class="notice" role="alert">'+esc(error)+'</p>':'')+trialPage(actor,trial,pending,status);
+  if(trial)return (error?'<p class="notice" role="alert">'+esc(error)+'</p>':'')+trialPage(actor,trial,pending,status,account);
   const current=contracts.filter(walletLine),schedule=current.find(c=>c.schedule_id);
   const ongoing=orders.rows.filter(o=>['REQUESTED','QUOTED','ACCEPTED'].includes(o.status)&&o.wallet);
   const existing=Boolean(current.length||booked.length||legacy);
@@ -166,18 +178,21 @@ export function walletCheckoutPage({actor,company,plans=[],contracts=[],orders={
   const sections=[walletStatusPanel(status,{detail:true})];
   if(selectionError)sections.push('<p class="notice" role="alert">'+esc(selectionError)+'</p>');
   sections.push(subscriptionSummary(actor,{current,booked,account,active,legacy,pending,error}));
+  if(outlook)sections.push('<section class="wallet-next" aria-labelledby="wallet-outlook"><div class="wallet-mark">'+icon('calendar')+'</div><div><h3 id="wallet-outlook">Estimación de Wallet para el '+esc(dayLabel(outlook.cut))+'</h3>'+outlookDetail(outlook,{compact:true})+'</div></section>');
   if(error)sections.push('<p class="notice" role="alert">'+esc(error)+' '+localLink('/plans/wallet','Volver a consultar')+'</p>');
   sections.push(openSelections(ongoing));
   if(!blocked)sections.push(catalogue(actor,company,plans,filter,{current,booked,legacy,branches:account?.branchCount},existing||ongoing.length));
   if(!existing&&!ongoing.length&&!blocked)sections.push(choiceForm(actor,'later','Ahora no','secondary'));
+  const changes=[];
   if(schedule&&!schedule.stop_on) {
     const last=dayLabel(inclusiveEnd(schedule.ends_before));
-    sections.push(disclosure('Detener la renovación','<p>Podrás usar el plan hasta el '+esc(last)+'. Después podrás volver a activarlo.</p>'+
-      form('/plans/wallet/stop',actor,hidden('schedule',schedule.schedule_id)+check('confirm','Quiero detener la renovación de este plan.',false,true)+button('Detener renovación','secondary'))));
+    changes.push(disclosure('Detener la renovación','<p>Podrás usar el plan hasta el '+esc(last)+'. Después podrás volver a activarlo.</p>'+
+      form('/plans/wallet/stop',actor,hidden('schedule',schedule.schedule_id)+hidden('intent','renewal')+hidden('until',schedule.ends_before)+check('confirm','Quiero detener la renovación de este plan.',false,true)+button('Detener renovación','secondary'))));
   }
-  for(const next of booked.filter(c=>c.schedule_id))sections.push(disclosure('Cancelar el cambio a '+next.name,
+  for(const next of booked.filter(c=>c.schedule_id))changes.push(disclosure('Cancelar el cambio a '+next.name,
     '<p>Este cambio está previsto para el '+esc(dayLabel(next.starts_on))+'.</p>'+form('/plans/wallet/stop',actor,hidden('schedule',next.schedule_id)+
-      check('confirm','Quiero cancelar este cambio programado.',false,true)+button('Cancelar cambio','secondary'))));
+      hidden('intent','change')+hidden('until',next.starts_on)+check('confirm','Quiero cancelar este cambio programado.',false,true)+button('Cancelar cambio','secondary'))));
+  if(changes.length)sections.push('<section id="wallet-changes" aria-label="Cambios de renovación">'+changes.join('')+'</section>');
   const links=[];
   if(existing)links.push(localLink('/billing?view=charges','Mi cuenta y pagos'));
   if(legacy&&(active||blocked))links.push(localLink('/plans/wallet/legacy','Ver mi acuerdo anterior'));

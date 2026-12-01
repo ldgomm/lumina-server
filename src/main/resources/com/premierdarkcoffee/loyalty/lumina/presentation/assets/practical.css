@@ -176,6 +176,12 @@
 .wallet-flow .wallet-next, .wallet-flow .wallet-review-bill, .wallet-flow .wallet-offer, .wallet-flow .disclosure { border: 1px solid var(--wallet-line); background: #fff; }
 .wallet-flow .wallet-next { display: flex; align-items: flex-start; gap: .85rem; border-radius: 14px; padding: clamp(1rem, 2.5vw, 1.45rem); }
 .wallet-flow .wallet-next p, .wallet-flow .wallet-selection { margin-top: .28rem; }
+.wallet-flow #after-trial ~ h4 { margin: 1.2rem 0 .45rem; }
+.wallet-trial-prices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,9rem),1fr)); gap: .6rem; margin: 0 0 1rem; }
+.wallet-trial-prices > div { padding: .7rem 1rem; background: #f0f5fa; border-radius: .65rem; }
+.wallet-trial-prices dt { font-size: .9rem; color: #415571; }
+.wallet-trial-prices dd { margin: .2rem 0 0; font-weight: 700; }
+.wallet-flow #wallet-changes { display: grid; gap: .75rem; scroll-margin-top: 5rem; }
 .wallet-mark { flex: 0 0 38px; background: #eaf1fa; color: #254a7e; }
 .wallet-flow .wallet-selection { padding-block: .45rem; }
 .wallet-flow .wallet-selection .btn { margin-top: .5rem; }

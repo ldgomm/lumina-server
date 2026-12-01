@@ -37,7 +37,7 @@ test('operator identification is agency only and requires confirmed valid inform
  assert.equal((await w.admin.post('/account/provider',legal)).status,409);
 });
 test('unconfigured legal provider does not offer a hidden fixed subscription or invent consent',async t=>{
- const w=await world(t),p=await w.client.get('/plans/wallet');assert.equal(p.status,200);assert.match(p.body,/Tu primer mes de Wallet es gratis|Tu prueba está activa/);assert.doesNotMatch(p.body,/4,99|50,00|identificación del proveedor|name="accept"/);assert.equal(w.calls.length,0);
+ const w=await world(t),p=await w.client.get('/plans/wallet');assert.equal(p.status,200);assert.match(p.body,/Tu primer mes de Wallet es gratis|Tu prueba está activa/);assert.match(p.body,/Precios por sucursal/);assert.doesNotMatch(p.body,/4,99|action="\/plans\/(?:request|wallet\/accept)"|identificación del proveedor|name="accept"/);assert.equal(w.calls.length,0);
 });
 
 test('historical accepted terms remain downloadable exactly and cannot be replaced with a fresh offer',async t=>{
@@ -77,7 +77,7 @@ test('an existing included Wallet agreement blocks a second automatic subscripti
 });
 
 test('old cycle query does not manufacture annual or monthly offers in an empty catalogue',async t=>{
- const w=await world(t);for(const cycle of ['ANNUAL','MONTHLY']){const p=await w.client.get('/plans/wallet?cycle='+cycle);assert.equal(p.status,200);assert.doesNotMatch(p.body,/4,99|50,00|name="cycle"/);}
+ const w=await world(t);for(const cycle of ['ANNUAL','MONTHLY']){const p=await w.client.get('/plans/wallet?cycle='+cycle);assert.equal(p.status,200);assert.doesNotMatch(p.body,/4,99|action="\/plans\/(?:request|wallet\/accept)"|name="cycle"/);}
  assert.equal(w.calls.length,0);
 });
 

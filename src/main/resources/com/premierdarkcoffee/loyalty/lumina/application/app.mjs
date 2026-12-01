@@ -573,7 +573,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         catch(issue){if(!(issue instanceof Problem))throw issue;return render({title:'Revisa los datos',body:legalProfilePage(actor,data,issue.message)},issue.status);}
       }
       const showWalletPlans=(context=null,selectionError='',status=200)=>{
-        if((ownerWallet?ownerWallet.trial && (ownerWallet.key.startsWith('TRIAL_')||ownerWallet.key==='SYNCING'):inTrial(db,company?.id)))return render({title:'Mi suscripción de Wallet',body:walletCheckoutPage({actor,company,status:ownerWallet,trial:ownerWallet?.trial??trialChoice(db,company.id),error:selectionError,
+        if((ownerWallet?ownerWallet.trial && (ownerWallet.key.startsWith('TRIAL_')||ownerWallet.key==='SYNCING'):inTrial(db,company?.id)))return render({title:'Mi suscripción de Wallet',body:walletCheckoutPage({actor,company,status:ownerWallet,trial:ownerWallet?.trial??trialChoice(db,company.id),account:walletRead?.account,error:selectionError,
           pending:Boolean(db.get('SELECT 1 FROM wallet_calendar_sync WHERE company_id=? AND sent<revision',company.id))})},status);
         const {account}=context||{};
         const filter=['wallet','packages'].includes(target.searchParams.get('offers'))?target.searchParams.get('offers'):'all';
@@ -606,9 +606,18 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         }
         if(path==='/plans/wallet/stop'&&method==='POST') {
           requireThat(data.confirm==='yes','Confirma que deseas detener la renovación.');
-          db.transaction(()=>{
-            if(stopSchedule(db,company.id,data.schedule,localDay()))event(db,actor,company.id,'CONTRACT',data.schedule,'RENOVACIÓN_DETENIDA','Solicitud del dueño.');
-          });
+          // Older open forms never displayed a binding period. Show the current decision first.
+          if(!data.intent && !data.until)return redirect(res,'/plans/wallet?review=stop#wallet-changes');
+          requireThat(['renewal','change'].includes(data.intent) && /^\d{4}-\d{2}-\d{2}$/.test(data.until||''),'Vuelve a revisar el período de tu plan.',400);
+          try {
+            db.transaction(()=>{
+              if(stopSchedule(db,company.id,data.schedule,localDay(),{intent:data.intent,until:data.until}))
+                event(db,actor,company.id,'CONTRACT',data.schedule,'RENOVACIÓN_DETENIDA','Solicitud del dueño.');
+            });
+          } catch(issue) {
+            if(!(issue instanceof Problem) || issue.status!==409)throw issue;
+            return render({title:'Revisa las fechas de tu plan',body:card('El período de tu plan cambió','<p>Tu solicitud no modificó la suscripción. Consulta las nuevas fechas antes de decidir.</p>'+localLink('/plans/wallet#wallet-changes','Ver mi suscripción','btn'))},409);
+          }
           await syncCalendars(db,wallets.controlRemote);
           return redirect(res,'/plans/wallet');
         }
@@ -660,7 +669,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           if(path==='/plans/wallet/state')return json(res,200,{subscription:walletStatusView(ownerWallet),active:ownerWallet.canOpen,kind:'TRIAL',reminder:walletTrialReminder(trial),endsBefore:trial.endsBefore,description:trial.enabled?'Prueba gratuita hasta el '+trialDate(trial.lastDay):'Primer mes de Wallet gratis'});
           return showWalletPlans();
         }
-        const context=await walletPlanContext(db,wallets,actor,company,walletRead);
+        const context=await walletPlanContext(db,wallets,actor,company,walletRead,{showOutlook:path==='/plans/wallet'&&!actor.businessBlocked});
         const {contracts,booked,active,legacy,error,account,pending}=context;
         if(path==='/plans/wallet/state') {
           if(error)return json(res,503,{subscription:walletStatusView(ownerWallet),description:error});
@@ -668,7 +677,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           const description=reminder?reminder.title:contracts.length?'Wallet incluida en '+contracts.map(c=>c.name).join(', '):active?'Wallet activa':legacy?'Tu acuerdo anterior se conserva.':'Elige un plan para activar Wallet.';
           return json(res,200,{subscription:walletStatusView(ownerWallet),active:ownerWallet.canOpen,reminder,kind:contracts.length?'CATALOG':legacy?'LEGACY':'NONE',description});
         }
-        return showWalletPlans(context);
+        return showWalletPlans(context,target.searchParams.get('review')==='stop'?'Revisa el período y confirma tu decisión con las fechas actuales.':'');
       }
       if (['/wallet/connect','/wallet/disconnect','/team/loyalty/link','/wallet/link'].includes(path))throw new Problem('El acceso ahora usa tu cuenta de Lúmina. Abre Fidelización digital.',410);
       if(path==='/wallet/access'&&method==='GET') {

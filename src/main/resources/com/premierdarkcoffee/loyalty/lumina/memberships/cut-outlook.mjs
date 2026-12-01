@@ -15,7 +15,7 @@ export async function accountOutlook(db,wallets,actor,company,today=localDay(),s
   try {
     const forecast=await wallets.outlook(actor,company,selectedCut);
     const stored=db.get('SELECT revision FROM wallet_calendar_sync WHERE company_id=?',company.id);
-    if(forecast.cut!==cut || !Array.isArray(forecast.lines) || !Number.isSafeInteger(forecast.revision) ||
+    if(forecast?.cut!==cut || !Array.isArray(forecast.lines) || forecast.lines.some(line=>!Number.isSafeInteger(line?.walletMinor)||line.walletMinor<0) || !Number.isSafeInteger(forecast.revision) ||
        (cut===upcomingCut(today) && stored && stored.revision!==forecast.revision))return unknown;
     return {...forecast,available:true};
   } catch(e){

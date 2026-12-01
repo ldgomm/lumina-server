@@ -46,6 +46,12 @@ try {
   const lastDay=trialDate(lastTrialDay(trialEnd(localDay())));
   const facts=checkout.querySelector('.wallet-facts');
   assert.ok(facts.textContent.includes(lastDay));
+  const comparison=checkout.querySelector('[aria-labelledby="after-trial"]');
+  assert.deepEqual([...comparison.querySelectorAll('dt')].map(x=>x.textContent),['Plan mensual','Plan anual']);
+  assert.deepEqual([...comparison.querySelectorAll('dd')].map(x=>x.textContent.match(/\d+,\d+/)[0]),['5,00','50,00']);
+  assert.equal(comparison.querySelector('form'),null);
+  const explanation=comparison.querySelector('details');assert.equal(explanation.open,false);
+  explanation.querySelector('summary').click();assert.equal(explanation.open,true);assert.match(explanation.textContent,/primer cargo sería/);
   const form=checkout.querySelector('form[action="/plans/wallet/choice"]');
   assert.equal(form.querySelector('[name=choice]').value,'start');
   assert.equal((await client.post(form.getAttribute('action'),{choice:'start',confirm:'yes'})).status,303);

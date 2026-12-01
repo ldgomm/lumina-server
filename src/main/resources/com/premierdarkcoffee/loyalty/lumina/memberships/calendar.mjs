@@ -64,11 +64,19 @@ export function addSchedule(db,actor,company,contract,line,order) {
   db.run('UPDATE contracts SET schedule_id=? WHERE id=?',contract,contract);
   dirty(db,company.id);
 }
-export function stopSchedule(db,company,schedule,day) {
+export function stopSchedule(db,company,schedule,day,review=null) {
   const row=db.get('SELECT * FROM wallet_schedules WHERE id=? AND company_id=?',schedule,company);
   requireThat(row,'Suscripción no encontrada.',404);
   const current=db.get('SELECT ends_before FROM contracts WHERE schedule_id=? AND starts_on<=? AND ends_before>? AND cancelled_at IS NULL',row.id,day,day);
-  const end=row.starts_on>day?row.starts_on:current?.ends_before||nextCut(day);
+  const future=row.starts_on>day;
+  const end=future?row.starts_on:current?.ends_before||nextCut(day);
+  if(review){
+    // Replaying a completed decision must not touch the replacement or its predecessor.
+    if(row.ends_before===review.until && (review.intent==='change' ? row.starts_on===review.until : row.starts_on<review.until) &&
+      db.get("SELECT 1 FROM audit WHERE company_id=? AND subject='CONTRACT' AND subject_id=? AND action='RENOVACIÓN_DETENIDA'",company,row.id))return false;
+    requireThat(review.intent===(future?'change':'renewal') && review.until===end && (!row.ends_before || row.ends_before>end),
+      'El período de tu plan cambió. Revisa las fechas actuales y vuelve a confirmar.',409);
+  }
   if(row.ends_before && row.ends_before<=end)return false;
   db.run('UPDATE wallet_schedules SET ends_before=? WHERE id=?',end,row.id);
   if(end===row.starts_on && row.replaces_id && row.starts_on>day){

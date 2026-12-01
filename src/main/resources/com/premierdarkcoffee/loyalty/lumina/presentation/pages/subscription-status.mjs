@@ -1,6 +1,7 @@
 import { trialDate } from '../../memberships/trial.mjs';
 import { displayAmount, esc, localLink } from './components.mjs';
 import { icon } from './icons.mjs';
+import { trialDeadline } from './wallet-reminders.mjs';
 
 const titles = {
   TRIAL_AVAILABLE:'Tu primer mes de Wallet es gratis', TRIAL_ACTIVE:'Prueba gratuita activa', TRIAL_PAUSED:'Tu prueba de Wallet está en pausa',
@@ -17,8 +18,10 @@ const dateFields = [
 export function walletStatusView(status) {
   const k=status.key;
   const isTrial=k.startsWith('TRIAL_')||!!status.trial?.used;
+  const deadline=(k==='TRIAL_ACTIVE' || k==='TRIAL_PAUSED') && trialDeadline(status.today,status.trial);
   const facts=dateFields.filter(([key])=>status[key]).map(([key,label])=>({
-    label:key==='lastDay'&&isTrial?'Último día gratis':key==='scheduledOn'&&status.scheduledName?'Inicio de '+status.scheduledName:label,
+    label:key==='lastDay'&&isTrial?'Último día gratis':key==='scheduledOn'&&status.scheduledName?'Inicio de '+status.scheduledName:
+      key==='dueOn' && ['OVERDUE','SUSPENDED_DEBT'].includes(k) && status.dueOn<status.today?'Vencimiento pendiente más antiguo':label,
     value:trialDate(status[key]),day:status[key],
   }));
   if(status.rate){
@@ -31,15 +34,17 @@ export function walletStatusView(status) {
   if(k==='TRIAL_AVAILABLE'){action='Probar Wallet gratis';note='El mes gratis empieza cuando activas Wallet.';}
   if(k==='TRIAL_PAUSED')action='Ver mi prueba';
   if(k==='TRIAL_ACTIVE')note='Al terminar, tú decides si contratas un plan.';
+  if(deadline){note=deadline+' Después puedes elegir un plan o dejar Wallet en pausa.';action='Ver mi prueba y precios';}
   if(k==='TRIAL_ENDED'||k==='ENDED'||k==='INACTIVE')action='Ver planes de Wallet';
   if(k==='SUSPENDED_DEBT'||k==='OVERDUE'||k==='PAYMENT_DUE'){
     action='Ver pago de Wallet';href='/billing?view=charges#pago-wallet';
     if(status.dueMinor!=null)facts.unshift({label:k==='PAYMENT_DUE'?'Por pagar':'Saldo vencido',value:displayAmount(status.dueMinor)});
+    if(k==='PAYMENT_DUE' && status.dueOn===status.today)note='Tu pago de Wallet vence hoy.';
   }
   if(k==='UNVERIFIED')note='No pudimos consultar el estado actual. Puedes volver a intentarlo.';
   if(k==='BUSINESS_BLOCKED')note='Consulta el estado de tu negocio en Mi cuenta y pagos.';
   if(k==='BUSINESS_BLOCKED'||k==='RESTRICTED'){action='Mi cuenta y pagos';href='/billing';}
-  return {key:k,companyId:status.companyId,title:k==='ACCESS_PAUSED'&&isTrial?'Tu prueba de Wallet está en pausa':titles[k],plan:status.planName||'',facts,note,action,href,attention:status.attention,canOpen:status.canOpen};
+  return {key:k,companyId:status.companyId,title:k==='ACCESS_PAUSED'&&isTrial?'Tu prueba de Wallet está en pausa':titles[k],plan:status.planName||'',facts,note,action,href,attention:status.attention||Boolean(deadline),canOpen:status.canOpen};
 }
 export function walletStatusPanel(status,{admin=false,detail=false,trialCard=false,workspace=false}={}) {
   if(!status)return '';
