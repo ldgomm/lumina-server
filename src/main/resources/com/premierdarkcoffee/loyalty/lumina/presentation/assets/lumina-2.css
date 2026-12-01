@@ -297,3 +297,28 @@ html:has(.content-app .courtesy-notice[data-compact="true"]) { --courtesy-top:96
   .trial-invitation .btn { width:100%; text-align:center; }
   .loyalty-breadcrumb:has(.wallet-trial-end) { flex-wrap:wrap; }
 }
+
+/* A compact account status shared by the owner's workspaces. */
+.wallet-status {display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 18px;padding:14px 18px;border:1px solid #c8d6e6;border-inline-start:4px solid #477291;border-radius:12px;background:#f3f7fb;color:#192e48;}
+.wallet-status[data-wallet-status^="TRIAL_"] {border-color:#bbd9cf;border-inline-start-color:#31775e;background:#edf6f1;}
+.wallet-status[data-attention="true"] {border-color:#e1cda4;border-inline-start-color:#96651c;background:#fff8e9;}
+.wallet-status-icon {display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:9px;background:#fff;color:#244466;}
+.wallet-status-copy {min-width:0;flex:1 1 230px;overflow-wrap:anywhere;}
+.wallet-status .wallet-status-copy h2 {display:flex;gap:7px 12px;align-items:baseline;flex-wrap:wrap;margin:0;font-size:1rem;line-height:1.35;letter-spacing:normal;color:inherit;}
+.wallet-status-label {font-size:.8rem;color:#455c70;}
+.wallet-status .wallet-status-copy p {margin:4px 0 0;font-size:.88rem;line-height:1.45;color:#354d60;}
+.wallet-status .wallet-status-copy .wallet-status-plan {font-weight:650;}
+.wallet-status dl {display:flex;gap:4px 16px;flex-wrap:wrap;margin:3px 0 0;}
+.wallet-status dl:empty {display:none;}
+.wallet-status dl div {display:flex;align-items:baseline;gap:.35em;flex-wrap:wrap;font-size:.86rem;line-height:1.45;}
+.wallet-status dt {color:#475c6b;font-weight:500;}
+.wallet-status dd {margin:0;color:#172c43;font-weight:650;}
+.wallet-status .wallet-status-action {display:inline-flex;align-items:center;min-height:44px;padding:0 8px;font-weight:700;color:#16486a;text-decoration:underline;text-underline-offset:3px;}
+.lumina-loyalty > .wallet-status {margin:6px clamp(12px,3vw,42px) 12px;}
+.wallet-status [hidden] {display:none!important;}
+@media(max-width:600px){
+  .wallet-status {align-items:flex-start;gap:6px 10px;padding:11px 14px;}
+  .wallet-status-icon {width:27px;height:27px;}
+  .wallet-status-copy {flex-basis:calc(100% - 38px);}
+  .wallet-status .wallet-status-action {margin-inline-start:30px;}
+}

@@ -26,14 +26,15 @@ export function openWalletOrders(db, companyId) {
   return {rows:[...orders.values()].map(order=>({...order,names:order.names.join(' + ')}))};
 }
 
-export async function walletPlanContext(db,wallets,actor,company) {
+export async function walletPlanContext(db,wallets,actor,company,read=null) {
   const today=localDay();
   const all=await pricedContracts(db,wallets,actor,company,contractsFor(db,company.id,{walletSince:today}));
   const contracts=all.filter(c=>c.starts_on<=today);
   const booked=all.filter(c=>c.starts_on>today);
   let active=serviceState(db,company.id,'WALLET')==='ACTIVE',legacy=false,error='',account=null;
   if(company.loyalty_tenant)try{
-    account=await wallets.account(actor);
+    if(read && !read.account)throw new Problem('Estado de Wallet por confirmar.',503);
+    account=read ? read.account : await wallets.account(actor);
     const plan=account.membership?.plan;
     legacy=!contracts.length && Boolean(nativeConsent(plan?.walletAgreement) && (plan.recurring||!plan.walletEndsOn||plan.walletEndsOn>today));
     if(account.access?.effectiveState && account.access.effectiveState!=='ACTIVE')active=false;

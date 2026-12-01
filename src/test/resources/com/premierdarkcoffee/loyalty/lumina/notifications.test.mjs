@@ -26,6 +26,7 @@ test('new deliverable versions reappear; approving removes the resolved notice',
  await w.client.post(r.path+'/pieces/'+r.p.id+'/review',{status:'APPROVED',revision:String(w.db.get('SELECT revision FROM pieces WHERE id=?',r.p.id).revision)});assert.equal(rows(w).length,0);
 });
 test('new quotation versions reappear without sending repeated notices',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-11-20T17:00:00Z')});
  const w=await setup(t),path=await request(w);await w.admin.post(selected(path+'/quote',w.id),{amount:'20',terms:'Incluye edición.'});const old=rows(w)[0];assert.equal(old.kind,'quotes');seeNotification(w.db,w.actor,w.id,old);
  assert.equal(rows(w)[0].seen,true);await w.admin.post(selected(path+'/quote',w.id),{amount:'30',terms:'Incluye grabación y edición.'});assert.equal(rows(w)[0].seen,false);assert.equal(rows(w).length,1);
 });

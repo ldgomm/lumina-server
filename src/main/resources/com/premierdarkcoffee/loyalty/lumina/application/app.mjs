@@ -16,7 +16,9 @@ import { canonicalTarget, legacyRedirectAllowed } from '../shared/routes.mjs';
 import { serviceState, requireService, serviceCatalog, beginService, completeWalletActivation, finishWelcome, routeService } from '../businesses/services.mjs';
 import { serviceStatus } from '../businesses/service-status.mjs';
 import { businessStatusPage, collaboratorServicesPage } from '../presentation/pages/service-status-pages.mjs';
-import { walletHomeEntry, walletPaymentReminder, walletTrialNotice, walletTrialReminder } from '../presentation/pages/wallet-reminders.mjs';
+import { subscriptionStatus } from '../memberships/subscription-status.mjs';
+import { walletStatusPanel, walletStatusView } from '../presentation/pages/subscription-status.mjs';
+import { walletHomeEntry, walletPaymentReminder, walletTrialReminder } from '../presentation/pages/wallet-reminders.mjs';
 import { welcomePage, servicesPage, inactiveServicePage } from '../presentation/pages/welcome-pages.mjs';
 import { promoUnits, videoPromotionOpen } from '../campaigns/december-video.mjs';
 import { courtesyState, markCourtesyDelivered, setCourtesyDisplay } from '../production/courtesy.mjs';
@@ -97,6 +99,7 @@ const assets = {
   '/assets/identity-rules.mjs':['identity-rules.mjs','text/javascript; charset=utf-8'],
   '/assets/billing-workspace.css':['billing-workspace.css','text/css; charset=utf-8'],
   '/assets/billing-workspace.js':['billing-workspace.js','text/javascript; charset=utf-8'],
+  '/assets/wallet-status.js':['wallet-status.js','text/javascript; charset=utf-8'],
   '/assets/wallet-subscription.js':['wallet-subscription.js','text/javascript; charset=utf-8'],
   '/assets/account.css': ['account.css','text/css; charset=utf-8'],
   '/assets/team.css': ['team.css','text/css; charset=utf-8'],
@@ -169,6 +172,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
     let cash = null;
     let api = false;
     let agencyWork=false;
+    let ownerWallet=null, walletRead=null;
     const render = (view,status=200) => {
       if(actor?.kind==='OWNER' && (path==='/home' || path==='/content' || path==='/services/web' || path==='/billing')){
         const alerts=expiryAlerts(db,actor.company_id);
@@ -182,9 +186,9 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const state=courtesyState(db,viewer.company_id,viewer.id);
         view={...view,body:courtesyNotice(viewer,state,req.url)+view.body};
       }
-      if (status===200 && viewer?.kind==='OWNER' && !blocked &&
-          (path==='/home' || path==='/services' || path==='/plans' && (new URL(req.url,'http://localhost').searchParams.get('view')||'catalog')==='catalog')) {
-        view={...view,body:walletTrialNotice(trialChoice(db,viewer.company_id))+view.body};
+      if(ownerWallet && viewer?.kind==='OWNER' && ![401,403,404].includes(status) && view.layout!=='access' && path!=='/plans/wallet') {
+        const firstLook=['/home','/services','/plans'].includes(path);
+        view={...view,body:walletStatusPanel(ownerWallet,{trialCard:firstLook})+view.body};
       }
       return send(res,status,(view.layout==='content'?contentShell:view.layout==='access'?accessShell:page)({actor:viewer,company,path,cash,...view}));
     };
@@ -198,7 +202,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       requireThat(target.origin === origin,'Ruta del portal inválida.');
       path = target.pathname;
       const method = req.method;
-      api = path.startsWith('/api/') || path.startsWith('/wallet-api/') || path.startsWith('/management-api/');
+      api = path==='/plans/wallet/status' || path.startsWith('/api/') || path.startsWith('/wallet-api/') || path.startsWith('/management-api/');
       securityHeaders(res,['/cashier','/platform','/wallet','/wallet/management','/management/view'].includes(path),path.startsWith('/management'));
       requireThat(['GET','POST'].includes(method) || (path.startsWith('/wallet-api/')||path.startsWith('/management-api/')) && ['PUT','DELETE'].includes(method),'Método no permitido.',405);
       if (method!=='GET') requireThat(req.headers.origin === origin,'Esta acción requiere el formulario del portal.',403);
@@ -256,6 +260,21 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if (!actor) {
         if (method==='GET' && !api) return redirect(res,'/login');
         throw new Problem('Inicia sesión para continuar.',401);
+      }
+      // Only private owner screens need account information. Assets, public pages,
+      // form submissions and employee sessions never trigger a subscription read.
+      const ownerScreen=/^\/(?:home|content|services|wallet|plans|management|maps|calendar|attention|requests|account|team|cashier|help|metrics|reports|december-videos)(?:\/|$)/.test(path)
+        && !/^\/(?:wallet\/(?:art|brand)|management\/view)(?:\/|$)/.test(path) && !/^\/requests\/[^/]+\/files\//.test(path) && !path.endsWith('.ics') && path!=='/plans/wallet/terms';
+      if(method==='GET' && actor.kind==='OWNER' && ownerScreen) {
+        const own=companyFor(db,actor);
+        walletRead={account:null,unavailable:false};
+        if(own.loyalty_tenant && operationState(db,own.id)==='ACTIVE'){
+          try {walletRead.account=await wallets.statusAccount(actor);}
+          catch(error){if(!(error instanceof Problem))throw error;walletRead.unavailable=true;}
+          const fresh=getSession(db,cookie);
+          requireThat(fresh?.kind==='OWNER'&&fresh.company_id===own.id&&fresh.revision===actor.revision,'Tu sesión cambió. Ingresa nuevamente.',403);
+        }
+        ownerWallet=subscriptionStatus(db,own.id,walletRead);
       }
       const serviceAllowed=()=>path==='/logout'||path.startsWith('/account')||path==='/help'||(method==='GET'&&(path==='/billing'||path.startsWith('/billing/payments/')))||path==='/plans/wallet/cancel'||method==='GET'&&(path.startsWith('/plans/wallet')||path==='/home'||path==='/services'||path==='/wallet/benefits');
       const scopedCompany=actor.kind==='AGENCY'?(target.searchParams.get('company')||req.headers['x-lumina-company']):actor.company_id;
@@ -319,6 +338,9 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const section=target.searchParams.get('section')||(actor.kind==='COLLABORATOR'?sections[0]:path==='/wallet'?'overview':'design');
         if(Object.hasOwn(centralPaths,section)){requireThat(actor.kind==='OWNER'||section==='reports'&&canReadFidelityReport(actor),'No tienes acceso a esta área.',403);return redirect(res,centralPaths[section]);}
         requireThat(sections.includes(section),'No tienes acceso a esta área de Wallet.',403);
+        if(ownerWallet && ['SUSPENDED_DEBT','RESTRICTED'].includes(ownerWallet.key)){
+          return render({title:'Acceso a Wallet',body:localLink('/home','Volver a mi negocio','btn secondary')},423);
+        }
         try { await wallets.validate(actor); }
         catch(issue) {
           if(!(issue instanceof Problem))throw issue;
@@ -327,7 +349,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           return render({title:'Abrir Wallet',body:walletPage({actor,company,error:issue.status>=500?'Wallet no está disponible en este momento. Tu cuenta y tus tarjetas se conservan. Vuelve a intentarlo en unos minutos.':issue.message,blocked})},issue.status);
         }
         company=companyFor(db,actor,company.id);
-        return send(res,200,loyaltyWorkspaceHtml(actor,section,sections,company,cash,actor.kind==='OWNER'?trialChoice(db,actor.company_id):null));
+        return send(res,200,loyaltyWorkspaceHtml(actor,section,sections,company,cash,ownerWallet));
       }
       if (method==='GET' && /^\/join\/[a-z0-9-]+$/.test(path)) {
         if(target.searchParams.has('company')){actor={...actor,wallet_company:target.searchParams.get('company')};target.searchParams.delete('company');}
@@ -335,7 +357,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         requireThat((actor.kind==='OWNER'||actor.kind==='COLLABORATOR'&&(can(actor,'WALLET_CUSTOMERS','EDIT')||!target.search&&can(actor,'WALLET_DESIGN'))) && path==='/join/'+dashboard.business?.slug,'Negocio no encontrado.',404);
         return redirect(res,loyaltyUrl+path+target.search);
       }
-      if (api) {
+      if (api && path!=='/plans/wallet/status') {
         const input = method==='POST' ? await readJson(req) : undefined;
         actor=getSession(db,cookie);
         requireThat(actor,'Tu sesión terminó. Ingresa nuevamente.',401);
@@ -347,7 +369,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if (method==='GET' && path==='/cashier') {
         const grant=bridge.activeGrant(actor);
         await bridge.proxy(actor,'/api/staff/dashboard',{method:'GET'});
-        return send(res,200,cashierHtml(actor,companyFor(db,actor),grant));
+        return send(res,200,cashierHtml(actor,companyFor(db,actor),grant,ownerWallet));
       }
       if (method==='GET' && path.startsWith('/cashier-assets/')) {
         const name = path.slice('/cashier-assets/'.length);
@@ -450,7 +472,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           beginService(db,actor,data.service);finishWelcome(db,actor);
           return redirect(res,data.service==='WALLET'?'/plans/wallet':serviceCatalog[data.service].path);
         }
-        if(path==='/services'&&method==='GET')return render({title:'Mis servicios',body:actor.kind==='OWNER'?servicesPage(db,actor):collaboratorServicesPage(serviceStatus(db,actor,company.id))});
+        if(path==='/services'&&method==='GET')return render({title:'Mis servicios',body:actor.kind==='OWNER'?servicesPage(db,actor,ownerWallet):collaboratorServicesPage(serviceStatus(db,actor,company.id))});
         requireOwner(actor);
         requireThat(path==='/services/activate'&&method==='POST','Acción no encontrada.',404);
         beginService(db,actor,data.service);
@@ -492,8 +514,9 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const contracts=await pricedContracts(db,wallets,actor,company,contractsFor(db,company.id));
         let account;
         try{account=company.loyalty_tenant?await wallets.account(actor,offset):emptyAccount(company,localDay());}
-        catch(error){if(!(error instanceof Problem))throw error;return render({title:'Mi cuenta y pagos',body:card('Saldo no disponible','<p>No pudimos consultar los cargos y pagos. Tus registros se conservan.</p>'+localLink('/billing','Reintentar','btn secondary'))+contractSummary(contracts,localDay())},503);}
-        return render({title:'Mi cuenta y pagos',body:billingAccountPage(actor,account,'/billing','',{},{view,contracts,trial:inTrial(db,company?.id)?trialChoice(db,company.id):null})});
+        catch(error){if(!(error instanceof Problem))throw error;ownerWallet=subscriptionStatus(db,company.id,{unavailable:true});return render({title:'Mi cuenta y pagos',body:card('Saldo no disponible','<p>No pudimos consultar los cargos y pagos. Tus registros se conservan.</p>'+localLink('/billing','Reintentar','btn secondary'))+contractSummary(contracts,localDay())},503);}
+        ownerWallet=subscriptionStatus(db,company.id,{account});
+        return render({title:'Mi cuenta y pagos',body:billingAccountPage(actor,account,'/billing','',{},{view,contracts,trial:ownerWallet.trial,walletStatus:ownerWallet})});
       }
       const adminCourtesy=path.match(/^\/admin\/businesses\/([0-9a-f-]{36})\/courtesy$/i);
       if(adminCourtesy) {
@@ -521,7 +544,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           let account=company.loyalty_tenant?null:emptyAccount(company,localDay());if(company.loyalty_tenant)try{account=await wallets.administration(actor,company.id,'account',{offset:panel.offset});}catch(error){issueText=issueText||error.message;}
           const walletOnly=panel.view==='wallet';
           const commands=walletOnly?[]:db.all('SELECT * FROM business_commands WHERE company_id=? ORDER BY created_at DESC LIMIT 50',company.id);
-          const details=walletOnly?{trial:trialChoice(db,company.id)}:{courtesy:courtesyState(db,company.id),work:businessWorkSummary(db,actor,company.id),serviceStatus:serviceStatus(db,actor,company.id,{nativeAccess:account?.access??null}),contracts:await pricedContracts(db,wallets,actor,company,contractsFor(db,company.id))};
+          const details=walletOnly?{walletStatus:subscriptionStatus(db,company.id,{account,unavailable:!account&&Boolean(company.loyalty_tenant)})}:{courtesy:courtesyState(db,company.id),work:businessWorkSummary(db,actor,company.id),serviceStatus:serviceStatus(db,actor,company.id,{nativeAccess:account?.access??null}),contracts:await pricedContracts(db,wallets,actor,company,contractsFor(db,company.id))};
           return render({title:walletOnly?'Cobros de Wallet · '+company.name:'Administrar negocio',body:controlPage(actor,company,businessControl(db,company.id),commands,account,issueText,data||{},{...details,view:panel.view,action:method==='POST'?administration[2]:'',notice:{charge:'Cargo registrado.',reverse:'Registro de pago revertido.',void:'Cargo anulado.',state:'Estado actualizado.',delete:'Negocio eliminado. Su historial se conserva.',restore:'Negocio restaurado.',retry:'Sincronización confirmada.'}[target.searchParams.get('saved')]||''})},status);
         };
         if(method==='POST')try {
@@ -550,13 +573,13 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         catch(issue){if(!(issue instanceof Problem))throw issue;return render({title:'Revisa los datos',body:legalProfilePage(actor,data,issue.message)},issue.status);}
       }
       const showWalletPlans=(context=null,selectionError='',status=200)=>{
-        if(inTrial(db,company?.id))return render({title:'Mi suscripción de Wallet',body:walletCheckoutPage({actor,company,trial:trialChoice(db,company.id),error:selectionError,
+        if((ownerWallet?ownerWallet.trial && (ownerWallet.key.startsWith('TRIAL_')||ownerWallet.key==='SYNCING'):inTrial(db,company?.id)))return render({title:'Mi suscripción de Wallet',body:walletCheckoutPage({actor,company,status:ownerWallet,trial:ownerWallet?.trial??trialChoice(db,company.id),error:selectionError,
           pending:Boolean(db.get('SELECT 1 FROM wallet_calendar_sync WHERE company_id=? AND sent<revision',company.id))})},status);
-        const {account}=context;
+        const {account}=context||{};
         const filter=['wallet','packages'].includes(target.searchParams.get('offers'))?target.searchParams.get('offers'):'all';
         const plans=withEligibility(db,company.id,listPlans(db,false,company?.id),account?.membership);
         const orders=openWalletOrders(db,company.id);
-        return render({title:'Mi suscripción de Wallet',body:walletCheckoutPage({actor,company,...context,plans,orders,filter,selectionError})},status);
+        return render({title:'Mi suscripción de Wallet',body:walletCheckoutPage({actor,company,...context,status:ownerWallet,plans,orders,filter,selectionError})},status);
       };
       if(path.startsWith('/plans/wallet')) {
         requireOwner(actor);company=companyFor(db,actor);
@@ -630,19 +653,20 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           }
           return render({title:'Tu acuerdo Wallet',body:subscriptionPage(actor,status,null,'',serviceState(db,company.id,'WALLET')==='ACTIVE')});
         }
+        if(path==='/plans/wallet/status')return json(res,200,walletStatusView(ownerWallet));
         requireThat(['/plans/wallet','/plans/wallet/state'].includes(path),'Página no encontrada.',404);
-        if(inTrial(db,company?.id)){
-          const trial=trialChoice(db,company.id);
-          if(path==='/plans/wallet/state')return json(res,200,{active:trial.enabled,kind:'TRIAL',reminder:walletTrialReminder(trial),endsBefore:trial.endsBefore,description:trial.enabled?'Prueba gratuita hasta el '+trialDate(trial.lastDay):'Primer mes de Wallet gratis'});
+        if(ownerWallet.trial && (ownerWallet.key.startsWith('TRIAL_')||ownerWallet.key==='SYNCING')){
+          const trial=ownerWallet.trial;
+          if(path==='/plans/wallet/state')return json(res,200,{subscription:walletStatusView(ownerWallet),active:ownerWallet.canOpen,kind:'TRIAL',reminder:walletTrialReminder(trial),endsBefore:trial.endsBefore,description:trial.enabled?'Prueba gratuita hasta el '+trialDate(trial.lastDay):'Primer mes de Wallet gratis'});
           return showWalletPlans();
         }
-        const context=await walletPlanContext(db,wallets,actor,company);
+        const context=await walletPlanContext(db,wallets,actor,company,walletRead);
         const {contracts,booked,active,legacy,error,account,pending}=context;
         if(path==='/plans/wallet/state') {
-          if(error)return json(res,503,{description:error});
+          if(error)return json(res,503,{subscription:walletStatusView(ownerWallet),description:error});
           const reminder=walletPaymentReminder(account);
           const description=reminder?reminder.title:contracts.length?'Wallet incluida en '+contracts.map(c=>c.name).join(', '):active?'Wallet activa':legacy?'Tu acuerdo anterior se conserva.':'Elige un plan para activar Wallet.';
-          return json(res,200,{active,reminder,kind:contracts.length?'CATALOG':legacy?'LEGACY':'NONE',description});
+          return json(res,200,{subscription:walletStatusView(ownerWallet),active:ownerWallet.canOpen,reminder,kind:contracts.length?'CATALOG':legacy?'LEGACY':'NONE',description});
         }
         return showWalletPlans(context);
       }
@@ -809,7 +833,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const upcoming=db.get(`SELECT count(*) AS count FROM visits v JOIN requests r ON r.company_id=v.company_id AND r.id=v.request_id
           WHERE v.company_id=? AND ${policy.sql} AND v.status='SCHEDULED' AND r.status<>'CANCELLED' AND v.starts_at>=?`,company.id,...policy.params,now()).count;
         return render({title:actor.kind==='AGENCY'?'Información del negocio':'Mi jornada',
-          body:homePage({actor,company,url,groups,upcoming,cash,walletEntry:actor.kind==='OWNER'?walletHomeEntry(db,company):null,overview:actor.kind!=='AGENCY'?businessOverview(db,actor,company.id):null,
+          body:homePage({actor,company,url,groups,upcoming,cash,walletEntry:actor.kind==='OWNER'?{...walletHomeEntry(db,company),...(ownerWallet?{counterAvailable:ownerWallet.canOpen,hasStatus:true,statusKey:ownerWallet.key}: {})}:null,overview:actor.kind!=='AGENCY'?businessOverview(db,actor,company.id):null,
             videoRequested:videos.reduce((sum,row)=>sum+row.quantity,0),videoDelivered:videos.reduce((sum,row)=>sum+row.delivered,0)})});
       }
       if (path==='/businesses/verify' && method==='POST') {

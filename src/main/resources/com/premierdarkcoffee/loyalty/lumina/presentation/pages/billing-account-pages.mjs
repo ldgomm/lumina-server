@@ -2,7 +2,7 @@ import { walletDues } from '../../memberships/wallet-balance.mjs';
 import { contractSummary } from './contract-summary.mjs';
 import { randomUUID } from 'node:crypto';
 import { inclusiveEnd } from '../../memberships/orders.mjs';
-import { periodBranchCount, standardIds, trialDate, paidFrom, walletLine } from '../../memberships/trial.mjs';
+import { periodBranchCount, standardIds, trialDate, nativeConsent, paidFrom, walletLine } from '../../memberships/trial.mjs';
 import { localDay } from '../../shared/domain.mjs';
 import { badge, button, card, check, displayAmount, esc, form, hidden, input, localLink, number, select, table, textarea } from './components.mjs';
 
@@ -70,7 +70,7 @@ function chargeForm(actor, account, base, values = {}, open = false) {
 function agencySubscriptionSummary(account, base) {
   const membership=account.membership,saved=membership?.plan;
   const signed=saved?.walletAgreement?.activationOn||saved?.startedOn;
-  const plan=signed&&signed<'2027-01-01'?null:saved,agreement=plan?.walletAgreement;
+  const plan=signed&&signed<paidFrom&&!nativeConsent(saved?.walletAgreement)?null:saved,agreement=plan?.walletAgreement;
   const state=account.access?.walletSubscriptionState;
   if(state==='TRIAL' || state==='INACTIVE')return card('Wallet',state==='TRIAL'?
     '<p><strong>Primer mes gratuito de Wallet.</strong> El dueño podrá elegir un plan al terminar la prueba. Importe de Wallet durante la prueba: $0,00.</p>'+(state==='TRIAL'?'<p>Prueba activa.</p>':state==='INACTIVE'?'<p>Prueba desactivada.</p>':''):
@@ -133,9 +133,9 @@ function ownerBalance(account, base, view) {
 function ownerWallet(account, options) {
   const today = account.today, membership = account.membership, plan = membership?.plan;
   const action = (text, path = '/plans/wallet') => localLink(path, text);
-  if (options.trial || account.access?.walletSubscriptionState==='TRIAL') {
+  if (options.walletStatus ? options.trial && options.walletStatus.key.startsWith('TRIAL_') : options.trial || account.access?.walletSubscriptionState==='TRIAL') {
     const enabled = options.trial?.enabled ?? (account.access?.walletSubscriptionState === 'TRIAL');
-    return card('Wallet', `<p><strong>Primer mes de Wallet gratis.</strong></p><p>${enabled ? 'Tu prueba está activa.' : 'Puedes activarla cuando quieras.'} ${options.trial?.lastDay?'Último día gratuito: '+esc(trialDate(options.trial.lastDay))+'. ':''}Al terminar decides si contratas un plan.</p>${action(enabled ? 'Gestionar mi prueba' : 'Ver la prueba gratuita')}`);
+    return card('Wallet', `<p><strong>Primer mes de Wallet gratis.</strong></p><p>${enabled ? 'Tu prueba está activa.' : options.trial?.used ? 'La prueba está en pausa.' : 'Puedes activarla cuando quieras.'} ${options.trial?.lastDay?'Último día gratuito: '+esc(trialDate(options.trial.lastDay))+'. ':''}Al terminar decides si contratas un plan.</p>${action(enabled ? 'Gestionar mi prueba' : 'Ver la prueba gratuita')}`);
   }
   const walletContracts = (options.contracts || []).filter(c => !c.cancelled_at && (c.consent_on || c.rolling_wallet || (c.accepted_on || '')>=paidFrom) && walletLine(c));
   const current = walletContracts.find(c => c.starts_on <= today && today < c.ends_before);
@@ -154,7 +154,7 @@ function ownerWallet(account, options) {
     return card('Mi suscripción de Wallet', service + chargeDate + action('Gestionar mi suscripción'));
   }
   const legacy = plan?.walletAgreement;
-  if (legacy?.activationOn >= paidFrom && (plan.recurring || plan.walletEndsOn > today)) {
+  if (nativeConsent(legacy) && (plan.recurring || plan.walletEndsOn > today)) {
     const total = membership.branchMonthlyMinor ?? plan.feeMinor;
     const branches = plan.feeMinor > 0 && Number.isSafeInteger(total / plan.feeMinor) ? total / plan.feeMinor : null;
     const interval = plan.intervalMonths === 12 ? 'año' : plan.intervalMonths === 1 ? 'mes' : `${plan.intervalMonths} meses`;
@@ -165,6 +165,8 @@ function ownerWallet(account, options) {
   if (account.access?.walletSubscriptionState === 'ACTIVE') {
     return card('Mi suscripción de Wallet', '<p>Tu negocio tiene cobertura de Wallet.</p>' + chargeDate + action('Ver mi suscripción'));
   }
+  if(options.walletStatus&&['SUSPENDED_DEBT','RESTRICTED','PAYMENT_DUE','OVERDUE','UNVERIFIED','BUSINESS_BLOCKED','SYNCING','ACCESS_PAUSED'].includes(options.walletStatus.key))
+    return '';
   return card('Wallet', '<p>Tu negocio puede activar un plan mensual o anual cuando lo necesite.</p>' + chargeDate + action('Ver opciones de Wallet'));
 }
 function ownerCharges(account, base) {

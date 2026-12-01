@@ -1,0 +1,56 @@
+import { trialDate } from '../../memberships/trial.mjs';
+import { displayAmount, esc, localLink } from './components.mjs';
+import { icon } from './icons.mjs';
+
+const titles = {
+  TRIAL_AVAILABLE:'Tu primer mes de Wallet es gratis', TRIAL_ACTIVE:'Prueba gratuita activa', TRIAL_PAUSED:'Tu prueba de Wallet está en pausa',
+  TRIAL_ENDED:'Tu prueba gratuita terminó', ACTIVE:'Suscripción activa', ENDING:'Suscripción vigente hasta su fecha de fin',
+  ACCESS_PAUSED:'Plan contratado · acceso en pausa', ENDED:'Suscripción finalizada', INACTIVE:'Sin suscripción activa',
+  SCHEDULED:'Activación programada', SYNCING:'Activación o cambio en proceso', UNVERIFIED:'Estado de Wallet por confirmar',
+  RESTRICTED:'Acceso a Wallet restringido', PAYMENT_DUE:'Pago pendiente', OVERDUE:'Pago vencido', SUSPENDED_DEBT:'Wallet suspendida por pago vencido',
+  BUSINESS_BLOCKED:'Wallet en pausa por el estado del negocio',
+};
+const dateFields = [
+  ['startedOn','Activación'],['lastDay','Último día de acceso'],['renewsOn','Próxima renovación'],
+  ['scheduledOn','Próxima activación'],['chargeOn','Próximo cargo'],['dueOn','Fecha límite de pago'],
+];
+export function walletStatusView(status) {
+  const k=status.key;
+  const isTrial=k.startsWith('TRIAL_')||!!status.trial?.used;
+  const facts=dateFields.filter(([key])=>status[key]).map(([key,label])=>({
+    label:key==='lastDay'&&isTrial?'Último día gratis':key==='scheduledOn'&&status.scheduledName?'Inicio de '+status.scheduledName:label,
+    value:trialDate(status[key]),day:status[key],
+  }));
+  if(status.rate){
+    const {minor,months,perBranch,branches,once}=status.rate,period=months===12?'año':'mes';
+    const total=perBranch&&branches?minor*branches:minor;
+    const label=perBranch?(branches?'Tarifa con '+branches+(branches===1?' sucursal':' sucursales'):'Tarifa por sucursal'):'Tarifa del plan';
+    facts.push({label:once?'Pago único del plan':label,value:displayAmount(total)+(once?'':' / '+period)});
+  }
+  let action='Mi suscripción', href='/plans/wallet', note='';
+  if(k==='TRIAL_AVAILABLE'){action='Probar Wallet gratis';note='El mes gratis empieza cuando activas Wallet.';}
+  if(k==='TRIAL_PAUSED')action='Ver mi prueba';
+  if(k==='TRIAL_ACTIVE')note='Al terminar, tú decides si contratas un plan.';
+  if(k==='TRIAL_ENDED'||k==='ENDED'||k==='INACTIVE')action='Ver planes de Wallet';
+  if(k==='SUSPENDED_DEBT'||k==='OVERDUE'||k==='PAYMENT_DUE'){
+    action='Ver pago de Wallet';href='/billing?view=charges#pago-wallet';
+    if(status.dueMinor!=null)facts.unshift({label:k==='PAYMENT_DUE'?'Por pagar':'Saldo vencido',value:displayAmount(status.dueMinor)});
+  }
+  if(k==='UNVERIFIED')note='No pudimos consultar el estado actual. Puedes volver a intentarlo.';
+  if(k==='BUSINESS_BLOCKED')note='Consulta el estado de tu negocio en Mi cuenta y pagos.';
+  if(k==='BUSINESS_BLOCKED'||k==='RESTRICTED'){action='Mi cuenta y pagos';href='/billing';}
+  return {key:k,companyId:status.companyId,title:k==='ACCESS_PAUSED'&&isTrial?'Tu prueba de Wallet está en pausa':titles[k],plan:status.planName||'',facts,note,action,href,attention:status.attention,canOpen:status.canOpen};
+}
+export function walletStatusPanel(status,{admin=false,detail=false,trialCard=false,workspace=false}={}) {
+  if(!status)return '';
+  const v=walletStatusView(status);
+  const facts=v.facts.map(f=>`<div><dt>${esc(f.label)}</dt><dd>${f.day?'<time datetime="'+esc(f.day)+'">'+esc(f.value)+'</time>':esc(f.value)}</dd></div>`).join('');
+  const css='wallet-status'+(trialCard&&v.key.startsWith('TRIAL_')&&v.key!=='TRIAL_ENDED'?' trial-invitation':'');
+  const link=admin||detail?'':localLink(v.href,v.action,workspace?'wallet-status-action wallet-plan-link':'wallet-status-action');
+  return `<section class="${css}" data-wallet-status="${esc(v.key)}" data-attention="${v.attention}" data-wallet-company="${esc(v.companyId)}" aria-label="Suscripción de Wallet">
+    <span class="wallet-status-icon" aria-hidden="true">${icon('wallet')}</span><div class="wallet-status-copy">
+    <h2><span class="wallet-status-label">Wallet</span><span data-wallet-title aria-live="polite">${esc(v.title)}</span></h2>
+    <p class="wallet-status-plan"${v.plan?'':' hidden'}>${esc(v.plan)}</p><dl>${facts}</dl>
+    <p class="wallet-status-note"${v.note?'':' hidden'}>${esc(v.note)}</p></div>${link}</section>
+    ${admin||detail?'':'<script defer src="/assets/wallet-status.js"></script>'}`;
+}

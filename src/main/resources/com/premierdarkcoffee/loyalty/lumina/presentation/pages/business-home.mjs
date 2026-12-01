@@ -26,7 +26,7 @@ export function businessHome({actor,url,groups,upcoming,videoRequested,videoDeli
   const counter=cash?'/cashier':actor.kind==='OWNER'&&can(actor,'WALLET')&&walletEntry?.counterAvailable?url('/wallet',{section:'sales'}):null;
   const newRequest=requestable.length?url('/requests/new',requestable.length===1?{area:requestable[0]}:{}):null;
   let focus;
-  if(walletEntry?.choosePlan) {
+  if(walletEntry?.choosePlan && (!walletEntry.hasStatus || walletEntry.statusKey==='TRIAL_ENDED')) {
     focus={area:'wallet',mark:'wallet',label:'Fin de la prueba gratuita',title:'¿Quieres continuar con Wallet?',
       description:'Elige mensual o anual para volver a usar tus tarjetas. Puedes decidir más adelante.',href:'/plans/wallet',action:'Elegir mi plan',
       dismissForm:form('/plans/wallet/choice',actor,hidden('choice','later')+button('Ahora no'),'task-dismiss')};
@@ -60,7 +60,7 @@ export function businessHome({actor,url,groups,upcoming,videoRequested,videoDeli
     ...(newRequest && focus?.href!==newRequest?[[newRequest,'Solicitar un servicio','content','']]:[]),
     ...(actor.kind==='OWNER'?[['/team','Equipos y roles','clients','']]:[]),
   ];
-  return `${walletEntry?.checkPayment?'<aside class="card notice" data-wallet-reminder="home" role="status" aria-label="Pago de Wallet" hidden></aside><script defer src="/assets/wallet-subscription.js"></script>':''}
+  return `${walletEntry?.checkPayment&&!walletEntry?.hasStatus?'<aside class="card notice" data-wallet-reminder="home" role="status" aria-label="Pago de Wallet" hidden></aside><script defer src="/assets/wallet-subscription.js"></script>':''}
     <div class="daybook">${focus?taskPanel(focus):''}${shortcuts.length?`<nav class="daybook-tools" aria-label="Acciones frecuentes">${shortcuts.map(([href,title,mark,attr])=>`<a ${attr} href="${esc(href)}">${icon(mark)}<span>${esc(title)}</span>${icon('arrow')}</a>`).join('')}</nav>`:''}</div>
     ${pending||schedule?`<div class="home-overview">${pending}${schedule}</div>`:''}
     ${modules.length?`<section class="service-launcher" aria-label="Accesos a tus servicios"><div class="launcher-heading"><h2>Tu espacio de trabajo</h2>${actor.kind==='OWNER'?localLink('/services','Gestionar servicios →'):''}</div><div class="home-modules">${modules.map(([mark,title,hint,path])=>`<a class="home-module" data-area="${mark}" aria-label="Abrir ${esc(title)}" href="${esc(url(path))}"><span class="service-symbol">${icon(mark)}</span><div><h3>${esc(title)}</h3><p>${esc(hint)}</p></div>${icon('arrow')}</a>`).join('')}</div></section>`:''}

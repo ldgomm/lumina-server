@@ -72,6 +72,7 @@ test('formularios anteriores conservan compatibilidad usando el contacto registr
 });
 
 test('inicio reúne pendientes reales, propuesta y próxima visita con enlaces directos',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-11-20T17:00:00Z')});
  const w=await setup(t),r=await review(w,'Revisar mi entrega'),quote=await request(w,{title:'Cotizar mi idea',type:'QUOTE'});
  assert.equal((await w.admin.post(work(w,quote.location+'/quote'),{amount:'42.30',terms:'Producción de prueba y entrega.'})).status,303);
  const visit=await request(w,{title:'Grabar la fachada',type:'VISIT'});assert.equal((await w.admin.post(work(w,visit.location+'/visits'),{starts:'2099-03-10T09:30',place:'Lugar de prueba',notes:''})).status,303);

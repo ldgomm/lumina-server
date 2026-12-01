@@ -1,0 +1,57 @@
+'use strict';
+(() => {
+  const panel=document.querySelector('[data-wallet-status]');
+  const action=panel?.querySelector('.wallet-status-action');
+  if(!action)return;
+  const title=panel.querySelector('[data-wallet-title]'),plan=panel.querySelector('.wallet-status-plan'),
+    dates=panel.querySelector('dl'),note=panel.querySelector('.wallet-status-note');
+  const urls=['/plans/wallet','/billing','/billing?view=charges#pago-wallet'];
+  const trialCard=panel.classList.contains('trial-invitation');
+  let pending=false,lastCheck=Date.now(),lastResult='';
+  function field(tag,value) {
+    const element=document.createElement(tag);element.textContent=value;return element;
+  }
+  function draw(data){
+    if(data.companyId!==panel.dataset.walletCompany){window.location.reload();return;}
+    if(!urls.includes(data.href)||!Array.isArray(data.facts))return;
+    const roster=document.querySelector('.service-roster [data-service="WALLET"]');
+    if(roster && window.location.pathname==='/services' && (panel.dataset.walletStatus!==data.key || (roster.dataset.serviceState==='ACTIVE')!==data.canOpen)){
+      // The service list groups cards and counts by status. Read its updated groups together.
+      window.location.reload();return;
+    }
+    const revision=JSON.stringify(data);
+    if(lastResult===revision)return;
+    lastResult=revision;
+    panel.dataset.walletStatus=data.key;
+    panel.dataset.attention=String(data.attention);
+    panel.classList.toggle('trial-invitation',trialCard&&['TRIAL_AVAILABLE','TRIAL_ACTIVE','TRIAL_PAUSED'].includes(data.key));
+    title.textContent=data.title;
+    plan.hidden=!data.plan;plan.textContent=data.plan;
+    note.hidden=!data.note;note.textContent=data.note;
+    action.href=data.href;action.textContent=data.action;
+    dates.replaceChildren(...data.facts.map(f=>{
+      const row=document.createElement('div'),value=document.createElement('dd');
+      if(f.day){const day=field('time',f.value);day.dateTime=f.day;value.append(day);}
+      else value.textContent=f.value;
+      row.append(field('dt',f.label),value);return row;
+    }));
+    for(const shortcut of document.querySelectorAll('[data-wallet-counter],.task-panel[data-area="wallet"] .task-action[href*="section=sales"]')){
+      const item=shortcut.closest('.task-panel')||shortcut;item.hidden=!data.canOpen;
+    }
+  }
+  async function refresh(force=false){
+    if(document.hidden||pending||(!force&&Date.now()-lastCheck<60000))return;
+    pending=true;lastCheck=Date.now();
+    try{
+      const res=await fetch('/plans/wallet/status',{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'}});
+      if(res.status===401||res.status===403){window.location.reload();return;}
+      if(!res.ok)throw Error();
+      draw(await res.json());
+    }catch{
+      lastResult='';note.hidden=false;note.textContent='No pudimos actualizar el estado. Se muestra la última consulta.';
+    }finally{pending=false;}
+  }
+  window.addEventListener('pageshow',event=>{if(event.persisted)refresh(true);});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true);});
+  window.setInterval(refresh,60000);
+})();

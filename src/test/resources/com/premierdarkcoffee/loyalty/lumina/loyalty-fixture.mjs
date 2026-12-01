@@ -66,6 +66,14 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
         if(answer.drop)return res.destroy();return json(res,answer.status||200,answer.body);
       }
 
+      const statusRead=path.match(/^\/api\/platform\/tenants\/([^/]+)\/account$/);
+      if(statusRead&&req.method==='GET'){
+        const business=businesses.get(statusRead[1]);
+        if(!business||unavailable)return fail(res,503,'UNAVAILABLE');
+        const result=configuration.account?await configuration.account(business,new URL(req.url,'http://127.0.0.1')):
+          {branchCount:branches.get(business.id)?.length||1,membership:null,summary:{balanceMinor:0,overdueMinor:0,invoiceCount:0},invoices:[]};
+        return json(res,200,{business,...result});
+      }
       if(path==='/api/platform/lumina/businesses'&&req.method==='POST'){
         let body='';for await(const chunk of req)body+=chunk;const data=JSON.parse(body);
         if(unavailable)return fail(res,503,'UNAVAILABLE');

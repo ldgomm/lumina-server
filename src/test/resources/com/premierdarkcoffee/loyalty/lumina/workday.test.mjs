@@ -60,6 +60,7 @@ test('buscar pendientes admite acentos y escapa contenido',async t=>{
  const page=await w.client.get('/attention?q=fotografia');assert.equal(page.status,200);assert.match(page.body,/Fotografía &lt;img/);assert.doesNotMatch(page.body,/<img src=x/);assert.match((await w.client.get('/attention?q=inexistente')).body,/Sin coincidencias/);
 });
 test('cotizaciones aceptadas salen de pendientes y consultar no escribe datos',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-11-20T17:00:00Z')});
  const w=await setup(t),r=await request(w,{type:'QUOTE'});assert.equal((await w.admin.post(selected(r.path+'/quote',w.id),{amount:'35',terms:'Grabación acordada.'})).status,303);
  const before=w.db.all('SELECT * FROM audit');assert.match((await w.client.get('/attention?view=quotes')).body,/Una idea concreta/);assert.deepEqual(w.db.all('SELECT * FROM audit'),before);
  assert.equal((await w.client.post(r.path+'/accept',{quote:w.db.get('SELECT id FROM quotes').id})).status,303);assert.equal(attentionData(w.db,actor(w),w.id).total,0);

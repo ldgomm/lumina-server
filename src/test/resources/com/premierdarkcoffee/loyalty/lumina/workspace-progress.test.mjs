@@ -98,6 +98,7 @@ test('agencia, consulta de negocio y dueño conservan destinos y acciones difere
  assert.match(list((await w.client.get('/content?view=production')).body),/Aprobada · pendiente de entrega/);
 });
 test('cotización disponible lleva al precio y solo el dueño recibe la llamada a revisarla',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-11-20T17:00:00Z')});
  const w=await setup(t),r=await request(w,{status:'NEW'});await w.admin.post(selected(r.path+'/quote',w.id),{amount:'35',terms:'Un video del negocio.'});
  assert.ok((await w.client.get('/requests')).body.includes('href="'+r.path+'#quote"'));assert.match((await w.client.get('/requests')).body,/Tu cotización está lista/);
  assert.doesNotMatch(list((await w.admin.get('/content?company='+w.id+'&view=requests')).body),/Tu cotización está lista|Revisar cotización/);

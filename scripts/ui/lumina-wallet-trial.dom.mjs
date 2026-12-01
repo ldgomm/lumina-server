@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { agency, documentFor, password, portal } from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
 import { fakeLoyalty } from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/loyalty-fixture.mjs';
@@ -37,7 +38,7 @@ try {
   assert.equal(welcome.querySelector('input[name=service]:checked').value,'WALLET');
   await client.post('/welcome',{service:'LATER'});
   const journey=await screen('/home');
-  const banner=journey.querySelector('section[aria-label="Prueba de Wallet"]');
+  const banner=journey.querySelector('section[data-wallet-status="TRIAL_AVAILABLE"]');
   assert.match(banner.querySelector('h2').textContent,/primer mes de Wallet es gratis/);
   const december=journey.querySelector('.courtesy-notice');
   if(december)assert.ok(banner.compareDocumentPosition(december)&4);
@@ -49,7 +50,7 @@ try {
   assert.equal(form.querySelector('[name=choice]').value,'start');
   assert.equal((await client.post(form.getAttribute('action'),{choice:'start',confirm:'yes'})).status,303);
   const workspace=await screen('/wallet?section=sales');
-  assert.ok(workspace.querySelector('.wallet-plan-link').textContent.includes(lastDay));
+  assert.ok(workspace.querySelector('[data-wallet-status]').textContent.includes(lastDay));
   assert.equal(workspace.querySelector('.wallet-plan-link').pathname,'/plans/wallet');
   for(const path of ['/plans','/plans?view=agreements','/plans?view=orders']) {
     for(const viewer of [client,admin]){
@@ -57,6 +58,31 @@ try {
       assert.equal(page.querySelector('[href*="black-friday"],[src*="black-friday"],[src*="wallet-season"]'),null);
     }
   }
+  // Refresh the existing card, preserving keyboard focus and the service screen.
+  await client.post('/services/activate',{service:'SOCIAL'});
+  const content=await client.get('/content');
+  const live=new JSDOM(content.body,{url:world.origin+'/content',runScripts:'outside-only',pretendToBeVisual:true});
+  cleanups.push(()=>live.window.close());
+  const win=live.window,screenDoc=win.document,panel=screenDoc.querySelector('[data-wallet-status]'),action=panel.querySelector('a');
+  const initial=JSON.parse((await client.get('/plans/wallet/status')).body);
+  let updated={...initial,key:'PAYMENT_DUE',title:'Pago pendiente',facts:[{label:'Fecha límite de pago',day:'2027-03-15',value:'15 de marzo de 2027'}],
+    href:'/billing?view=charges#pago-wallet',action:'Ver pago de Wallet',attention:true,canOpen:false};
+  let calls=0,tick;
+  win.fetch=async(path,options)=>{
+    assert.equal(path,'/plans/wallet/status');assert.equal(options.credentials,'same-origin');assert.equal(options.cache,'no-store');
+    calls++;if(!updated)throw Error('Sin conexión');
+    return {ok:true,status:200,json:async()=>updated};
+  };
+  win.setInterval=(fn,ms)=>{assert.equal(ms,60000);tick=fn;return 1;};
+  win.eval(readFileSync(new URL('../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/assets/wallet-status.js',import.meta.url),'utf8'));
+  action.focus();assert.equal(calls,0);await tick();assert.equal(calls,0);
+  const refresh=async()=>{screenDoc.dispatchEvent(new win.Event('visibilitychange'));await new Promise(resolve=>setImmediate(resolve));};
+  await refresh();
+  assert.equal(panel.dataset.walletStatus,'PAYMENT_DUE');assert.equal(panel.querySelector('time').dateTime,'2027-03-15');
+  assert.equal(action.hash,'#pago-wallet');assert.equal(screenDoc.activeElement,action);
+  assert.equal(action.pathname,'/billing');updated=null;await refresh();
+  assert.match(panel.querySelector('.wallet-status-note').textContent,/última consulta/);
+  updated=initial;await refresh();assert.equal(panel.dataset.walletStatus,'TRIAL_ACTIVE');assert.equal(action.pathname,'/plans/wallet');
   console.log('LUMINA_WALLET_TRIAL_DOM_PASS');
 } finally {
   for(const cleanup of cleanups.reverse())await cleanup();

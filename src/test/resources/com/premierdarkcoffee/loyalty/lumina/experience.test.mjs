@@ -58,6 +58,7 @@ test('agencia publica precios unitarios exactos y el servidor impide cantidades 
 });
 
 test('catálogo muestra precios reales, cantidades, modalidades y valores a cotizar sin accesos de compra para agencia',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-11-20T17:00:00Z')});
  const w=await setup(t),unit=await offer(w);await offer(w,{name:'Web por cotizar',individual_service:'WEBSITE',price:''});
  const bundle=await offer(w,{offer_kind:'BUNDLE',name:'Cuatro videos al mes',VIDEO:'4',PHOTO:'2',term:'MONTHLY',price:'120'});
  const page=await w.client.get('/plans');assert.equal(page.status,200);assert.match(page.body,/35[,.]25/);assert.match(page.body,/120[,.]00/);assert.match(page.body,/data-kind="individual"/);assert.match(page.body,/data-kind="package"/);assert.match(page.body,/Por cotizar/);assert.match(page.body,/Incluye cada mes/);assert.match(page.body,/name="qty_/);assert.doesNotMatch(page.body,/≈/);
@@ -108,6 +109,7 @@ test('búsqueda de solicitudes aplica estado y permisos antes de paginar y trata
 });
 
 test('mezclar unidades y paquetes usa precios del servidor y nunca acepta como final un subtotal incompleto',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-11-20T17:00:00Z')});
  const w=await setup(t),one=await offer(w),monthly=await offer(w,{offer_kind:'BUNDLE',name:'Paquete mensual',term:'MONTHLY',price:'125.10',VIDEO:'4',GRAPHIC:'2'}),custom=await offer(w,{name:'Logo a medida',individual_service:'LOGO',price:''});
  const r=await w.client.post('/plans/request',{key:uuid(),['qty_'+one.id]:'3',['qty_'+monthly.id]:'2',['qty_'+custom.id]:'1',amount:'0',price:'0'});assert.equal(r.status,303);
  const lines=w.db.all('SELECT * FROM package_order_lines');assert.equal(lines.find(l=>l.plan_id===one.id).unit_minor,3525);assert.equal(lines.find(l=>l.plan_id===monthly.id).units,2);assert.equal(lines.find(l=>l.plan_id===custom.id).unit_minor,null);

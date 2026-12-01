@@ -9,6 +9,8 @@ import { contactField } from './contact.mjs';
 import { icon } from './icons.mjs';
 import { upcomingWalletCharge } from './billing-account-pages.mjs';
 
+import { walletStatusPanel } from './subscription-status.mjs';
+
 const dateFormat = new Intl.DateTimeFormat('es-EC', { dateStyle:'long', timeZone:'UTC' });
 const dayLabel = day => dateFormat.format(new Date(day+'T12:00:00Z'));
 const money = amount => esc(displayAmount(amount));
@@ -19,18 +21,18 @@ const interval = plan => plan.months===12?'año':plan.term==='MONTHLY'?'mes':'tr
 const choiceForm = (actor,choice,title,css='') => form('/plans/wallet/choice',actor,hidden('choice',choice)+button(title,css));
 const fact = (label,value) => '<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>';
 
-function trialPage(actor,trial,pending) {
+function trialPage(actor,trial,pending,status) {
   const until=trial.endsBefore||trialEnd(localDay());
   const end=trialDate(lastTrialDay(until)), benefit='Tus clientes guardan su tarjeta en Apple Wallet o Google Wallet y acumulan premios en tu negocio.';
   const first=firstStatement(until,standards[0].price_minor);
   const action=trial.enabled
     ? pending?localLink('/plans/wallet','Actualizar estado','btn'):localLink('/wallet','Abrir Wallet','btn')
     : choiceForm(actor,'start',trial.used?'Reanudar mi prueba gratuita':'Activar prueba gratuita');
-  return `<div class="wallet-flow"><section class="wallet-hero"><div>
-    <div class="wallet-symbol">${icon('wallet')}</div><h2>${trial.enabled?'Tu prueba está activa':trial.used?'Tu prueba está en pausa':'Tu primer mes de Wallet es gratis'}</h2>
+  return `<div class="wallet-flow"><section class="wallet-hero" aria-label="Suscripción de Wallet"${status?' data-wallet-status="'+esc(status.key)+'"':''}><div>
+    <div class="wallet-symbol">${icon('wallet')}</div><h2>${pending&&trial.enabled?'Estamos activando tu prueba':trial.enabled?'Tu prueba está activa':trial.used?'Tu prueba está en pausa':'Tu primer mes de Wallet es gratis'}</h2>
     <p>${trial.enabled?'La prueba cubre todas tus sucursales. Si decides continuar, tus clientes conservarán sus tarjetas y sus puntos.':trial.used?'Conservas tu fecha original de fin de prueba. Puedes reanudarla hasta ese día.':benefit+' La prueba comienza al activar Wallet e incluye el mismo día del mes siguiente. Si ese día no existe, termina el último día de ese mes.'}</p>
     ${pending&&trial.enabled?'<p role="status">Estamos preparando el acceso a tus tarjetas.</p>':''}<div class="actions">${action}</div>
-    </div><dl class="wallet-facts">${fact('Precio de la prueba',displayAmount(0))}${fact(trial.used?'Último día de la prueba':'Si activas hoy, usas Wallet gratis hasta',end)}</dl></section>
+    </div><dl class="wallet-facts">${trial.startedOn?fact('Activación de la prueba',trialDate(trial.startedOn)):''}${fact('Precio de la prueba',displayAmount(0))}${fact(trial.used?'Último día de la prueba':'Si activas hoy, usas Wallet gratis hasta',end)}</dl></section>
     <section class="wallet-next"><div class="wallet-mark">${icon('calendar')}</div><div><h3>Al terminar la prueba, tú decides</h3>
     <p>Para seguir usando Wallet, tendrás que elegir y confirmar un plan mensual o anual. También puedes dejarlo en pausa y volver más adelante.</p>
     ${disclosure('¿Cuándo se paga el primer mes?','<p>Si activas el plan mensual el '+esc(dayLabel(until))+', son '+first.days+' de '+first.monthDays+' días, a '+money(first.amount)+' por sucursal. El cargo se registra el '+esc(dayLabel(first.cut))+' y puedes pagarlo hasta el '+esc(dayLabel(first.due))+'. Si empiezas a mitad de mes, el primer cargo se calcula por los días de servicio.</p>')}</div></section>
@@ -153,15 +155,15 @@ function subscriptionSummary(actor,{current,booked,account,active,legacy,pending
     ${facts.length?'<dl class="wallet-facts">'+facts.join('')+'</dl>':''}</section>`;
 }
 
-export function walletCheckoutPage({actor,company,plans=[],contracts=[],orders={rows:[]},active,legacy=false,error='',selectionError='',filter='all',booked=[],account=null,pending=false,trial=null}) {
-  if(actor.businessBlocked)return '<div class="wallet-flow"><section class="wallet-next"><div class="wallet-mark">'+icon('wallet')+'</div><div><h2>Wallet en pausa</h2><p>El negocio tiene el acceso restringido. Puedes consultar sus cargos y pagos registrados.</p>'+localLink('/billing?view=charges','Ver cuenta y pagos','btn secondary')+'</div></section></div>';
-  if(trial)return (error?'<p class="notice" role="alert">'+esc(error)+'</p>':'')+trialPage(actor,trial,pending);
+export function walletCheckoutPage({actor,company,plans=[],contracts=[],orders={rows:[]},active,legacy=false,error='',selectionError='',filter='all',booked=[],account=null,pending=false,trial=null,status=null}) {
+  if(actor.businessBlocked)return walletStatusPanel(status,{detail:true})+'<div class="wallet-flow"><section class="wallet-next"><div class="wallet-mark">'+icon('wallet')+'</div><div><h2>Wallet en pausa</h2><p>El negocio tiene el acceso restringido. Puedes consultar sus cargos y pagos registrados.</p>'+localLink('/billing?view=charges','Ver cuenta y pagos','btn secondary')+'</div></section></div>';
+  if(trial)return (error?'<p class="notice" role="alert">'+esc(error)+'</p>':'')+trialPage(actor,trial,pending,status);
   const current=contracts.filter(walletLine),schedule=current.find(c=>c.schedule_id);
   const ongoing=orders.rows.filter(o=>['REQUESTED','QUOTED','ACCEPTED'].includes(o.status)&&o.wallet);
   const existing=Boolean(current.length||booked.length||legacy);
   const {restricted,suspendedForDebt}=walletDues(account);
   const blocked=Boolean(pending || restricted || suspendedForDebt || error);
-  const sections=[];
+  const sections=[walletStatusPanel(status,{detail:true})];
   if(selectionError)sections.push('<p class="notice" role="alert">'+esc(selectionError)+'</p>');
   sections.push(subscriptionSummary(actor,{current,booked,account,active,legacy,pending,error}));
   if(error)sections.push('<p class="notice" role="alert">'+esc(error)+' '+localLink('/plans/wallet','Volver a consultar')+'</p>');

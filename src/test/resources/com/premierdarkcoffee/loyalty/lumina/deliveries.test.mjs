@@ -53,10 +53,12 @@ test('la agencia consulta sin mutar y solo encuentra formularios en su espacio d
  assert.equal((await w.admin.post(r.path+'/pieces?company='+w.id,{title:'Suplantación'})).status,403);
 });
 test('cotización inválida retiene importe y condiciones sin publicarlos',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-11-20T17:00:00Z')});
  const w=await setup(t),r=await request(w),version=String(req(w,r).revision);const result=await w.admin.post(selected(r.path+'/quote',w.id),{revision:version,amount:'no-es-precio',terms:'Grabación y edición incluidas.'});assert.equal(result.status,400);assert.match(result.body,/value="no-es-precio"/);assert.match(result.body,/Grabación y edición incluidas/);assert.equal(w.db.get('SELECT count(*) n FROM quotes').n,0);
  assert.equal((await w.admin.post(selected(r.path+'/quote',w.id),{revision:version,amount:'45',terms:'Grabación y edición incluidas.'})).status,303);
 });
 test('una cotización reemplazada nunca se acepta automáticamente desde el formulario antiguo',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-11-20T17:00:00Z')});
  const w=await setup(t),r=await request(w);await w.admin.post(selected(r.path+'/quote',w.id),{amount:'30',terms:'Primera propuesta.'});const first=w.db.get("SELECT * FROM quotes WHERE status='OFFERED'");await w.admin.post(selected(r.path+'/quote',w.id),{amount:'45',terms:'Segunda propuesta ampliada.'});
  const result=await w.client.post(r.path+'/accept',{quote:first.id});assert.equal(result.status,409);assert.match(result.body,/Segunda propuesta ampliada/);assert.match(actionForms(result.body,'/accept')[0],new RegExp('name="quote" value="'+first.id+'"'));assert.equal(w.db.get("SELECT count(*) n FROM quotes WHERE status='ACCEPTED'").n,0);
 });

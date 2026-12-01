@@ -55,9 +55,9 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     requireThat(integration.platformToken,'La integración de Loyalty está pendiente de configuración en el servidor de Lúmina.',503);
     return integration.platformToken;
   }
-  async function remote(path,{method='GET',token,body,key,raw=false}={}) {
+  async function remote(path,{method='GET',token,body,key,raw=false,timeout=10000}={}) {
     let response;
-    try { response=await fetch(origin+path,{method,redirect:'error',signal:AbortSignal.timeout(10000),
+    try { response=await fetch(origin+path,{method,redirect:'error',signal:AbortSignal.timeout(timeout),
       headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{}),...(key?{'Idempotency-Key':key}:{})},
       body:body===undefined?undefined:JSON.stringify(body)}); }
     catch {throw new Problem('El servicio de fidelización no está disponible en este momento. Tu cuenta se conserva; vuelve a abrir Wallet para reintentar.',503);}
@@ -271,7 +271,8 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     if(!company.loyalty_tenant&&action==='charges'&&options.method==='POST'){requireOperating(db,company.id);company=await ensureBillingAccount(companyId);requireOperating(db,company.id);}
     requireThat(company.loyalty_tenant,'Este negocio todavía no tiene cargos registrados.',409);
     const result=await controlRemote(company.loyalty_tenant,action,options);
-    requireThat(current(actor).revision===fresh.revision,message,403);
+    requireThat(current(actor).revision===fresh.revision&&db.get('SELECT loyalty_tenant FROM companies WHERE id=?',companyId)?.loyalty_tenant===company.loyalty_tenant,message,403);
+    if(action==='account' && result?.business?.id)requireThat(result.business.id===company.loyalty_tenant,'No pudimos verificar la cuenta de Wallet del negocio.',502);
     return result;
   }
   // Private team adapter. It never exposes a platform/owner token or enables business operations.
@@ -293,9 +294,21 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     requireThat(db.get('SELECT loyalty_tenant FROM companies WHERE id=?',company.id)?.loyalty_tenant===company.loyalty_tenant,'La asociación del negocio cambió.',409);
     return result;
   }
-  async function account(actor,offset=0){requireOwner(actor);const {item,fresh}=await validated(actor);const result=await remote('/api/staff/account?offset='+offset,{token:item.token});const latest=current(actor);requireThat(latest.revision===fresh.revision&&latest.loyalty_tenant===item.tenant_id,message,403);return result;}
+  // Status displays must never provision a business or issue staff credentials.
+  async function statusAccount(actor) {
+    const owner=current(actor);requireOwner(owner);
+    if(!owner.loyalty_tenant)return null;
+    const result=await controlRemote(owner.loyalty_tenant,'account',{timeout:2500});
+    const latest=current(actor);
+    requireThat(latest.revision===owner.revision&&latest.loyalty_tenant===owner.loyalty_tenant,message,403);
+    requireThat(result?.business?.id===owner.loyalty_tenant,'No pudimos verificar la cuenta de Wallet del negocio.',502);
+    return result;
+  }
+  async function account(actor,offset=0){requireOwner(actor);const {item,fresh}=await validated(actor);const result=await remote('/api/staff/account?offset='+offset,{token:item.token});const latest=current(actor);requireThat(latest.revision===fresh.revision&&latest.loyalty_tenant===item.tenant_id,message,403);
+    if(result?.business?.id)requireThat(result.business.id===item.tenant_id,'No pudimos verificar la cuenta de Wallet del negocio.',502);
+    return result;}
   async function receipt(actor,id){requireOwner(actor);requireThat(isId(id),'Pago no encontrado.',404);const {item,fresh}=await validated(actor);const result=await remote('/api/staff/payments/'+id,{token:item.token});const latest=current(actor);requireThat(latest.revision===fresh.revision&&latest.loyalty_tenant===item.tenant_id,message,403);return result;}
-  return {outlook,firstPurchases,controlRemote,administration,teamAdministration,account,receipt,subscription,prepareActivation,ensureCompany,summary,proxy,asset,artwork,repair,validate:async actor=>{
+  return {outlook,firstPurchases,controlRemote,administration,teamAdministration,statusAccount,account,receipt,subscription,prepareActivation,ensureCompany,summary,proxy,asset,artwork,repair,validate:async actor=>{
     const {data}=await validated(actor);
     requireThat(!data.walletAccess||data.walletAccess.effectiveState==='ACTIVE','Wallet está suspendida. Revisa Mi cuenta y pagos para reactivarla.',423);
     return data;

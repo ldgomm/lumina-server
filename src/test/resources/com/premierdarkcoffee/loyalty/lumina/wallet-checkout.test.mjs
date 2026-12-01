@@ -515,3 +515,136 @@ test('esperar después de la prueba nunca factura los días sin plan',async t=>{
  assert.equal((await w.client.post(offer.path+'/accept',offer.data)).status,303);
  assert.equal(w.db.get('SELECT starts_on FROM wallet_schedules').starts_on,'2027-02-22');
 });
+
+
+async function membershipState(w,viewer=w.client,query=''){
+ const page=await viewer.get('/plans/wallet/status'+query);
+ assert.equal(page.status,200,'consulta de la suscripción');
+ return JSON.parse(page.body);
+}
+async function statusOn(viewer,path,expected){
+ const response=await viewer.get(path);
+ assert.equal(response.status,200,path);
+ const section=response.body.match(/<section\b[^>]*data-wallet-status="[^"]+"[^>]*>[\s\S]*?<\/section>/g)||[];
+ assert.equal(section.length,1,path);
+ assert.ok(section[0].includes('data-wallet-status="'+expected+'"'),path+' esperaba '+expected);
+ return section[0];
+}
+
+test('estado compartido: el negocio descubre y activa la prueba desde cada servicio sin contratar por visitar',async t=>{
+ const w=await world(t,{},'2027-03-10T17:00:00Z',false);
+ for(const service of ['SOCIAL','WEB','MAPS','BRAND'])assert.equal((await w.client.post('/services/activate',{service})).status,303);
+ const paths=['/home','/content','/services/web','/services/maps','/services/brand','/services','/plans'];
+ for(const path of paths)assert.match(await statusOn(w.client,path,'TRIAL_AVAILABLE'),/Probar Wallet gratis/);
+ assert.equal(count(w,'wallet_trials'),0);assert.equal(w.native.registrations.size,0);
+ assert.equal((await w.client.post('/plans/wallet/choice',{choice:'start'})).status,303);
+ const s=await membershipState(w);
+ assert.equal(s.key,'TRIAL_ACTIVE');assert.equal(s.canOpen,true);
+ assert.deepEqual(s.facts.map(f=>[f.label,f.day]),[['Activación','2027-03-10'],['Último día gratis','2027-04-10']]);
+ for(const path of [...paths,'/wallet?section=sales','/wallet?section=customers','/billing']){
+   const panel=await statusOn(w.client,path,s.key);
+   assert.match(panel,/datetime="2027-03-10"/);assert.match(panel,/datetime="2027-04-10"/);
+ }
+ assert.match(await statusOn(w.client,'/plans/wallet',s.key),/Activación de la prueba/);
+ assert.equal(count(w,'wallet_schedules'),0);assert.equal(count(w,'contracts'),0);
+});
+
+test('estado compartido: pausar, volver y llegar al fin de la prueba conserva el aniversario y separa el último día del primer día pagado',async t=>{
+ const w=await world(t,{},'2028-01-31T17:00:00Z',false);
+ await w.client.post('/services/activate',{service:'WEB'});
+ await w.client.post('/plans/wallet/choice',{choice:'start'});await w.client.post('/plans/wallet/choice',{choice:'stop'});
+ let s=await membershipState(w);assert.equal(s.key,'TRIAL_PAUSED');assert.equal(s.canOpen,false);
+ assert.ok(s.facts.some(f=>f.day==='2028-02-29'));
+ await statusOn(w.client,'/services/web',s.key);
+ await w.client.post('/plans/wallet/choice',{choice:'start'});assert.equal(count(w,'wallet_trials'),1);
+ t.mock.timers.setTime(Date.parse('2028-03-01T04:59:59Z'));await signIn(w);
+ assert.equal((await membershipState(w)).key,'TRIAL_ACTIVE');
+ t.mock.timers.setTime(Date.parse('2028-03-01T05:00:00Z'));
+ s=await membershipState(w);assert.equal(s.key,'TRIAL_ENDED');assert.equal(s.canOpen,false);assert.ok(s.facts.some(f=>f.day==='2028-02-29'));
+ for(const path of ['/services','/services/web','/plans/wallet','/home'])await statusOn(w.client,path,s.key);
+ assert.equal((await w.client.get('/wallet')).location,'/plans/wallet');
+ assert.equal(count(w,'contracts'),0);assert.equal(count(w,'wallet_schedules'),0);
+});
+
+test('estado compartido: un cambio mensual a anual distingue activación, renovación y último día sin duplicar acuerdos',async t=>{
+ const w=await world(t);await w.client.post('/services/activate',{service:'WEB'});
+ const offer=await selection(w,[standardIds[0]]);
+ assert.equal((await w.client.post(offer.path+'/accept',offer.data)).status,303);
+ const current=await membershipState(w);assert.equal(current.key,'ACTIVE');
+ const day=(s,label)=>s.facts.find(f=>f.label===label)?.day;
+ assert.equal(day(current,'Activación'),'2027-01-22');assert.equal(day(current,'Próxima renovación'),'2027-02-01');
+ assert.equal(day(current,'Último día de acceso'),undefined);
+ const next=await selection(w,[standardIds[1]],{start_when:'NEXT_MONTH'});
+ assert.equal((await w.client.post(next.path+'/accept',next.data)).status,303);
+ const booked=await membershipState(w);
+ assert.equal(booked.key,'ENDING');assert.equal(day(booked,'Último día de acceso'),'2027-01-31');
+ assert.equal(day(booked,'Próxima renovación'),undefined);
+ assert.ok(booked.facts.some(f=>f.label.includes('anual')&&f.day==='2027-02-01'));
+ await statusOn(w.client,'/services/web',booked.key);
+ t.mock.timers.setTime(Date.parse('2027-02-01T17:00:00Z'));advanceCalendar(w.db);await signIn(w);
+ const annual=await membershipState(w);assert.equal(annual.key,'ACTIVE');assert.match(annual.plan,/anual/i);
+ assert.equal(day(annual,'Activación'),'2027-02-01');assert.equal(day(annual,'Próxima renovación'),'2028-02-01');
+ const schedule=w.db.get('SELECT id FROM wallet_schedules WHERE plan_id=?',standardIds[1]);
+ assert.equal((await w.client.post('/plans/wallet/stop',{schedule:schedule.id,confirm:'yes'})).status,303);
+ const stopped=await membershipState(w);assert.equal(day(stopped,'Último día de acceso'),'2028-01-31');
+ t.mock.timers.setTime(Date.parse('2028-02-01T17:00:00Z'));advanceCalendar(w.db);await signIn(w);
+ assert.equal((await membershipState(w)).key,'ENDED');assert.equal(count(w,'wallet_schedules'),2);
+});
+
+test('estado compartido: negocio y agencia ven solo la deuda de Wallet, el plazo y la reactivación tras el pago',async t=>{
+ let late=false,paid=false,branches=1;
+ const w=await world(t,{account:business=>({business,branchCount:branches,membership:null,today:localDay(),
+   summary:{balanceMinor:paid?3000:3500,overdueMinor:3000,invoiceCount:0},invoices:[],payments:[],paymentCount:0,offset:0,
+   walletBilling:{overdueMinor:late&&!paid?500:0,nextCut:paid?null:{dueOn:'2027-02-15',remainingMinor:500}},
+   access:{state:'ACTIVE',effectiveState:late&&!paid?'SUSPENDED':'ACTIVE',walletSubscriptionState:late&&!paid?'OVERDUE':'ACTIVE',overdueSuspension:late&&!paid}})});
+ await w.client.post('/services/activate',{service:'WEB'});
+ const offer=await selection(w,[standardIds[0]]);assert.equal((await w.client.post(offer.path+'/accept',offer.data)).status,303);
+ const locations=w.native.branches.get(w.native.registrations.get(w.id).id);
+ locations.push({id:randomUUID(),name:'Segunda sucursal'});branches=locations.length;
+ t.mock.timers.setTime(Date.parse('2027-02-15T17:00:00Z'));await signIn(w);
+ const due=await membershipState(w);assert.equal(due.key,'PAYMENT_DUE');assert.equal(due.canOpen,true);assert.match(due.facts.find(f=>f.label==='Tarifa con 2 sucursales').value,/10,00/);
+ assert.equal(due.facts.find(f=>f.label==='Fecha límite de pago').day,'2027-02-15');
+ const admin=w.session();
+ t.mock.timers.setTime(Date.parse('2027-02-16T17:00:00Z'));late=true;await signIn(w);
+ const adminLogin=w.db.get("SELECT document FROM accounts WHERE kind='AGENCY'").document;
+ assert.equal((await admin.post('/login',{document:adminLogin,password})).status,303);
+ const unpaid=await membershipState(w);assert.equal(unpaid.key,'SUSPENDED_DEBT');assert.equal(unpaid.canOpen,false);
+ const counter=await w.client.get('/wallet?section=sales');assert.equal(counter.status,423);
+ assert.match(counter.body,/data-wallet-status="SUSPENDED_DEBT"/);
+ const view=await statusOn(w.client,'/services/web',unpaid.key);
+ assert.match(view,/Saldo vencido/);assert.match(view,/5,00/);assert.doesNotMatch(view,/30,00|35,00/);
+ assert.match(view,/\/billing\?view=charges#pago-wallet/);await statusOn(w.client,'/billing?view=charges',unpaid.key);
+ await statusOn(admin,'/admin/businesses/'+w.id+'?view=wallet',unpaid.key);
+ paid=true;const settled=await membershipState(w);assert.equal(settled.key,'ACTIVE');assert.equal(settled.canOpen,true);
+ assert.ok(!settled.facts.some(f=>f.label==='Saldo vencido'||f.label==='Fecha límite de pago'));
+ assert.equal(count(w,'wallet_schedules'),1);
+});
+
+test('estado compartido: una caída o una respuesta de otro negocio permite abrir Web y conserva solo fechas propias',async t=>{
+ let mode='normal';const foreign=randomUUID();
+ const w=await world(t,{account:business=>({business:mode==='foreign'?{id:foreign}:business,branchCount:1,
+    summary:{balanceMinor:0,overdueMinor:0,invoiceCount:0},invoices:[],payments:[],membership:null})},
+    '2027-09-10T15:00:00Z',false);
+ await w.client.post('/services/activate',{service:'WEB'});await w.client.post('/plans/wallet/choice',{choice:'start'});
+ mode='foreign';let s=await membershipState(w);assert.equal(s.key,'UNVERIFIED');
+ assert.equal(s.companyId,w.id);assert.doesNotMatch(JSON.stringify(s),new RegExp(foreign));
+ assert.match(await statusOn(w.client,'/services/web',s.key),/2027-10-10/);
+ w.native.registrationUnavailable(true);mode='normal';assert.equal((await membershipState(w)).key,'UNVERIFIED');
+ w.native.registrationUnavailable(false);assert.equal((await membershipState(w)).key,'TRIAL_ACTIVE');assert.equal(count(w,'wallet_trials'),1);
+});
+
+test('estado compartido: solo el dueño ve sus importes y ninguna consulta puede seleccionar otro negocio',async t=>{
+ const w=await world(t,{},'2027-07-10T17:00:00Z',false);
+ await w.client.post('/services/activate',{service:'SOCIAL'});await w.client.post('/plans/wallet/choice',{choice:'start'});
+ const member=await colleague(w,w.client,{name:'Editora',document:documentFor('account-status-editor'),'SOCIAL.VIEW':'yes'});
+ const endpoint='/plans/wallet/status';
+ assert.equal((await w.session().get(endpoint)).status,401);
+ for(const viewer of [member.session,w.admin])assert.equal((await viewer.get(endpoint)).status,403);
+ assert.doesNotMatch((await member.session.get('/home')).body,/data-wallet-status=|wallet-status\.js/);
+ assert.doesNotMatch((await w.session().get('/')).body,/data-wallet-company=|wallet-status\.js/);
+ const second=w.session(),doc=documentFor('status-other-shop');
+ await second.post('/register',{company:'Otro comercio',name:'Otro dueño',document:doc,ruc:doc+'001',phone:'0997654321',password,consent:'yes',category:'CAFE'});
+ await second.post('/welcome',{service:'LATER'});
+ const own=await membershipState(w,second,'?company='+w.id);
+ assert.notEqual(own.companyId,w.id);assert.equal(own.key,'TRIAL_AVAILABLE');assert.deepEqual(own.facts,[]);
+});
