@@ -198,6 +198,12 @@ class Runner:
             print(label+': '+('OK' if result.returncode==0 else 'ERROR'),flush=True)
             if check and result.returncode:
                 print('\n'.join(output.splitlines()[-12:]),flush=True)
+                if label=='docker_build_start' and any(message in output.lower() for message in (
+                    'all predefined address pools have been fully subnetted',
+                    'could not find an available, non-overlapping ipv4 address pool',
+                )):
+                    self.report['cause']='DOCKER_ADDRESS_POOLS_EXHAUSTED'
+                    raise RuntimeError('Docker agotó las subredes disponibles al crear la red de pruebas.')
                 raise RuntimeError(label+' falló. Consulta el log de esta ejecución.')
             return result.returncode,output
         except subprocess.TimeoutExpired as error:
@@ -286,6 +292,20 @@ def resources_exist(runner):
     commands=[['docker','volume','ls','--filter','label=com.docker.compose.project='+name,'-q'],['docker','ps','-aq','--filter','label=com.docker.compose.project='+name]]
     return any(bool(runner.run('existing_'+str(i),command,20)[1].strip()) for i,command in enumerate(commands))
 
+def checkpoint_recreate_args(runner):
+    if not checkpoint_run():
+        return []
+    project=project_name(runner.root)
+    template='{{.State}}|{{.Label "com.docker.compose.project.working_dir"}}'
+    _, containers=runner.run('checkpoint_containers',['docker','ps','-a','--filter','label=com.docker.compose.project='+project,'--format',template],30)
+    states=[]
+    for row in containers.splitlines():
+        state, separator, directory=row.partition('|')
+        expect(separator and directory==str(runner.root),'Un contenedor del proyecto de pruebas pertenece a otra carpeta.')
+        states.append(state)
+    # Stopped services can still reference the old network ID. Their named volumes survive recreation.
+    return ['--force-recreate'] if states and all(state in ('created','exited') for state in states) else []
+
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
@@ -323,7 +343,8 @@ def main(argv=None):
             _,services=runner.run('compose_services',compose(root,'config','--services'),30)
             if set(services.split())!={'loyalty-server','loyalty-db'}:
                 raise RuntimeError('El Compose no contiene los servicios locales esperados.')
-            runner.run('docker_build_start',compose(root,'up','-d','--build','--wait','--wait-timeout','180'),1800,env=environment(values,source,root))
+            recreate=checkpoint_recreate_args(runner)
+            runner.run('docker_build_start',compose(root,'up','-d','--build',*recreate,'--wait','--wait-timeout','180'),1800,env=environment(values,source,root))
             runner.run('demo_seed',compose(root,'exec','-T','loyalty-server','java','-Djava.awt.headless=true','-cp','/app/lib/*','com.premierdarkcoffee.loyalty.LocalStagingKt'),90)
         _,image_id=runner.run('running_image',compose(root,'images','-q','loyalty-server'),30)
         runner.report['image_id']=image_id.strip()

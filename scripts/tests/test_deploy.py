@@ -172,9 +172,9 @@ class DeploymentTests(unittest.TestCase):
   def failed_checkpoint(env,output,staging_run):
    self.assertNotIn('LUMINA_STAGING_RUN',env)
    self.assertEqual(len(staging_run),24)
-   folder=output/'failed';folder.mkdir();(folder/'logs').mkdir()
+   folder=output/'failed';folder.mkdir(exist_ok=True);(folder/'logs').mkdir(exist_ok=True)
    (folder/'logs/attempt_1_local_staging.log').write_text('precise failure')
-   (folder/'RESULTADO.json').write_text(json.dumps({'status':'STAGING_FAILED_NO_COMMIT','staging_error':'Exact staging cause','checks':{'attempt_1_local_staging':{'exit_code':1}}}));return 1
+   (folder/'RESULTADO.json').write_text(json.dumps({'status':'STAGING_FAILED_NO_COMMIT','staging_error':'Exact staging cause','staging':failure,'checks':{'attempt_1_local_staging':{'exit_code':1}}}));return 1
   with contextlib.ExitStack() as stack:
    stack.enter_context(patch.dict(sys.modules,{'checkpoint':checkpoint}))
    for name,value in {'SOURCE':source,'WORK':source,'STATE':state,'EVIDENCE':evidence,'safe':safe}.items():stack.enter_context(patch.object(r,name,value))
@@ -186,10 +186,16 @@ class DeploymentTests(unittest.TestCase):
    stack.enter_context(patch.object(r.shutil,'disk_usage',return_value=Mock(free=8*1024**3)))
    stack.enter_context(patch.object(r,'require_release_ancestor'))
    stack.enter_context(patch.object(r,'execute_checkpoint',side_effect=failed_checkpoint))
+   failure={}
    output=io.StringIO();stack.enter_context(contextlib.redirect_stdout(output))
    with self.assertRaisesRegex(r.Blocked,'FULL_CHECKPOINT_FAILED_STAGING_FAILED'):r.main('a'*40)
    self.assertIn('STAGING_ERROR=Exact staging cause',output.getvalue())
    self.assertIn('FAILED_CHECK_LOG='+str(evidence/'tests/failed/logs/attempt_1_local_staging.log'),output.getvalue())
+   self.assertLess(output.getvalue().index('STEP=STAGING_NETWORKS'),output.getvalue().index('STEP=FULL_CHECKPOINT'))
+   failure={'cause':'DOCKER_ADDRESS_POOLS_EXHAUSTED'}
+   with patch.object(r,'finish_staging',side_effect=r.Blocked('STAGING_NETWORK_REMOVAL_FAILED')),contextlib.redirect_stderr(io.StringIO()):
+    with self.assertRaisesRegex(r.Blocked,'FULL_CHECKPOINT_FAILED_STAGING_DOCKER_ADDRESS_POOLS_EXHAUSTED'):
+     r.main('a'*40)
   production.backup.assert_not_called();production.package.assert_not_called();production.switch.assert_not_called()
   self.assertFalse(any(call.args[0][0]=='systemctl' for call in command.call_args_list))
   self.assertFalse(any('label=com.docker.compose.project=loyalty-staging' in call.args[0] for call in command.call_args_list))

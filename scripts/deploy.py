@@ -25,6 +25,7 @@ WORK = SOURCE
 STATE = Path('/var/lib/lumina/runtime')
 CONFIG = Path('/etc/lumina/production.json')
 EVIDENCE = SOURCE/'.local-staging'/'deploy'
+LEGACY_EVIDENCE = Path('/root/lumina-deploy')
 STEP = 'PREFLIGHT'
 
 class Blocked(RuntimeError): pass
@@ -159,6 +160,80 @@ def stop_own_staging(run_id):
     # Validate every owner before stopping even the first container.
     for container in ids:
         run(['docker','stop',container],timeout=90)
+
+def recorded_staging_projects(current_run):
+    """Only a receipt from this checkout can establish ownership of an old Compose project."""
+    if any((WORK/lock).exists() for lock in ('.loyalty-checkpoint.lock','.loyalty-staging.lock','.loyalty-wallet.lock')):
+        return set()
+    staging = staging_module()
+    projects = set()
+    for directory in (EVIDENCE.parent, LEGACY_EVIDENCE):
+        if not directory.is_dir() or directory.resolve() != directory:
+            continue
+        for receipt in directory.glob('*/staging-run.json'):
+            if not re.fullmatch(r'[0-9a-f]{40}', receipt.parent.name) or receipt.resolve() != receipt:
+                continue
+            try:
+                if not receipt.is_file() or receipt.stat().st_size > 4096:
+                    continue
+                value = json.loads(receipt.read_bytes())
+            except (OSError, ValueError):
+                continue
+            if not isinstance(value, dict) or value.get('source') != str(WORK) or value.get('commit') != receipt.parent.name:
+                continue
+            run_id = value.get('run_id')
+            if isinstance(run_id, str) and re.fullmatch(r'[0-9a-f]{24}', run_id) and run_id != current_run:
+                projects.add(staging.project_name(WORK, run_id))
+    return projects
+
+def release_staging_networks(projects, limit=None):
+    names = {project+'_default': project for project in projects if re.fullmatch(r'lumina-check-[a-f0-9]{24}', project)}
+    if not names:
+        return 0
+    networks = run(['docker','network','ls','--no-trunc','--filter','label=com.docker.compose.network=default','--format','{{.ID}} {{.Name}}'])
+    removed = 0
+    for row in networks.splitlines():
+        network_id, _, name = row.partition(' ')
+        project = names.get(name)
+        if not project or not re.fullmatch(r'[a-f0-9]{64}', network_id):
+            continue
+        # An ID cannot be reused by a concurrently recreated network with the same name.
+        inspection = subprocess.run(['docker','network','inspect',network_id],capture_output=True,text=True,timeout=30)
+        if inspection.returncode:
+            if any(reason in inspection.stderr.lower() for reason in ('not found','no such network','does not exist')):
+                continue
+            raise Blocked('STAGING_NETWORK_INSPECT_FAILED')
+        network, = json.loads(inspection.stdout)
+        labels = network.get('Labels') or {}
+        if (network.get('Id') != network_id or network.get('Name') != name or network.get('Driver') != 'bridge'
+                or network.get('Scope') != 'local' or network.get('Containers','unknown') not in ({},None) or network.get('Ingress')
+                or network.get('ConfigOnly') or labels.get('com.docker.compose.project') != project
+                or labels.get('com.docker.compose.network') != 'default'):
+            continue
+        if run(['docker','ps','-q','--filter','label=com.docker.compose.project='+project]):
+            continue
+        # Stopped containers can still reference a network by name. Keep foreign references too.
+        template = '{{.State}}|{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.project.working_dir"}}'
+        members = run(['docker','ps','-a','--filter','network='+name,'--format',template])
+        idle = {state+'|'+project+'|'+str(WORK) for state in ('exited','created')}
+        if any(member not in idle for member in members.splitlines()):
+            continue
+        result = subprocess.run(['docker','network','rm',network_id],capture_output=True,text=True,timeout=30)
+        if result.returncode:
+            # Docker has the final say if an endpoint attached after inspection.
+            if any(marker in result.stderr.lower() for marker in ('active endpoints','has endpoints','in use','not found','no such network','does not exist')):
+                continue
+            raise Blocked('STAGING_NETWORK_REMOVAL_FAILED')
+        print('RED_DE_PRUEBAS_LIBERADA='+name,flush=True)
+        removed += 1
+        if removed == limit:
+            break
+    return removed
+
+def finish_staging(run_id):
+    stop_own_staging(run_id)
+    release_staging_networks({staging_module().project_name(WORK, run_id)})
+
 def slot_change(production,config,old,candidate,slot,backup,switch=None,start_candidate=None):
     """Drain the old portal before sending writes to the candidate. Never restore data."""
     previous_portal='lumina-portal@'+old['slot']
@@ -280,18 +355,19 @@ def deploy_locked(expected_commit):
         if report.get('core_status')=='CORE_TESTS_PASS' and report.get('auto_commit',{}).get('status')=='VERIFIED' and report['auto_commit']['hash']==git('rev-parse','HEAD',project=WORK) and report.get('tested_manifest')==checkpoint.manifest(checkpoint.snapshot(WORK)):
             receipt=path;break
     if receipt is None:
+        stage('STAGING_NETWORKS')
+        # One released subnet is enough for the database, native service and gateway.
+        # The deployment lock covers recovery and the new checkpoint as a single operation.
+        release_staging_networks(recorded_staging_projects(staging_run),limit=1)
         stage('FULL_CHECKPOINT')
-        checkpoint_error=None
+        result=None
         try:
             result=execute_checkpoint(environment,evidence,staging_run=staging_run)
-        except BaseException as error:
-            checkpoint_error=error
-            raise
         finally:
             try:
-                stop_own_staging(staging_run)
-            except BaseException:
-                if checkpoint_error is None:
+                finish_staging(staging_run)
+            except Exception:
+                if result==0:
                     raise
                 traceback.print_exc()
         reports=sorted(evidence.glob('*/RESULTADO.json'),reverse=True)
@@ -307,9 +383,11 @@ def deploy_locked(expected_commit):
                 if failed_log.is_file():print('FAILED_CHECK_LOG='+str(failed_log),flush=True)
         status=report.get('status','')
         cause=status if isinstance(status,str) and re.fullmatch('[A-Z][A-Z0-9_]{1,95}',status) else 'UNSPECIFIED'
+        if status=='STAGING_FAILED_NO_COMMIT' and report.get('staging',{}).get('cause')=='DOCKER_ADDRESS_POOLS_EXHAUSTED':
+            cause='STAGING_DOCKER_ADDRESS_POOLS_EXHAUSTED'
         need(result==0 and report.get('core_status')=='CORE_TESTS_PASS' and report.get('auto_commit',{}).get('status')=='VERIFIED','FULL_CHECKPOINT_FAILED_'+cause)
-    # Stop only the disposable staging containers belonging to this worktree.
-    stop_own_staging(staging_run)
+    else:
+        finish_staging(staging_run)
     need(json.loads((STATE/'active.json').read_text())==old,'ACTIVE_RELEASE_CHANGED')
     prod.check(config)
     stage('VERIFIED_BACKUP')
