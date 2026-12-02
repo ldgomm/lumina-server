@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { openDatabase } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/infrastructure/database.mjs';
 import { businessDirectory } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/businesses/directory.mjs';
+import { agencyCollections } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/businesses/wallet-collections.mjs';
+import { Problem } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/shared/domain.mjs';
 import { businessDirectoryPage } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/business-directory-pages.mjs';
 const actor={kind:'AGENCY'},query=values=>new URLSearchParams(values);
 function fixture(t,count=61){
@@ -42,6 +44,43 @@ test('directory projection is private read only and omits credentials and person
 test('directory rejects invalid filters and renders names and searches as text',t=>{
  const {db}=fixture(t,3);for(const values of [{state:'DELETE'},{sort:'name; DROP TABLE companies'},{page:'-1'},{page:'1e2'},{verification:'TRUE'}])assert.throws(()=>businessDirectory(db,actor,query(values)));
  const html=businessDirectoryPage(businessDirectory(db,actor,query({q:'<Taller & Sol>'})));assert.match(html,/&lt;Taller &amp; Sol&gt;/);assert.doesNotMatch(html,/<Taller/);assert.match(html,/Limpiar filtros/);
+});
+
+test('cobros de Wallet clasifica por vencimiento y suma todo el filtro antes de paginar',async t=>{
+ const {db,ids}=fixture(t,56),tenantFor=new Map(),records=new Map();
+ for(const [i,id] of ids.slice(0,54).entries()){
+   const tenant=randomUUID();tenantFor.set(id,tenant);db.run('UPDATE companies SET loyalty_tenant=? WHERE id=?',tenant,id);
+   const due=i===0?'2026-12-15':i<=22?'2027-01-15':i===23?'2027-02-15':'2027-03-15';
+   const before=due<'2027-02-15',currency=i===23?'EUR':'USD';
+   const ledger={balanceMinor:661,overdueMinor:before?500:0,nextCut:{invoiceId:randomUUID(),invoiceCount:1,dueOn:due,remainingMinor:500}};
+   if(i===52)Object.assign(ledger,{balanceMinor:0,overdueMinor:0,nextCut:null});
+   if(i===50)ledger.nextCut.dueOn='2027-02-31';
+   if(i===51)ledger.overdueMinor=800;
+   if(i!==53)records.set(tenant,{tenant,today:'2027-02-15',currency,walletBilling:ledger});
+ }
+ // A Wallet business awaiting its native link and an unrelated non-Wallet business.
+ db.run("INSERT INTO company_services VALUES(?,'WALLET','ACTIVE',NULL,'2027-01-12')",ids[54]);
+ const calls=[],wallets={collectionBalances:async(_,batch)=>{calls.push(batch);return batch.flatMap(id=>records.get(id)||[]);}};
+ const read=(params={})=>agencyCollections(db,wallets,actor,query(params));
+ const first=await read(),last=await read({page:'999'});
+ assert.deepEqual(calls.slice(0,2).map(batch=>batch.length),[50,4]);
+ assert.deepEqual(first.counts,{open:50,overdue:23,today:1,upcoming:26,unverified:4});
+ assert.deepEqual(first.totals,[{currency:'EUR',balance:661,overdue:0},{currency:'USD',balance:49*661,overdue:23*500}]);
+ assert.equal(first.rows[0].id,ids[0]);assert.equal(first.rows.length,20);assert.equal(last.page,2);assert.equal(last.rows.length,10);
+ const late=await read({view:'overdue',page:'1'});
+ assert.equal(late.total,23);assert.equal(late.rows.length,3);assert.deepEqual(late.totals,[{currency:'USD',balance:23*661,overdue:23*500}]);
+ assert.equal((await read({q:'cafe orbita'})).total,1);
+ assert.deepEqual((await read({view:'today'})).rows.map(r=>r.id),[ids[23]]);
+ assert.deepEqual(new Set((await read({view:'unverified'})).rows.map(r=>r.id)),new Set([ids[50],ids[51],ids[53],ids[54]]));
+ records.get(tenantFor.get(ids[0])).walletBilling={balanceMinor:0,overdueMinor:0,nextCut:null};
+ assert.equal((await read({q:'Café Órbita'})).total,0);
+ records.get(tenantFor.get(ids[23])).currency=['USD'];
+ assert.equal((await read({view:'today'})).total,0);
+ assert.equal((await read({view:'unverified'})).counts.unverified,5);
+ const failed=await agencyCollections(db,{collectionBalances:async()=>{throw new Problem('Sin conexión',503);}},actor,query({}));
+ assert.equal(failed.total,0);assert.equal(failed.counts.unverified,55);assert.deepEqual(failed.totals,[]);
+ await assert.rejects(read({view:'inventado'}),e=>e.status===400);
+ await assert.rejects(agencyCollections(db,wallets,{kind:'OWNER'},query({})),e=>e.status===403);
 });
 
 test('el seguimiento distingue la primera compra, la cortesía pendiente y los datos no disponibles',async t=>{

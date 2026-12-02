@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 export const uuid = randomUUID;
-export const portalVersion = '3.5.18';
+export const portalVersion = '3.5.19';
 export const now = () => new Date().toISOString();
 export const zone = 'America/Guayaquil';
 export const areas = Object.freeze({ SOCIAL: 'Contenido para redes', WALLET: 'Fidelización digital · Wallet', MAPS: 'Google Maps', WEB: 'Web', BRAND: 'Diseño de marca' });
@@ -90,6 +90,8 @@ export function dateOnly(value, label = 'fecha') {
   requireThat(Number.isFinite(+date) && date.toISOString().slice(0,10) === value, `Revisa ${label}.`);
   return value;
 }
+export const isBillingDate = value => typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10)===value;
 export function localInstant(value, label, optional = false) {
   if (optional && !value) return null;
   requireThat(typeof value === 'string' && /^20\d\d-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d$/.test(value),

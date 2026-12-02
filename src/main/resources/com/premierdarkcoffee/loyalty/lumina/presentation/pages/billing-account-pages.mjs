@@ -5,15 +5,14 @@ import { contractSummary } from './contract-summary.mjs';
 import { randomUUID } from 'node:crypto';
 import { inclusiveEnd } from '../../memberships/orders.mjs';
 import { periodBranchCount, standardIds, trialDate, nativeConsent, paidFrom, walletLine } from '../../memberships/trial.mjs';
-import { localDay, requireThat } from '../../shared/domain.mjs';
+import { isBillingDate, localDay, requireThat } from '../../shared/domain.mjs';
 import { badge, button, card, check, displayAmount, esc, form, hidden, input, localLink, number, select, table, textarea } from './components.mjs';
 
 export const paymentMethods = Object.freeze({ TRANSFER: 'Transferencia', CASH: 'Efectivo', CARD: 'Tarjeta', OTHER: 'Otro' });
 export const invoiceStates = Object.freeze({ OPEN: 'Pendiente', PARTIAL: 'Pago parcial', PAID: 'Pagado', OVERDUE: 'Vencido', VOID: 'Anulado' });
 export const money = value => esc(displayAmount(value));
 const dateFormat=new Intl.DateTimeFormat('es-EC',{dateStyle:'medium',timeZone:'UTC'});
-export const isBillingDate = value => typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-  Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10)===value;
+export { isBillingDate };
 export const billingDate = value => isBillingDate(value) ? dateFormat.format(new Date(value)) : '—';
 export function upcomingWalletCharge(day, addition, formatDate = billingDate) {
   const hasAddition = addition && /^\d{4}-\d{2}-\d{2}$/.test(addition.cutOn) &&

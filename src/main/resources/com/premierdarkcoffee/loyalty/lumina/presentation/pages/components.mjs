@@ -8,8 +8,8 @@ export const esc = value => String(value ?? '').replace(/[&<>"']/g,ch => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;',
 })[ch]);
 export const label = value => labels[value] || channels[value] || walletScopes[value] || services[value] || value;
-export const displayAmount = minor => minor == null ? 'A medida' :
-  new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'}).format(minor / 100);
+export const displayAmount = (minor,currency='USD') => minor == null ? 'A medida' :
+  new Intl.NumberFormat('es-EC',{style:'currency',currency}).format(minor / 100);
 export const number = value => new Intl.NumberFormat('es-EC').format(value);
 const shortDate = new Intl.DateTimeFormat('es-EC',{timeZone:zone,dateStyle:'medium',timeStyle:'short'});
 const localDateInput = new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',

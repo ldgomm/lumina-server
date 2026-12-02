@@ -2,8 +2,43 @@ import { walletStatusPanel } from './subscription-status.mjs';
 import { walletDues } from '../../memberships/wallet-balance.mjs';
 import { maximumPaymentMinor } from '../../billing/payment-input.mjs';
 import { isId, localDay } from '../../shared/domain.mjs';
-import { badge, esc, localLink } from './components.mjs';
+import { collectionViews } from '../../businesses/wallet-collections.mjs';
+import { badge, button, displayAmount, esc, hidden, input, localLink } from './components.mjs';
 import { billingDate, firstChargePreview, money, paymentForm, upcomingWalletCharge } from './billing-account-pages.mjs';
+import { paging } from './workday-pages.mjs';
+
+export function collectionListPage({q,view,company,page,size,total,counts,totals,rows}) {
+  const path='/businesses/wallet-collections',scope=company?{company}:{};
+  const url=(path,params)=>path+'?'+new URLSearchParams(params);
+  const tabs=Object.entries(collectionViews).filter(([key])=>key!=='unverified' || counts[key] || view===key)
+    .map(([key,label])=>`<a href="${esc(url(path,{...scope,q,view:key}))}"${key===view?' aria-current="page"':''}>${esc(label)} <span>${counts[key]}</span></a>`).join('');
+  const search=`<form class="workday-search" action="${path}" method="get">${hidden('view',view)}${company?hidden('company',company):''}
+    ${input('q','Nombre del negocio','search','maxlength="100"',q)}${button('Buscar','secondary')}${q?localLink(url(path,{...scope,view}),'Limpiar búsqueda'):''}</form>`;
+  const figures=totals.map(sum=>`<dl class="collection-totals">
+    <div><dt>Saldo pendiente</dt><dd>${esc(displayAmount(sum.balance,sum.currency))}</dd></div>
+    <div><dt>De ese saldo, vencido</dt><dd>${esc(displayAmount(sum.overdue,sum.currency))}</dd></div></dl>`).join('');
+  const missing=counts.unverified;
+  const notice=missing && view!=='unverified' ? '<p class="notice" role="status">'+
+    localLink(url(path,{...scope,q,view:'unverified'}),missing===1?'Hay un negocio con saldo por confirmar':missing+' negocios con saldo por confirmar')+
+    '. Los importes incluyen solo los saldos confirmados.</p>' : '';
+  const list=rows.map(row=>{
+    const base='/admin/businesses/'+row.id;
+    if(row.state==='unverified')return '<li><div><h3>'+esc(row.name)+'</h3><p>Saldo por confirmar</p></div>'+localLink(base,'Revisar negocio','btn secondary')+'</li>';
+    const value=n=>esc(displayAmount(n,row.currency));
+    const when={overdue:'Venció el',today:'Vence hoy,',upcoming:'Vence el'}[row.state];
+    const detail=row.overdue>row.first?'<p>Saldo vencido <strong>'+value(row.overdue)+'</strong></p>':'';
+    return `<li><div><h3>${esc(row.name)}</h3><p>${badge(when+' '+billingDate(row.due),row.state==='upcoming'?'':'warning')} · ${value(row.first)}</p>
+      ${detail}</div><div class="collection-action"><strong>${value(row.balance)} pendientes</strong>${localLink(base+'?view=wallet','Revisar cobro','btn secondary')}</div></li>`;
+  }).join('');
+  const empty={open:'Ningún negocio tiene saldo pendiente confirmado.',overdue:'Ningún negocio tiene un cobro vencido confirmado.',
+    today:'Ningún negocio tiene hoy su primer vencimiento pendiente.',upcoming:'Ningún negocio tiene un primer vencimiento pendiente después de hoy.',
+    unverified:'Todos los saldos de esta consulta están confirmados.'}[view];
+  return localLink('/businesses','← Negocios')+`<section class="card wallet-collection-list">${search}
+    <nav class="workday-tabs" aria-label="Filtrar cobros por vencimiento">${tabs}</nav>
+    <p>Cada negocio aparece por su vencimiento pendiente más antiguo.</p>${figures}${notice}
+    ${list?'<ul class="collection-rows">'+list+'</ul>':'<p>'+esc(q?'Sin coincidencias para esta búsqueda.':empty)+'</p>'}
+    ${paging({url,path,params:{...scope,q,view},page,size,total})}</section>`;
+}
 
 function walletStatus(account) {
   const state = account.access?.walletSubscriptionState;
@@ -18,7 +53,7 @@ export function walletCollections(actor, company, account, error, values, option
   const cut = balance?.nextCut;
   const retrying = options.action === 'payment' && values.walletCut === 'yes' && isId(values.invoiceId) && isId(values.requestKey);
   const state = account && walletStatus(account);
-  const nav = `<div class="actions">${localLink('/businesses','← Negocios')}${localLink(base,'Administrar negocio')}${localLink(base+'?view=payments','Ver pagos y comprobantes')}${localLink('/businesses/wallet-outlook?company='+company.id,'Previsión del próximo corte')}</div>`;
+  const nav = `<div class="actions">${localLink('/businesses/wallet-collections','← Cobros pendientes de Wallet')}${localLink(base,'Administrar negocio')}${localLink(base+'?view=payments','Ver pagos y comprobantes')}${localLink('/businesses/wallet-outlook?company='+company.id,'Previsión del próximo corte')}</div>`;
   const heading = state && !options.walletStatus ? badge(state, state === 'Pago vencido' ? 'warning' : '') : '';
   const alert = error ? `<p class="notice" role="alert">${esc(error)}</p>` : '';
   const settle = cut && {id: cut.invoiceId, walletCutMinor: cut.remainingMinor};

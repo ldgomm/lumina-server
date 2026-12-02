@@ -8,21 +8,25 @@ import { agency, owner, portal } from '../../src/test/resources/com/premierdarkc
 import { fakeLoyalty } from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/loyalty-fixture.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const cleanup = [], t = { after: fn => cleanup.push(fn) }, output = process.env.LUMINA_UI_EVIDENCE;
-const invoiceId = randomUUID(), paymentId = randomUUID(), secondId = randomUUID();
+const invoiceId = randomUUID(), paymentId = randomUUID(), secondId = randomUUID(), branchInvoiceId=randomUUID();
 let browser;
 try {
   const payment = { id: paymentId, invoiceId, amountMinor: 499, paidOn: '2026-11-13', method: 'TRANSFER', reference: 'TRANSFERENCIA-001', invoiceDescription: 'Contenido mensual · noviembre', reversed: false };
   const invoice = { id: invoiceId, description: payment.invoiceDescription, amountMinor: 5000, paidMinor: 499, remainingMinor: 4501, dueOn: '2026-11-30', status: 'PARTIAL' };
+  const walletBilling={balanceMinor:661,overdueMinor:500,nextCut:{invoiceId:secondId,invoiceCount:1,remainingMinor:500,dueOn:'2026-11-01'}};
   let native;
   const account = (id, offset = 0) => ({
     business: { id, name: native.businesses.get(id)?.name }, today: '2026-11-14', offset,
-    summary: { balanceMinor: 10001, overdueMinor: 5500, nextDueOn: '2026-11-30', invoiceCount: 2 },
-    invoices: [invoice, { ...invoice, id: secondId, description: 'Identidad visual · trabajo acordado', amountMinor: 5500, paidMinor: 0, remainingMinor: 5500, dueOn: '2026-11-01', status: 'OVERDUE' }],
+    summary: { balanceMinor: 5162, overdueMinor: 500, nextDueOn: '2026-11-01', invoiceCount: 3 },
+    walletBilling,
+    invoices: [invoice, { ...invoice, id: secondId, description: 'Wallet de octubre', amountMinor: 500, paidMinor: 0, remainingMinor: 500, dueOn: '2026-11-01', status: 'OVERDUE',walletDue:true },
+      { ...invoice,id:branchInvoiceId,description:'Alta de sucursal',amountMinor:161,paidMinor:0,remainingMinor:161,dueOn:'2026-12-15',status:'OPEN',walletDue:true }],
     payments: [payment], paymentCount: 1,
     membership: { branchMonthlyMinor: 998, nextChargeOn: '2027-01-01', plan: { name: 'Wallet mensual', feeMinor: 499, intervalMonths: 1, recurring: true, walletAgreement: { ownerName: 'Responsable de prueba' } } },
   });
   const receipt = id => ({ business: account(id).business, today: '2026-11-14', payment, invoice });
   native = await fakeLoyalty(t, null, {
+    collections: tenants=>tenants.map(tenant=>({tenant,currency:'USD',today:'2026-11-14',walletBilling})),
     account: (company, url) => account(company.id, Number(url.searchParams.get('offset') || 0)),
     receipt: company => ({ body: receipt(company.id) }),
     administration: async call => {
@@ -46,7 +50,7 @@ try {
     const accountPath = role === 'agency' ? base : '/billing';
     for (const width of [320, 390, 1024, 1440]) {
       await page.setViewportSize({ width, height: 1000 });
-      for (const [name, path] of [...(role === 'agency' ? [['directory', '/businesses']] : []), ['overview', accountPath], ['invoices', accountPath + '?view=charges'], ['payments', accountPath + '?view=payments'], ['receipt', accountPath + '/payments/' + paymentId]]) {
+      for (const [name, path] of [...(role === 'agency' ? [['directory', '/businesses'],['collections','/businesses/wallet-collections']] : []), ['overview', accountPath], ['invoices', accountPath + '?view=charges'], ['payments', accountPath + '?view=payments'], ['receipt', accountPath + '/payments/' + paymentId]]) {
         const response = await page.goto(world.origin + path); assert.equal(response.status(), 200); await fit();
         if (output && [390, 1440].includes(width)) await page.screenshot({ path: resolve(output, `${role}-${name}-${width}.png`), fullPage: true });
         if (role === 'owner') assert.equal(await page.locator('form[action*="/admin/"]').count(), 0);
@@ -71,6 +75,14 @@ try {
       const businessRow = page.locator('.business-directory-row');
       assert.equal(await businessRow.getByRole('link', { name: 'Equipo y permisos', exact: true }).getAttribute('href'), base + '/team');
       assert.equal(await businessRow.getByRole('link', { name: 'Cobros de Wallet', exact: true }).getAttribute('href'), base + '?view=wallet');
+      await page.getByRole('link',{name:'Cobros pendientes de Wallet',exact:true}).click();
+      await page.getByRole('link',{name:/^Vencidos 1$/}).click();
+      assert.match(await page.locator('.collection-rows').innerText(),/6,61 pendientes/);
+      await page.getByRole('link',{name:'Revisar cobro'}).click();
+      const settle=page.locator('.billing-charge').filter({hasText:'Registrar pago de'});
+      await settle.locator('summary').click();
+      assert.equal(await settle.getByLabel('Pago completo de Wallet (USD)').inputValue(),'5.00');
+      assert.equal(await settle.locator('[name=confirm]').isChecked(),false);
       await page.goto(world.origin + base + '?view=charges');
       const form = page.locator('.billing-action').first().locator('form');
       await page.locator('.billing-action').first().locator('summary').click();

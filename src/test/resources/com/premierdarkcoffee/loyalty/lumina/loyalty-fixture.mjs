@@ -55,6 +55,10 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
     }
     if(req.headers.authorization==='Bearer '+platformToken && path.startsWith('/api/platform/')) {
       calls.push({path,method:req.method,role:'PLATFORM'});
+      if(configuration.collections && path==='/api/platform/wallet-collections' && req.method==='GET'){
+        const tenants=new URL(req.url,'http://127.0.0.1').searchParams.getAll('tenant');
+        return json(res,200,{rows:await configuration.collections(tenants)});
+      }
       if(configuration.outlook&&path.endsWith('/wallet-outlook')&&req.method==='GET')return json(res,200,configuration.outlook(path.split('/').at(-2),new URL(req.url,'http://127.0.0.1').searchParams.get('cut')));
       if(configuration.firstPurchases&&path==='/api/platform/wallet-first-purchases'&&req.method==='POST'){
         let body='';for await(const chunk of req)body+=chunk;

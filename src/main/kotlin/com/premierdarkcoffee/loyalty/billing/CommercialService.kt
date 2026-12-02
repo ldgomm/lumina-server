@@ -368,24 +368,44 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
         }
         obj("business" to business, "payment" to record, "invoice" to bill,"allocations" to allocations,"today" to date.toString())
     }
-    private fun walletBilling(c: Connection, tenant: String, date: LocalDate): JsonObject {
-        val cut = c.one("""
-            WITH cuts AS (
-                SELECT due_on, min(id::text) AS invoice_id, count(*) AS invoice_count,
-                       sum(amount_minor-paid_minor) AS remaining
-                FROM billing_invoices
-                WHERE tenant_id=? AND wallet_due AND voided_at IS NULL AND amount_minor>paid_minor
-                GROUP BY due_on
+    /** The collection list and the individual payment form use the same posted balances. */
+    private fun walletBalances(c: Connection, tenants: List<String>, day: LocalDate? = null): List<JsonObject> {
+        val placeholders = tenants.joinToString(",") { "?" }
+        return c.rows("""
+            WITH businesses AS (
+                SELECT t.id, t.currency,
+                       coalesce(?::date, timezone(t.timezone, ?::timestamptz)::date) AS today
+                FROM tenants t WHERE t.id IN ($placeholders)
+            ), cuts AS (
+                SELECT b.id AS tenant, b.today, i.due_on, min(i.id) AS invoice_id,
+                       count(*) AS invoice_count, sum(i.amount_minor-i.paid_minor) AS remaining
+                FROM businesses b JOIN billing_invoices i ON i.tenant_id=b.id
+                WHERE i.wallet_due AND i.voided_at IS NULL AND i.amount_minor>i.paid_minor
+                GROUP BY b.id,b.today,i.due_on
+            ), balances AS (
+                SELECT cuts.*, sum(remaining) OVER (PARTITION BY tenant) AS balance,
+                       sum(remaining) FILTER (WHERE due_on<today) OVER (PARTITION BY tenant) AS overdue,
+                       row_number() OVER (PARTITION BY tenant ORDER BY due_on) AS cut_rank
+                FROM cuts
             )
-            SELECT cuts.*, sum(remaining) OVER () AS balance,
-                   coalesce(sum(remaining) FILTER (WHERE due_on<?) OVER (),0) AS overdue
-            FROM cuts ORDER BY due_on LIMIT 1
-        """, tenant, Date.valueOf(date)) { rs ->
-            obj("balanceMinor" to rs.getLong("balance"), "overdueMinor" to rs.getLong("overdue"),
-                "nextCut" to obj("invoiceId" to rs.getString("invoice_id"), "invoiceCount" to rs.getLong("invoice_count"),
-                    "dueOn" to rs.getDate("due_on").toString(), "remainingMinor" to rs.getLong("remaining")))
+            SELECT b.id,b.currency,b.today,s.invoice_id,s.invoice_count,s.due_on,s.remaining,
+                   coalesce(s.balance,0) AS balance,coalesce(s.overdue,0) AS overdue
+            FROM businesses b LEFT JOIN balances s ON s.tenant=b.id AND s.cut_rank=1
+            ORDER BY b.id
+        """, day?.toString(), clock.instant().toString(), *tenants.toTypedArray()) { rs ->
+            val cut = rs.getDate("due_on")?.let { due ->
+                obj("invoiceId" to rs.getString("invoice_id"), "invoiceCount" to rs.getLong("invoice_count"),
+                    "dueOn" to due.toString(), "remainingMinor" to rs.getLong("remaining"))
+            }
+            obj("tenant" to rs.getString("id"), "today" to rs.getDate("today").toString(), "currency" to rs.getString("currency"),
+                "walletBilling" to obj("balanceMinor" to rs.getLong("balance"), "overdueMinor" to rs.getLong("overdue"), "nextCut" to cut))
         }
-        return cut ?: obj("balanceMinor" to 0, "overdueMinor" to 0, "nextCut" to null)
+    }
+
+    fun walletCollections(tenants: List<String>): JsonObject = db.tx { c ->
+        c.exec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        need(tenants.size in 1..50, "INVALID_PAGE", "Revisa el grupo de negocios.")
+        obj("rows" to walletBalances(c, tenants.map(::uuid).distinct()))
     }
     fun ownerAccount(s: Staff, offset: Int = 0): JsonObject { s.owner(); return account(s.tenant, s.id, offset) }
     fun account(tenant: String, staffId: String? = null, offset: Int = 0): JsonObject = db.tx { c ->
@@ -403,7 +423,7 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
             obj("id" to it.getString("id"), "title" to it.getString("title"), "body" to it.getString("body"), "severity" to it.getString("severity"), "read" to (it.getTimestamp("read_at") != null), "createdAt" to it.instant("created_at"))
         }
         obj("business" to business, "today" to date.toString(), "access" to effective(c, tenant, access, date), "summary" to summary,
-            "walletBilling" to walletBilling(c, tenant, date),
+            "walletBilling" to walletBalances(c, listOf(tenant), date).single().getValue("walletBilling"),
             "branchCount" to c.one("SELECT count(*) FROM branches WHERE tenant_id=?",tenant){it.getInt(1)},
             "nextWalletChargeOn" to nextWallet, "nextBranchCharge" to addition?.summary(),
             "membership" to p?.let { obj("version" to it.second, "plan" to json.encodeToJsonElement(it.first), "coveredUntil" to coveredUntil(it,date), "nextChargeOn" to (if(usesCalendar) nextWallet else it.third), "nextDueOn" to (if(usesCalendar) nextWallet?.withDayOfMonth(15) else it.third.plusDays(it.first.dueDays.toLong())), "branchMonthlyMinor" to if(it.first.walletAgreement!=null)Math.multiplyExact(it.first.feeMinor,c.one("SELECT count(*) FROM branches WHERE tenant_id=?",tenant){r->r.getLong(1)}!!)else null) },

@@ -299,6 +299,16 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     requireThat(Array.isArray(result.rows),'No se pudo comprobar la actividad de Wallet.',503);
     return result.rows;
   }
+  async function collectionBalances(actor, tenants) {
+    const before=current(actor);
+    requireThat(before.kind==='AGENCY',message,403);
+    const query=new URLSearchParams(tenants.map(id=>['tenant',id]));
+    const result=await remote('/api/platform/wallet-collections?'+query,{token:configured()});
+    requireThat(current(actor).revision===before.revision,message,403);
+    requireThat(Array.isArray(result?.rows) && result.rows.every(row=>row && tenants.includes(row.tenant)) &&
+      new Set(result.rows.map(row=>row.tenant)).size===result.rows.length,'No pudimos verificar los saldos de Wallet.',502);
+    return result.rows;
+  }
   async function controlRemote(tenant,action,options={}) {
     requireThat(isId(tenant)&&['access','account','payments','receipt','charges','reverse','void','wallet-calendar'].includes(action),'Acción inválida.');
     const suffix=action==='receipt'?'/payments/'+options.id:action==='reverse'?'/payments/'+options.id+'/reverse':action==='void'?'/charges/'+options.id+'/void':'/'+action;
@@ -354,7 +364,7 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     requireThat(isId(id) && isId(owner.loyalty_tenant),'Pago no encontrado.',404);
     return readWalletBilling(actor,{id:owner.company_id,loyalty_tenant:owner.loyalty_tenant},'/payments/'+id,{ownerCredential:true});
   }
-  return {outlook,chargePayments,firstPurchases,controlRemote,administration,teamAdministration,statusAccount,account,receipt,subscription,prepareActivation,ensureCompany,summary,proxy,asset,artwork,repair,validate:async actor=>{
+  return {outlook,chargePayments,collectionBalances,firstPurchases,controlRemote,administration,teamAdministration,statusAccount,account,receipt,subscription,prepareActivation,ensureCompany,summary,proxy,asset,artwork,repair,validate:async actor=>{
     const {data}=await validated(actor);
     requireThat(!data.walletAccess||data.walletAccess.effectiveState==='ACTIVE','Wallet está suspendida. Revisa Mi cuenta y pagos para reactivarla.',423);
     return data;

@@ -41,6 +41,39 @@ async function signIn(w){
 const state=w=>w.db.get("SELECT status FROM company_services WHERE company_id=? AND service='WALLET'",w.id)?.status||'INACTIVE';
 const count=(w,table)=>w.db.get('SELECT count(*) n FROM '+table).n;
 
+test('cobros pendientes integra la cuenta de agencia y protege las consultas incompletas',async t=>{
+ let report=[],requested=[];
+ const w=await world(t,{collections:ids=>{requested=ids;return report;}});
+ const tenant=w.native.business.id;
+ w.db.run('UPDATE companies SET loyalty_tenant=? WHERE id=?',tenant,w.id);
+ const staff=await colleague(w,w.client,{name:'Cajera',document:documentFor('cobros-agencia'),'WALLET.VIEW':'yes'});
+ const route='/businesses/wallet-collections',state={balanceMinor:661,overdueMinor:500,
+   nextCut:{invoiceId:randomUUID(),invoiceCount:1,dueOn:'2026-12-15',remainingMinor:500}};
+ report=[{tenant,currency:'USD',today:'2027-01-22',walletBilling:state}];
+ assert.match((await w.admin.get('/businesses')).body,/href="\/businesses\/wallet-collections"/);
+ const start=w.native.calls.length,before=[count(w,'wallet_access'),count(w,'audit')];
+ const due=await w.admin.get(route+'?view=overdue&q=Comercio');assert.equal(due.status,200,due.body);
+ assert.deepEqual(requested,[tenant]);assert.match(due.body,/Venció el 15 dic/);assert.match(due.body,/6,61/);assert.match(due.body,/5,00/);
+ assert.ok(due.body.includes('/admin/businesses/'+w.id+'?view=wallet'));assert.doesNotMatch(due.body,/<form[^>]+action="[^"]*\/payment\?/);
+ assert.deepEqual(w.native.calls.slice(start).map(c=>[c.method,c.path]),[['GET','/api/platform/wallet-collections']]);
+ assert.deepEqual([count(w,'wallet_access'),count(w,'audit')],before);
+ assert.equal((await w.client.get(route)).status,403);assert.equal((await staff.session.get(route)).status,403);
+ assert.equal((await w.admin.post(route)).status,405);assert.equal((await w.session().get(route)).status,303);
+ assert.equal((await w.admin.get(route+'?company='+w.id,{headers:{'x-lumina-company':randomUUID()}})).status,400);
+ assert.equal((await w.admin.get(route+'?view=overdue&company='+randomUUID())).body.includes('6,61'),false);
+ report.push({...report[0],tenant:randomUUID()});
+ const unverified=await w.admin.get(route+'?view=unverified');assert.equal(unverified.status,200);assert.match(unverified.body,/Saldo por confirmar/);assert.doesNotMatch(unverified.body,/6,61/);
+ report.pop();
+ w.native.beforeRequest(({path})=>{if(path==='/api/platform/wallet-collections'){
+   w.native.beforeRequest(null);w.db.run('UPDATE companies SET loyalty_tenant=? WHERE id=?',randomUUID(),w.id);
+ }});
+ const moved=await w.admin.get(route);assert.match(moved.body,/un negocio con saldo por confirmar/);assert.doesNotMatch(moved.body,/6,61/);
+ w.native.beforeRequest(({path})=>{if(path==='/api/platform/wallet-collections'){
+   w.native.beforeRequest(null);w.db.run("UPDATE accounts SET revision=revision+1 WHERE kind='AGENCY'");
+ }});
+ assert.equal((await w.admin.get(route)).status,403);
+});
+
 async function reviewedStop(w,id){
  const page=await w.client.get('/plans/wallet');
  assert.equal(page.status,200);

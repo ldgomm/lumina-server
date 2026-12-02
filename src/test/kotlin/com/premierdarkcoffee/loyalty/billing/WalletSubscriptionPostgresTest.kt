@@ -66,6 +66,56 @@ class WalletSubscriptionPostgresTest {
         db.tx{it.exec("UPDATE branches SET created_at=? WHERE tenant_id=? AND id=?",Timestamp.from(time.instant()),f.tenant,result.str("id"))}
         return result.str("id")
     }
+    @Test fun `agency collections use all posted Wallet dues and the local day of each business`() = testApplication {
+        val west=fixture(); val east=fixture(); val clear=fixture()
+        time.value=Instant.parse("2027-02-16T03:30:00Z") // Still February 15 in continental Ecuador.
+        db.tx { it.exec("UPDATE tenants SET timezone='UTC' WHERE id=?",east.tenant) }
+        fun bill(f: Fixture, amount: Long, due: String, wallet: Boolean=true): String {
+            val invoice=id()
+            db.tx { c->c.exec("""INSERT INTO billing_invoices(tenant_id,id,description,amount_minor,currency,due_on,wallet_due,created_at)
+                VALUES(?,?,'Cargo de prueba',?,'USD',?::date,?,?)""",f.tenant,invoice,amount,due,wallet,Timestamp.from(time.instant())) }
+            return invoice
+        }
+        val carry=bill(west,500,"2027-01-15");val feb=bill(west,161,"2027-02-15")
+        bill(east,500,"2027-02-15");bill(clear,900,"2026-12-15",wallet=false)
+        val voided=bill(clear,500,"2027-01-15")
+        service.commercial.void(clear.tenant,voided,Correction("Cargo de prueba duplicado"),id())
+        fun pay(invoice: String,amount: Long) = service.commercial.pay(west.tenant,RecordPayment(invoice,amount,id(),"CASH","2027-02-15"),id())
+        pay(carry,100)
+        val secret="platform-token-for-tests-32-characters"
+        application { loyaltyRoutes(service,secret,"http://localhost") }
+        val path="/api/platform/wallet-collections"
+        val url=path+"?tenant="+listOf(west.tenant,east.tenant,clear.tenant,west.tenant,id()).joinToString("&tenant=")
+        assertEquals(HttpStatusCode.Unauthorized,client.get(url).status)
+        assertEquals(HttpStatusCode.Unauthorized,client.get(url){bearerAuth(west.token)}.status)
+        assertEquals(HttpStatusCode.BadRequest,client.get(path){bearerAuth(secret)}.status)
+        assertFailsWith<Problem>{service.commercial.walletCollections(List(51){west.tenant})}
+        suspend fun balances(): Map<String,JsonObject> {
+            val response=client.get(url){bearerAuth(secret)}
+            assertEquals(HttpStatusCode.OK,response.status)
+            val rows=json.parseToJsonElement(response.bodyAsText()).jsonObject.getValue("rows").jsonArray
+            assertEquals(3,rows.size)
+            return rows.map { it.jsonObject }.associateBy { it.str("tenant") }
+        }
+        fun snapshot()=db.tx { c->listOf("billing_invoices","billing_payments","audit_events","staff_tokens").map { table->
+            c.one("SELECT count(*) FROM $table WHERE tenant_id=?",west.tenant){it.getLong(1)}
+        }}
+        val before=snapshot()
+        val result=balances();assertEquals(before,snapshot())
+        assertEquals("2027-02-15",result.getValue(west.tenant).str("today"))
+        assertEquals("2027-02-16",result.getValue(east.tenant).str("today"))
+        fun ledger(result: Map<String,JsonObject>,f: Fixture)=result.getValue(f.tenant).getValue("walletBilling").jsonObject
+        val first=ledger(result,west);assertEquals("561",first.str("balanceMinor"));assertEquals("400",first.str("overdueMinor"))
+        assertEquals(carry,first.getValue("nextCut").jsonObject.str("invoiceId"))
+        assertEquals(first,service.commercial.ownerAccount(west.staff).getValue("walletBilling"))
+        assertEquals("500",ledger(result,east).str("overdueMinor"));assertEquals(JsonNull,ledger(result,clear)["nextCut"])
+        pay(carry,400)
+        val dueToday=ledger(balances(),west);assertEquals("0",dueToday.str("overdueMinor"))
+        assertEquals(feb,dueToday.getValue("nextCut").jsonObject.str("invoiceId"))
+        val last=pay(feb,161);assertEquals(JsonNull,ledger(balances(),west)["nextCut"])
+        service.commercial.reverse(west.tenant,last.str("id"),Correction("Revisar la transferencia"),id())
+        assertEquals(dueToday,ledger(balances(),west))
+    }
     @Test fun `branch opening quote and closing reconcile monthly and annual through payment and retry`() {
         for((months,unit,prorated) in listOf(Triple(1,500L,161L),Triple(12,5000L,4712L))) {
             time.value=Instant.parse("2027-01-01T15:00:00Z");val f=fixture()

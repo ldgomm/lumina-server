@@ -1,5 +1,7 @@
 import { accountOutlook, planComparison, pricedContracts, walletCutPeriod } from '../memberships/cut-outlook.mjs';
 import { agencyCut, followUp, recordContact } from '../businesses/follow-up.mjs';
+import { agencyCollections } from '../businesses/wallet-collections.mjs';
+import { collectionListPage } from '../presentation/pages/wallet-collections.mjs';
 import { chargePaymentsPage, chargePaymentsUrl, walletCutPage } from '../presentation/pages/wallet-cut-page.mjs';
 import { agencyOutlookPage, followUpPage } from '../presentation/pages/agency-follow-up.mjs';
 import { planComparisonPanel } from '../presentation/pages/plan-comparison.mjs';
@@ -825,6 +827,16 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         requireAgency(actor);
         await recordContact(db,wallets,actor,data);
         return redirect(res,'/businesses/follow-up?'+new URLSearchParams({view:data.kind,q:String(data.q||'').slice(0,100),page:/^\d{1,5}$/.test(data.page)?data.page:'0'})+'#case-'+(data.kind==='courtesy'?data.case_id:data.company));
+      }
+      if(path==='/businesses/wallet-collections'){
+        requireAgency(actor);
+        requireThat(method==='GET','Esta consulta es de solo lectura.',405);
+        const scopes=[...target.searchParams.getAll('company'),req.headers['x-lumina-company']].filter(Boolean);
+        requireThat(scopes.every(id=>isId(id) && id===scopes[0]),'Elige un solo negocio para consultar.',400);
+        const info=await agencyCollections(db,wallets,actor,target.searchParams,scopes[0]);
+        const fresh=getSession(db,cookie);
+        requireThat(fresh?.kind==='AGENCY' && fresh.id===actor.id && fresh.revision===actor.revision,'La sesión de la agencia cambió.',403);
+        return render({title:'Cobros pendientes de Wallet',body:collectionListPage(info)});
       }
       if(path==='/businesses/wallet-outlook'||path==='/businesses/follow-up'){
         requireAgency(actor);

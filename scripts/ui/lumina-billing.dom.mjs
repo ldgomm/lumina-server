@@ -7,6 +7,7 @@ import { page } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lum
 import { controlPage } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/business-control-pages.mjs';
 import { receiptPage, accountPage } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/billing-account-pages.mjs';
 import { chargePaymentsPage, walletCutBills, walletCutPage } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/wallet-cut-page.mjs';
+import { collectionListPage } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/wallet-collections.mjs';
 const { JSDOM, VirtualConsole } = createRequire(import.meta.url)(process.env.LOYALTY_TEST_JSDOM || 'jsdom');
 const errors = [], windows = [], actor = { kind: 'AGENCY', csrf: 'fictional', name: 'Prueba' };
 const company = { id: randomUUID(), name: 'Negocio ficticio', phone: '0990000000' }, invoiceId = randomUUID(), paymentId = randomUUID();
@@ -119,6 +120,26 @@ try {
   assert.equal(history.querySelector('.wallet-cut-charges a').search,'?charge='+invoiceId);
   assert.match(history.querySelector('.wallet-cut-charges li').textContent,/1,61Abono revertido.*6,61/);
   assert.deepEqual([...history.querySelectorAll('.closing-totals dd')].map(el=>el.textContent.match(/[\d,]+/)[0]),['1,61','0,00','0,00']);
+  const data={q:'Taller & Sol',view:'overdue',company:company.id,page:0,size:20,total:21,
+    counts:{open:24,overdue:21,today:1,upcoming:2,unverified:1},totals:[{currency:'USD',balance:1161,overdue:661}],
+    rows:[{id:company.id,name:'Taller <Sol>',state:'overdue',due:'2027-01-15',balance:1161,overdue:661,first:500,currency:'USD'}]};
+  const collections=dom(collectionListPage(data)).document.querySelector('.wallet-collection-list');
+  const filter=collections.querySelector('[aria-current="page"]');
+  assert.equal(filter.textContent.trim(),'Vencidos 21');
+  assert.equal(filter.href.includes('view=overdue'),true);
+  assert.equal(collections.querySelector('form').method,'get');
+  assert.equal(collections.querySelector('[name=q]').value,data.q);
+  assert.equal(collections.querySelector('li h3').textContent,'Taller <Sol>');
+  assert.equal(collections.querySelector('li a').getAttribute('href'),base+'?view=wallet');
+  assert.deepEqual([...collections.querySelectorAll('dd')].map(el=>el.textContent.match(/[\d,]+/)[0]),['11,61','6,61']);
+  for(const link of collections.querySelectorAll('nav a, [role=status] a')){
+    assert.equal(new URL(link.href).searchParams.get('q'),data.q);
+    assert.equal(new URL(link.href).searchParams.get('company'),company.id);
+  }
+  assert.equal(new URL(collections.querySelector('.workday-paging a').href).searchParams.get('page'),'1');
+  const unavailable=dom(collectionListPage({...data,view:'unverified',rows:[{...data.rows[0],state:'unverified'}],totals:[]})).document;
+  assert.equal(unavailable.querySelector('.collection-rows a').pathname,base);
+  assert.equal(unavailable.querySelector('.collection-totals'),null);
   assert.deepEqual(errors, []);
   console.log('LUMINA_BILLING_DOM_PASS: state consequences, native validation, retained retry, explicit print, owner statement navigation and invoice detail');
 } finally { for (const window of windows) window.close(); }

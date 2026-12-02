@@ -60,6 +60,10 @@ fun Route.commercialRoutes(service: LoyaltyService, platformToken: String) {
             val input=call.body<WalletBusinessList>()
             call.respond(io { commercial.firstPurchaseStates(input) })
         }
+        get("/wallet-collections") {
+            val tenants = call.request.queryParameters.getAll("tenant").orEmpty()
+            call.respond(io { commercial.walletCollections(tenants) })
+        }
         get("/tenants") { call.respond(io { commercial.businesses(call.request.queryParameters["q"] ?: "", call.offset()) }) }
                 get("/tenant-suggestions") { call.respond(io { service.businessSuggestions(call.request.queryParameters["q"] ?: "") }) }
         get("/business-categories") { call.respond(BusinessCategories.options()) }

@@ -101,6 +101,18 @@
 .outlook-line { border-inline-start: 3px solid #a5bdda; margin: .6rem 0 1rem; padding-inline-start: .8rem; }
 .follow-up-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
 .follow-up-row p { margin: 0; }
+.collection-totals { display: flex; flex-wrap: wrap; gap: 1rem 3rem; margin-block: 1.25rem; padding: 1rem 1.25rem; background: #edf3fa; border-radius: 12px; }
+.collection-totals dt { color: #3e536b; }
+.collection-totals dd { margin: .25rem 0 0; font-size: 1.5rem; font-weight: 700; color: #132944; }
+.collection-rows { list-style: none; margin: 0; padding: 0; }
+.collection-rows li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; padding-block: 1rem; border-top: 1px solid #d9e3ef; overflow-wrap: anywhere; }
+.collection-rows h3, .collection-rows p { margin: .25rem 0; }
+.collection-action { display: grid; justify-items: end; gap: .4rem; }
+@media (max-width: 620px) {
+  .collection-rows li { align-items: stretch; flex-direction: column; }
+  .collection-action { justify-items: start; }
+  .wallet-collection-list .workday-tabs a { flex: 1 1 8rem; }
+}
 @media(max-width:620px) { .plan-compare-columns { grid-template-columns: 1fr; } }
 
 .plan-rates{margin-block:1.1rem}.plan-rates ul{display:flex;flex-wrap:wrap;gap:.4rem 1.5rem;list-style:none;margin:.3rem 0;padding:0}.plan-rates li{font-weight:650}
