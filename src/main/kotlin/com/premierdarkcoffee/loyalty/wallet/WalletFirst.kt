@@ -15,6 +15,7 @@ import com.premierdarkcoffee.loyalty.fidelity.LoyaltyService
 import com.premierdarkcoffee.loyalty.fidelity.StaffOperation
 import com.premierdarkcoffee.loyalty.fidelity.requireActivePromotion
 import com.premierdarkcoffee.loyalty.marketing.CustomerPreferences
+import com.premierdarkcoffee.loyalty.marketing.receiptWalletReward
 import com.premierdarkcoffee.loyalty.marketing.requireCounterReward
 import com.premierdarkcoffee.loyalty.marketing.writePreferences
 import com.premierdarkcoffee.loyalty.shared.Problem
@@ -108,7 +109,8 @@ fun LoyaltyService.redeemAtCounter(staff: Staff, input: CounterRedemption, key: 
         changed(c, staff.tenant, input.memberId)
         audit(c, staff.tenant, staff.id, "COUNTER_CONSUME_VERIFIED", redemption)
         obj("id" to redemption, "receipt" to redemption, "status" to "CONSUMED", "name" to reward.getValue("name"), "cost" to cost,
-            "programId" to program, "branchId" to input.branchId, "recordedAt" to clock.instant())
+            "programId" to program, "branchId" to input.branchId, "recordedAt" to clock.instant(),
+            "walletReward" to receiptWalletReward(c, Member(staff.tenant, input.memberId)))
     } }
 }
 

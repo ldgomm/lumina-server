@@ -361,18 +361,60 @@ function focusCounterReview(review) {
     heading.tabIndex = -1;
     heading.focus();
 }
-function counterReceipt(title, body) {
+async function lookupCounterCard(member) {
+    const fresh = await api('/api/staff/members/lookup', {cardCode:member.cardCode});
+    if (fresh.member?.id !== member.id) throw new Error('No pudimos confirmar la tarjeta de este cliente.');
+    return fresh;
+}
+function receiptRewardSummary(reward, currency) {
+    if (!reward || !Number.isSafeInteger(reward.goal) || reward.goal <= 0 ||
+        typeof reward.available !== 'string' || !/^\d{1,19}$/.test(reward.available) ||
+        !['POINTS','STAMPS','CASHBACK'].includes(reward.kind)) return '';
+    const available = BigInt(reward.available), goal = BigInt(reward.goal), ready = available >= goal;
+    const units = value => rewardUnits(value, reward.kind, currency);
+    const remaining = goal - available;
+    const detail = ready ? `Saldo: ${units(available)} · Canje: ${units(goal)}` :
+        `${remaining === 1n && reward.kind !== 'CASHBACK' ? 'Falta' : 'Faltan'} ${units(remaining)} para canjear.`;
+    const model = walletPromotionDisplay(reward.kind, reward.goal, reward.walletProgressMode);
+    return `<section class="receipt-reward${ready ? ' is-ready' : ''}" aria-labelledby="receiptRewardTitle">
+        <h3 id="receiptRewardTitle">${ready ? 'Premio disponible al emitir el recibo' : 'Próximo premio al emitir el recibo'}</h3>
+        <strong>${esc(reward.name)}</strong>
+        ${walletProgressGraphic(model.type, ready ? reward.goal : Number(available), reward.goal, reward.name)}
+        <p>${esc(detail)}</p>${ready && reward.requiresPurchase ? '<p>Se aplica a una compra con productos elegibles.</p>' : ''}</section>`;
+}
+function counterReceipt(title, body, reward, openCard) {
     const found = document.querySelector('#found'); if (!found) return;
+    const member = state.member?.member, session = state.token, merchant = state.data;
     state.member = null; counterStep(3);
     const area = found.parentElement; area.querySelector('.lookup-panel').hidden = true; area.querySelector('.counter-legacy').hidden = true;
-    found.innerHTML = `<section class="panel counter-receipt" tabindex="-1"><span class="receipt-check" aria-hidden="true">✓</span><div class="eyebrow">Operación registrada</div><h2>${esc(title)}</h2>${body}<button type="button" id="nextCustomer">Atender al siguiente cliente</button></section>`;
+    found.innerHTML = `<section class="panel counter-receipt" tabindex="-1"><span class="receipt-check" aria-hidden="true">✓</span><div class="eyebrow">Operación registrada</div><h2>${esc(title)}</h2>${body}${receiptRewardSummary(reward, merchant.business.currency)}
+        <div class="receipt-actions"><button type="button" id="nextCustomer">Atender al siguiente cliente</button>
+        ${openCard && member?.cardCode ? '<button type="button" class="quiet" id="receiptCard">Ver tarjeta y premios</button>' : ''}</div>
+        <p class="receipt-feedback" role="status"></p></section>`;
+    const receipt = found.firstElementChild, card = receipt.querySelector('#receiptCard');
+    card?.addEventListener('click', async () => {
+        if (card.disabled) return;
+        const current = () => receipt.isConnected && state.token === session && state.data === merchant;
+        const feedback = receipt.querySelector('.receipt-feedback');
+        card.disabled = true; feedback.textContent = 'Consultando el saldo actual…';
+        try {
+            const fresh = await lookupCounterCard(member);
+            if (current()) openCard(fresh);
+        } catch (issue) {
+            if (current()) {
+                feedback.textContent = 'La operación está registrada. ' + (issue.message || 'Vuelve a consultar la tarjeta.');
+                card.disabled = false; card.focus();
+            }
+        }
+    });
     action('nextCustomer', () => { renderSales(); document.querySelector(found.dataset.fromCamera === 'true' ? '#scanWallet' : '#value')?.focus(); });
-    found.firstElementChild.focus();
+    receipt.focus();
 }
 function rewardUnits(value, kind, currency) {
-    if (kind === 'CASHBACK') return Math.trunc(value / 100) + '.' + String(value % 100).padStart(2, '0') + ' ' + currency;
+    const count = BigInt(value);
+    if (kind === 'CASHBACK') return count / 100n + '.' + String(count % 100n).padStart(2, '0') + ' ' + currency;
     const unit = kind === 'STAMPS' ? 'sello' : kind === 'POINTS' ? 'punto' : 'unidad';
-    return value + ' ' + (value === 1 ? unit : unit === 'unidad' ? 'unidades' : unit + 's');
+    return count + ' ' + (count === 1n ? unit : unit === 'unidad' ? 'unidades' : unit + 's');
 }
 function canPrepareCounterReward(reward) {
     const {role, permissions} = state.data;
@@ -527,12 +569,12 @@ function renderSales() {
         if (!content.isConnected || !lookupForm.isConnected || session !== state.token) return;
         showCustomer(m, lookupForm);
     }, counterLookupReady);
-    function showCustomer(m, lookupForm, restorePurchase) {
+    function showCustomer(m, lookupForm, restorePurchase, selectedBranch = d.branchId) {
         state.member = m; counterStep(2); content.querySelector('.lookup-panel').hidden = true; legacy.hidden = true;
         const availableRewards = counterRewards(m).map(item => item.reward).filter(reward => !reward.benefit);
         const found = content.querySelector('#found');
         found.dataset.fromCamera = String(lookupForm.dataset.fromCamera === 'true');
-        found.innerHTML = `<section class="panel customer-counter"><div class="counter-customer-heading"><div><span class="eyebrow">Cliente en caja</span><h2>${esc(m.member.name)}</h2></div><button type="button" class="quiet" id="changeCustomer">Cambiar cliente</button></div>${d.walletAccess?.effectiveState && d.walletAccess.effectiveState !== 'ACTIVE' ? '' : counterRewardSummary(m,d.business)}${m.balances.length ? `<details class="counter-wallet-balances"><summary>Ver saldos por promoción</summary><ul>${m.balances.map(b => `<li>${esc(b.name)} · ${esc(rewardUnits(b.available, b.kind, d.business.currency))}</li>`).join('')}</ul></details>` : '<p>Su primera compra empieza aquí.</p>'}${d.role === 'OWNER' ? '<div class="wallet-recovery-callout"><div><strong>Apple y Google Wallet</strong><p>¿No se actualiza o cambió de teléfono?</p></div><button type="button" id="openWalletRecovery" aria-expanded="false" aria-controls="walletRecoveryPanel">Actualizar o recuperar esta tarjeta</button></div><section id="walletRecoveryPanel" class="wallet-recovery-panel" aria-labelledby="walletRecoveryTitle" hidden><div class="counter-customer-heading"><h3 id="walletRecoveryTitle">Actualizar o recuperar esta tarjeta</h3><button type="button" class="quiet" id="closeWalletRecovery">Cerrar ayuda</button></div><p>1. Verifica al titular. 2. Genera el enlace. 3. El cliente abre el QR en su teléfono y guarda la misma tarjeta en Apple o Google Wallet.</p><p>Se conservan su tarjeta y sus saldos. No necesita borrarla ni registrarse de nuevo.</p><form id="restoreIssue" data-require-valid><label for="restoreReason">Qué necesita el cliente</label><select id="restoreReason" name="reason"><option value="CONNECTION_REPAIR">Su tarjeta no se actualiza</option><option value="DEVICE_CHANGE">Cambió o perdió el teléfono</option><option value="REMOVED_CARD">Borró la tarjeta</option></select><label class="check"><input name="identityVerified" type="checkbox" required>Verifiqué presencialmente la identidad del titular.</label><button>Generar QR de actualización o recuperación</button></form><div id="restoreResult" aria-live="polite"></div></section>' : ''}<div class="counter-modes" role="group" aria-label="Qué deseas hacer"><button type="button" data-counter-mode="purchase" aria-pressed="true">Registrar compra</button><button type="button" data-counter-mode="redemption" aria-pressed="false">Canjear un premio</button></div><div class="counter-operation"><section id="counterPurchase"><h3>Registrar compra</h3><form id="purchase" data-require-valid><label for="purchaseBranch">Sucursal</label><select id="purchaseBranch" name="branchId" required>${options(d.branches, d.branchId)}</select>${purchaseDescriptionField()}${field('receipt', 'N.º de comprobante', 'text', '', 'required maxlength="100"')}${purchaseAmountField('amount', 'Total pagado (' + esc(d.business.currency) + ')')}${purchasePromotionSelection()}<button>Revisar compra</button></form><div id="purchaseReview"></div></section><section id="counterRedemption" hidden><h3>Canjear un premio</h3><p>El cliente presenta su tarjeta y solicita el premio. No necesita abrir la web.</p><form id="counterChoose" data-require-valid><label for="rewardId">Premio</label><select id="rewardId" name="rewardId" required>${availableRewards.map(r => `<option value="${esc(r.id)}" ${(m.balances.find(b => b.programId === r.programId)?.available || 0) < r.cost ? 'disabled' : ''}>${esc(r.name)} · ${rewardCost(r, m.balances)}</option>`).join('')}</select><label for="counterBranch">Sucursal</label><select id="counterBranch" name="branchId" required>${options(d.branches, d.branchId)}</select><button ${availableRewards.some(r => (m.balances.find(b => b.programId === r.programId)?.available || 0) >= r.cost) ? '' : 'disabled'}>Revisar canje</button></form><div id="counterReview"></div></section></div></section>`;;
+        found.innerHTML = `<section class="panel customer-counter"><div class="counter-customer-heading"><div><span class="eyebrow">Cliente en caja</span><h2>${esc(m.member.name)}</h2></div><button type="button" class="quiet" id="changeCustomer">Cambiar cliente</button></div>${d.walletAccess?.effectiveState && d.walletAccess.effectiveState !== 'ACTIVE' ? '' : counterRewardSummary(m,d.business)}${m.balances.length ? `<details class="counter-wallet-balances"><summary>Ver saldos por promoción</summary><ul>${m.balances.map(b => `<li>${esc(b.name)} · ${esc(rewardUnits(b.available, b.kind, d.business.currency))}</li>`).join('')}</ul></details>` : '<p>Su primera compra empieza aquí.</p>'}${d.role === 'OWNER' ? '<div class="wallet-recovery-callout"><div><strong>Apple y Google Wallet</strong><p>¿No se actualiza o cambió de teléfono?</p></div><button type="button" id="openWalletRecovery" aria-expanded="false" aria-controls="walletRecoveryPanel">Actualizar o recuperar esta tarjeta</button></div><section id="walletRecoveryPanel" class="wallet-recovery-panel" aria-labelledby="walletRecoveryTitle" hidden><div class="counter-customer-heading"><h3 id="walletRecoveryTitle">Actualizar o recuperar esta tarjeta</h3><button type="button" class="quiet" id="closeWalletRecovery">Cerrar ayuda</button></div><p>1. Verifica al titular. 2. Genera el enlace. 3. El cliente abre el QR en su teléfono y guarda la misma tarjeta en Apple o Google Wallet.</p><p>Se conservan su tarjeta y sus saldos. No necesita borrarla ni registrarse de nuevo.</p><form id="restoreIssue" data-require-valid><label for="restoreReason">Qué necesita el cliente</label><select id="restoreReason" name="reason"><option value="CONNECTION_REPAIR">Su tarjeta no se actualiza</option><option value="DEVICE_CHANGE">Cambió o perdió el teléfono</option><option value="REMOVED_CARD">Borró la tarjeta</option></select><label class="check"><input name="identityVerified" type="checkbox" required>Verifiqué presencialmente la identidad del titular.</label><button>Generar QR de actualización o recuperación</button></form><div id="restoreResult" aria-live="polite"></div></section>' : ''}<div class="counter-modes" role="group" aria-label="Qué deseas hacer"><button type="button" data-counter-mode="purchase" aria-pressed="true">Registrar compra</button><button type="button" data-counter-mode="redemption" aria-pressed="false">Canjear un premio</button></div><div class="counter-operation"><section id="counterPurchase"><h3>Registrar compra</h3><form id="purchase" data-require-valid><label for="purchaseBranch">Sucursal</label><select id="purchaseBranch" name="branchId" required>${options(d.branches, selectedBranch)}</select>${purchaseDescriptionField()}${field('receipt', 'N.º de comprobante', 'text', '', 'required maxlength="100"')}${purchaseAmountField('amount', 'Total pagado (' + esc(d.business.currency) + ')')}${purchasePromotionSelection()}<button>Revisar compra</button></form><div id="purchaseReview"></div></section><section id="counterRedemption" hidden><h3>Canjear un premio</h3><p>El cliente presenta su tarjeta y solicita el premio. No necesita abrir la web.</p><form id="counterChoose" data-require-valid><label for="rewardId">Premio</label><select id="rewardId" name="rewardId" required>${availableRewards.map(r => `<option value="${esc(r.id)}" ${(m.balances.find(b => b.programId === r.programId)?.available || 0) < r.cost ? 'disabled' : ''}>${esc(r.name)} · ${rewardCost(r, m.balances)}</option>`).join('')}</select><label for="counterBranch">Sucursal</label><select id="counterBranch" name="branchId" required>${options(d.branches, selectedBranch)}</select><button ${availableRewards.some(r => (m.balances.find(b => b.programId === r.programId)?.available || 0) >= r.cost) ? '' : 'disabled'}>Revisar canje</button></form><div id="counterReview"></div></section></div></section>`;;
         const customerTitle = found.querySelector('.counter-customer-heading h2');
         customerTitle.tabIndex = -1; customerTitle.focus();
         const customerCard = found.querySelector('.customer-counter');
@@ -576,14 +618,19 @@ function renderSales() {
             if(!allowedPurchase||!allowedReward){const note=document.createElement('p');note.className='commercial-note';note.textContent=allowedPurchase?'Tu acceso permite registrar compras. Los premios y descuentos requieren otro usuario autorizado.':'Tu acceso permite entregar premios directos. Registrar compras o aplicar un descuento en una compra requiere otro usuario autorizado.';found.querySelector('.counter-modes').before(note);}
         }
         const purchaseForm = found.querySelector('#purchase');
+        purchaseForm.showReceipt = (title, body, result, branchId) =>
+            counterReceipt(title, body, result.walletReward, fresh => {
+                showCustomer(fresh, lookupForm, undefined, branchId);
+                const heading = found.querySelector('#counterWalletReward') || found.querySelector('.counter-customer-heading h2');
+                heading.tabIndex = -1; heading.focus();
+            });
         purchaseForm.refreshCustomer = async (source, restore) => {
             if (!source.isConnected || state.member !== m) return;
             const session = state.token;
             source.setAttribute('aria-busy', 'true'); customerCard.inert = true;
             try {
-                const fresh = await api('/api/staff/members/lookup', {cardCode:m.member.cardCode});
+                const fresh = await lookupCounterCard(m.member);
                 if (!source.isConnected || session !== state.token || state.member !== m) return;
-                if (fresh.member.id !== m.member.id) throw new Error('No pudimos confirmar la tarjeta de este cliente. Vuelve a intentarlo.');
                 showCustomer(fresh, lookupForm, restore);
             } finally { customerCard.inert = false; source.removeAttribute('aria-busy'); }
         };
@@ -605,7 +652,7 @@ function renderSales() {
                 if (ticket !== purchaseRevision || !f.isConnected) throw new Error('La compra cambió. Revisa el total otra vez.');
                 const r = await saveReviewedPurchase(f, payload);
                 if (!f.isConnected || state.member !== m) return;
-                counterReceipt(r.replayed ? 'Esta compra ya estaba registrada' : 'Compra registrada', `<p>${esc(m.member.name)} · ${(payload.amountMinor / 100).toFixed(2)} ${esc(d.business.currency)}</p>${purchaseReference(payload, r.purchaseId, r.description)}${purchaseEarningsReceipt(r.earned, payload.programIds)}<p>La actualización de Wallet se enviará automáticamente cuando esté habilitado.</p>`);
+                purchaseForm.showReceipt(r.replayed ? 'Esta compra ya estaba registrada' : 'Compra registrada', `<p>${esc(m.member.name)} · ${(payload.amountMinor / 100).toFixed(2)} ${esc(d.business.currency)}</p>${purchaseReference(payload, r.purchaseId, r.description)}${purchaseEarningsReceipt(r.earned, payload.programIds)}`, r, payload.branchId);
                 notice('Compra registrada una sola vez.');
             });
         });
@@ -637,7 +684,7 @@ function renderSales() {
                     throw issue;
                 }
                 if (!f.isConnected || state.member !== m) return;
-                counterReceipt(r.replayed ? 'Canje ya confirmado: no entregues otro premio' : 'Canje confirmado', `<p>${esc(r.name)} · ${esc(m.member.name)}</p><p>${r.replayed ? 'Este recibo corresponde a la entrega anterior. Comprueba si ya entregaste el premio.' : 'Ya puedes entregar el premio. El saldo se descontó una sola vez.'}</p><p class="small">Recibo único: ${esc(r.receipt)}</p>`);
+                purchaseForm.showReceipt(r.replayed ? 'Canje ya confirmado: no entregues otro premio' : 'Canje confirmado', `<p>${esc(r.name)} · ${esc(m.member.name)}</p><p>${r.replayed ? 'Este recibo corresponde a la entrega anterior. Comprueba si ya entregaste el premio.' : 'Ya puedes entregar el premio. El saldo se descontó una sola vez.'}</p><p class="small">Recibo único: ${esc(r.receipt)}</p>`, r, payload.branchId);
                 notice(r.replayed ? 'Recibo recuperado. No repitas la entrega.' : 'Canje confirmado.');
             });
         });;

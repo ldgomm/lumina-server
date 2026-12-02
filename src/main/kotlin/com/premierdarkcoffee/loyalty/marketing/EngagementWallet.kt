@@ -21,6 +21,7 @@ import com.premierdarkcoffee.loyalty.wallet.providers.walletLogo
 
 import kotlinx.serialization.json.*
 import java.sql.Connection
+import java.sql.ResultSet
 import java.sql.Timestamp
 import java.time.Instant
 import java.time.ZoneId
@@ -38,21 +39,37 @@ internal const val rewardProgressOrder = """
     CASE WHEN r.id=? AND r.program_id=? THEN 0 ELSE 1 END,
     CASE WHEN r.program_id=? THEN 0 ELSE 1 END, r.program_id,r.cost,r.id
 """
-fun walletEngagement(c:Connection,member:Member,at:Instant,canOperate:Boolean=true):JsonObject {
-    val design=walletDesign(c,member.tenant)
-    val (zone, currency) = c.one("SELECT timezone,currency FROM tenants WHERE id=?",member.tenant) {
-        ZoneId.of(it.getString(1)) to it.getString(2)
-    }!!
-    val preferences=c.one("SELECT birthday,marketing_consent FROM member_preferences WHERE tenant_id=? AND member_id=?",member.tenant,member.id){CustomerPreferences(it.getString(1),it.getBoolean(2))}?:CustomerPreferences()
-    val progress=c.rows("""
+private fun <T> orderedWalletRewards(c: Connection, member: Member, programId: String?, rewardId: String?, limit: Int, read: (ResultSet) -> T): List<T> =
+    c.rows("""
         SELECT r.id,r.name,r.cost,r.program_id,r.benefit,p.kind,coalesce(b.available,0) AS available,
                coalesce(v.config->>'walletProgressMode','AUTOMATIC') AS wallet_progress_mode
         FROM rewards r JOIN programs p ON p.tenant_id=r.tenant_id AND p.id=r.program_id
         JOIN program_versions v ON v.tenant_id=p.tenant_id AND v.program_id=p.id AND v.version=p.current_version
         LEFT JOIN balances b ON b.tenant_id=r.tenant_id AND b.program_id=r.program_id AND b.member_id=?
         WHERE r.tenant_id=? AND r.active AND p.id IN (SELECT id FROM customer_programs WHERE tenant_id=p.tenant_id)
-        ORDER BY $rewardProgressOrder LIMIT 20
-    """.trimIndent(),member.id,member.tenant,design.featuredRewardId,design.featuredProgramId,design.featuredProgramId){val available=it.getLong("available");val cost=it.getLong("cost");val remaining=maxOf(0,cost-available)
+        ORDER BY $rewardProgressOrder LIMIT ?
+    """.trimIndent(), member.id, member.tenant, rewardId, programId, programId, limit, read = read)
+
+/** Captured after the ledger entries, in the transaction that creates the receipt. */
+internal fun receiptWalletReward(c: Connection, member: Member): JsonObject? {
+    val preferred = c.one("SELECT config->>'featuredProgramId', config->>'featuredRewardId' FROM wallet_designs WHERE tenant_id=?", member.tenant) {
+        it.getString(1) to it.getString(2)
+    }
+    return orderedWalletRewards(c, member, preferred?.first, preferred?.second, 1) { row ->
+        obj("id" to row.getString("id"), "name" to row.getString("name"), "kind" to row.getString("kind"),
+            "goal" to row.getLong("cost"), "available" to row.getString("available"),
+            "walletProgressMode" to row.getString("wallet_progress_mode"), "requiresPurchase" to (row.getString("benefit") != null))
+    }.firstOrNull()
+}
+
+fun walletEngagement(c:Connection,member:Member,at:Instant,canOperate:Boolean=true):JsonObject {
+    val design=walletDesign(c,member.tenant)
+    val (zone, currency) = c.one("SELECT timezone,currency FROM tenants WHERE id=?",member.tenant) {
+        ZoneId.of(it.getString(1)) to it.getString(2)
+    }!!
+    val preferences=c.one("SELECT birthday,marketing_consent FROM member_preferences WHERE tenant_id=? AND member_id=?",member.tenant,member.id){CustomerPreferences(it.getString(1),it.getBoolean(2))}?:CustomerPreferences()
+    val progress=orderedWalletRewards(c, member, design.featuredProgramId, design.featuredRewardId, 20) {
+        val available=it.getLong("available");val cost=it.getLong("cost");val remaining=maxOf(0,cost-available)
         val message = when {
             !canOperate -> "Canjes pausados. Tu saldo se conserva."
             remaining == 0L -> "Ya puedes canjear: ${it.getString("name")}"

@@ -1,5 +1,6 @@
 package com.premierdarkcoffee.loyalty.fidelity
 
+import com.premierdarkcoffee.loyalty.marketing.receiptWalletReward
 import com.premierdarkcoffee.loyalty.marketing.rewardProgressOrder
 import com.premierdarkcoffee.loyalty.marketing.walletDesign
 import com.premierdarkcoffee.loyalty.access.Member
@@ -269,7 +270,8 @@ class LoyaltyService(val db: Database, internal val pepper: String, val clock: C
                 obj("programId" to program,"version" to version,"kind" to entry.getValue("kind"),"amount" to amount)
             }
             changed(c,s.tenant,input.memberId); audit(c,s.tenant,s.id,"PURCHASE",purchase)
-            obj("purchaseId" to purchase,"description" to normalized.description,"earned" to earned,"recordedAt" to at,"grossMinor" to calculation.gross,"discountMinor" to calculation.discount,"amountMinor" to calculation.net,"redemptionId" to redemption)
+            obj("purchaseId" to purchase,"description" to normalized.description,"earned" to earned,"recordedAt" to at,"grossMinor" to calculation.gross,"discountMinor" to calculation.discount,"amountMinor" to calculation.net,"redemptionId" to redemption,
+                "walletReward" to receiptWalletReward(c, Member(s.tenant, input.memberId)))
         } }
     }
     private fun programs(c: Connection, tenant: String, visibleOnly: Boolean = false) = c.rows("SELECT p.id,p.current_version,v.config::text FROM programs p JOIN program_versions v ON v.tenant_id=p.tenant_id AND v.program_id=p.id AND v.version=p.current_version WHERE p.tenant_id=? AND p.deleted_at IS NULL AND (NOT ? OR p.id IN (SELECT id FROM customer_programs WHERE tenant_id=?)) ORDER BY p.id",tenant,visibleOnly,tenant) { obj("id" to it.getString(1),"version" to it.getInt(2),"config" to json.parseToJsonElement(it.getString(3))) }

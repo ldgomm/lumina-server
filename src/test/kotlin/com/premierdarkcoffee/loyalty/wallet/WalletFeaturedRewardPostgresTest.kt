@@ -190,6 +190,40 @@ class WalletFeaturedRewardPostgresTest {
         service.editProgram(f.owner, f.program, ProgramChange(2, edited.copy(active = false)))
         assertTrue(cashier().isEmpty())
         assertTrue(wallet.materialize(f.member).snapshot.getValue("rewardProgress").jsonArray.isEmpty())
+        assertEquals(JsonNull, earn(f, 100).getValue("walletReward"))
+    }
+
+    @Test fun `sale and direct redemption receipts keep their own Wallet winner on replay`() {
+        val f = fixture()
+        val cash = service.newProgram(f.owner, Program("Saldo por volver", Kind.CASHBACK, cashbackBps = 500)).str("id")
+        val voucher = service.saveReward(f.owner, Reward(cash, "Vale de cinco", 500)).str("id")
+        val stampProgram = service.newProgram(f.owner, Program("Visitas", Kind.STAMPS, stampsPerPurchase = 6)).str("id")
+        val stampReward = service.saveReward(f.owner, Reward(stampProgram, "Siete visitas", 7)).str("id")
+        val purchase = Purchase(f.member.id, f.branch, id(), 14500, "USD", programIds = setOf(cash, stampProgram))
+        val saleKey = id()
+        val sale = service.purchase(f.owner, purchase, saleKey)
+        val initial = sale.getValue("walletReward").jsonObject
+        assertEquals(voucher, initial.str("id"))
+        assertEquals("725", initial.str("available"))
+        assertEquals(500L, initial.num("goal"))
+        assertEquals(voucher, wallet.materialize(f.member).snapshot.getValue("rewardProgress").jsonArray.first().jsonObject.str("id"))
+
+        val revision = service.card(f.member).getValue("member").jsonObject.num("revision")
+        val redeem = CounterRedemption(f.member.id, f.branch, voucher, revision, 1, true, true)
+        val redeemKey = id()
+        val after = service.redeemAtCounter(f.owner, redeem, redeemKey).getValue("walletReward").jsonObject
+        assertEquals(stampReward, after.str("id"))
+        assertEquals("6", after.str("available"))
+        assertEquals(7L, after.num("goal"))
+        assertEquals("AUTOMATIC", after.str("walletProgressMode"))
+        assertEquals(stampReward, wallet.materialize(f.member).snapshot.getValue("rewardProgress").jsonArray.first().jsonObject.str("id"))
+
+        service.saveReward(f.owner, Reward(stampProgram, "Otra meta", 12), stampReward, 1)
+        assertEquals(initial, service.purchase(f.owner, purchase, saleKey).getValue("walletReward"))
+        assertEquals(after, service.redeemAtCounter(f.owner, redeem, redeemKey).getValue("walletReward"))
+        assertEquals(1L, count(f, "purchases"))
+        assertEquals(1L, count(f, "redemptions"))
+        assertEquals(3L, count(f, "ledger"))
     }
     @Test fun `concurrent design choices keep exactly one winner and no transaction side effects`() {
         val f=fixture();val reward=extra(f);val executor=Executors.newFixedThreadPool(2);val barrier=CyclicBarrier(2)

@@ -217,7 +217,7 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
       return json(res,200,{purchaseId:uuid(),earned:[],description:data.description??null,recordedAt:new Date().toISOString(),amountMinor:data.amountMinor});
     }
     if (path==='/api/staff/counter-redemptions' && data.branchId===p.branchId && p.permissions.rewards) {
-      return json(res,200,{redemptionId:uuid(),name:'Premio de prueba',receipt:uuid(),replayed:false});
+      return json(res,200,{redemptionId:uuid(),name:'Premio de prueba',receipt:uuid(),replayed:false,walletReward:configuration.redemptionWalletReward});
     }
     return fail(res,403,'FORBIDDEN');
   });

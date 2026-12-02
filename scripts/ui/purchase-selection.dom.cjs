@@ -26,7 +26,11 @@ async function runEnv(detailed=false){
   }
   throw new Error('Unexpected request: '+url);
  };
- function result(p){return {purchaseId:'receipt',amountMinor:p.amountMinor,discountMinor:0,redemptionId:null,replayed:false,earned:p.programIds.map(id=>({programId:id,kind:programs.find(x=>x.id===id).config.kind,amount:id==='cash'?615:id==='points'?123:1}))};}
+ function result(p){
+  const walletReward=p.programIds.includes('cash') ? {name:'Vale de cinco',kind:'CASHBACK',goal:500,available:'725'} :
+   p.programIds.includes('visits') ? {name:'Séptimo café',kind:'STAMPS',goal:7,available:'6',walletProgressMode:'AUTOMATIC'} : null;
+  return {purchaseId:'receipt',amountMinor:p.amountMinor,discountMinor:0,redemptionId:null,replayed:false,walletReward,earned:p.programIds.map(id=>({programId:id,kind:programs.find(x=>x.id===id).config.kind,amount:id==='cash'?615:id==='points'?123:1}))};
+ }
  for(const name of ['app.js','engagement.js','experience.js']){const script=w.document.createElement('script');script.textContent=fs.readFileSync(path.join(web,name),'utf8');w.document.head.append(script);}
  const q=s=>w.document.querySelector(s);const all=s=>[...w.document.querySelectorAll(s)];
  const settle=async test=>{for(let i=0;i<150;i++){if(test())return;await new Promise(r=>setTimeout(r,5));}throw new Error('Timed out '+test+'; '+errors.join('; '));};
@@ -71,6 +75,14 @@ async function runEnv(detailed=false){
   e.submit('#purchase');assert.equal(e.calls.filter(c=>c.url==='/api/staff/purchases').length,1);
   e.hold();e.submit('#finishSimplePurchase');await e.settle(e.pending);e.release(false);await e.settle(()=>e.q('.counter-receipt'));
   assert.match(e.q('.counter-receipt').textContent,/Esta compra ya estaba registrada/);
+  assert.match(e.q('.receipt-reward.is-ready').textContent,/Vale de cinco/);
+  assert.match(e.q('.receipt-reward.is-ready').textContent,/7\.25 USD · Canje: 5\.00 USD/);
+  assert.equal(e.q('.receipt-reward progress').value,500);
+  const large=e.w.receiptRewardSummary({name:'Vale <especial>',kind:'CASHBACK',goal:500,available:'9223372036854775807',requiresPurchase:true},'USD');
+  assert.match(large,/92233720368547758\.07 USD/);assert.match(large,/productos elegibles/);assert.match(large,/Vale &lt;especial&gt;/);
+  assert.equal(e.w.receiptRewardSummary({name:'Premio',kind:'CASHBACK',goal:500,available:9007199254740992},'USD'),'');
+  const bar=e.w.receiptRewardSummary({name:'Siete cafés',kind:'STAMPS',goal:7,available:'6',walletProgressMode:'BAR'},'USD');
+  assert.match(bar,/<progress /);assert.match(bar,/Falta 1 sello/);
   assert.deepEqual(e.all('.counter-receipt .purchase-reference dd').map(n=>n.textContent),[detail,'TICKET-123','Centro']);
   assert.equal(e.q('.purchase-id').open,false);assert.equal(e.q('.purchase-id code').textContent,'receipt');
   const saves=e.calls.filter(c=>c.url==='/api/staff/purchases');assert.equal(saves.length,2);assert.ok(saves[0].key);assert.equal(saves[0].key,saves[1].key);assert.deepEqual(saves[0].payload,saves[1].payload);
@@ -106,10 +118,15 @@ async function runEnv(detailed=false){
   d.submit('#finishPurchase');await d.settle(()=>d.q('.counter-receipt'));assert.deepEqual(d.calls.at(-1).payload.programIds,[]);
   assert.equal(d.calls.at(-1).payload.amountMinor,575);assert.equal(d.calls.at(-1).payload.description,'Pedido para Ana');
   assert.deepEqual(d.all('.counter-receipt .purchase-reference dd').map(n=>n.textContent),['Pedido para Ana','1 × Café','PRODUCTS-1','Norte']);
+  d.q('#receiptCard').click();await d.settle(()=>d.q('#productPurchase'));
+  assert.equal(d.q('#checkoutBranch').value,'b');assert.equal(d.q('#counterBranch').value,'b');
+  assert.equal(d.q('#receipt').value,'');assert.equal(d.q('#description').value,'');
+  assert.equal(d.calls.filter(c=>c.url==='/api/staff/purchases').length,1);
   checks.push('Itemized flow: unchecked and visible choices, redraw preservation, branch invalidation, clear-all, empty selection on save');
   await d.lookup();assert.equal(d.q('#description').value,'');d.input('#receipt','ONE-STAMP');d.input('[data-name]','Café');d.input('[data-group-choice]','cafe','change');d.input('[data-price]','5');d.input('[name=program][value=visits]',true,'change');
   d.submit('#productPurchase');await d.settle(()=>d.q('#finishPurchase'));d.submit('#finishPurchase');await d.settle(()=>d.q('.counter-receipt'));
   assert.deepEqual(d.calls.at(-1).payload.programIds,['visits']);assert.match(d.q('.purchase-earning-receipt').textContent,/\+1 sello/);assert.doesNotMatch(d.q('.purchase-earning-receipt').textContent,/1 sellos|Cashback del 5%/);
+  assert.equal(d.all('.receipt-reward .marked').length,6);assert.match(d.q('.receipt-reward').textContent,/Falta 1 sello/);
   checks.push('Selected visit promotion produces a named single-stamp receipt without other promotions');
   assert.deepEqual(d.errors,[]);
  }finally{d.dom.window.close();}

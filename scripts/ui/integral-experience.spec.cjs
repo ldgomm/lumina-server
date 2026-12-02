@@ -26,7 +26,7 @@ const report={days:30,fromDate:'2026-10-11',throughDate:'2026-11-09',previousFro
     if(u.pathname.endsWith('/account'))return route.fulfill({json:account});
     if(u.pathname.endsWith('/metrics'))return route.fulfill({json:report});
     if(u.pathname==='/api/staff/purchases/quote')return route.fulfill({json:{grossMinor:body.amountMinor,amountMinor:body.amountMinor,discountMinor:0,currency:'USD',earningReview:'fiction-review',earnings:body.programIds.map(id=>({programId:id,name:staff.programs.find(p=>p.id===id).config.name,kind:id==='p'?'POINTS':'STAMPS',amount:id==='p'?15:0,eligiblePaidMinor:1500,minimumSpendMinor:2000,reason:id==='p'?'EARNED':'MINIMUM_SPEND'}))}});
-    if(u.pathname==='/api/staff/purchases'){if(failPurchase)return route.fulfill({status:409,json:{code:'EARNING_REVIEW_CHANGED',message:'Cambió la tarjeta o una condición. Revisa de nuevo antes de guardar; no se registró esta compra.'}});return route.fulfill({json:{purchaseId:'fiction-receipt',amountMinor:body.amountMinor,discountMinor:0,replayed:false,earned:[{programId:'p',kind:'POINTS',amount:15}]}});}
+    if(u.pathname==='/api/staff/purchases'){if(failPurchase)return route.fulfill({status:409,json:{code:'EARNING_REVIEW_CHANGED',message:'Cambió la tarjeta o una condición. Revisa de nuevo antes de guardar; no se registró esta compra.'}});return route.fulfill({json:{purchaseId:'fiction-receipt',walletReward:{name:'Canje de saldo',kind:'CASHBACK',available:'725',goal:500},amountMinor:body.amountMinor,discountMinor:0,replayed:false,earned:[{programId:'p',kind:'POINTS',amount:15}]}});}
     throw Error('Unexpected API '+u.pathname);
    }
    const name=u.pathname==='/'?'index.html':u.pathname.slice(1);if(!/^[\w.-]+$/.test(name)||!fs.existsSync(path.join(web,name)))return route.fulfill({status:404});
@@ -77,8 +77,17 @@ const report={days:30,fromDate:'2026-10-11',throughDate:'2026-11-09',previousFro
    await page.locator('#finishSimplePurchase button:not([type])').click();await page.locator('.counter-receipt').waitFor();
    assert.ok((await page.locator('.counter-receipt .purchase-reference').textContent()).includes(title));
    assert.equal(calls.filter(c=>c.url==='/api/staff/purchases').at(-1).body.description,title);
+   const receiptReward=page.locator('.counter-receipt .receipt-reward');
+   assert.match(await receiptReward.innerText(),/Premio disponible al emitir el recibo/);
+   assert.match(await receiptReward.innerText(),/7\.25 USD · Canje: 5\.00 USD/);
+   assert.ok(await page.getByRole('button',{name:'Ver tarjeta y premios'}).isVisible());
+   await fit();
+   if(width===1440||width===390)await shot(width+'-recibo-caja','.counter-receipt');
    if(width===1440){
-    await page.locator('#nextCustomer').click();await page.locator('#value').fill('FAKE-QR');await page.locator('#lookup button:not([type])').click();await page.locator('#purchase').waitFor();
+    const savedCount=calls.filter(c=>c.url==='/api/staff/purchases').length;
+    await page.getByRole('button',{name:'Ver tarjeta y premios'}).click();await page.locator('#purchase').waitFor();
+    assert.deepEqual(calls.filter(c=>c.url==='/api/staff/members/lookup').at(-1).body,{cardCode:'FAKE-QR'});
+    assert.equal(calls.filter(c=>c.url==='/api/staff/purchases').length,savedCount);
     assert.equal(await note.inputValue(),'');await note.fill('Pedido para la mesa 4');
     await page.getByRole('button',{name:'Detallar productos',exact:true}).click();
     assert.equal(await note.inputValue(),'Pedido para la mesa 4');await page.locator('#productPurchase [name=receipt]').fill('FICTICIO-002');

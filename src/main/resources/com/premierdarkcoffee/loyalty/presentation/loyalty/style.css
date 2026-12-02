@@ -662,6 +662,19 @@ input[data-money]{appearance:textfield;-moz-appearance:textfield}input[data-mone
 .counter-wallet-reward { display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between }
 .counter-wallet-reward>div>span { font-size:.84rem;font-weight:700;color:#425575 }
 .counter-wallet-reward.is-ready>div>span { color:#185c45 }
+.counter-receipt .receipt-reward {
+    margin:18px 0; padding:16px 18px; text-align:left; overflow-wrap:anywhere;
+    border:1px solid #d6dfeb; border-radius:12px; background:#f4f7fa; color:#152b48;
+}
+.counter-receipt .receipt-reward.is-ready { background:#edf7f1; border-color:#a2cbb5 }
+.receipt-reward h3 { margin:0 0 4px; font-size:.88rem }
+.receipt-reward>strong { display:block; font-size:1.15rem }
+.receipt-reward progress { display:block; margin:10px 0; width:100%; accent-color:#285783 }
+.receipt-reward.is-ready progress { accent-color:#21654c }
+.receipt-reward p { margin:6px 0 0 }
+.receipt-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin-top:18px }
+.receipt-actions button { flex:1 1 190px; min-width:0 }
+.receipt-feedback:empty { margin:0 }
 #counterPriorityAction { width:auto;min-height:44px;flex:none;background:#16654f;color:white;margin:0;padding:10px 16px }
 .counter-customer-heading h2:focus { outline:none }
 .counter-customer-heading h2:focus-visible { outline:2px solid #53739b;outline-offset:3px }

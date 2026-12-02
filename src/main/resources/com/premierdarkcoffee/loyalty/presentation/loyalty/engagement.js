@@ -229,7 +229,7 @@
                     if (ticket !== revision) throw new Error('La compra cambió. Revisa el total otra vez.');
                     const result = await withUpdatedDiscount(saveReviewedPurchase(node, payload), node);
                     if (!node.isConnected || state.member !== member) return;
-                    counterReceipt(result.replayed ? 'Esta compra ya estaba registrada' : 'Compra guardada', `<p>${esc(member.member.name)}</p><p>Total: <strong>${money(result.amountMinor)}</strong> · Descuento: ${money(result.discountMinor)}</p>${purchaseReference(payload, result.purchaseId, result.description)}${purchaseEarningsReceipt(result.earned, payload.programIds)}<p>${result.redemptionId ? 'El premio quedó canjeado en el mismo comprobante. No lo entregues otra vez.' : 'La tarjeta se actualizará con esta compra.'}</p>`); notice('Comprobante guardado.');
+                    old.showReceipt(result.replayed ? 'Esta compra ya estaba registrada' : 'Compra guardada', `<p>${esc(member.member.name)}</p><p>Total: <strong>${money(result.amountMinor)}</strong> · Descuento: ${money(result.discountMinor)}</p>${purchaseReference(payload, result.purchaseId, result.description)}${purchaseEarningsReceipt(result.earned, payload.programIds)}${result.redemptionId ? '<p>El premio quedó canjeado en el mismo comprobante. No lo entregues otra vez.</p>' : ''}`, result, payload.branchId); notice('Comprobante guardado.');
                 });
             });
         };
