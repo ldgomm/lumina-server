@@ -163,7 +163,8 @@ function ownerWallet(account, options) {
     const enabled = options.trial?.enabled ?? (account.access?.walletSubscriptionState === 'TRIAL');
     const scheduled=options.walletStatus?.scheduledName;
     const plan=scheduledTrialPlan(options.contracts||[],options.trial?.endsBefore);
-    const continuation=scheduled?esc(scheduled)+' empieza automáticamente el '+esc(trialDate(options.walletStatus.scheduledOn))+'.':'Puedes confirmar hoy el plan que empezará después de la prueba.';
+    const continuation=scheduled?esc(scheduled)+' empieza automáticamente el '+esc(trialDate(options.walletStatus.scheduledOn))+'.'+
+      (enabled?'':' Las tarjetas volverán a activarse ese día.'):options.trial?.used?'Si termina tu prueba sin un plan, Wallet quedará en pausa.':'Puedes confirmar hoy el plan que empezará después de la prueba.';
     return card('Wallet', `<p><strong>Primer mes de Wallet gratis.</strong></p><p>${enabled ? 'Tu prueba está activa.' : options.trial?.used ? 'La prueba está en pausa.' : 'Puedes activarla cuando quieras.'} ${options.trial?.lastDay?'Último día gratuito: '+esc(trialDate(options.trial.lastDay))+'. ':''}${continuation}</p>${firstChargePreview(plan,account)}${action(scheduled?'Ver mi plan programado':enabled ? 'Gestionar mi prueba' : 'Ver la prueba gratuita')}`);
   }
   const walletContracts = (options.contracts || []).filter(c => !c.cancelled_at && (c.consent_on || c.rolling_wallet || (c.accepted_on || '')>=paidFrom) && walletLine(c));

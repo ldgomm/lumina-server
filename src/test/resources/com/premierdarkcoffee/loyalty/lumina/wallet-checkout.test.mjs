@@ -51,6 +51,110 @@ async function reviewedStop(w,id){
  return {schedule:id,intent:field('intent'),until:field('until'),confirm:'yes'};
 }
 
+async function reviewedPause(w) {
+  const page=await w.client.get('/plans/wallet');
+  assert.equal(page.status,200);
+  const html=page.body.match(/<form\b[^>]*class="wallet-trial-pause"[^>]*>[\s\S]*?<\/form>/)?.[0];
+  assert.ok(html,'la prueba activa ofrece una pausa revisable');
+  return Object.fromEntries([...html.matchAll(/type="hidden" name="([^"]+)" value="([^"]*)"/g)]
+    .filter(([,name])=>name!=='_csrf').map(([,name,value])=>[name,value]));
+}
+
+test('la pausa revisada exige elegir y protege el plan confirmado entre dos pestañas',async t=>{
+  const w=await world(t,{},'2026-12-10T16:00:00Z',false),path='/plans/wallet/choice';
+  assert.equal((await w.client.post(path,{choice:'start'})).status,303);
+  const empty=await reviewedPause(w);
+  assert.equal(empty.continuation,'none');
+  const first=await selection(w,[standardIds[0]],{start_when:'AFTER_TRIAL'});
+  assert.equal((await w.client.post(first.path+'/accept',first.data)).status,303);
+  const monthly=await reviewedPause(w);
+  for(const [data,expected] of [[empty,409],[{choice:'stop'},409],[monthly,400],[{...monthly,continuation:'cancel',_csrf:'wrong'},403]]){
+    assert.equal((await w.client.post(path,data)).status,expected);
+  }
+  assert.equal(trialChoice(w.db,w.id).enabled,true);
+  assert.equal((await w.client.post('/plans/wallet/stop',await reviewedStop(w,monthly.schedule))).status,303);
+  const annual=await selection(w,[standardIds[1]],{start_when:'AFTER_TRIAL'});
+  assert.equal((await w.client.post(annual.path+'/accept',annual.data)).status,303);
+  const current=await reviewedPause(w);
+  assert.notEqual(current.schedule,monthly.schedule);
+  assert.equal((await w.client.post(path,{...monthly,revision:current.revision,continuation:'cancel'})).status,409);
+  assert.equal((await w.client.post(path,{...current,continuation:'none'})).status,409);
+  assert.equal(w.db.get('SELECT ends_before FROM wallet_schedules WHERE id=?',current.schedule).ends_before,null);
+  assert.equal(trialChoice(w.db,w.id).enabled,true);
+});
+
+test('la pausa revisada permite conservar el plan, volver durante la prueba y reactivarse a la fecha aceptada',async t=>{
+  const w=await world(t,{},'2026-12-10T16:00:00Z',false),path='/plans/wallet/choice';
+  const offer=await plan(w,{name:'Lealtad',price:'5'});
+  const signed=await selection(w,[offer],{start_when:'AFTER_TRIAL'});
+  assert.equal((await w.client.post(signed.path+'/accept',signed.data)).status,303);
+  const keep={...await reviewedPause(w),continuation:'keep'};
+  for(let i=0;i<2;i++)assert.equal((await w.client.post(path,keep)).status,303);
+  const paused=await membershipState(w);
+  assert.equal(paused.key,'TRIAL_PAUSED');assert.match(paused.note,/volverán a activarse automáticamente.*11 de enero de 2027.*Lealtad/);
+  assert.match((await w.client.get('/billing')).body,/Las tarjetas volverán a activarse ese día/);
+  assert.equal((await w.client.get('/wallet')).location,'/plans/wallet');
+  assert.equal(w.db.get('SELECT ends_before FROM wallet_schedules WHERE id=?',keep.schedule).ends_before,null);
+  assert.equal((await w.client.post(path,{...keep,continuation:'cancel'})).status,409);
+  assert.equal((await w.client.post(path,{choice:'start'})).status,303);
+  assert.equal((await w.client.post(path,keep)).status,409);
+  assert.equal(trialChoice(w.db,w.id).lastDay,'2027-01-10');
+  assert.equal((await w.client.post(path,{...await reviewedPause(w),continuation:'keep'})).status,303);
+  t.mock.timers.setTime(Date.parse('2027-01-10T16:00:00Z'));await signIn(w);
+  const last=JSON.parse((await w.client.get('/plans/wallet/state')).body);
+  assert.match(last.description,/Prueba en pausa/);assert.match(last.subscription.note,/Hoy es el último día.*activarse automáticamente/);
+  assert.match(last.reminder.description,/Lealtad.*11 de enero de 2027.*volverán a activarse/);assert.equal(last.reminder.href,'/plans/wallet');
+  t.mock.timers.setTime(Date.parse('2027-01-11T05:00:00Z'));advanceCalendar(w.db);await signIn(w);
+  assert.equal((await membershipState(w)).key,'ACTIVE');assert.equal(count(w,'contracts'),1);
+});
+
+test('la pausa revisada cancela el paquete completo en una sola transacción con reintento de envío y sin días facturables',async t=>{
+  const w=await world(t,{},'2026-12-10T16:00:00Z',false),path='/plans/wallet/choice';
+  assert.equal((await w.client.post('/services/activate',{service:'WEB'})).status,303);
+  const bundle=await plan(w,{name:'Wallet con contenido',VIDEO:'2',price:'30',wallet_gift:'yes'});
+  const selectionPage=await selection(w,[bundle],{start_when:'AFTER_TRIAL'});
+  assert.equal((await w.client.post(selectionPage.path+'/accept',selectionPage.data)).status,303);
+  const cancel={...await reviewedPause(w),continuation:'cancel'};
+  const rev=()=>w.db.get('SELECT revision,sent FROM wallet_calendar_sync WHERE company_id=?',w.id);
+  const scheduling=()=>w.db.get('SELECT starts_on,ends_before FROM wallet_schedules WHERE id=?',cancel.schedule);
+  const original=rev();
+  w.db.run("CREATE TRIGGER failed_pause BEFORE UPDATE OF status ON company_services WHEN NEW.service='WALLET' AND NEW.status='SETUP' BEGIN SELECT RAISE(ABORT,'Interrupción simulada'); END");
+  assert.equal((await w.client.post(path,cancel)).status,500);
+  w.db.run('DROP TRIGGER failed_pause');
+  assert.equal(trialChoice(w.db,w.id).enabled,true);assert.deepEqual(rev(),original);assert.equal(scheduling().ends_before,null);
+  w.native.registrationUnavailable(true);
+  assert.equal((await w.client.post(path,cancel)).status,303);
+  const pending=rev();assert.ok(pending.revision>pending.sent);
+  const snapshot=calendarSnapshot(w.db,w.id);
+  assert.equal(snapshot.trialActive,false);assert.equal(snapshot.trialEndsBefore,'2027-01-11');
+  assert.equal(snapshot.entries.length,1);assert.equal(snapshot.entries[0].startsOn,snapshot.entries[0].endsBefore);
+  assert.match((await w.client.get('/plans/wallet')).body,/Estamos enviando la pausa/);
+  w.native.registrationUnavailable(false);
+  assert.equal((await w.client.post(path,cancel)).status,303);assert.equal(rev().revision,pending.revision);assert.equal(rev().sent,pending.revision);
+  assert.equal(w.db.get("SELECT count(*) n FROM audit WHERE action='RENOVACIÓN_DETENIDA'").n,1);
+  assert.equal(w.db.get("SELECT count(*) n FROM audit WHERE action='PRUEBA_DESACTIVADA'").n,1);
+  assert.equal(trialChoice(w.db,w.id).lastDay,'2027-01-10');
+  assert.match((await w.client.get(selectionPage.path)).body,/Importe a pagar por esta programación <strong>[^<]*0,00/);
+  t.mock.timers.setTime(Date.parse('2027-02-01T05:00:00Z'));advanceCalendar(w.db);advanceCalendar(w.db);
+  assert.equal(w.db.get('SELECT count(*) n FROM contracts WHERE cancelled_at IS NULL').n,0);
+  assert.equal(w.db.get('SELECT applied FROM scheduled_services WHERE contract_id=?',cancel.schedule).applied,0);
+  const service=key=>w.db.get('SELECT status FROM company_services WHERE company_id=? AND service=?',w.id,key)?.status;
+  assert.equal(service('WEB'),'ACTIVE');assert.notEqual(service('SOCIAL'),'ACTIVE');assert.notEqual(service('WALLET'),'ACTIVE');
+});
+
+test('la pausa revisada al pasar la medianoche de Ecuador conserva el período que ya comenzó',async t=>{
+  const w=await world(t,{},'2026-12-10T16:00:00Z',false);
+  const order=await selection(w,[standardIds[1]],{start_when:'AFTER_TRIAL'});
+  assert.equal((await w.client.post(order.path+'/accept',order.data)).status,303);
+  t.mock.timers.setTime(Date.parse('2027-01-11T04:59:59Z'));await signIn(w);
+  const review={...await reviewedPause(w),continuation:'cancel'};
+  t.mock.timers.setTime(Date.parse('2027-01-11T05:00:00Z'));
+  const response=await w.client.post('/plans/wallet/choice',review);
+  assert.equal(response.status,409);assert.match(response.body,/Ver mi suscripción/);
+  assert.equal(w.db.get('SELECT ends_before FROM wallet_schedules WHERE id=?',review.schedule).ends_before,null);
+  advanceCalendar(w.db);assert.equal((await membershipState(w)).key,'ACTIVE');
+});
+
 test('four reported routes lead to Wallet without redirect loops or provisioning',async t=>{
  const w=await world(t);await plan(w);
  for(const route of ['/plans','/plans/wallet','/wallet','/services']) {

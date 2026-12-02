@@ -89,6 +89,16 @@ window.addEventListener('pageshow', () => {
   for (const form of document.querySelectorAll('form[data-busy]')) restoreForm(form);
 });
 
+for(const form of document.querySelectorAll('form.wallet-trial-pause')){
+  const options=form.querySelectorAll('input[type="radio"]');
+  if(!options.length)continue;
+  const button=form.querySelector('button[type="submit"]');
+  const update=()=>{if(!form.dataset.busy)button.disabled=!form.querySelector('input[type="radio"]:checked');};
+  form.addEventListener('change',update);
+  window.addEventListener('pageshow',update);
+  update();
+}
+
 // Drafts stay in the current page only; never persist customer details in storage.
 const draftForms = new Map();
 const draftSignature = form => JSON.stringify([...new FormData(form)].filter(([name]) =>

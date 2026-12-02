@@ -36,7 +36,7 @@ import { subscriptionPage, legalProfilePage } from '../presentation/pages/subscr
 import { openWalletOrders, walletPlanContext } from '../memberships/wallet-overview.mjs';
 import { walletCheckoutPage } from '../presentation/pages/wallet-checkout-pages.mjs';
 import { nativeConsent, confirmedBranchCount, inTrial, paidFrom, paidWallet, setChoice, standardFor, standardIds, trialChoice, trialDate, walletLine } from '../memberships/trial.mjs';
-import { advanceCalendar, scheduledTrialPlan, stopSchedule, syncCalendars, expiryAlerts } from '../memberships/calendar.mjs';
+import { advanceCalendar, pauseTrial, scheduledTrialPlan, stopReviewedSchedule, syncCalendars, expiryAlerts } from '../memberships/calendar.mjs';
 import { includesWallet, walletCheckout, validateWalletCheckout, confirmWalletCheckout } from '../memberships/wallet-checkout.mjs';
 import { canReadFidelityReport, centralPaths, managementSections, managementTitles } from '../wallet/management-policy.mjs';
 import { managementPage, managementFramePage, managementDocument } from '../presentation/pages/management-pages.mjs';
@@ -581,9 +581,12 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         catch(issue){if(!(issue instanceof Problem))throw issue;return render({title:'Revisa los datos',body:legalProfilePage(actor,data,issue.message)},issue.status);}
       }
       const showWalletPlans=(context=null,selectionError='',status=200)=>{
-        if((ownerWallet?ownerWallet.trial && (ownerWallet.key.startsWith('TRIAL_')||ownerWallet.key==='SYNCING'):inTrial(db,company?.id)))return render({title:'Mi suscripción de Wallet',body:walletCheckoutPage({actor,company,status:ownerWallet,trial:ownerWallet?.trial??trialChoice(db,company.id),plans:withEligibility(db,company.id,listPlans(db,false,company.id,{afterTrial:true}).filter(p=>p.term==='MONTHLY'&&walletLine(p)),walletRead?.account?.membership,{afterTrial:true}),
+        if((ownerWallet?ownerWallet.trial && (ownerWallet.key.startsWith('TRIAL_')||ownerWallet.key==='SYNCING'):inTrial(db,company?.id))){
+          const calendar=db.get('SELECT revision,sent FROM wallet_calendar_sync WHERE company_id=?',company.id);
+          return render({title:'Mi suscripción de Wallet',body:walletCheckoutPage({actor,company,status:ownerWallet,trial:ownerWallet?.trial??trialChoice(db,company.id),plans:withEligibility(db,company.id,listPlans(db,false,company.id,{afterTrial:true}).filter(p=>p.term==='MONTHLY'&&walletLine(p)),walletRead?.account?.membership,{afterTrial:true}),
           booked:contractsFor(db,company.id,{walletSince:localDay()}).filter(c=>c.starts_on>localDay()),orders:openWalletOrders(db,company.id),account:walletRead?.account,error:selectionError,
-          pending:Boolean(db.get('SELECT 1 FROM wallet_calendar_sync WHERE company_id=? AND sent<revision',company.id))})},status);
+          pending:!!calendar&&calendar.sent<calendar.revision,pauseRevision:calendar?.revision??0})},status);
+        }
         const {account}=context||{};
         const filter=['wallet','packages'].includes(target.searchParams.get('offers'))?target.searchParams.get('offers'):'all';
         const plans=withEligibility(db,company.id,listPlans(db,false,company?.id),account?.membership);
@@ -592,8 +595,12 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       };
       if(path.startsWith('/plans/wallet')) {
         requireOwner(actor);company=companyFor(db,actor);
+        const refreshOwner=()=>{
+          actor=getSession(db,cookie);
+          requireThat(actor?.kind==='OWNER'&&actor.company_id===company.id&&equal(actor.csrf,data._csrf),'Tu sesión cambió. Vuelve a ingresar.',403);
+        };
         if(path==='/plans/wallet/choice' && method==='POST'){
-          await commercialTurn(company.id,async()=>{
+          const review=await commercialTurn(company.id,async()=>{
             const {choice}=data;
             requireThat(['start','stop','later'].includes(choice),'Elige una opción.');
             if(choice==='start'){
@@ -605,11 +612,18 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
                 throw new Problem('Tu negocio ya tuvo una suscripción de Wallet. Revisa tu plan en Mi suscripción.',409);
               }
             }
-            actor=getSession(db,cookie);requireThat(actor?.kind==='OWNER'&&actor.company_id===company.id&&equal(actor.csrf,data._csrf),'Tu sesión cambió. Vuelve a ingresar.',403);
+            refreshOwner();
             requireOperating(db,company.id);
-            setChoice(db,actor,choice);
-            if(choice!=='later')await syncCalendars(db,wallets.controlRemote);
+            if(choice==='stop'){
+              try{pauseTrial(db,actor,data);}
+              catch(issue){
+                if(issue instanceof Problem && [400,409].includes(issue.status))return issue;
+                throw issue;
+              }
+            }else setChoice(db,actor,choice);
+            if(choice!=='later')await syncCalendars(db,wallets.controlRemote,company.id);
           });
+          if(review)return render({title:'Revisa la pausa de Wallet',body:card('Revisa la pausa de Wallet','<p>'+esc(review.message)+'</p>'+localLink('/plans/wallet#wallet-changes','Ver mi suscripción','btn'))},review.status);
           const syncing=db.get('SELECT 1 FROM wallet_calendar_sync WHERE company_id=? AND sent<revision',company.id);
           return redirect(res,data.choice==='later'?'/home':data.choice==='start'&&!syncing?'/wallet':'/plans/wallet');
         }
@@ -619,15 +633,15 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           if(!data.intent && !data.until)return redirect(res,'/plans/wallet?review=stop#wallet-changes');
           requireThat(['renewal','change'].includes(data.intent) && /^\d{4}-\d{2}-\d{2}$/.test(data.until||''),'Vuelve a revisar el período de tu plan.',400);
           try {
-            db.transaction(()=>{
-              if(stopSchedule(db,company.id,data.schedule,localDay(),{intent:data.intent,until:data.until}))
-                event(db,actor,company.id,'CONTRACT',data.schedule,'RENOVACIÓN_DETENIDA','Solicitud del dueño.');
+            await commercialTurn(company.id,async()=>{
+              refreshOwner();
+              db.transaction(()=>stopReviewedSchedule(db,actor,data.schedule,localDay(),{intent:data.intent,until:data.until}));
+              await syncCalendars(db,wallets.controlRemote,company.id);
             });
           } catch(issue) {
             if(!(issue instanceof Problem) || issue.status!==409)throw issue;
             return render({title:'Revisa las fechas de tu plan',body:card('El período de tu plan cambió','<p>Tu solicitud no modificó la suscripción. Consulta las nuevas fechas antes de decidir.</p>'+localLink('/plans/wallet#wallet-changes','Ver mi suscripción','btn'))},409);
           }
-          await syncCalendars(db,wallets.controlRemote);
           return redirect(res,'/plans/wallet');
         }
         if(path==='/plans/wallet/resume'&&method==='POST') {
@@ -675,7 +689,10 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         requireThat(['/plans/wallet','/plans/wallet/state'].includes(path),'Página no encontrada.',404);
         if(ownerWallet.trial && (ownerWallet.key.startsWith('TRIAL_')||ownerWallet.key==='SYNCING')){
           const trial=ownerWallet.trial;
-          if(path==='/plans/wallet/state')return json(res,200,{subscription:walletStatusView(ownerWallet),active:ownerWallet.canOpen,kind:'TRIAL',reminder:walletTrialReminder(trial,ownerWallet.today,ownerWallet.scheduledName),endsBefore:trial.endsBefore,description:trial.enabled?'Prueba gratuita hasta el '+trialDate(trial.lastDay):'Primer mes de Wallet gratis'});
+          if(path==='/plans/wallet/state'){
+            const description=trial.used?(trial.enabled?'Prueba gratuita hasta el ':'Prueba en pausa. Último día gratis, el ')+trialDate(trial.lastDay):'Primer mes de Wallet gratis';
+            return json(res,200,{subscription:walletStatusView(ownerWallet),active:ownerWallet.canOpen,kind:'TRIAL',reminder:walletTrialReminder(trial,ownerWallet.today,ownerWallet.scheduledName),endsBefore:trial.endsBefore,description});
+          }
           return showWalletPlans();
         }
         const context=await walletPlanContext(db,wallets,actor,company,walletRead,{showOutlook:path==='/plans/wallet'&&!actor.businessBlocked});

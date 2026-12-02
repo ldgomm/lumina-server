@@ -1,4 +1,4 @@
-import { paidFrom, paidWallet, trialChoice } from '../../memberships/trial.mjs';
+import { paidFrom, paidWallet, trialChoice, trialDate } from '../../memberships/trial.mjs';
 import { walletDues } from '../../memberships/wallet-balance.mjs';
 import { localDay } from '../../shared/domain.mjs';
 import { displayAmount } from './components.mjs';
@@ -51,8 +51,9 @@ export function walletPaymentReminder(account) {
 }
 
 export function walletTrialReminder(trial, day=localDay(), scheduledName=null) {
-  const title=trial?.enabled && trialDeadline(day,trial);
-  if (!title) return null;
-  return {type:'trial', title,
-    description:scheduledName?'Tu plan '+scheduledName+' empieza automáticamente después de la prueba.':'Puedes elegir un plan mensual o anual desde hoy. Wallet sigue gratis hasta el último día de la prueba.'};
+  const title=(trial?.enabled||scheduledName)&&trialDeadline(day,trial);
+  if(!title)return null;
+  if(scheduledName)return {type:'trial',title,description:'Tu plan '+scheduledName+' empieza automáticamente el '+trialDate(trial.endsBefore)+'.'+
+    (trial.enabled?'':' Las tarjetas volverán a activarse ese día.'),href:'/plans/wallet',action:'Ver mi plan programado'};
+  return {type:'trial',title,description:'Puedes elegir un plan mensual o anual desde hoy. Wallet sigue gratis hasta el último día de la prueba.',href:'/plans/wallet',action:'Ver mi prueba'};
 }

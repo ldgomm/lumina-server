@@ -186,6 +186,12 @@
 .wallet-flow .wallet-selection { padding-block: .45rem; }
 .wallet-flow .wallet-selection .btn { margin-top: .5rem; }
 .wallet-flow .wallet-choices { padding-block: .5rem; }
+.wallet-trial-pause fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.wallet-trial-pause legend { margin-bottom: .4rem; font-weight: 700; }
+.wallet-trial-pause .check { cursor: pointer; align-items: flex-start; gap: .7rem; margin-block: .45rem; padding: .75rem; border: 1px solid var(--wallet-line); border-radius: .65rem; }
+.wallet-trial-pause .check input { flex: none; margin-top: .2rem; }
+.wallet-trial-pause .check:has(input:checked) { border-color: var(--wallet-navy); background: #f0f5fa; }
+.wallet-trial-pause .check:focus-within { outline: 2px solid var(--wallet-navy); outline-offset: 2px; }
 .wallet-flow .wallet-tabs { display: flex; width: fit-content; max-width: 100%; border: 1px solid var(--wallet-line); border-radius: 12px; padding: 3px; margin: .9rem 0; background: #edf2f6; }
 .wallet-flow .wallet-tabs a { display: grid; place-content: center; text-align: center; padding: .55rem .8rem; min-height: 42px; color: #435971; border-radius: 8px; text-decoration: none; font-weight: 650; }
 .wallet-flow .wallet-tabs a:hover { background: #e0eaf4; color: var(--wallet-navy); }

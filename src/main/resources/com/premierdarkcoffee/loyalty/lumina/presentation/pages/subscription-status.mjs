@@ -32,10 +32,21 @@ export function walletStatusView(status) {
   }
   let action='Mi suscripción', href='/plans/wallet', note='';
   if(k==='TRIAL_AVAILABLE'){action='Probar Wallet gratis';note='El mes gratis empieza cuando activas Wallet.';}
-  if(k==='TRIAL_PAUSED')action='Ver mi prueba';
-  if(k==='TRIAL_ACTIVE')note='Puedes elegir hoy el plan que seguirá después de tu prueba.';
-  if(deadline){note=deadline+' Después puedes elegir un plan o dejar Wallet en pausa.';action='Ver mi prueba y precios';}
-  if(isTrial && status.scheduledOn){note='Tu plan está confirmado. Empezará automáticamente el '+trialDate(status.scheduledOn)+'.';action='Ver mi plan programado';}
+  if(k==='TRIAL_PAUSED'){
+    action='Ver mi prueba';
+    note='Puedes reanudar la prueba. Si termina sin un plan, Wallet seguirá en pausa.';
+  }
+  if(k==='TRIAL_ACTIVE')note='Al terminar la prueba, Wallet quedará en pausa si aún no has elegido un plan.';
+  if(isTrial && status.scheduledOn){
+    const date=trialDate(status.scheduledOn);
+    note=k==='TRIAL_PAUSED'?'Las tarjetas volverán a activarse automáticamente el '+date+' con '+(status.scheduledName||'tu plan')+'.':
+      'Tu plan está confirmado. Empezará automáticamente el '+date+'.';
+    action='Ver mi plan programado';
+  }
+  if(deadline){
+    note=deadline+' '+note;
+    if(!status.scheduledOn)action='Ver mi prueba y precios';
+  }
   if(k==='TRIAL_ENDED'||k==='ENDED'||k==='INACTIVE')action='Ver planes de Wallet';
   if(k==='SUSPENDED_DEBT'||k==='OVERDUE'||k==='PAYMENT_DUE'){
     action='Ver pago de Wallet';href='/billing?view=charges#pago-wallet';

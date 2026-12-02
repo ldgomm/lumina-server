@@ -1,10 +1,10 @@
 import { contentKind } from '../content/service-options.mjs';
-import { localDay, nextMonth, now, requireThat, uuid } from '../shared/domain.mjs';
+import { event, localDay, nextMonth, now, requireThat, uuid } from '../shared/domain.mjs';
 import { serviceArea } from './catalog.mjs';
 
 export const monthStart = date => date.slice(0,7)+'-01';
 export const nextCut = date => nextMonth(monthStart(date));
-import { afterTrialStart, dirtyCalendar as dirty, estimatedBranchCount, paidFrom, standardIds, trialChoice, walletLine } from './trial.mjs';
+import { afterTrialStart, dirtyCalendar as dirty, estimatedBranchCount, paidFrom, setChoice, standardIds, trialChoice, walletLine } from './trial.mjs';
 export {paidFrom,walletLine};
 export function periodEnd(start,months=1) {
   if(months!==12)return nextCut(start);
@@ -116,6 +116,46 @@ export function stopSchedule(db,company,schedule,day,review=null) {
   dirty(db,company);
   return true;
 }
+export function stopReviewedSchedule(db,actor,schedule,day,review) {
+  if(stopSchedule(db,actor.company_id,schedule,day,review)){
+    event(db,actor,actor.company_id,'CONTRACT',schedule,'RENOVACIÓN_DETENIDA','Solicitud del dueño.');
+  }
+}
+
+export function pauseTrial(db,actor,review) {
+  requireThat(actor.kind==='OWNER','Solo el dueño puede pausar la prueba.',403);
+  db.transaction(()=>{
+    const company=actor.company_id, day=localDay(), trial=trialChoice(db,company,day);
+    const changed='Revisa el estado actual de tu prueba y de tu plan antes de confirmar la pausa.';
+    requireThat(trial.available,changed,409);
+    const next=db.get(`SELECT id FROM wallet_schedules WHERE company_id=? AND consent_on IS NOT NULL
+      AND starts_on=? AND (ends_before IS NULL OR starts_on<ends_before)`,company,trial.endsBefore);
+    const {continuation,until,schedule,revision}=review;
+    const legacy=[continuation,until,schedule,revision].every(value=>value===undefined);
+    if(legacy){
+      requireThat(!next,changed,409);
+    }else{
+      requireThat(['keep','cancel','none'].includes(continuation),'Elige qué pasará con tu plan al pausar las tarjetas.');
+      requireThat(until===trial.endsBefore && /^\d+$/.test(revision||''),changed,409);
+      if(!trial.enabled && continuation==='cancel' && !next && schedule){
+        const done=db.get(`SELECT 1 FROM wallet_schedules s JOIN audit a ON a.company_id=s.company_id AND a.subject='CONTRACT'
+          AND a.subject_id=s.id AND a.action='RENOVACIÓN_DETENIDA' WHERE s.company_id=? AND s.id=? AND s.starts_on=? AND s.ends_before=s.starts_on`,company,schedule,until);
+        if(done)return;
+      }
+      requireThat(continuation==='none' ? !next&&!schedule : next&&next.id===schedule,changed,409);
+      if(!trial.enabled){
+        requireThat(continuation!=='cancel',changed,409);
+        return;
+      }
+      const current=db.get('SELECT revision FROM wallet_calendar_sync WHERE company_id=?',company);
+      requireThat(String(current?.revision??0)===revision,changed,409);
+      if(continuation==='cancel')stopReviewedSchedule(db,actor,schedule,day,{intent:'change',until});
+    }
+    // Both decisions commit together, before the new calendar is sent to Wallet.
+    setChoice({...db,transaction:work=>work()},actor,'stop');
+  });
+}
+
 export function queueServices(db,contract,day) {
   db.run('INSERT OR IGNORE INTO scheduled_services(contract_id,starts_on) VALUES(?,?)',contract,day);
 }

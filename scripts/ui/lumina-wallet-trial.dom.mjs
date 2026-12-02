@@ -177,6 +177,35 @@ try {
   const signed=await screen(booking.location);
   const currentLink=signed.querySelector('a[href="/plans/wallet#after-trial"]');
   assert.ok((await screen(currentLink.pathname)).getElementById(currentLink.hash.slice(1)));
+  const membership=await screen('/plans/wallet');
+  const pause=membership.querySelector('#wallet-changes form.wallet-trial-pause');
+  assert.equal(pause.closest('details').querySelector('summary').textContent,'Pausar mi prueba');
+  assert.match(pause.querySelector('legend').textContent,/Lealtad/);
+  const alternatives=[...pause.querySelectorAll('input[type="radio"]')];
+  assert.deepEqual(alternatives.map(input=>input.value),['keep','cancel']);
+  assert.ok(alternatives.every(input=>input.required && !input.checked && input.labels.length===1));
+  assert.equal(pause.checkValidity(),false);
+  const enhanced=new JSDOM(pause.outerHTML,{url:world.origin+'/plans/wallet',runScripts:'outside-only'});
+  cleanups.push(()=>enhanced.window.close());
+  enhanced.window.eval(readFileSync(new URL('../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/assets/lumina.js',import.meta.url),'utf8'));
+  const enhancedForm=enhanced.window.document.querySelector('form');
+  const submit=enhancedForm.querySelector('button');
+  assert.equal(submit.disabled,true);
+  enhancedForm.querySelector('label').click();
+  assert.equal(submit.disabled,false);
+  enhancedForm.reset();
+  enhanced.window.dispatchEvent(new enhanced.window.Event('pageshow'));
+  assert.equal(submit.disabled,true);
+  for(const option of alternatives){
+    option.labels[0].click();
+    assert.equal(pause.checkValidity(),true);
+    assert.equal(new membership.defaultView.FormData(pause).get('continuation'),option.value);
+  }
+  const decision=Object.fromEntries(new membership.defaultView.FormData(pause));
+  assert.equal((await client.post(pause.getAttribute('action'),decision)).status,303);
+  const after=await screen('/plans/wallet');
+  assert.match(after.querySelector('.wallet-hero h2').textContent,/prueba está en pausa/);
+  assert.match(after.getElementById('wallet-changes').textContent,/Aún no tienes un plan de pago programado/);
   console.log('LUMINA_WALLET_TRIAL_DOM_PASS');
 } finally {
   for(const cleanup of cleanups.reverse())await cleanup();
