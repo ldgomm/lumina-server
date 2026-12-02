@@ -148,7 +148,7 @@
         f.dataset.productsReady = 'true';
         const button = document.createElement('button'); button.type = 'button'; button.className = 'quiet'; button.textContent = 'Detallar productos'; f.prepend(button);
         button.onclick = () => checkout(f, state.member);
-        if (state.data.programs.some(p => p.config.productGroup || p.config.countUnits)) checkout(f, state.member);
+        if (state.data.programs.some(p => p.config.active && (p.config.productGroup || p.config.countUnits))) checkout(f, state.member);
     }
     function checkout(old, member, draft) {
         const previousAmount = old.elements.amount?.value || '';
@@ -210,7 +210,7 @@
                 payload.amountMinor = quote.amountMinor;
                 if (quote.earningReview) payload.expectedEarningReview = quote.earningReview;
                 const review = panel.querySelector('#receiptReview');
-                review.innerHTML = `<section class="panel"><h3>Confirmar compra</h3><p>Productos: ${money(quote.grossMinor)}<br>Descuento: ${money(quote.discountMinor)}<br><strong>Total pagado: ${money(quote.amountMinor)}</strong></p>${purchaseReference(payload, undefined, quote.description)}${quote.rewardName ? `<p>Premio: ${esc(quote.rewardName)}</p>` : ''}${purchasePromotionReview(payload.programIds)}${purchaseEarningReview(quote)}<p>Confirma cuando el cobro o la entrega estén realizados en caja.</p><form id="finishPurchase"><button>${payload.rewardId ? 'Guardar compra y canje' : 'Guardar compra'}</button></form></section>`;
+                review.innerHTML = `<section class="panel"><h3>Confirmar compra</h3><p>Productos: ${money(quote.grossMinor)}<br>Descuento: ${money(quote.discountMinor)}<br><strong>Total pagado: ${money(quote.amountMinor)}</strong></p>${purchaseReference(payload, undefined, quote.description)}${quote.rewardName ? `<p>Premio: ${esc(quote.rewardName)}</p>` : ''}${purchasePromotionReview(payload.programIds)}${purchaseEarningReview(quote)}<p>Confirma cuando el cobro o la entrega estén realizados en caja.</p><form id="finishPurchase" data-counter-commit="purchase"><button>${payload.rewardId ? 'Guardar compra y canje' : 'Guardar compra'}</button></form></section>`;
                 focusCounterReview(review);
                 form('finishPurchase', async (_, confirm) => {
                     if (ticket !== revision) throw new Error('La compra cambió. Revisa el total otra vez.');

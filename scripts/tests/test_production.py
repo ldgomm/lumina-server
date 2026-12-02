@@ -61,6 +61,11 @@ class ProductionTests(unittest.TestCase):
             p.apply_portal_calendar(path)
             with sqlite3.connect(path) as db:
                 self.assertIn('quoted_other_minor',[row[1] for row in db.execute('PRAGMA table_info(package_order_lines)')])
+                self.assertIn('source_plan_id',[row[1] for row in db.execute('PRAGMA table_info(package_order_lines)')])
+                published='lumina/infrastructure/extensions/wallet-published-offers.sql'
+                self.assertIn(published,p.MEMBERSHIP_SQL)
+                self.assertEqual(db.execute("SELECT checksum FROM lumina_extensions WHERE name='wallet-published-offers'").fetchone(),(p.file_digest(p.SQL_ROOT/published),))
+                db.execute('SELECT name,source_plan_id FROM wallet_schedule_offers LIMIT 1').fetchall()
                 saved=db.execute("SELECT checksum FROM lumina_extensions WHERE name='commercial-prices'").fetchone()
                 self.assertEqual(saved,(p.file_digest(p.SQL_ROOT/name),))
                 courtesy='lumina/infrastructure/extensions/courtesy-video.sql'

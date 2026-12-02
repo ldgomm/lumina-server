@@ -54,6 +54,36 @@ try {
   explanation.querySelector('summary').click();assert.equal(explanation.open,true);assert.match(explanation.textContent,/primer cargo sería/);
   const form=checkout.querySelector('form[action="/plans/wallet/choice"]');
   assert.equal(form.querySelector('[name=choice]').value,'start');
+  async function catalogScreen(){
+    const response=await client.get('/plans?view=catalog');
+    assert.equal(response.status,200);
+    const dom=new JSDOM(response.body,{url:world.origin+'/plans',runScripts:'outside-only'});
+    cleanups.push(()=>dom.window.close());
+    const doc=dom.window.document;
+    const script=doc.querySelector('script[src*="packages.js"]');
+    const asset=await client.get(script.getAttribute('src'));assert.equal(asset.status,200);
+    dom.window.eval(asset.body);
+    return doc;
+  }
+  const empty=await catalogScreen();
+  assert.equal(empty.querySelector('[data-catalog-filters]').hidden,true);
+  assert.equal(empty.querySelector('[data-catalog-empty]').hidden,true);
+  assert.match(empty.querySelector('.package-grid').textContent,/Todavía no hay ofertas publicadas/);
+  assert.equal((await admin.post('/plans',{catalog_version:'SIMPLE',name:'Lealtad',term:'MONTHLY',price_type:'FIXED',price:'5',WALLET:'1',confirm_offer:'yes'})).status,303);
+  const catalog=await catalogScreen(),card=catalog.querySelector('[data-package]');
+  assert.equal(card.querySelector('h3').textContent,'Lealtad');
+  assert.match(card.querySelector('.package-price').textContent,/5,00.*por mes por sucursal/);
+  assert.equal(card.querySelector('[data-package-quantity]'),null);
+  assert.equal(card.querySelector('a').pathname,'/plans/wallet');
+  const area=catalog.querySelector('[name=catalog_area]'),term=catalog.querySelector('[name=catalog_term]');
+  for(const [field,value,count] of [[area,'WALLET',1],[term,'MONTHLY',1],[term,'ANNUAL',0]]){
+    field.value=value;field.dispatchEvent(new catalog.defaultView.Event('change',{bubbles:true}));
+    assert.equal(card.hidden,!count);
+    assert.equal(catalog.querySelector('[data-catalog-empty]').hidden,Boolean(count));
+    assert.ok(catalog.querySelector('[data-catalog-count]').textContent.startsWith(String(count)));
+  }
+  catalog.querySelector('[data-clear-filters]').click();
+  assert.equal(card.hidden,false);assert.equal(catalog.querySelector('[data-catalog-empty]').hidden,true);
   assert.equal((await client.post(form.getAttribute('action'),{choice:'start',confirm:'yes'})).status,303);
   const workspace=await screen('/wallet?section=sales');
   assert.ok(workspace.querySelector('[data-wallet-status]').textContent.includes(lastDay));

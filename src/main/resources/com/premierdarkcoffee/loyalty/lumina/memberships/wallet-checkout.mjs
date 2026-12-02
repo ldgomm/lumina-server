@@ -22,7 +22,7 @@ export function walletCheckout(db, order, branches=order.initial_branches||1) {
   }
   if (order.status !== 'REQUESTED' || (!includesWallet(order) && order.start_when!=='NEXT_MONTH') || !order.lines.every(line => line.term === 'MONTHLY' && line.unit_minor !== null)) return null;
   const lines = order.lines.map(line => {
-    const plan = getPlan(db, line.plan_id);
+    const plan = getPlan(db, line.source_plan_id||line.plan_id);
     const previous = line.renewal_of ? db.get('SELECT * FROM contracts WHERE id=? AND company_id=? AND cancelled_at IS NULL', line.renewal_of, order.company_id) : null;
     const start = selectionStart(db,order,line);
     const branchCount=standardIds.includes(line.plan_id)?branches:1;

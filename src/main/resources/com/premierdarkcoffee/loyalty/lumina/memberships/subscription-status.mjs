@@ -7,8 +7,8 @@ import { walletDues } from './wallet-balance.mjs';
 
 // Schedules keep the original activation even after the calendar opens a new contract period.
 function agreements(db, company, today) {
-  const rows = db.all(`SELECT p.name, s.starts_on AS start, s.ends_before AS stop, s.next_period AS renewal,
-      coalesce(b.months,1) AS months,s.amount_minor AS price,s.plan_id AS id,p.term FROM wallet_schedules s JOIN plans p ON p.id=s.plan_id
+  const rows = db.all(`SELECT s.name, s.starts_on AS start, s.ends_before AS stop, s.next_period AS renewal,
+      coalesce(b.months,1) AS months,s.amount_minor AS price,s.plan_id AS id,p.term FROM wallet_schedule_offers s JOIN plans p ON p.id=s.plan_id
       LEFT JOIN plan_billing b ON b.plan_id=p.id
       WHERE s.company_id=? AND s.consent_on IS NOT NULL AND (s.ends_before IS NULL OR s.starts_on<s.ends_before)
     UNION ALL SELECT l.name,c.starts_on,

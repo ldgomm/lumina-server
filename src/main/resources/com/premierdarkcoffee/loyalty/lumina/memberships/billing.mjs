@@ -1,18 +1,25 @@
 import { decemberPackagePrice, decemberVideoDay, socialVideo, videoTerms, videoUnitMinor } from '../campaigns/december-video.mjs';
 import { checkRevision } from '../shared/revision.mjs';
 import { checkSelection } from './coverage.mjs';
-import { dirtyCalendar, inTrial, paidFrom, standardFor, standardIds, standards, trialOffer, walletLine } from './trial.mjs';
+import { dirtyCalendar, inTrial, paidFrom, standardFor, standardIds, standards, trialChoice, trialOffer, walletLine } from './trial.mjs';
 import { stopSchedule } from './calendar.mjs';
 import { normalizeOffer, offerSnapshot } from './offers.mjs';
 import { requireAgency, requireOwner } from '../access/accounts.mjs';
 import { choice, dateOnly, event, integer, localDay, priceFromInput, nextMonth, now, requireThat, services, text, uuid } from '../shared/domain.mjs';
 
-export function listPlans(db, includeHidden = false, company = null) {
+export function listPlans(db, includeHidden = false, company = null, {previewWallet=false}={}) {
   const plans=db.all('SELECT p.*,coalesce(b.months,1) months,b.other_minor FROM plans p LEFT JOIN plan_billing b ON b.plan_id=p.id WHERE (published=1 OR ?=1) AND NOT EXISTS(SELECT 1 FROM seasonal_offers s WHERE s.plan_id=p.id) AND NOT EXISTS(SELECT 1 FROM wallet_trial_variants v WHERE v.plan_id=p.id) ORDER BY term,name,created_at DESC', Number(includeHidden))
     .map(plan => ({ ...offerSnapshot(db,plan), items: db.all('SELECT service,quantity FROM plan_items WHERE plan_id=? ORDER BY service',plan.id) })).filter(p=>!standardIds.includes(p.id));
   if(includeHidden)return plans;
-  if(inTrial(db,company))return plans.map(plan=>trialOffer(plan,true)).filter(Boolean);
-  return [...plans.filter(p=>!standardFor(p)),...standards];
+  const trial=company?trialChoice(db,company):null;
+  if(trial?.available){
+    return plans.flatMap(plan=>{
+      const offered=trialOffer(plan,true);
+      if(offered)return [offered];
+      return previewWallet?[{...plan,trialPreview:trial.enabled?'active':trial.used?'paused':'available'}]:[];
+    });
+  }
+  return [...plans,...standards.filter(rate=>!plans.some(plan=>standardFor(plan)?.id===rate.id))];
 }
 export function getPlan(db, id) {
   const standard=standards.find(p=>p.id===id);
@@ -29,12 +36,11 @@ export function purchasePlan(db,plan,company) {
   const free=inTrial(db,company);
   const standard=standardFor(plan);
   if(standard){
-    plan=standard;
     requireThat(!free,'Wallet está en prueba gratuita.',409);
-    db.run("INSERT OR IGNORE INTO plans(id,name,term,price_minor,wallet,description,created_at) VALUES(?,?,'MONTHLY',?,'INCLUDED',?,?)",plan.id,plan.name,plan.price_minor,plan.description,now());
-    db.run("INSERT OR IGNORE INTO plan_items(plan_id,service,quantity) VALUES(?,'WALLET',1)",plan.id);
-    db.run('INSERT OR IGNORE INTO plan_billing VALUES(?,?,NULL)',plan.id,plan.months);
-    return plan;
+    db.run("INSERT OR IGNORE INTO plans(id,name,term,price_minor,wallet,description,created_at) VALUES(?,?,'MONTHLY',?,'INCLUDED',?,?)",standard.id,standard.name,standard.price_minor,standard.description,now());
+    db.run("INSERT OR IGNORE INTO plan_items(plan_id,service,quantity) VALUES(?,'WALLET',1)",standard.id);
+    db.run('INSERT OR IGNORE INTO plan_billing VALUES(?,?,NULL)',standard.id,standard.months);
+    return {...standard,name:plan.name,description:plan.description};
   }
   if(!free||!walletLine(plan))return plan;
   const offer=trialOffer(plan,free);
@@ -94,7 +100,7 @@ export function contractsFor(db, companyId, {walletSince=null}={}) {
     AND (ws.consent_on IS NOT NULL OR o.rolling_wallet=1 OR date(o.accepted_at,'-5 hours')>=?)
     AND (p.wallet IN ('INCLUDED','GIFT') OR EXISTS(SELECT 1 FROM plan_items i WHERE i.plan_id=p.id AND i.service='WALLET'))`:'';
   const params=walletSince?[companyId,walletSince,paidFrom]:[companyId];
-  return db.all(`SELECT c.*,o.rolling_wallet,ws.consent_on,ws.other_minor,b.other_minor AS catalog_other_minor,ws.initial_branches,ws.starts_on AS schedule_start,date(o.accepted_at,'-5 hours') AS accepted_on,ws.ends_before AS stop_on,ws.amount_minor AS monthly_minor,p.name,p.term,p.wallet,coalesce(b.months,1) months,s.year AS campaign_year,s.base_plan_id FROM contracts c JOIN plans p ON p.id=c.plan_id LEFT JOIN package_order_lines l ON l.id=c.order_line_id LEFT JOIN package_orders o ON o.id=l.order_id LEFT JOIN wallet_schedules ws ON ws.id=c.schedule_id AND ws.company_id=c.company_id LEFT JOIN plan_billing b ON b.plan_id=p.id LEFT JOIN seasonal_offers s ON s.plan_id=p.id
+  return db.all(`SELECT c.*,o.rolling_wallet,ws.consent_on,ws.other_minor,b.other_minor AS catalog_other_minor,ws.initial_branches,ws.starts_on AS schedule_start,date(o.accepted_at,'-5 hours') AS accepted_on,ws.ends_before AS stop_on,ws.amount_minor AS monthly_minor,coalesce(l.name,ws.name,p.name) AS name,coalesce(l.source_plan_id,ws.source_plan_id) AS source_plan_id,p.term,p.wallet,coalesce(b.months,1) months,s.year AS campaign_year,s.base_plan_id FROM contracts c JOIN plans p ON p.id=c.plan_id LEFT JOIN package_order_lines l ON l.id=c.order_line_id LEFT JOIN package_orders o ON o.id=l.order_id LEFT JOIN wallet_schedule_offers ws ON ws.id=c.schedule_id AND ws.company_id=c.company_id LEFT JOIN plan_billing b ON b.plan_id=p.id LEFT JOIN seasonal_offers s ON s.plan_id=p.id
     WHERE c.company_id=? ${walletFilter} ORDER BY starts_on DESC,created_at DESC`,...params).map(contract => ({
     ...contract,
     items: db.all(`SELECT i.service,i.quantity * ? AS quantity,

@@ -35,7 +35,7 @@ import { legalProfile, saveLegalProfile } from '../billing/subscription.mjs';
 import { subscriptionPage, legalProfilePage } from '../presentation/pages/subscription-pages.mjs';
 import { openWalletOrders, walletPlanContext } from '../memberships/wallet-overview.mjs';
 import { walletCheckoutPage } from '../presentation/pages/wallet-checkout-pages.mjs';
-import { nativeConsent, confirmedBranchCount, inTrial, paidFrom, paidWallet, setChoice, standardIds, trialChoice, trialDate } from '../memberships/trial.mjs';
+import { nativeConsent, confirmedBranchCount, inTrial, paidFrom, paidWallet, setChoice, standardFor, standardIds, trialChoice, trialDate } from '../memberships/trial.mjs';
 import { advanceCalendar, stopSchedule, syncCalendars, expiryAlerts } from '../memberships/calendar.mjs';
 import { includesWallet, walletCheckout, validateWalletCheckout, confirmWalletCheckout } from '../memberships/wallet-checkout.mjs';
 import { canReadFidelityReport, centralPaths, managementSections, managementTitles } from '../wallet/management-policy.mjs';
@@ -573,7 +573,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         catch(issue){if(!(issue instanceof Problem))throw issue;return render({title:'Revisa los datos',body:legalProfilePage(actor,data,issue.message)},issue.status);}
       }
       const showWalletPlans=(context=null,selectionError='',status=200)=>{
-        if((ownerWallet?ownerWallet.trial && (ownerWallet.key.startsWith('TRIAL_')||ownerWallet.key==='SYNCING'):inTrial(db,company?.id)))return render({title:'Mi suscripción de Wallet',body:walletCheckoutPage({actor,company,status:ownerWallet,trial:ownerWallet?.trial??trialChoice(db,company.id),account:walletRead?.account,error:selectionError,
+        if((ownerWallet?ownerWallet.trial && (ownerWallet.key.startsWith('TRIAL_')||ownerWallet.key==='SYNCING'):inTrial(db,company?.id)))return render({title:'Mi suscripción de Wallet',body:walletCheckoutPage({actor,company,status:ownerWallet,trial:ownerWallet?.trial??trialChoice(db,company.id),plans:listPlans(db,false,company.id,{previewWallet:true}),account:walletRead?.account,error:selectionError,
           pending:Boolean(db.get('SELECT 1 FROM wallet_calendar_sync WHERE company_id=? AND sent<revision',company.id))})},status);
         const {account}=context||{};
         const filter=['wallet','packages'].includes(target.searchParams.get('offers'))?target.searchParams.get('offers'):'all';
@@ -935,7 +935,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         requireThat(actor.kind!=='COLLABORATOR','Tu acceso no incluye contratos ni precios.',403);
         if(method==='GET'&&path==='/plans/new') {requireAgency(actor);requireThat(!actor.readOnlyCompany,'Publica las ofertas desde el catálogo de Lúmina.',403);return render({title:'Crear oferta',body:offerEditor(actor,url)});}
         if (method==='GET' && path==='/plans') {
-          let plans = listPlans(db,actor.kind==='AGENCY',company?.id);
+          let plans = listPlans(db,actor.kind==='AGENCY',company?.id,{previewWallet:true});
           const contracts = company ? contractsFor(db,company.id) : [];
           const view=target.searchParams.get('view')||'catalog';
           if(view==='catalog'&&actor.kind==='OWNER'){
@@ -949,7 +949,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
               if(!(issue instanceof Problem) || ![404,503].includes(issue.status))throw issue;
               unavailable=true;
             }
-            plans=withEligibility(db,company.id,plans,native?.membership).map(p=>standardIds.includes(p.id)?{...p,registeredBranches:branches}:p);
+            plans=withEligibility(db,company.id,plans,native?.membership).map(p=>standardFor(p)?{...p,registeredBranches:branches}:p);
             if(unavailable)plans=plans.map(p=>p.wallet==='NONE'?p:{...p,blockedNow:'No se pudo consultar tu Wallet. Vuelve a intentarlo.',blockedNext:'No se pudo consultar tu Wallet. Vuelve a intentarlo.'});
           }
           requireThat(['catalog','agreements','orders'].includes(view),'Vista no encontrada.',404);
@@ -961,7 +961,8 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           try{
             let walletNotBefore=null;
             if(!inTrial(db,company?.id) && actor.kind==='OWNER' && company.loyalty_tenant) {
-              const selected=listPlans(db,false,company?.id).filter(p=>Number(data['qty_'+p.id])>0 && p.items.some(i=>i.service==='WALLET'));
+              const selected=Object.entries(data).filter(([key,value])=>key.startsWith('qty_')&&Number(value)>0)
+                .map(([key])=>getPlan(db,key.slice(4))).filter(p=>p.items.some(i=>i.service==='WALLET') || p.wallet!=='NONE');
               if(selected.length && !db.get('SELECT id FROM package_orders WHERE company_id=? AND submission_key=?',company.id,data.key||'')){
                 const membership=(await wallets.account(actor)).membership;
                 for(const line of selected){
@@ -984,7 +985,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
               return showWalletPlans(context,issue.message,issue.status);
             }
             if(![400,409].includes(issue.status))throw issue;
-            return render({title:'Revisa tu selección',body:packagesPage({actor,company,url,free:inTrial(db,company?.id),plans:withEligibility(db,company.id,listPlans(db,false,company?.id)),contracts:contractsFor(db,company.id),orders:{rows:[],page:0,more:false},view:'catalog',values:data,error:issue.message})},issue.status);
+            return render({title:'Revisa tu selección',body:packagesPage({actor,company,url,free:inTrial(db,company?.id),plans:withEligibility(db,company.id,listPlans(db,false,company?.id,{previewWallet:true})),contracts:contractsFor(db,company.id),orders:{rows:[],page:0,more:false},view:'catalog',values:data,error:issue.message})},issue.status);
           }
         }
         const orderMatch=path.match(/^\/plans\/orders\/([^/]+)(?:\/(quote|accept|activate|cancel))?$/);

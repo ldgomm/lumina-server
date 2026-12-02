@@ -2,7 +2,7 @@
 for(const catalog of document.querySelectorAll('.catalog-layout')) {
   const cards=[...catalog.querySelectorAll('[data-package]')];
   const filters=catalog.querySelector('[data-catalog-filters]');
-  if(filters){
+  if(filters && cards.length){
     filters.hidden=false;
     const filter=()=>{
       let count=0;
@@ -13,7 +13,9 @@ for(const catalog of document.querySelectorAll('.catalog-layout')) {
       catalog.querySelector('[data-catalog-empty]').hidden=count!==0;
       const active=[...filters.querySelectorAll('select')].filter(s=>s.value).length;
       const hint=filters.querySelector('[data-active-filters]');if(hint)hint.textContent=active?'('+active+' activos)':'';
-      catalog.querySelector('[data-catalog-count]').textContent=`${count} ${count===1?'oferta disponible':'ofertas disponibles'}.`;
+      catalog.querySelector('[data-catalog-count]').textContent=active
+        ? count+' '+(count===1?'oferta coincide':'ofertas coinciden')+' con tus filtros.'
+        : count+' '+(count===1?'oferta publicada.':'ofertas publicadas.');
     };
     const clear=filters.querySelector('[data-clear-filters]');
     clear?.addEventListener('click',()=>{for(const select of filters.querySelectorAll('select'))select.value='';filter();});

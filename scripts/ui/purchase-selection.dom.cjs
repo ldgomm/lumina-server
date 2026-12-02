@@ -4,11 +4,11 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const web=path.resolve(__dirname,'../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty');
 const checks=[];
 const program=(id,name,kind,extra={})=>({id,version:1,config:{active:true,name,kind,...extra}});
-const programs=[program('points','Puntos de compras','POINTS'),program('cash','Cashback del 5%','CASHBACK'),program('visits','Visitas y premio','STAMPS'),program('paused','Pausada','STAMPS',{active:false})];
+const programs=[program('points','Puntos de compras','POINTS'),program('cash','Cashback del 5%','CASHBACK'),program('visits','Visitas y premio','STAMPS'),program('paused','Pausada','STAMPS',{active:false,countUnits:true,productGroup:'cafe'})];
 const fixture={role:'OWNER',business:{id:'demo',name:'Ejemplo',currency:'USD',timezone:'America/Guayaquil'},branches:[{id:'a',name:'Centro'},{id:'b',name:'Norte'}],programs,rewards:[]};
 const member={member:{id:'member',name:'Cliente de prueba',revision:2,cardCode:'FAKE-QR'},balances:[],rewards:[],history:[]};
 async function runEnv(detailed=false){
- const errors=[],calls=[];let hold=false,release;
+ const errors=[],calls=[],saved=new Set();let hold=false,release;
  const vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));
  const dom=new JSDOM(fs.readFileSync(path.join(web,'index.html'),'utf8').replace(/<script[^>]*src[^>]*><\/script>/g,''),{url:'https://loyalty.test/',runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc});
  const w=dom.window;w.HTMLElement.prototype.scrollIntoView=()=>{};w.scrollTo=()=>{};
@@ -19,8 +19,10 @@ async function runEnv(detailed=false){
   if(url==='/api/staff/members/lookup')return ok(member);
   if(url==='/api/staff/purchases/quote')return ok({grossMinor:payload.amountMinor,amountMinor:payload.amountMinor,discountMinor:0,rewardName:null});
   if(url==='/api/staff/purchases'){
-   if(hold)return await new Promise(resolve=>{release=fail=>resolve(fail?{ok:false,status:503,json:async()=>({message:'Conexión interrumpida; reintenta.'})}:ok(result(payload)));});
-   return ok(result(payload));
+   const key=init.headers['Idempotency-Key'],sale={...result(payload),replayed:saved.has(key)};
+   saved.add(key);
+   if(hold)return await new Promise(resolve=>{release=fail=>resolve(fail?{ok:false,status:503,json:async()=>({message:'Conexión interrumpida; reintenta.'})}:ok(sale));});
+   return ok(sale);
   }
   throw new Error('Unexpected request: '+url);
  };
@@ -64,7 +66,11 @@ async function runEnv(detailed=false){
   assert.ok(e.all('[name=program]').every(n=>n.disabled));e.release(true);
   await e.settle(()=>e.q('#finishSimplePurchase .form-feedback:not([hidden])'));
   assert.equal(e.all('[name=program]:checked').length,2);assert.equal(e.q('#receipt').value,'TICKET-123');
+  assert.equal(e.q('#receipt').disabled,true);assert.equal(e.q('#amount').disabled,true);
+  assert.equal(e.q('#finishSimplePurchase button').textContent,'Reintentar la misma compra');
+  e.submit('#purchase');assert.equal(e.calls.filter(c=>c.url==='/api/staff/purchases').length,1);
   e.hold();e.submit('#finishSimplePurchase');await e.settle(e.pending);e.release(false);await e.settle(()=>e.q('.counter-receipt'));
+  assert.match(e.q('.counter-receipt').textContent,/Esta compra ya estaba registrada/);
   assert.deepEqual(e.all('.counter-receipt .purchase-reference dd').map(n=>n.textContent),[detail,'TICKET-123','Centro']);
   assert.equal(e.q('.purchase-id').open,false);assert.equal(e.q('.purchase-id code').textContent,'receipt');
   const saves=e.calls.filter(c=>c.url==='/api/staff/purchases');assert.equal(saves.length,2);assert.ok(saves[0].key);assert.equal(saves[0].key,saves[1].key);assert.deepEqual(saves[0].payload,saves[1].payload);

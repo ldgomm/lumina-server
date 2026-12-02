@@ -128,8 +128,8 @@ export function advanceCalendar(db,today=localDay()) {
 export function calendarSnapshot(db,company) {
   const state=db.get('SELECT * FROM wallet_calendar_sync WHERE company_id=?',company);
   if(!state || state.sent===state.revision)return null;
-  const entries=db.all(`SELECT s.id,s.plan_id,s.consent_on AS "consentOn",s.initial_branches AS "initialBranches",p.name,s.starts_on AS "startsOn",s.ends_before AS "endsBefore",s.amount_minor AS "feeMinor",s.next_period AS "billBefore",coalesce(b.months,1) months,s.other_minor AS "otherMinor"
-    FROM wallet_schedules s JOIN plans p ON p.id=s.plan_id LEFT JOIN plan_billing b ON b.plan_id=s.plan_id WHERE s.company_id=? ORDER BY s.starts_on,s.id`,company);
+  const entries=db.all(`SELECT s.id,s.plan_id,s.consent_on AS "consentOn",s.initial_branches AS "initialBranches",s.name,s.starts_on AS "startsOn",s.ends_before AS "endsBefore",s.amount_minor AS "feeMinor",s.next_period AS "billBefore",coalesce(b.months,1) months,s.other_minor AS "otherMinor"
+    FROM wallet_schedule_offers s LEFT JOIN plan_billing b ON b.plan_id=s.plan_id WHERE s.company_id=? ORDER BY s.starts_on,s.id`,company);
   const paid=db.all('SELECT contract_id AS id,name,starts_on AS startsOn,ends_before AS endsBefore,0 AS feeMinor FROM wallet_prepaid_coverage WHERE company_id=? ORDER BY starts_on,ends_before',company);
   // Previously sold bundles may share coverage; one zero-charge interval suffices.
   const coverage=[];

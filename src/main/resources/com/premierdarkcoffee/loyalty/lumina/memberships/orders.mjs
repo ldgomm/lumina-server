@@ -34,7 +34,7 @@ export function getOrder(db,actor,company,id) {
   const order=db.get('SELECT * FROM package_orders WHERE company_id=? AND id=?',company.id,id||'');
   requireThat(order,'Contratación no encontrada.',404);
   const lines=db.all('SELECT * FROM package_order_lines WHERE company_id=? AND order_id=? ORDER BY term,name,id',company.id,id)
-    .map(line=>{const plan=getPlan(db,line.plan_id);return {...line,items:JSON.parse(line.items_json),months:plan.months,other_minor:line.quoted_other_minor,campaign:plan.campaign,campaign_available:offerAvailable(plan)};});
+    .map(line=>{const plan=getPlan(db,line.source_plan_id||line.plan_id);return {...line,items:JSON.parse(line.items_json),months:plan.months,other_minor:line.quoted_other_minor,campaign:plan.campaign,campaign_available:offerAvailable(plan)};});
   return {...order,lines,totals:orderTotals(lines,order.initial_branches)};
 }
 export function ordersFor(db,actor,company,page=0,archive=false) {
@@ -64,8 +64,18 @@ export function submitOrder(db,actor,company,data,walletNotBefore=null) {
     if(replay) {
       const saved=getOrder(db,actor,company,replay.id);
       const requested=Object.entries(data).filter(([key,value])=>key.startsWith('qty_')&&Number(value)>0);
+      const sameOffer=([key,qty])=>{
+        const id=key.slice(4);
+        return saved.lines.some(line=>{
+          if(line.units!==Number(qty))return false;
+          if(line.source_plan_id)return line.source_plan_id===id;
+          // Selections made before the source offer was recorded used billing IDs.
+          return line.plan_id===id || standardFor(getPlan(db,id))?.id===line.plan_id ||
+            db.get('SELECT source_id FROM wallet_trial_variants WHERE plan_id=?',line.plan_id)?.source_id===id;
+        });
+      };
       const same=data.renewal?saved.lines.length===1 && saved.lines[0].renewal_of===data.renewal:
-        requested.length===saved.lines.length && requested.every(([key,qty])=>saved.lines.some(l=>(l.plan_id===key.slice(4)||standardFor(getPlan(db,key.slice(4)))?.id===l.plan_id||db.get('SELECT source_id FROM wallet_trial_variants WHERE plan_id=?',l.plan_id)?.source_id===key.slice(4))&&l.units===Number(qty)));
+        requested.length===saved.lines.length && requested.every(sameOffer);
       requireThat(same && saved.start_when===startWhen,'Esta selección ya se envió con otros servicios o fechas. Abre el catálogo para iniciar una nueva.',409);
       return saved.id;
     }
@@ -93,14 +103,17 @@ export function submitOrder(db,actor,company,data,walletNotBefore=null) {
     const id=uuid();
     db.run(`INSERT INTO package_orders(id,company_id,submitted_by,submission_key,status,notes,created_at,contact_phone,start_when,wallet_not_before)
       VALUES(?,?,?,?,'REQUESTED',?,?,?,?,?)`,id,company.id,actor.id,data.key,notes,now(),phone,startWhen,walletNotBefore);
+    const storedPlans=new Set();
     for(const {plan:source,units,previous,regularRenewal} of selections) {
       const plan=purchasePlan(db,source,company.id);
+      requireThat(!storedPlans.has(plan.id),'La selección incluye la misma modalidad de Wallet más de una vez.',409);
+      storedPlans.add(plan.id);
       const baseline=previous&&!regularRenewal&&source.id===plan.id?salePrice(previous.agreed_minor/previous.units):plan.price_minor;
       const requestedDay=startWhen==='NEXT_MONTH'?nextCut(localDay()):localDay();
       const price=decemberPackagePrice(plan,requestedDay)??baseline;
       requireThat(price===null||Number.isSafeInteger(price),'Revisa el precio unitario del acuerdo.');
-      db.run(`INSERT INTO package_order_lines(id,company_id,order_id,plan_id,name,term,wallet,units,items_json,catalog_minor,unit_minor,renewal_of,quoted_other_minor)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,uuid(),company.id,id,plan.id,plan.name,plan.term,plan.wallet,units,JSON.stringify(plan.items),baseline,price,previous?.id||null,plan.other_minor??null);
+      db.run(`INSERT INTO package_order_lines(id,company_id,order_id,plan_id,name,term,wallet,units,items_json,catalog_minor,unit_minor,renewal_of,quoted_other_minor,source_plan_id)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,uuid(),company.id,id,plan.id,plan.name,plan.term,plan.wallet,units,JSON.stringify(plan.items),baseline,price,previous?.id||null,plan.other_minor??null,source.id);
     }
     const saved=getOrder(db,actor,company,id);
     checkSelection(db,saved,saved.lines);

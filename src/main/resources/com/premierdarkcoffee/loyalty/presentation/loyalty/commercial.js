@@ -429,22 +429,35 @@
         const items=e.items||[];
         const prices=items.length?items.map((i,n)=>'<fieldset><legend>'+esc(i.name)+'</legend><label>Cantidad<input name="qty'+n+'" type="number" min="1" max="100" step="1" required value="'+esc(i.quantity)+'"></label><label>Precio unitario ('+esc(c)+')<input name="price'+n+'" inputmode="decimal" required value="'+(i.unitMinor/100).toFixed(2)+'"></label></fieldset>').join(''):
             '<label>Importe correcto ('+esc(c)+')<input name="amount" inputmode="decimal" required value="'+(e.paidMinor/100).toFixed(2)+'"></label>';
-        return log+'<details><summary>Corregir venta</summary><form data-correct-sale="'+esc(e.id)+'">'+prices+'<label>Detalle de la venta<input name="description" maxlength="160" value="'+esc(e.concept||'')+'"></label><label>Motivo de la corrección<input name="reason" required minlength="3" maxlength="250"></label><button>Revisar corrección</button><div data-correction-result role="status" aria-live="polite"></div></form></details>';
+        return log+'<details><summary>Corregir venta</summary><form data-correct-sale="'+esc(e.id)+'">'+prices+'<label>Detalle de la venta<input name="description" maxlength="160" value="'+esc(e.concept||'')+'"></label><label>Motivo de la corrección<input name="reason" required minlength="3" maxlength="250"></label><small data-correction-hint aria-live="polite">'+(items.length?'Cambia la cantidad, el precio o el detalle y escribe el motivo.':'Cambia el importe o el detalle y escribe el motivo.')+'</small><button>Revisar corrección</button><div data-correction-result role="status" aria-live="polite"></div></form></details>';
     }
     function bindCorrections(root,opt,data,c,valid,refresh) {
         for(const node of root.querySelectorAll('[data-correct-sale]')) {
             const sale=data.items.find(x=>x.id===node.dataset.correctSale), result=node.querySelector('[data-correction-result]');
             const submit=node.querySelector('button'), url=opt.path+'/activity/'+sale.id+'/correction';
-            let change=0, review=null, saving=false;
-            const ready=()=>{submit.disabled=saving||!node.checkValidity()||node.elements.reason.value.trim().length<3;};
+            const hint=node.querySelector('[data-correction-hint]'),instruction=hint.textContent;
+            let change=0, review=null, saving=false, previewing=false;
+            function changedSale(){
+                if(hint.textContent!==instruction)hint.textContent=instruction;
+                if(!node.checkValidity()||node.elements.reason.value.trim().length<3)return null;
+                const original=sale.items||[], description=node.elements.description.value.trim();
+                try{
+                    const items=original.map((i,n)=>({...i,quantity:Number(node.elements['qty'+n].value),unitMinor:purchaseMinor(node.elements['price'+n].value)}));
+                    const amountMinor=items.length?items.reduce((total,i)=>total+i.quantity*i.unitMinor,0):purchaseMinor(node.elements.amount.value);
+                    if(items.reduce((total,i)=>total+i.quantity,0)>500){hint.textContent='La venta admite hasta 500 unidades.';return null;}
+                    if(amountMinor>1000000000){hint.textContent='El total supera el importe máximo de la venta.';return null;}
+                    const changed=items.length?items.some((i,n)=>i.quantity!==original[n].quantity||i.unitMinor!==original[n].unitMinor):amountMinor!==sale.paidMinor;
+                    if(!changed && description===(sale.concept||'').trim())return null;
+                    return {version:sale.corrections?.at(-1)?.version||0,reason:node.elements.reason.value.trim(),description,items,amountMinor};
+                }catch(issue){hint.textContent=issue.message;return null;}
+            }
+            const ready=()=>{submit.disabled=saving||previewing||!changedSale();};
             node.oninput=()=>{change++;review=null;result.replaceChildren();ready();};ready();
             node.onsubmit=async event=>{
-                event.preventDefault();if(saving||!node.reportValidity())return;
-                const ticket=++change;result.replaceChildren();review=null;submit.disabled=true;
+                event.preventDefault();if(saving||previewing||!node.reportValidity())return;
+                const payload=changedSale();if(!payload)return;
+                const ticket=++change;result.replaceChildren();review=null;submit.disabled=true;previewing=true;
                 try {
-                    const items=(sale.items||[]).map((i,n)=>({...i,quantity:Number(node.elements['qty'+n].value),unitMinor:purchaseMinor(node.elements['price'+n].value)}));
-                    const payload={version:sale.corrections?.at(-1)?.version||0,reason:node.elements.reason.value.trim(),description:node.elements.description.value.trim(),items,
-                        amountMinor:items.length?items.reduce((total,i)=>total+i.quantity*i.unitMinor,0):purchaseMinor(node.elements.amount.value)};
                     const preview=await api(url+'/preview',payload);
                     if(ticket!==change||!valid())return;
                     const benefits=preview.after.benefits.filter(b=>b.change).map(b=>{
@@ -474,7 +487,7 @@
                         } finally {saving=false;for(const edit of node.querySelectorAll('input'))edit.readOnly=false;ready();}
                     };
                 } catch(e){if(ticket===change&&valid())result.textContent=e.message;}
-                finally {if(ticket===change&&valid())ready();}
+                finally {previewing=false;if(valid())ready();}
             };
         }
     }

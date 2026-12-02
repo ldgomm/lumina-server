@@ -76,7 +76,13 @@ try{
   if(section==='activity'){
    const form=win.document.querySelector('[data-correct-sale]'),edit=(field,value)=>{form.elements[field].value=value;form.elements[field].dispatchEvent(new win.Event('input',{bubbles:true}));};
    assert.equal(form.querySelector('button').disabled,true);
-   edit('amount','4');edit('reason','Se anotó otro importe');
+   edit('reason','Se anotó otro importe');assert.equal(form.querySelector('button').disabled,true);
+   edit('amount','5,00');assert.equal(form.querySelector('button').disabled,true);
+   edit('amount','5.001');assert.equal(form.querySelector('button').disabled,true);
+   edit('description','Solo una nota');assert.equal(form.querySelector('button').disabled,true);
+   edit('amount','5');assert.equal(form.querySelector('button').disabled,false);
+   edit('description','');assert.equal(form.querySelector('button').disabled,true);
+   edit('amount','4');assert.equal(form.querySelector('button').disabled,false);
    form.requestSubmit();await settle(()=>form.querySelector('[data-correction-result] button'));
    edit('amount','4.50');assert.equal(form.querySelector('[data-correction-result] button'),null);
    edit('amount','4');form.requestSubmit();await settle(()=>form.querySelector('[data-correction-result] button'));

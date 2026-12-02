@@ -1,4 +1,4 @@
-import { periodBranchCount, standardIds, standards, trialDate, trialEnd, lastTrialDay } from '../../memberships/trial.mjs';
+import { periodBranchCount, standardFor, standardIds, standards, trialDate, trialEnd, lastTrialDay } from '../../memberships/trial.mjs';
 import { serviceName } from '../../memberships/catalog.mjs';
 import { inclusiveEnd } from '../../memberships/orders.mjs';
 import { firstStatement, nextCut, paidFrom, walletLine } from '../../memberships/calendar.mjs';
@@ -17,12 +17,12 @@ const dayLabel = day => dateFormat.format(new Date(day+'T12:00:00Z'));
 const money = amount => esc(displayAmount(amount));
 const branchesLabel = count => count+' '+(count===1?'sucursal':'sucursales');
 const bundled = plan => plan.items.some(item=>item.service!=='WALLET');
-const standard = plan => standardIds.includes(plan.plan_id||plan.id);
+const standard = plan => plan.plan_id?standardIds.includes(plan.plan_id):Boolean(standardFor(plan));
 const interval = plan => plan.months===12?'año':plan.term==='MONTHLY'?'mes':'trabajo';
 const choiceForm = (actor,choice,title,css='') => form('/plans/wallet/choice',actor,hidden('choice',choice)+button(title,css));
 const fact = (label,value) => '<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>';
 
-function trialPage(actor,trial,pending,status,account) {
+function trialPage(actor,trial,pending,status,account,plans) {
   const today=status?.today||localDay(), until=trial.endsBefore||trialEnd(today);
   const end=trialDate(lastTrialDay(until)), benefit='Tus clientes guardan su tarjeta en Apple Wallet o Google Wallet y acumulan premios en tu negocio.';
   const branches=Number.isSafeInteger(account?.branchCount)&&account.branchCount>0?account.branchCount:null;
@@ -34,7 +34,12 @@ function trialPage(actor,trial,pending,status,account) {
   const annualExample=annual.days===annual.monthDays?'Ese mismo corte incluiría el año completo.':
     'El año completo se cobraría el '+esc(dayLabel(nextCut(annual.cut)))+' por '+money(yearlyRate)+' '+scope+'.';
   const deadline=trialDeadline(today,trial);
-  const prices=standards.map(plan=>fact(plan.months===12?'Plan anual':'Plan mensual',displayAmount(plan.price_minor*scale)+(plan.months===12?' al año':' al mes'))).join('');
+  const prices=standards.flatMap(rate=>{
+    const published=plans.filter(p=>standardFor(p)?.id===rate.id);
+    const period=rate.months===12?'Plan anual':'Plan mensual';
+    const amount=displayAmount(rate.price_minor*scale)+(rate.months===12?' al año':' al mes');
+    return published.length?published.map(p=>fact(p.name+' · '+period,amount)):[fact(period,amount)];
+  }).join('');
   const action=trial.enabled
     ? pending?localLink('/plans/wallet','Actualizar estado','btn'):localLink('/wallet','Abrir Wallet','btn')
     : choiceForm(actor,'start',trial.used?'Reanudar mi prueba gratuita':'Activar prueba gratuita');
@@ -54,8 +59,9 @@ function trialPage(actor,trial,pending,status,account) {
 
 function offerCard(actor,company,plan,context) {
   const {current,booked,legacy,branches,annualSavings}=context;
-  const present=current.find(c=>c.plan_id===plan.id);
-  const future=booked.some(c=>c.plan_id===plan.id);
+  const matches=c=>(c.source_plan_id||c.plan_id)===plan.id;
+  const present=current.find(matches);
+  const future=booked.some(matches);
   const existing=current.length||booked.length||legacy;
   const locked=plan.blockedNow&&plan.blockedNext;
   const state=future?'Cambio programado':present?'Tu plan actual':locked?'Ya incluido o solicitado':'';
@@ -89,7 +95,7 @@ function catalogue(actor,company,plans,filter,context,collapsed) {
   const packs=catalog.filter(bundled);
   const standards=catalog.filter(standard).sort((a,b)=>a.months-b.months);
   const custom=catalog.filter(p=>!bundled(p)&&!standard(p));
-  const [monthly,annual]=standards;
+  const monthly=standards.find(p=>p.months===1),annual=standards.find(p=>p.months===12);
   const opts={...context,annualSavings:monthly?.months===1&&annual?.months===12?monthly.price_minor*12-annual.price_minor:0};
   const grid=offers=>'<div class="wallet-offers">'+offers.map(p=>offerCard(actor,company,p,opts)).join('')+'</div>';
   const packages=filter==='packages'&&packs.length>0;
@@ -169,7 +175,7 @@ function subscriptionSummary(actor,{current,booked,account,active,legacy,pending
 
 export function walletCheckoutPage({actor,company,plans=[],contracts=[],orders={rows:[]},active,legacy=false,error='',selectionError='',filter='all',booked=[],account=null,pending=false,trial=null,status=null,outlook=null}) {
   if(actor.businessBlocked)return walletStatusPanel(status,{detail:true})+'<div class="wallet-flow"><section class="wallet-next"><div class="wallet-mark">'+icon('wallet')+'</div><div><h2>Wallet en pausa</h2><p>El negocio tiene el acceso restringido. Puedes consultar sus cargos y pagos registrados.</p>'+localLink('/billing?view=charges','Ver cuenta y pagos','btn secondary')+'</div></section></div>';
-  if(trial)return (error?'<p class="notice" role="alert">'+esc(error)+'</p>':'')+trialPage(actor,trial,pending,status,account);
+  if(trial)return (error?'<p class="notice" role="alert">'+esc(error)+'</p>':'')+trialPage(actor,trial,pending,status,account,plans);
   const current=contracts.filter(walletLine),schedule=current.find(c=>c.schedule_id);
   const ongoing=orders.rows.filter(o=>['REQUESTED','QUOTED','ACCEPTED'].includes(o.status)&&o.wallet);
   const existing=Boolean(current.length||booked.length||legacy);

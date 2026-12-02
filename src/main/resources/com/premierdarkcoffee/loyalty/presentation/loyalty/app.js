@@ -10,18 +10,28 @@ async function api(path,body,method='POST',key=null){
  if(body!==undefined)headers['Content-Type']='application/json';if(key)headers['Idempotency-Key']=key;
  let response;
  try { response = await fetch(path, {method: body === undefined && method === 'POST' ? 'GET' : method, headers, body: body === undefined ? undefined : JSON.stringify(body)}); }
- catch { throw new Error('No hay conexión con el servidor. Comprueba tu conexión y vuelve a intentarlo; se conservaron los datos del formulario.'); }
+ catch { throw Object.assign(new Error('No hay conexión con el servidor. Comprueba tu conexión y vuelve a intentarlo.'), {unconfirmed:true}); }
  let data;
- try { data = await response.json(); } catch { throw new Error('El servidor no respondió como se esperaba. Vuelve a intentarlo; no cambies el comprobante de una compra ya enviada.'); }
- if (!response.ok) { const issue = new Error(data.message || 'No se pudo completar la operación.'); issue.code = data.code; issue.status = response.status; throw issue; }
+ try { data = await response.json(); } catch { throw Object.assign(new Error('No se pudo leer la respuesta del servidor.'), {unconfirmed:true}); }
+ if (!response.ok) { const issue = new Error(data.message || 'No se pudo completar la operación.'); issue.code = data.code; issue.status = response.status; issue.unconfirmed = response.status >= 500 || response.status === 408; throw issue; }
  return data;
 }
 function form(id, handler, ready) {
     const f = document.getElementById(id); if (!f) return;
     f.querySelectorAll('[data-purchase-amount]').forEach(validatePurchaseAmount);
     const submit = f.querySelector('button[type=submit],button:not([type])');
+    const commit = f.dataset.counterCommit;
+    let retry = null;
+    function releaseRetry(){
+        if (!retry) return;
+        for (const [node,disabled] of retry.controls) node.disabled = disabled;
+        if (submit) submit.textContent = retry.label;
+        delete f.dataset.counterRetry;
+        retry = null;
+    }
+    if (commit) f.releaseCounterRetry = releaseRetry;
     const update = () => {
-        if (!submit || (!ready && !f.hasAttribute('data-require-valid')) || f.getAttribute('aria-busy') === 'true') return;
+        if (!submit || retry || (!ready && !f.hasAttribute('data-require-valid')) || f.getAttribute('aria-busy') === 'true') return;
         if (f.dataset.reviewExpired) { submit.disabled = true; return; }
         const valid = [...f.elements].every(n => !n.willValidate || (n.validity.valid &&
             (!n.required || (n.value.trim() && !n.selectedOptions?.[0]?.disabled))));
@@ -41,19 +51,29 @@ function form(id, handler, ready) {
         e.preventDefault();
         update();
         const button = e.submitter || submit;
+        const outstanding = document.querySelector('form[data-counter-retry]');
+        if (outstanding && outstanding !== f) { notice('Primero recupera el resultado de la operación pendiente.'); return; }
         if (!button || button.disabled || f.dataset.reviewExpired || f.getAttribute('aria-busy') === 'true') return;
         if (document.querySelector('form[aria-busy="true"]')) { notice('Espera a que termine la operación anterior.'); return; }
-        const values = Object.fromEntries(new FormData(f));
-        const controls = [...(f.closest('.customer-counter,.lookup-panel') || f).querySelectorAll('input,select,textarea,button')].map(node => [node, node.disabled]);
-        const label = button.textContent;
+        const region = (commit && f.closest('#content')) || f.closest('.customer-counter,.lookup-panel') || f;
+        const values = retry?.values || Object.fromEntries(new FormData(f));
+        const controls = retry?.controls || [...region.querySelectorAll('input,select,textarea,button')].map(node => [node, node.disabled]);
+        const label = retry?.label || button.textContent;
         let error = f.querySelector(':scope > .form-feedback');
         if (!error) { error = document.createElement('p'); error.className = 'form-feedback'; error.setAttribute('role', 'alert'); error.tabIndex = -1; f.append(error); }
         error.hidden = true; f.setAttribute('aria-busy', 'true');
         controls.forEach(([node]) => node.disabled = true); button.textContent = id === 'lookup' ? 'Buscando…' : 'Procesando…';
-        try { await handler(values, f); }
+        try { await handler(values, f); releaseRetry(); }
         catch (issue) {
             if (f.isConnected) {
-                error.textContent = issue.message || 'No se pudo completar la operación. Inténtalo de nuevo.';
+                if (commit && issue.unconfirmed) {
+                    retry = {values,controls,label};
+                    f.dataset.counterRetry = commit;
+                    error.textContent = 'Todavía no recibimos el resultado. Al reintentar se enviarán los mismos datos. Si ya se registró, aparecerá el recibo.';
+                } else {
+                    releaseRetry();
+                    error.textContent = issue.message || 'No se pudo completar la operación. Inténtalo de nuevo.';
+                }
                 if (issue.reviewAction) {
                     f.dataset.reviewExpired = issue.reviewAction.allowEdit ? 'untilEdited' : 'true';
                     const revise = document.createElement('button'); revise.type = 'button'; revise.className = 'quiet';
@@ -70,7 +90,9 @@ function form(id, handler, ready) {
                 error.hidden = false; error.focus();
             }
         } finally {
-            f.removeAttribute('aria-busy'); controls.forEach(([node, disabled]) => node.disabled = disabled); button.textContent = label;
+            f.removeAttribute('aria-busy');
+            controls.forEach(([node, disabled]) => node.disabled = retry && node !== button && node.id !== 'changeCustomer' ? true : disabled);
+            button.textContent = retry ? 'Reintentar la misma '+(commit === 'purchase' ? 'compra' : 'operación') : label;
             update(); if (f.dataset.reviewExpired) button.disabled = true;
         }
     });
@@ -204,23 +226,26 @@ function attachPredictiveSearch(input, {load, choose, label, description = () =>
     };
     document.addEventListener('input',track);document.addEventListener('change',track);
     window.loyaltyOperationLeave = proceed => {
-        if (!valid()) { draft=null; return proceed(); }
+        const pending=document.querySelector('form[data-counter-retry]');
+        if (!valid() && !pending) { draft=null; return proceed(); }
         if (document.querySelector('form[aria-busy="true"]')) { notice('Espera a que termine la operación.'); return; }
         if (document.querySelector('#operationDraftDialog')) return;
         const trigger=document.activeElement, dialog=document.createElement('dialog');dialog.id='operationDraftDialog';dialog.className='operation-draft-dialog';dialog.setAttribute('aria-labelledby','operationDraftTitle');
-        dialog.innerHTML=`<span class="eyebrow">CAMBIOS SIN GUARDAR</span><h2 id="operationDraftTitle">Tu ${draft.kind} sigue en preparación.</h2><p>Si sales ahora, perderás los datos de este formulario. Revisar una compra no la registra.</p><p>Si un envío perdió la conexión, conserva el comprobante y reintenta desde esta misma pantalla para recuperar su resultado.</p><div class="draft-dialog-actions"><button type="button" id="keepOperationDraft">Seguir aquí</button><button type="button" class="quiet" id="discardOperationDraft">Salir y descartar formulario</button></div>`;
+        const title=pending?'Falta confirmar si la operación se registró':'Tu '+draft.kind+' sigue en preparación.';
+        const detail=pending?'Si sigues aquí puedes reintentar con los mismos datos. Si sales, comprueba el historial de la sucursal antes de registrar otra vez la operación.':'Si sales ahora, perderás los datos de este formulario. Revisar una compra no la registra.';
+        dialog.innerHTML=`<h2 id="operationDraftTitle">${esc(title)}</h2><p>${esc(detail)}</p><div class="draft-dialog-actions"><button type="button" id="keepOperationDraft">Seguir aquí</button><button type="button" class="quiet" id="discardOperationDraft">${pending?'Salir de todos modos':'Salir y descartar formulario'}</button></div>`;
         document.body.append(dialog);
         dialog.addEventListener('close',()=>{dialog.remove();if(trigger?.isConnected)trigger.focus();});
         dialog.querySelector('#keepOperationDraft').onclick=()=>dialog.close();
-        dialog.querySelector('#discardOperationDraft').onclick=()=>{draft=null;dialog.close();proceed();};
+        dialog.querySelector('#discardOperationDraft').onclick=()=>{draft=null;pending?.releaseCounterRetry();dialog.close();proceed();};
         dialog.showModal();dialog.querySelector('#keepOperationDraft').focus();
     };
     document.addEventListener('click',e=>{
         const target=e.target.closest?.('[data-tab],#quickCounter,#exit,#changeCustomer,#backToPromotions,#advancedPromotion,a.brand');
-        if(!target||!valid())return;
+        if(!target||(!valid()&&!document.querySelector('form[data-counter-retry]')))return;
         e.preventDefault();e.stopImmediatePropagation();window.loyaltyOperationLeave(()=>{if(target.isConnected)target.click();});
     },true);
-    window.addEventListener('beforeunload',e=>{if(valid()){e.preventDefault();e.returnValue='';}});
+    window.addEventListener('beforeunload',e=>{if(valid()||document.querySelector('form[data-counter-retry]')){e.preventDefault();e.returnValue='';}});
 })();
 
 exit.onclick=async()=>{if(state.slug){try{await api('/api/me/logout',{})}catch{}}state.token='';state.member=null;state.data=null;state.tab='sales';exit.hidden=true;state.slug?customerStart():welcome()};;
@@ -384,7 +409,7 @@ function renderSales() {
         </section><div id="found"></div>
         <details class="panel counter-legacy"><summary>Confirmar un código de canje anterior</summary>
             <p>Usa esta opción si el cliente ya tiene un código de reserva.</p>
-            <form id="confirm" data-require-valid>${field('token','Código de canje anterior','text','','required maxlength="128" autocomplete="off"')}
+            <form id="confirm" data-require-valid data-counter-commit="redemption">${field('token','Código de canje anterior','text','','required maxlength="128" autocomplete="off"')}
                 <label for="legacyBranch">Sucursal</label><select id="legacyBranch" name="branchId" required>${options(d.branches, d.branchId)}</select><button disabled>Confirmar entrega</button>
             </form></details>`;
     const legacy = content.querySelector('.counter-legacy');
@@ -525,7 +550,7 @@ function renderSales() {
             if (ticket !== purchaseRevision || !f.isConnected) return;
             if (quote.earningReview) payload.expectedEarningReview = quote.earningReview;
             const review = found.querySelector('#purchaseReview');
-            review.innerHTML = `<section class="panel purchase-confirmation"><h3>Confirmar compra</h3><p>${esc(m.member.name)} · <strong>${(quote.amountMinor / 100).toFixed(2)} ${esc(d.business.currency)}</strong></p>${purchaseReference(payload, undefined, quote.description)}${purchasePromotionReview(payload.programIds)}${purchaseEarningReview(quote)}<p>Confirma cuando el cobro esté realizado en caja.</p><form id="finishSimplePurchase"><button>Guardar compra</button></form></section>`;
+            review.innerHTML = `<section class="panel purchase-confirmation"><h3>Confirmar compra</h3><p>${esc(m.member.name)} · <strong>${(quote.amountMinor / 100).toFixed(2)} ${esc(d.business.currency)}</strong></p>${purchaseReference(payload, undefined, quote.description)}${purchasePromotionReview(payload.programIds)}${purchaseEarningReview(quote)}<p>Confirma cuando el cobro esté realizado en caja.</p><form id="finishSimplePurchase" data-counter-commit="purchase"><button>Guardar compra</button></form></section>`;
             focusCounterReview(review);
             form('finishSimplePurchase', async () => {
                 if (ticket !== purchaseRevision || !f.isConnected) throw new Error('La compra cambió. Revisa el total otra vez.');
@@ -545,7 +570,7 @@ function renderSales() {
             if (!reward) throw new Error('Selecciona un premio disponible.');
             const payload = {memberId: m.member.id, branchId: p.branchId, rewardId: reward.id, expectedRevision: m.member.revision, expectedRewardVersion: reward.version, identityVerified: true, customerConfirmed: true};
             const review = document.querySelector('#counterReview');
-            review.innerHTML = `<hr><h3>Confirmar ${esc(reward.name)}</h3><p>${esc(m.member.name)} · ${rewardCost(reward, m.balances)} · ${esc(d.branches.find(b => b.id === p.branchId)?.name)}</p><p>El saldo se descontará al confirmar. Entrega el premio solo después de ver el recibo.</p><form id="counterConfirm" data-require-valid><label class="check"><input type="checkbox" name="identityVerified" required>Verifiqué al titular de la tarjeta.</label><label class="check"><input type="checkbox" name="customerConfirmed" required>El cliente solicitó este premio y acepta el descuento.</label><button>Confirmar canje y descontar</button></form>`;
+            review.innerHTML = `<hr><h3>Confirmar ${esc(reward.name)}</h3><p>${esc(m.member.name)} · ${rewardCost(reward, m.balances)} · ${esc(d.branches.find(b => b.id === p.branchId)?.name)}</p><p>El saldo se descontará al confirmar. Entrega el premio solo después de ver el recibo.</p><form id="counterConfirm" data-require-valid data-counter-commit="redemption"><label class="check"><input type="checkbox" name="identityVerified" required>Verifiqué al titular de la tarjeta.</label><label class="check"><input type="checkbox" name="customerConfirmed" required>El cliente solicitó este premio y acepta el descuento.</label><button>Confirmar canje y descontar</button></form>`;
             focusCounterReview(review);
             form('counterConfirm', async (confirmation, f) => {
                 if (ticket !== counterRevision || !f.isConnected) throw new Error('El premio o la sucursal cambió. Revisa el canje otra vez.');

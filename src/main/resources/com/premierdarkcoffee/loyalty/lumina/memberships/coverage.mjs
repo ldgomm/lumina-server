@@ -38,11 +38,12 @@ export function coverageFor(db,company,today=localDay()) {
     return plans.get(id);
   };
   const records=db.all(`SELECT CASE WHEN EXISTS(SELECT 1 FROM wallet_schedules s WHERE s.id=c.schedule_id AND s.consent_on IS NOT NULL)
-    OR EXISTS(SELECT 1 FROM package_orders o JOIN package_order_lines l ON l.order_id=o.id WHERE l.id=c.order_line_id AND (o.rolling_wallet=1 OR date(o.accepted_at,'-5 hours')>='2027-01-01')) THEN 0 ELSE 1 END AS trialOnly,c.plan_id,c.starts_on AS start,c.ends_before AS end,p.name,p.term,p.wallet,coalesce(b.months,1) months
+    OR EXISTS(SELECT 1 FROM package_orders o JOIN package_order_lines l ON l.order_id=o.id WHERE l.id=c.order_line_id AND (o.rolling_wallet=1 OR date(o.accepted_at,'-5 hours')>='2027-01-01')) THEN 0 ELSE 1 END AS trialOnly,c.plan_id,c.starts_on AS start,c.ends_before AS end,coalesce(l.name,s.name,p.name) AS name,p.term,p.wallet,coalesce(b.months,1) months
     FROM contracts c JOIN plans p ON p.id=c.plan_id LEFT JOIN plan_billing b ON b.plan_id=p.id
+    LEFT JOIN package_order_lines l ON l.id=c.order_line_id LEFT JOIN wallet_schedule_offers s ON s.id=c.schedule_id
     WHERE c.company_id=? AND c.cancelled_at IS NULL AND c.ends_before>?`,company,today);
-  const schedules=db.all(`SELECT s.consent_on IS NULL AS trialOnly,s.plan_id,s.starts_on AS start,s.ends_before AS end,p.name,p.term,p.wallet,coalesce(b.months,1) months
-    FROM wallet_schedules s JOIN plans p ON p.id=s.plan_id LEFT JOIN plan_billing b ON b.plan_id=p.id
+  const schedules=db.all(`SELECT s.consent_on IS NULL AS trialOnly,s.plan_id,s.starts_on AS start,s.ends_before AS end,s.name,p.term,p.wallet,coalesce(b.months,1) months
+    FROM wallet_schedule_offers s JOIN plans p ON p.id=s.plan_id LEFT JOIN plan_billing b ON b.plan_id=p.id
     WHERE s.company_id=? AND (s.ends_before IS NULL OR (s.ends_before>s.starts_on AND s.ends_before>?))`,company,today);
   const current=[...records,...schedules.map(s=>({...s,schedule:true}))].map(r=>({...r,end:r.end||openEnd,items:items(r.plan_id)}));
   const pending=db.all(`SELECT o.id AS order_id,o.company_id,o.start_when,o.wallet_not_before,l.*,coalesce(b.months,1) months,
