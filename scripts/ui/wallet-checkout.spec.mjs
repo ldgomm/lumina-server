@@ -52,11 +52,30 @@ try {
   for(const width of [390,1440]){
    await page.setViewportSize({width,height:1000});await page.goto(w.origin+'/plans/wallet');await fit();
    assert.equal(await page.getByRole('button',{name:'Activar prueba gratuita'}).count(),1);
-   assert.doesNotMatch(await page.locator('main').innerText(),/5,00|50,00|Elegir este plan/);
+   assert.match(await page.locator('main').innerText(),/tu primer mes de Wallet es gratis/i);
+   assert.ok(await page.getByRole('button',{name:'Revisar para después de mi prueba',exact:true}).count()>0);
    if(output&&javaScriptEnabled)await page.screenshot({path:resolve(output,'trial-'+width+'.png'),fullPage:true});
   }
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(w.origin+'/plans');await fit();
+  const direct=page.getByRole('button',{name:'Revisar Wallet de mi negocio',exact:true});
+  await direct.click();
+  const review=page.getByRole('heading',{name:'Confirma tu plan de Wallet',exact:true});
+  await review.waitFor();const draftUrl=page.url();
+  assert.match(await page.locator('main').innerText(),/Al confirmar hoy pagas\s*\$\s*0,00/);
+  assert.match(await page.locator('main').innerText(),/1 de febrero de 2027/);
+  await page.goBack();
+  const resume=page.getByRole('link',{name:'Continuar mi selección de Wallet de mi negocio',exact:true});
+  await direct.or(resume).first().click();await review.waitFor();assert.equal(page.url(),draftUrl);
+  await page.goto(w.origin+'/plans');
+  await page.getByRole('link',{name:'Continuar mi selección de Wallet de mi negocio',exact:true}).click();
+  await review.waitFor();assert.equal(page.url(),draftUrl);
+  await page.getByRole('button',{name:'Descartar esta selección',exact:true}).click();
+  await page.goto(w.origin+'/plans/wallet');
   await page.getByRole('button',{name:'Activar prueba gratuita'}).click();await page.waitForURL(w.origin+'/wallet');
-  mock.timers.setTime(Date.parse('2027-01-01T05:01:00Z'));
+  mock.timers.setTime(Date.parse('2027-02-01T05:01:00Z'));
+  assert.equal((await session.post('/login',{document,password})).status,303);
+  await context.addCookies([{name:'lumina_session',value:session.cookie.split('=')[1],url:w.origin,httpOnly:true,sameSite:'Strict'}]);
   await page.goto(w.origin+'/home');assert.match(await page.locator('main').innerText(),/¿Quieres continuar con Wallet/);
   await page.goto(w.origin+'/plans/wallet');await page.getByRole('button',{name:'Ahora no'}).click();
   assert.doesNotMatch(await page.locator('main').innerText(),/¿Quieres continuar con Wallet/);

@@ -22,7 +22,7 @@ for(const catalog of document.querySelectorAll('.catalog-layout')) {
     filters.addEventListener('change',filter);filter();
   }
   if(!catalog.matches('form'))continue;
-  const summary=catalog.querySelector('[data-package-totals]'),lines=catalog.querySelector('[data-package-lines]'),submit=catalog.querySelector('button[type=submit]');
+  const summary=catalog.querySelector('[data-package-totals]'),lines=catalog.querySelector('[data-package-lines]'),submit=catalog.querySelector('.selection-summary button[type=submit]');
   const format=value=>new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'}).format(value/100);
   function update(){
     const totals={MONTHLY:0,ANNUAL:0,ONE_OFF:0},pending={MONTHLY:0,ANNUAL:0,ONE_OFF:0},known={MONTHLY:0,ANNUAL:0,ONE_OFF:0};let selected=0;lines.replaceChildren();

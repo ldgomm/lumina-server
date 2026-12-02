@@ -940,7 +940,9 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           const contracts = company ? contractsFor(db,company.id) : [];
           const view=target.searchParams.get('view')||'catalog';
           if(view==='catalog'&&actor.kind==='OWNER'){
-            let native=null,unavailable=false,branches=company.loyalty_tenant?null:1;
+            const observed=walletRead?.account?.branchCount;
+            let branches=company.loyalty_tenant?(Number.isSafeInteger(observed)&&observed>0?observed:null):1;
+            let native=null,unavailable=false;
             if(!inTrial(db,company?.id) && company.loyalty_tenant && plans.some(p=>p.wallet!=='NONE'))try {
               const status=await wallets.subscription(actor);
               if(Array.isArray(status.branches)&&status.branches.length)branches=status.branches.length;
@@ -950,7 +952,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
               if(!(issue instanceof Problem) || ![404,503].includes(issue.status))throw issue;
               unavailable=true;
             }
-            plans=withEligibility(db,company.id,plans,native?.membership).map(p=>standardFor(p)?{...p,registeredBranches:branches}:p);
+            plans=withEligibility(db,company.id,plans,native?.membership??walletRead?.account?.membership).map(p=>standardFor(p)?{...p,registeredBranches:branches}:p);
             if(unavailable)plans=plans.map(p=>p.wallet==='NONE'?p:{...p,blockedNow:'No se pudo consultar tu Wallet. Vuelve a intentarlo.',blockedNext:'No se pudo consultar tu Wallet. Vuelve a intentarlo.'});
           }
           requireThat(['catalog','agreements','orders'].includes(view),'Vista no encontrada.',404);

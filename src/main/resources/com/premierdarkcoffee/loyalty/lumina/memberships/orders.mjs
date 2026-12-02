@@ -6,7 +6,7 @@ import { dateOnly, event, integer, isId, localDay, salePrice, priceFromInput, no
 import { nextCut, addSchedule, applyDueServices, coveredThrough, periodEnd, queueServices, selectionStart, walletLine } from './calendar.mjs';
 import { checkSelection } from './coverage.mjs';
 import { afterTrialStart, dirtyCalendar, inTrial, standardFor, standardIds, trialMessage } from './trial.mjs';
-import { getPlan, purchasePlan } from './billing.mjs';
+import { getPlan, pendingTrialOrder, purchasePlan } from './billing.mjs';
 
 export const walletCalendarTerms='El primer mes de Wallet es gratuito desde la primera activación del negocio. El dueño puede confirmar un plan mensual o anual durante la prueba. El plan empieza al día siguiente del último día gratis. El cargo mensual se registra el día 1 por el mes terminado. Si empiezas a mitad de mes, pagas los días usados. La tarifa anual se registra una vez, al cierre de su primer mes completo. En planes por sucursal, antes de añadir un local el dueño acepta el importe proporcional desde su apertura hasta el fin del período. Se registra el día 1 del mes siguiente. Puedes pagar hasta el día 15 inclusive. Desde el 16, un saldo vencido de Wallet pausa el servicio y las tarjetas hasta registrar el pago.';
 const commercial = (actor,company) => {
@@ -29,9 +29,24 @@ export function orderTotals(lines,branches=1) {
   requireThat(Object.values(totals).every(t=>Number.isSafeInteger(t.amount)&&t.amount<=10_000_000_000),'La combinación excede el importe permitido.');
   return totals;
 }
+// A signed order remains historical evidence after a scheduled plan is stopped.
+const orderSource=`SELECT o.*,b.name AS company_name,s.starts_on AS scheduled_start,s.ends_before AS scheduled_end
+  FROM package_orders o JOIN companies b ON b.id=o.company_id
+  LEFT JOIN wallet_schedules s ON o.after_trial=1 AND s.company_id=o.company_id AND s.id=(
+    SELECT c.id FROM package_order_lines l JOIN contracts c ON c.order_line_id=l.id AND c.company_id=l.company_id
+    WHERE l.order_id=o.id AND l.company_id=o.company_id AND c.schedule_id=c.id LIMIT 1)`;
+
+export function scheduledOrderState(order,today=localDay()){
+  if(order.status!=='ACTIVE' || !order.after_trial || !order.scheduled_start)return null;
+  if(order.scheduled_end===order.scheduled_start)return 'CANCELLED_BEFORE_START';
+  if(order.scheduled_start>today)return 'SCHEDULED';
+  if(order.scheduled_end && order.scheduled_end<=today)return 'ENDED';
+  return 'IN_EFFECT';
+}
+
 export function getOrder(db,actor,company,id) {
   commercial(actor,company);
-  const order=db.get('SELECT * FROM package_orders WHERE company_id=? AND id=?',company.id,id||'');
+  const order=db.get(orderSource+' WHERE o.company_id=? AND o.id=?',company.id,id||'');
   requireThat(order,'Contratación no encontrada.',404);
   const lines=db.all('SELECT * FROM package_order_lines WHERE company_id=? AND order_id=? ORDER BY term,name,id',company.id,id)
     .map(line=>{const plan=getPlan(db,line.source_plan_id||line.plan_id);return {...line,items:JSON.parse(line.items_json),months:plan.months,other_minor:line.quoted_other_minor,campaign:plan.campaign,campaign_available:offerAvailable(plan)};});
@@ -40,7 +55,7 @@ export function getOrder(db,actor,company,id) {
 export function ordersFor(db,actor,company,page=0,archive=false) {
   requireThat(actor.kind!=='COLLABORATOR','Tu acceso no incluye contrataciones.',403);
   if(company)commercial(actor,company);else requireAgency(actor);
-  const rows=db.all(`SELECT o.*,c.name AS company_name FROM package_orders o JOIN companies c ON c.id=o.company_id
+  const rows=db.all(`${orderSource}
     WHERE o.trial_archive=? AND (? IS NULL OR o.company_id=?) ORDER BY o.created_at DESC,o.id DESC LIMIT 21 OFFSET ?`,Number(archive),company?.id||null,company?.id||null,page*20);
   return {rows:rows.slice(0,20),more:rows.length>20,page,archive};
 }
@@ -105,6 +120,8 @@ export function submitOrder(db,actor,company,data,walletNotBefore=null) {
       requireThat(inTrial(db,company.id),'La prueba ya terminó. Revisa los planes disponibles para empezar hoy.',409);
       requireThat(!data.renewal && selections.length===1 && selections[0].units===1 && selections[0].plan.term==='MONTHLY' && walletLine(selections[0].plan),
         'Elige un paquete mensual o anual que incluya Wallet para después de tu prueba.',409);
+      const pending=pendingTrialOrder(db,company.id);
+      if(pending && pending.source_plan_id===selections[0].plan.id && pending.notes===notes && pending.contact_phone===phone)return pending.id;
     }
     const id=uuid();
     db.run(`INSERT INTO package_orders(id,company_id,submitted_by,submission_key,status,notes,created_at,contact_phone,start_when,wallet_not_before,after_trial)

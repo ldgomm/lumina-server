@@ -1,11 +1,20 @@
 import { decemberPackagePrice, decemberVideoDay, socialVideo, videoTerms, videoUnitMinor } from '../campaigns/december-video.mjs';
 import { checkRevision } from '../shared/revision.mjs';
 import { checkSelection } from './coverage.mjs';
-import { dirtyCalendar, inTrial, paidFrom, standardFor, standardIds, standards, trialChoice, trialOffer, walletLine } from './trial.mjs';
+import { dirtyCalendar, inTrial, paidFrom, standardFor, standardIds, standards, trialChoice, trialEnd, trialOffer, walletLine } from './trial.mjs';
 import { stopSchedule } from './calendar.mjs';
 import { normalizeOffer, offerSnapshot } from './offers.mjs';
 import { requireAgency, requireOwner } from '../access/accounts.mjs';
 import { choice, dateOnly, event, integer, localDay, priceFromInput, nextMonth, now, requireThat, services, text, uuid } from '../shared/domain.mjs';
+
+// A deferred selection contains one recurring Wallet offer. Keep its published
+// identity: different packages may share the same standard billing rate.
+export function pendingTrialOrder(db,company){
+  return db.get(`SELECT o.id,o.status,o.notes,o.contact_phone,l.name,l.source_plan_id FROM package_orders o
+    JOIN package_order_lines l ON l.company_id=o.company_id AND l.order_id=o.id
+    WHERE o.company_id=? AND o.after_trial=1 AND o.trial_archive=0 AND o.status IN ('REQUESTED','QUOTED','ACCEPTED')
+    ORDER BY o.created_at DESC,o.id LIMIT 1`,company);
+}
 
 export function listPlans(db, includeHidden = false, company = null, {previewWallet=false,afterTrial=false}={}) {
   const plans=db.all('SELECT p.*,coalesce(b.months,1) months,b.other_minor FROM plans p LEFT JOIN plan_billing b ON b.plan_id=p.id WHERE (published=1 OR ?=1) AND NOT EXISTS(SELECT 1 FROM seasonal_offers s WHERE s.plan_id=p.id) AND NOT EXISTS(SELECT 1 FROM wallet_trial_variants v WHERE v.plan_id=p.id) ORDER BY term,name,created_at DESC', Number(includeHidden))
@@ -15,10 +24,12 @@ export function listPlans(db, includeHidden = false, company = null, {previewWal
   if(trial?.available && !afterTrial){
     const reserved=previewWallet?db.get(`SELECT name,starts_on FROM wallet_schedule_offers WHERE company_id=? AND consent_on IS NOT NULL
       AND starts_on>=? AND (ends_before IS NULL OR ends_before>starts_on) ORDER BY starts_on LIMIT 1`,company,localDay()):null;
+    const pending=previewWallet && !reserved ? pendingTrialOrder(db,company) : null;
+    const deferredStart=trial.endsBefore||trialEnd(localDay());
     return plans.flatMap(plan=>{
       const offered=trialOffer(plan,true);
-      if(offered)return [offered.trialBundle&&reserved?{...offered,reserved}:offered];
-      return previewWallet?[{...plan,reserved,trialPreview:trial.enabled?'active':trial.used?'paused':'available'}]:[];
+      if(offered)return [previewWallet&&offered.trialBundle?{...offered,reserved,pending,deferredStart,fullPrice:plan.price_minor,fullWallet:plan.wallet}:offered];
+      return previewWallet?[{...plan,reserved,pending,deferredStart,trialPreview:trial.enabled?'active':trial.used?'paused':'available'}]:[];
     });
   }
   return [...plans,...standards.filter(rate=>!plans.some(plan=>standardFor(plan)?.id===rate.id))];

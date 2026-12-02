@@ -93,7 +93,12 @@ export function withEligibility(db,company,plans,native=null,{afterTrial=false}=
     const legacy=legacySelection(native,p);
     const now=legacy.now||selectionConflict(db,{...base,start_when:'TODAY'},[line],records);
     const next=afterTrial?now:legacy.next||selectionConflict(db,{...base,start_when:'NEXT_MONTH',wallet_not_before:legacy.until},[line],records);
-    return {...p,blockedNow:now,blockedNext:next};
+    let deferredBlock='';
+    if(p.trialPreview || p.trialBundle){
+      const full=p.trialBundle?{...line,wallet:p.fullWallet==='GIFT'?'GIFT':'INCLUDED'}:line;
+      deferredBlock=legacySelection(native,full).now||selectionConflict(db,{...base,after_trial:true,start_when:'TODAY'},[full],records);
+    }
+    return {...p,blockedNow:now,blockedNext:next,deferredBlock};
   });
 }
 export function legacySelection(membership,line,today=localDay()) {

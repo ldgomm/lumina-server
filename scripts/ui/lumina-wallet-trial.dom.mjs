@@ -74,9 +74,14 @@ try {
   assert.equal((await admin.post('/plans',{catalog_version:'SIMPLE',name:'Lealtad',term:'MONTHLY',price_type:'FIXED',price:'5',WALLET:'1',confirm_offer:'yes'})).status,303);
   const catalog=await catalogScreen(),card=catalog.querySelector('[data-package]');
   assert.equal(card.querySelector('h3').textContent,'Lealtad');
-  assert.match(card.querySelector('.package-price').textContent,/5,00.*por mes por sucursal/);
+  assert.match(card.querySelector('.package-price').textContent,/5,00.*por mes/);
+  assert.match(card.textContent,/1 sucursal × .*5,00 por sucursal/);
   assert.equal(card.querySelector('[data-package-quantity]'),null);
-  assert.equal(card.querySelector('a').pathname,'/plans/wallet');
+  const direct=card.querySelector('button[type=submit]');
+  assert.equal(direct.textContent,'Revisar Lealtad');
+  assert.equal(direct.form.getAttribute('action'),'/plans/request');
+  assert.equal(direct.form.elements.start_when.value,'AFTER_TRIAL');
+  assert.ok(direct.form.elements._csrf.value);
   const area=catalog.querySelector('[name=catalog_area]'),term=catalog.querySelector('[name=catalog_term]');
   for(const [field,value,count] of [[area,'WALLET',1],[term,'MONTHLY',1],[term,'ANNUAL',0]]){
     field.value=value;field.dispatchEvent(new catalog.defaultView.Event('change',{bubbles:true}));
@@ -86,6 +91,35 @@ try {
   }
   catalog.querySelector('[data-clear-filters]').click();
   assert.equal(card.hidden,false);assert.equal(catalog.querySelector('[data-catalog-empty]').hidden,true);
+  assert.equal((await admin.post('/plans',{catalog_version:'SIMPLE',name:'Contenido con Wallet',term:'MONTHLY',price_type:'FIXED',price:'25',other_price:'20',VIDEO:'1',WALLET:'1',confirm_offer:'yes'})).status,303);
+  const combined=await catalogScreen(),cart=combined.querySelector('.package-selection');
+  const bundle=[...combined.querySelectorAll('[data-package]')].find(c=>c.dataset.name==='Contenido con Wallet');
+  const full=bundle.querySelector('button[form]'),immediate=bundle.querySelector('[data-package-quantity]');
+  const cartSubmit=cart.querySelector('.selection-summary button[type=submit]');
+  assert.match(bundle.textContent,/25,00 por mes con Wallet incluido/);
+  assert.ok(bundle.dataset.areas.split(' ').includes('WALLET'));
+  assert.equal(immediate.form,cart);assert.notEqual(full.form,cart);
+  assert.equal(cartSubmit.disabled,true);assert.equal(full.disabled,false);
+  immediate.value='1';immediate.dispatchEvent(new combined.defaultView.Event('input',{bubbles:true}));
+  assert.equal(cartSubmit.disabled,false);
+  // The browser must submit the offer's own form even when its button is inside the cart.
+  for(const doc of [combined,await screen('/plans')]){
+    const control=doc.getElementById(bundle.id).querySelector('button[form]');
+    let submitted=null;
+    doc.addEventListener('submit',event=>{event.preventDefault();submitted=event.target;assert.equal(event.submitter,control);},{once:true});
+    assert.ok(control.form.checkValidity());control.click();
+    assert.equal(submitted,control.form);assert.notEqual(submitted,doc.querySelector('.package-selection'));
+  }
+  const deferredFields=Object.fromEntries(new combined.defaultView.FormData(full.form));
+  assert.equal(deferredFields.start_when,'AFTER_TRIAL');assert.equal(deferredFields['qty_'+bundle.id.slice(6)],'1');
+  assert.equal(Object.keys(deferredFields).filter(k=>k.startsWith('qty_')).length,1);
+  const draft=await client.post(full.form.getAttribute('action'),deferredFields);
+  assert.equal(draft.status,303);assert.match((await client.get(draft.location)).body,/Contenido con Wallet/);
+  assert.equal(world.db.get('SELECT COUNT(*) n FROM wallet_trials').n,0);
+  assert.equal(world.db.get('SELECT COUNT(*) n FROM wallet_schedules').n,0);
+  const resume=(await catalogScreen()).querySelector('#'+bundle.id+' a[href^="/plans/orders/"]');
+  assert.equal(resume.getAttribute('href'),draft.location);
+  assert.equal((await client.post(draft.location+'/cancel',{revision:'1',reason:'Revisar otro paquete después.'})).status,303);
   assert.equal((await client.post(form.getAttribute('action'),{choice:'start',confirm:'yes'})).status,303);
   const workspace=await screen('/wallet?section=sales');
   assert.ok(workspace.querySelector('[data-wallet-status]').textContent.includes(lastDay));

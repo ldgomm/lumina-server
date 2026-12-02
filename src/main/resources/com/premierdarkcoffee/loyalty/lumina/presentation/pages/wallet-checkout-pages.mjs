@@ -1,6 +1,6 @@
 import { periodBranchCount, standardFor, standardIds, standards, trialDate, trialEnd, lastTrialDay } from '../../memberships/trial.mjs';
 import { serviceName } from '../../memberships/catalog.mjs';
-import { inclusiveEnd } from '../../memberships/orders.mjs';
+import { inclusiveEnd, scheduledOrderState } from '../../memberships/orders.mjs';
 import { firstStatement, nextCut, paidFrom, walletLine } from '../../memberships/calendar.mjs';
 import { walletDues } from '../../memberships/wallet-balance.mjs';
 import { localDay, uuid } from '../../shared/domain.mjs';
@@ -219,7 +219,8 @@ export function walletReviewPage({actor,url,order,line,error,walletAvailable,wal
   const firstTotal=walletBill.amount+otherBill.amount;
   const partial=walletBill.days<walletBill.monthDays;
   const today=localDay(),active=order.status==='ACTIVE',previouslyAccepted=order.status==='ACCEPTED',future=line.starts_on>today;
-  const historical=active&&(future?!walletScheduled:line.ends_before<=today||!walletAvailable);
+  const phase=scheduledOrderState(order,today);
+  const historical=active && (phase==='ENDED' || (future?phase!=='SCHEDULED'&&!walletScheduled:!walletAvailable||!phase&&line.ends_before<=today));
   const base='/plans/orders/'+order.id;
   const identity=hidden('revision',order.revision)+hidden('source','wallet');
   const title=historical?'Comprobante del plan':active?(future?'Tu cambio está programado':'Suscripción confirmada'):

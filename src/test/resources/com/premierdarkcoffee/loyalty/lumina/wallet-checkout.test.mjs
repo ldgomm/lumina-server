@@ -220,7 +220,7 @@ test('free Wallet has a single reversible choice and never creates a purchase in
   const page=await w.client.get('/plans/wallet');
   assert.match(page.body,/Se registraría el 1 de febrero de 2027 y podrías pagarlo hasta el 15 de febrero de 2027/);
   assert.match(page.body,/Reanudar mi prueba gratuita/);assert.match(page.body,/<h3>Lealtad<\/h3>/);assert.match(page.body,/value="AFTER_TRIAL"/);assert.doesNotMatch(page.body,/4,99/);
-  const catalog=await w.client.get('/plans');assert.match(catalog.body,/<h3>Lealtad<\/h3>/);assert.doesNotMatch(catalog.body,new RegExp('qty_'+p));
+  const catalog=await w.client.get('/plans');assert.match(catalog.body,/<h3>Lealtad<\/h3>/);assert.ok(catalog.body.includes('form="after-trial-'+p+'"'));assert.doesNotMatch(catalog.body,/data-package-quantity/);
   assert.equal((await w.client.post('/requests',{type:'PLAN',plan:p})).status,409);
   for(const start_when of ['TODAY','NEXT_MONTH'])assert.equal((await w.client.post('/plans/request',{key:randomUUID(),['qty_'+p]:'1',start_when})).status,409);
   for(const choice of ['start','start','stop','start','stop'])assert.equal((await w.client.post('/plans/wallet/choice',{choice})).status,303);
@@ -240,10 +240,12 @@ test('a new business can discover its published Wallet price before activation a
   assert.equal(page.status,200);
   const cards=page.body.match(/<article\b[^>]*data-package[^>]*>[\s\S]*?<\/article>/g)||[];
   assert.equal(cards.length,1);
+  if(!choice)assert.match(page.body,/href="\/plans\/wallet">Probar Wallet sin elegir plan/);
   assert.match(cards[0],/<h3>Lealtad<\/h3>/);assert.match(cards[0],/5,00/);
   assert.match(cards[0],/por sucursal/);assert.match(cards[0],/Primer mes gratis/);
-  assert.ok(cards[0].includes('Ver prueba y programar Lealtad'));assert.ok(cards[0].includes('href="/plans/wallet#oferta-'+published+'"'));
-  assert.doesNotMatch(page.body,/qty_|Todavía no hay ofertas publicadas|Plan retirado|action="\/plans\/request"/);
+  assert.ok(cards[0].includes('Revisar Lealtad'));assert.ok(cards[0].includes('form="after-trial-'+published+'"'));
+  assert.ok(page.body.includes('name="start_when" value="AFTER_TRIAL"'));assert.ok(page.body.includes('name="qty_'+published+'" value="1"'));
+  assert.doesNotMatch(page.body,/data-package-quantity|Todavía no hay ofertas publicadas|Plan retirado/);
   const wallet=await w.client.get('/plans/wallet');assert.match(wallet.body,/<h3>Lealtad<\/h3>/);assert.ok(wallet.body.includes('id="oferta-'+published+'"'));
   for(const id of [published,standardIds[0]])assert.equal((await w.client.post('/plans/request',{key:randomUUID(),['qty_'+id]:'1'})).status,409);
  }
@@ -842,7 +844,7 @@ test('after-trial Lealtad starts a new free month at consent and switches once a
  for(const date of ['2026-12-10','2027-01-10','2027-01-11'])assert.ok(status.facts.some(f=>f.day===date));
  const page=await w.client.get('/plans/wallet');assert.match(page.body,/Tu plan está confirmado/);assert.match(page.body,/Cancelar el cambio a Lealtad/);
  assert.doesNotMatch(page.body,/name="start_when"/);
- const catalog=await w.client.get('/plans');assert.match(catalog.body,/Ver mi plan programado/);assert.doesNotMatch(catalog.body,/Ver prueba y programar Lealtad/);
+ const catalog=await w.client.get('/plans');assert.match(catalog.body,/Ver mi plan programado/);assert.doesNotMatch(catalog.body,/form="after-trial-|Revisar Lealtad/);
  w.db.run('UPDATE wallet_calendar_sync SET sent=0 WHERE company_id=?',w.id);
  const snapshot=calendarSnapshot(w.db,w.id);
  assert.equal(snapshot.trialEndsBefore,'2027-01-11');assert.equal(snapshot.trialActive,true);
@@ -927,6 +929,88 @@ test('after-trial quoted packages use the real signing day to give a new owner t
  assert.equal(trialChoice(w.db,w.id).startedOn,'2027-02-24');assert.equal(trialChoice(w.db,w.id).lastDay,'2027-03-24');
  assert.equal(w.db.get('SELECT starts_on FROM wallet_schedules').starts_on,'2027-03-25');
  assert.notEqual(w.db.get("SELECT status FROM company_services WHERE service='SOCIAL'")?.status,'ACTIVE');
+});
+
+test('dos pestañas retoman la selección publicada exacta de su propio negocio',async t=>{
+ const w=await world(t,{},'2026-12-10T17:00:00Z',false);
+ const first=await plan(w,{name:'Lealtad',price:'5'}),second=await plan(w,{name:'Fidelidad',price:'5'});
+ const fields=(id,extra={})=>({key:randomUUID(),['qty_'+id]:'1',start_when:'AFTER_TRIAL',...extra});
+ const submit=(session,id,extra)=>session.post('/plans/request',fields(id,extra));
+ const tab=w.session();
+ await tab.post('/login',{document:documentFor('checkout'),password});await tab.get('/plans');
+ const [a,b]=await Promise.all([submit(w.client,first),submit(tab,first)]);
+ assert.equal(a.status,303);assert.equal(b.status,303);assert.equal(a.location,b.location);
+ assert.equal(count(w,'package_orders'),1);
+ assert.equal(w.db.get("SELECT count(*) n FROM audit WHERE action='COMBINACIÓN_SOLICITADA'").n,1);
+ assert.equal((await submit(tab,second)).status,409);
+ assert.equal((await submit(tab,first,{notes:'Necesito algo diferente.'})).status,409);
+ assert.equal((await submit(tab,first,{_csrf:'invalid'})).status,403);
+ const page=await w.client.get('/plans');
+ assert.ok(page.body.includes('href="'+a.location+'">Continuar mi selección de Lealtad'));
+ assert.ok(page.body.includes('Revisar mi selección pendiente de Lealtad'));
+ assert.doesNotMatch(page.body,/form="after-trial-/);
+ const other=w.session(),document=documentFor('another');
+ await other.post('/register',{company:'Otro local',name:'Otra dueña',document,ruc:document+'001',phone:'0991112233',password,consent:'yes',category:'CAFE'});
+ await other.get('/welcome');await other.post('/welcome',{service:'LATER'});
+ assert.ok(!(await other.get('/plans')).body.includes(a.location));
+ assert.equal((await other.get(a.location)).status,404);
+ const separate=await submit(other,first);assert.equal(separate.status,303);assert.notEqual(separate.location,a.location);
+ assert.equal(count(w,'wallet_trials'),0);assert.equal(count(w,'contracts'),0);
+ assert.equal((await tab.post(a.location+'/cancel',{revision:'1',reason:'Quiero la otra oferta.'})).status,303);
+ const fresh=await submit(w.client,second);assert.equal(fresh.status,303);assert.notEqual(fresh.location,a.location);
+});
+
+test('el catálogo de la prueba muestra el total mensual y anual de las sucursales verificadas',async t=>{
+ let branches=2;
+ const w=await world(t,{account:business=>({business,branchCount:branches,membership:null})},'2027-01-10T17:00:00Z',false);
+ const monthly=await plan(w,{name:'Lealtad',price:'5'}),annual=await plan(w,{name:'Lealtad anual',price:'50',term:'ANNUAL'});
+ await w.client.post('/plans/wallet/choice',{choice:'start'});
+ const catalog=async()=>(await w.client.get('/plans')).body;
+ const card=(page,id)=>page.split('id="offer-'+id+'"')[1].split('</article>')[0];
+ const page=await catalog(),m=card(page,monthly),a=card(page,annual);
+ assert.match(m,/data-price="1000"/);assert.match(a,/data-price="10000"/);
+ assert.match(m,/2 sucursales × [^<]*5,00 por sucursal/);
+ assert.match(m,/último día gratis es el 10 de febrero de 2027/);assert.match(m,/empieza el 11 de febrero de 2027/);
+ assert.match(a,/2 sucursales × [^<]*50,00 por sucursal/);
+ assert.ok(m.includes('form="after-trial-'+monthly+'"'));
+ branches=null;
+ const unknown=card(await catalog(),monthly);
+ assert.match(unknown,/Total por confirmar/);assert.match(unknown,/5,00/);
+ assert.doesNotMatch(unknown,/1 sucursal ×|form="after-trial-/);
+ assert.equal(count(w,'package_orders'),0);
+});
+
+test('el historial distingue confirmar, cancelar antes del inicio, usar y terminar el plan',async t=>{
+ const w=await world(t,{},'2027-01-10T17:00:00Z',false),p=await plan(w,{name:'Lealtad',price:'5'});
+ const reserve=async()=>{
+   const o=await selection(w,[p],{start_when:'AFTER_TRIAL'});
+   assert.equal((await w.client.post(o.path+'/accept',o.data)).status,303);
+   return o;
+ };
+ const listing=async()=>(await w.client.get('/plans?view=orders')).body;
+ const agencyListing=async()=>(await w.admin.get('/agency/plans?view=orders&company='+w.id)).body;
+ const first=await reserve();
+ assert.match(await listing(),/Programada para el 11 de febrero de 2027/);
+ assert.match(await agencyListing(),/Programada para el 11 de febrero de 2027/);
+ const schedule=w.db.get('SELECT id FROM wallet_schedules').id;
+ assert.equal((await w.client.post('/plans/wallet/stop',await reviewedStop(w,schedule))).status,303);
+ for(const html of [await listing(),await agencyListing(),(await w.client.get(first.path)).body]){
+   assert.match(html,/Programación cancelada/);
+ }
+ const receipt=(await w.client.get(first.path)).body;
+ assert.match(receipt,/Importe a pagar por esta programación <strong>[^<]*0,00/);
+ assert.doesNotMatch(receipt,/Primer cargo del plan|Pagar hasta el/);
+ const again=await reserve();assert.notEqual(again.path,first.path);
+ assert.match(await listing(),/Programación cancelada/);
+ t.mock.timers.setTime(Date.parse('2027-02-11T05:00:00Z'));await signIn(w);advanceCalendar(w.db);
+ assert.match(await listing(),/>Vigente</);
+ const current=w.db.get('SELECT id FROM wallet_schedules WHERE ends_before IS NULL').id;
+ assert.equal((await w.client.post('/plans/wallet/stop',await reviewedStop(w,current))).status,303);
+ assert.match(await listing(),/Vigente hasta el 28 de febrero de 2027/);
+ t.mock.timers.setTime(Date.parse('2027-03-01T05:00:00Z'));await signIn(w);advanceCalendar(w.db);
+ assert.match(await listing(),/Finalizada el 28 de febrero de 2027/);
+ assert.match((await w.client.get(first.path)).body,/Programación cancelada/);
+ assert.equal(count(w,'wallet_trials'),1);
 });
 
 test('after-trial unsigned drafts wait for fresh consent after expiry and charge only from the return',async t=>{
