@@ -169,6 +169,9 @@ try{
   const receipt=win.document.querySelector('[data-branch-created]');assert.match(receipt.textContent,/Local <sur>/);assert.equal(receipt.querySelector('sur'),null);
   if(scenario.receipt)assert.match(receipt.textContent,scenario.receipt);
   assert.equal(saved.acceptedBranchQuote,scenario.offer?.hash);
+  const cutLink=receipt.querySelector('a[target="_top"]');
+  if(scenario.offer)assert.equal(cutLink?.getAttribute('href'),'/billing?view=cuts&month=2027-02');
+  else assert.equal(cutLink,null);
  }
  const platformWindow=await native('branches',true);
  await settle(()=>platformWindow.document.querySelector('#addManagedBranch'));
@@ -178,7 +181,7 @@ try{
  await settle(()=>platformForm.querySelector('[data-branch-conflict]').textContent.includes('El dueño debe revisar'));
  for(const [name,value] of [['name','Sucursal nueva'],['code','NUEVA']]){platformForm.elements[name].value=value;platformForm.elements[name].dispatchEvent(new platformWindow.Event('input',{bubbles:true}));}
  assert.ok(platformForm.querySelector('[data-branch-accept]').hidden);assert.ok(platformForm.querySelector('button[type=submit]').disabled);
- checks.push('Alta con prueba compartida, paquete fijo, corte pendiente o tarifa anual, con confirmación y comprobante del local');
+ checks.push('Alta con prueba compartida, paquete fijo, corte pendiente o tarifa anual, con confirmación y enlace al corte correspondiente');
  checks.push('Alta durante la prueba con precio antes y después, revisión caducada, reintento sin perder el borrador y cambio a plan sin recargo');
  checks.push('El dueño revisa el prorrateo de la nueva sucursal y confirma la corrección de una venta desde Actividad');
  checks.push('Six native management views embedded in Lúmina, no duplicate menu, profile/branches/reports/history, preserved filters and dirty-form guard');

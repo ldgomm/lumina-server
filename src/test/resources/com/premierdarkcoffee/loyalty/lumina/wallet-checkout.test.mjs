@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {portal,agency,password,documentFor,colleague} from './helpers.mjs';
+import {portal,agency,owner,password,documentFor,colleague} from './helpers.mjs';
 import {fakeLoyalty} from './loyalty-fixture.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdtempSync, rmSync} from 'node:fs';
@@ -751,6 +751,90 @@ test('dueño y agencia ven el mismo corte, la cotización abierta y los cambios 
  assert.deepEqual(w.db.all('SELECT * FROM contracts'),before);
  w.db.run('INSERT INTO wallet_calendar_sync(company_id,revision,sent) VALUES(?,2,1) ON CONFLICT(company_id) DO UPDATE SET revision=2,sent=1',w.id);
  const unsynced=(await w.admin.get('/businesses/wallet-outlook')).body;assert.match(unsynced,/Por confirmar/);assert.doesNotMatch(unsynced,/2 sucursales ×/);
+});
+
+test('el dueño abre el corte desde su suscripción y reconoce el prorrateo de la sucursal antes de la emisión',async t=>{
+ let revision=0;const calls=[];
+ const lines=[
+  {name:'Lealtad',from:'2027-01-01',through:'2027-01-31',walletMinor:500,otherMinor:0,branchCount:1,unitMinor:500,months:1,branchNames:['Centro']},
+  {name:'Alta de Norte',from:'2027-01-22',through:'2027-01-31',walletMinor:161,otherMinor:0,branchCount:1,unitMinor:500,months:1,branchNames:['Norte']}
+ ];
+ const w=await world(t,{outlook:(tenant,cut)=>{calls.push({tenant,cut});return {cut:cut||'2027-02-01',due:'2027-02-15',revision,branches:2,lines,referenceAvailable:true,bills:[]};}});
+ const order=await selection(w,[standardIds[0]]);assert.equal((await w.client.post(order.path+'/accept',order.data)).status,303);
+ revision=w.db.get('SELECT revision FROM wallet_calendar_sync WHERE company_id=?',w.id).revision;
+ const wallet=await w.client.get('/plans/wallet');assert.match(wallet.body,/href="\/billing\?view=cuts&amp;month=2027-02">Consultar el corte de Wallet/);
+ const schedules=w.db.all('SELECT * FROM wallet_schedules'),contracts=w.db.all('SELECT * FROM contracts');
+ const start=w.native.calls.length;calls.length=0;
+ for(let i=0;i<2;i++){
+  const res=await w.client.get('/billing?view=cuts');assert.equal(res.status,200,res.body);
+  assert.match(res.body,/Estimación del próximo corte[\s\S]*?6,61/);
+  assert.match(res.body,/Alta de Norte[\s\S]*?10 días · Wallet [^<]*1,61/);
+  assert.match(res.body,/Aquí aparecerán los cargos cuando Lúmina los registre/);
+  assert.doesNotMatch(res.body,/Pagos registrados<\/dt>|Corte siguiente|Registrar pago|undefined sucursales/);
+  assert.match(res.body,/min="2026-12" max="2027-02"/);assert.match(res.body,/href="\/billing\?view=cuts&amp;month=2027-01"/);
+ }
+ const tenant=w.db.get('SELECT loyalty_tenant FROM companies WHERE id=?',w.id).loyalty_tenant;
+ assert.deepEqual(calls,[{tenant,cut:'2027-02-01'},{tenant,cut:'2027-02-01'}]);
+ assert.ok(w.native.calls.slice(start).every(c=>c.method==='GET'&&c.path.endsWith('/wallet-outlook')));
+ assert.deepEqual(w.db.all('SELECT * FROM wallet_schedules'),schedules);assert.deepEqual(w.db.all('SELECT * FROM contracts'),contracts);
+});
+
+test('el corte de Wallet pasa de estimado a emitido a medianoche y conserva pagos parciales, reversiones y anulaciones',async t=>{
+ const lines=[{name:'Lealtad y apertura',walletMinor:661,otherMinor:3000}],bills=[];
+ const w=await world(t,{outlook:(_tenant,cut)=>({cut,revision:0,lines,bills,referenceAvailable:true,observedOn:'2027-01-22'})},'2027-02-01T04:59:59Z');
+ w.db.run('UPDATE companies SET loyalty_tenant=? WHERE id=?',w.native.business.id,w.id);
+ const path='/billing?view=cuts&month=2027-02';
+ assert.match((await w.client.get(path)).body,/Estimación del próximo corte/);
+ t.mock.timers.setTime(Date.parse('2027-02-01T05:00:00Z'));
+ bills.push({name:'Lealtad',issued:500,paid:200,void:false},{name:'Sucursal <Norte>',issued:161,paid:161,void:false},{name:'Alta corregida',issued:800,paid:0,void:true});
+ const read=async()=>{const r=await w.client.get(path);assert.equal(r.status,200,r.body);return r.body;};
+ const page=await read();
+ assert.match(page,/Cargos emitidos<\/dt><dd><strong>[^<]*6,61/);assert.match(page,/Pagos registrados<\/dt><dd><strong>[^<]*3,61/);assert.match(page,/Por pagar<\/dt><dd><strong>[^<]*3,00/);
+ assert.match(page,/Pago parcial/);assert.match(page,/Sucursal &lt;Norte&gt;/);assert.match(page,/Anulado/);
+ assert.match(page,/Ver estimación guardada del 22/);assert.match(page,/href="\/billing\?view=cuts&amp;month=2027-03"/);
+ assert.doesNotMatch(page,/14,61|36,61|Si se emite este cargo|Estimación del próximo corte|<Norte>/);
+ bills[0].paid=0;const reversed=await read();assert.match(reversed,/Pagos registrados<\/dt><dd><strong>[^<]*1,61/);assert.match(reversed,/Por pagar<\/dt><dd><strong>[^<]*5,00/);
+ const agency=await w.admin.get('/businesses/wallet-outlook?month=2027-02&company='+w.id);assert.equal(agency.status,200,agency.body);
+ assert.match(agency.body,/Previsto [^<]*6,61 · Emitido [^<]*6,61 · Pagado [^<]*1,61 · Pendiente [^<]*5,00/);
+ assert.match(agency.body,/min="2026-12" max="2027-03"/);
+});
+
+test('el historial distingue falta de estimación, falta de cargos y falta de conexión sin inventar saldos',async t=>{
+ let model={cut:'2027-02-01',revision:0,lines:[],bills:[{name:'Alta real',issued:161,paid:0,void:false}],referenceAvailable:false};
+ const w=await world(t,{outlook:()=>model},'2027-02-10T18:00:00Z');
+ w.db.run('UPDATE companies SET loyalty_tenant=? WHERE id=?',w.native.business.id,w.id);
+ const path='/billing?view=cuts&month=2027-02',get=()=>w.client.get(path);
+ const saved=await get();assert.equal(saved.status,200);assert.match(saved.body,/No hay una estimación guardada/);assert.match(saved.body,/Cargos emitidos<\/dt><dd><strong>[^<]*1,61/);
+ model={...model,referenceAvailable:true,lines:[{walletMinor:500}],bills:[]};const empty=await get();
+ assert.match(empty.body,/Este corte no tiene cargos registrados/);assert.match(empty.body,/5,00 menos que la estimación/);
+ model.bills=[{name:'Importe incompleto',issued:161,paid:null}];const invalid=await get();
+ assert.match(invalid.body,/cargos y pagos de este corte están por confirmar/);assert.doesNotMatch(invalid.body,/Cargos emitidos<\/dt>|menos que la estimación/);
+ model.lines=[{walletMinor:null}];model.bills=[{name:'Cargo registrado',issued:500,paid:80}];
+ const ledger=await get();assert.equal(ledger.status,200);assert.match(ledger.body,/Por pagar<\/dt><dd><strong>[^<]*4,20/);assert.match(ledger.body,/estimación de este corte está por confirmar/);
+ model.cut='2027-01-01';const wrong=await get();assert.equal(wrong.status,503);assert.doesNotMatch(wrong.body,/Cargo registrado|4,20/);assert.match(wrong.body,/Volver a consultar este corte/);
+ w.native.unavailable(true);const offline=await get();assert.equal(offline.status,503);assert.doesNotMatch(offline.body,/Este corte no tiene cargos registrados|Cargos emitidos<\/dt>/);
+});
+
+test('los cortes de Wallet son privados, de lectura y están limitados a meses disponibles',async t=>{
+ let reads=0;const seen=[];
+ const w=await world(t,{outlook:(tenant,cut)=>{reads++;seen.push(tenant);return {cut,revision:0,lines:[],bills:[]};}});
+ w.db.run('UPDATE companies SET loyalty_tenant=? WHERE id=?',w.native.business.id,w.id);
+ const second=await owner(w,'Negocio vecino','cortes'),other=second.id;
+ const neighbor=[...w.native.businesses.keys()].find(id=>id!==w.native.business.id);
+ w.db.run('UPDATE companies SET loyalty_tenant=? WHERE id=?',neighbor,other);
+ const path='/billing?view=cuts';
+ const staff=await colleague(w,w.client,{name:'Informes',document:documentFor('cortes-vista'),'WALLET.VIEW':'yes','WALLET_REPORTS.VIEW':'yes'});
+ const baseline=reads;
+ assert.equal((await w.admin.get(path)).status,403);assert.equal((await staff.session.get(path)).status,403);
+ assert.equal((await w.client.get(path+'&company='+other)).status,403);
+ assert.equal((await w.client.get(path,{headers:{'X-Lumina-Company':other}})).status,403);
+ for(const month of ['2026-11','2027-03','2027-00','2027-13','hoy'])assert.equal((await w.client.get(path+'&month='+month)).status,400,month);
+ assert.equal(reads,baseline);
+ const own=await second.client.get(path);assert.equal(own.status,200,own.body);assert.equal(seen.at(-1),neighbor);
+ w.db.run("INSERT INTO business_controls(company_id,state,updated_at) VALUES(?,'SUSPENDED',?) ON CONFLICT(company_id) DO UPDATE SET state='SUSPENDED'",w.id,new Date().toISOString());
+ const first=await w.client.get(path+'&month=2026-12');assert.equal(first.status,200,first.body);assert.doesNotMatch(first.body,/← Corte anterior/);assert.equal(seen.at(-1),w.native.business.id);
+ w.native.beforeRequest(({path})=>{if(path.endsWith('/wallet-outlook')){w.native.beforeRequest(null);w.db.run('UPDATE accounts SET revision=revision+1 WHERE company_id=?',w.id);}});
+ const stale=await w.client.get(path);assert.ok([401,403].includes(stale.status));assert.doesNotMatch(stale.body,/Estimación del próximo corte/);
 });
 
 test('los acuerdos de una renovación usan el número histórico de sucursales al inicio del período',async()=>{

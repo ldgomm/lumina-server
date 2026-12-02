@@ -1,3 +1,4 @@
+import { firstWalletCut, upcomingCut } from '../../memberships/cut-outlook.mjs';
 import { scheduledFirstCharge, scheduledTrialPlan } from '../../memberships/calendar.mjs';
 import { walletDues } from '../../memberships/wallet-balance.mjs';
 import { contractSummary } from './contract-summary.mjs';
@@ -10,7 +11,10 @@ import { badge, button, card, check, displayAmount, esc, form, hidden, input, lo
 export const paymentMethods = Object.freeze({ TRANSFER: 'Transferencia', CASH: 'Efectivo', CARD: 'Tarjeta', OTHER: 'Otro' });
 export const invoiceStates = Object.freeze({ OPEN: 'Pendiente', PARTIAL: 'Pago parcial', PAID: 'Pagado', OVERDUE: 'Vencido', VOID: 'Anulado' });
 export const money = value => esc(displayAmount(value));
-export const billingDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? new Intl.DateTimeFormat('es-EC', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value + 'T12:00:00Z')) : '—';
+const dateFormat=new Intl.DateTimeFormat('es-EC',{dateStyle:'medium',timeZone:'UTC'});
+export const isBillingDate = value => typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10)===value;
+export const billingDate = value => isBillingDate(value) ? dateFormat.format(new Date(value)) : '—';
 export function upcomingWalletCharge(day, addition, formatDate = billingDate) {
   const hasAddition = addition && /^\d{4}-\d{2}-\d{2}$/.test(addition.cutOn) &&
     Number.isSafeInteger(addition.amountMinor) && addition.amountMinor > 0 &&
@@ -50,8 +54,11 @@ export function firstChargePreview(plan,account,{walletOnly=false}={}) {
 }
 const invoiceStatus = row => badge(invoiceStates[row.status] || row.status, row.status === 'PAID' ? 'success' : row.status === 'OVERDUE' ? 'warning' : '');
 const receiptPath = (base, id) => base + '/payments/' + id;
-function navigation(base, view) {
-  return `<nav class="account-tabs" aria-label="Cuenta del negocio">${[['overview', 'Resumen'], ['charges', 'Cargos'], ['payments', 'Pagos']].map(([key, name]) => `<a href="${esc(base + '?view=' + key)}"${view === key ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</nav>`;
+export const walletCutUrl = day => '/billing?view=cuts' + (day ? '&month='+encodeURIComponent(day.slice(0,7)) : '');
+export function accountNavigation(base, view) {
+  const tabs=[['overview','Resumen'],['charges','Cargos'],['payments','Pagos']];
+  if(base==='/billing')tabs.push(['cuts','Cortes de Wallet']);
+  return `<nav class="account-tabs" aria-label="Cuenta del negocio">${tabs.map(([key, name]) => `<a href="${esc(base + '?view=' + key)}"${view === key ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</nav>`;
 }
 function pagination(base, view, account, count) {
   const offset = account.offset || 0;
@@ -203,11 +210,14 @@ function ownerCharges(account, base) {
   const outstanding = row => row.remainingMinor > 0 && row.status !== 'VOID';
   const invoices = [...account.invoices].sort((a,b) =>
     Number(outstanding(b)) - Number(outstanding(a)) || (outstanding(a) ? a.dueOn.localeCompare(b.dueOn) : 0));
+  const latest=upcomingCut(account.today||localDay());
   const rows = invoices.map(row => {
+    const cut=row.walletDue && isBillingDate(row.dueOn) ? row.dueOn.slice(0,7)+'-01' : null;
+    const cutLink=cut && cut>=firstWalletCut && cut<=latest ? '<p>'+localLink(walletCutUrl(cut),'Ver el corte de Wallet de este cargo')+'</p>' : '';
     const period = row.periodStart && row.periodEnd ? `<p>Período del ${esc(billingDate(row.periodStart))} al ${esc(billingDate(inclusiveEnd(row.periodEnd)))}.</p>` : '';
     return `<article class="billing-record owner-invoice"><div class="split"><div><h3>${esc(row.description)}</h3><p>${row.walletDue ? 'Wallet · ' : ''}${row.status === 'OVERDUE' ? 'Venció el ' : outstanding(row) ? 'Pagar hasta el ' : 'Fecha de vencimiento: '}${esc(billingDate(row.dueOn))}</p></div>${invoiceStatus(row)}</div>
       <p class="owner-invoice-amount">${outstanding(row) ? 'Por pagar' : 'Importe del cargo'} <strong>${money(outstanding(row) ? row.remainingMinor : row.amountMinor)}</strong></p>
-      <details class="billing-action"><summary>Ver detalle del cargo</summary>${period}<dl class="billing-amounts"><div><dt>Total</dt><dd>${money(row.amountMinor)}</dd></div><div><dt>Pagado</dt><dd>${money(row.paidMinor)}</dd></div><div><dt>Pendiente</dt><dd>${money(row.remainingMinor)}</dd></div></dl>${row.status === 'VOID' ? `<p>${esc(row.voidReason || 'Cargo anulado')}</p>` : ''}</details></article>`;
+      <details class="billing-action"><summary>Ver detalle del cargo</summary>${period}<dl class="billing-amounts"><div><dt>Total</dt><dd>${money(row.amountMinor)}</dd></div><div><dt>Pagado</dt><dd>${money(row.paidMinor)}</dd></div><div><dt>Pendiente</dt><dd>${money(row.remainingMinor)}</dd></div></dl>${row.status === 'VOID' ? `<p>${esc(row.voidReason || 'Cargo anulado')}</p>` : ''}${cutLink}</details></article>`;
   }).join('');
   return card('Cargos del negocio', (rows || '<p>Todavía no hay cargos en esta página.</p>') + (account.summary.invoiceCount > 100 || account.offset ? pagination(base, 'charges', account, account.summary.invoiceCount) : ''));
 }
@@ -231,7 +241,7 @@ function ownerAccount(account, base, error, options) {
     if (account.payments.length) content += card('Últimos pagos', ownerPayments(account.payments.slice(0, 3), base) + localLink(base + '?view=payments', 'Ver todos los pagos'));
     if (contracts.length) content += contractSummary(contracts, account.today, true, {omitEmpty:true});
   }
-  return `<div class="billing-workspace owner-account">${error ? `<p role="alert" class="notice">${esc(error)}</p>` : ''}${navigation(base, view)}${content}<p class="billing-footnote">Los cargos en USD se registran en tu cuenta y no se debitan de una tarjeta bancaria. Lúmina confirma los pagos recibidos.</p></div>`;
+  return `<div class="billing-workspace owner-account">${error ? `<p role="alert" class="notice">${esc(error)}</p>` : ''}${accountNavigation(base, view)}${content}<p class="billing-footnote">Los cargos en USD se registran en tu cuenta y no se debitan de una tarjeta bancaria. Lúmina confirma los pagos recibidos.</p></div>`;
 }
 export function accountPage(actor, account, base = '/billing', error = '', values = {}, options = {}) {
   if (actor.kind !== 'AGENCY') return ownerAccount(account, base, error, options);
@@ -247,7 +257,7 @@ export function accountPage(actor, account, base = '/billing', error = '', value
   else content = `<div class="billing-overview-grid">${agencySubscriptionSummary(account, base,options.scheduledPlan)}${card(summary.balanceMinor > 0 ? 'Cuenta con saldo pendiente' : 'Cuenta al día', `<p>${summary.balanceMinor > 0 ? 'Pendiente: <strong>' + money(summary.balanceMinor) + '</strong>.' : 'El negocio no tiene cargos pendientes de pago.'}</p>${summary.overdueMinor > 0 ? '<p class="billing-warning">Hay pagos vencidos. Revisa los cargos o contacta a Lúmina.</p>' : ''}<div class="actions">${localLink(base + '?view=charges', 'Revisar y registrar pagos', 'btn')}</div>`)}</div>
     ${contractSummary(options.contracts||[],account.today,false)}
     ${card('Últimos pagos', account.payments.length ? `<div class="billing-recent">${account.payments.slice(0, 3).map(row => `<a href="${esc(receiptPath(base, row.id))}"><span><strong>${esc(row.reference)}</strong><small>${esc(billingDate(row.paidOn))} · ${row.reversed ? 'Revertido' : 'Confirmado'}</small></span><strong>${money(row.amountMinor)}</strong><span aria-hidden="true">→</span></a>`).join('')}</div>${localLink(base + '?view=payments', 'Ver todos los pagos')}` : '<p>Los pagos confirmados por Lúmina aparecerán aquí.</p>')}`;
-  return `<div class="billing-workspace">${error ? `<p role="alert" class="notice">${esc(error)}</p>` : ''}${navigation(base, view)}${stats}${options.action ? billingDraft(actor, account, base, action, values) : ''}${content}<p class="billing-footnote">Cuenta en USD. Los cargos se registran en tu cuenta; no se debitan de una tarjeta bancaria. Los pagos confirmados no sustituyen la factura tributaria.</p></div>`;
+  return `<div class="billing-workspace">${error ? `<p role="alert" class="notice">${esc(error)}</p>` : ''}${accountNavigation(base, view)}${stats}${options.action ? billingDraft(actor, account, base, action, values) : ''}${content}<p class="billing-footnote">Cuenta en USD. Los cargos se registran en tu cuenta; no se debitan de una tarjeta bancaria. Los pagos confirmados no sustituyen la factura tributaria.</p></div>`;
 }
 export function receiptPage(actor, receipt, base, provider = null) {
   const p = receipt.payment, invoice = receipt.invoice;

@@ -1,6 +1,6 @@
 import { outlookAmounts } from '../../memberships/cut-outlook.mjs';
 import { disclosure, esc } from './components.mjs';
-import { billingDate, money } from './billing-account-pages.mjs';
+import { billingDate, isBillingDate, money } from './billing-account-pages.mjs';
 import { walletLine } from '../../memberships/trial.mjs';
 
 export function planComparisonPanel(model) {
@@ -26,14 +26,23 @@ export function planComparisonPanel(model) {
     </div></section>`;
 }
 
-export function outlookDetail(outlook,{compact=false}={}) {
+export function outlookDetail(outlook,{compact=false,historical=false}={}) {
   const {walletMinor:wallet}=outlookAmounts(outlook);
-  if(wallet===null)return '<p>Por confirmar. Vuelve a consultar cuando Wallet termine de sincronizar.</p>';
+  if(wallet===null||outlook.referenceAvailable===false)return '<p>Por confirmar. Vuelve a consultar cuando Wallet termine de sincronizar.</p>';
   if(!outlook.lines.length)return '<p><strong>'+money(0)+'</strong> de Wallet. Sin períodos de pago confirmados para este corte.</p>';
-  const summary='<p class="billing-plan-price">'+money(wallet)+'</p>'+(outlook.due&&wallet>0?'<p>Si se emite este cargo, puedes pagarlo hasta el '+esc(billingDate(outlook.due))+'.</p>':'');
+  const summary='<p class="billing-plan-price">'+money(wallet)+'</p>'+(!historical&&isBillingDate(outlook.due)&&wallet>0?'<p>Si se emite este cargo, puedes pagarlo hasta el '+esc(billingDate(outlook.due))+'.</p>':'');
   const lines=outlook.lines.map(line=>{
-    const branches=line.branchCount===null?'Importe del paquete':line.branchCount+' '+(line.branchCount===1?'sucursal':'sucursales')+' × '+money(line.unitMinor)+' por '+(line.months===12?'año':'mes');
-    return `<div class="outlook-line"><strong>${esc(line.name)}</strong><span>${branches}</span><span>Del ${billingDate(line.from)} al ${billingDate(line.through)} · Wallet ${money(line.walletMinor)}</span>${line.otherMinor?'<span>Otros servicios del paquete: '+money(line.otherMinor)+'</span>':''}${line.branchNames?.length?'<small>'+esc(line.branchNames.join(' · '))+'</small>':''}</div>`;
+    let basis='';
+    if(line.branchCount===null)basis='Importe del paquete';
+    else if(Number.isSafeInteger(line.branchCount) && line.branchCount>0){
+      basis=line.branchCount+(line.branchCount===1?' sucursal':' sucursales');
+      if(Number.isSafeInteger(line.unitMinor) && line.unitMinor>=0 && [1,12].includes(line.months))basis+=' × '+money(line.unitMinor)+' por '+(line.months===12?'año':'mes');
+    }
+    const validDates=isBillingDate(line.from) && isBillingDate(line.through);
+    const days=validDates ? 1+(Date.parse(line.through)-Date.parse(line.from))/86400000 : 0;
+    const period=days>0 ? 'Del '+billingDate(line.from)+' al '+billingDate(line.through)+' · '+days+(days===1?' día':' días')+' · ' : '';
+    const names=Array.isArray(line.branchNames)?line.branchNames.filter(name=>typeof name==='string').join(' · '):'';
+    return `<div class="outlook-line"><strong>${esc(line.name||'Wallet')}</strong>${basis?'<span>'+basis+'</span>':''}<span>${period}Wallet ${money(line.walletMinor)}</span>${Number.isSafeInteger(line.otherMinor)&&line.otherMinor>0?'<span>Otros servicios del paquete: '+money(line.otherMinor)+'</span>':''}${names?'<small>'+esc(names)+'</small>':''}</div>`;
   }).join('');
   return summary+(compact?disclosure('Ver cálculo por período y sucursal',lines):lines);
 }

@@ -819,8 +819,10 @@
             const cost = esc(money(offer.amountMinor, currency));
             impact = offer.inBase ? 'El importe de ' + cost + ' ya está incluido en el período.' : 'El cargo por este local es de ' + cost + ' y se registrará el ' + esc(date(offer.cut)) + '.';
         }
+        const cutLink = document.querySelector('meta[name="lumina-management"]') && /^\d{4}-\d{2}-01$/.test(offer?.cut)
+            ? '<p><a target="_top" href="/billing?view=cuts&amp;month=' + esc(offer.cut.slice(0,7)) + '">Ver este corte de Wallet</a></p>' : '';
         return '<section class="panel admin-impact" data-branch-created role="status" tabindex="-1"><h3>Sucursal creada</h3><p><strong>' +
-            esc(saved.name) + '</strong> · ' + esc(saved.code) + '</p>' + (impact ? '<p>' + impact + '</p>' : '') + '</section>';
+            esc(saved.name) + '</strong> · ' + esc(saved.code) + '</p>' + (impact ? '<p>' + impact + '</p>' : '') + cutLink + '</section>';
     }
     A.branches = async (root, opt, input = null, receipt = '') => {
         const f = { q: '', offset: 0, ...(input || A.takeIntent('branches', opt.path)) }, valid = guard(root, 'branches');

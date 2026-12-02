@@ -1,4 +1,4 @@
-import { localDay, Problem } from '../shared/domain.mjs';
+import { dateOnly, localDay, Problem, requireThat } from '../shared/domain.mjs';
 import { firstPackageStatement, nextCut, selectionStart, walletLine } from './calendar.mjs';
 import { estimatedBranchCount, needsBranchCensus, standardIds, trialChoice, visibleContracts } from './trial.mjs';
 import { contractsFor } from './billing.mjs';
@@ -7,6 +7,32 @@ import { subscriptionStatus } from './subscription-status.mjs';
 const minor=value=>Number.isSafeInteger(value)&&value>=0;
 
 export const upcomingCut=(today=localDay())=>nextCut(today);
+
+export const firstWalletCut = '2026-12-01';
+
+export function walletCutPeriod(month, today=localDay()) {
+  const latest=upcomingCut(today);
+  const cut=month==null || month==='' ? latest : dateOnly(month+'-01','el mes del corte');
+  requireThat(cut>=firstWalletCut && cut<=latest,'Selecciona un corte disponible.');
+  return {cut,latest};
+}
+
+// Bills are already posted. A missing forecast does not invalidate a confirmed ledger.
+export function walletCutAmounts(outlook) {
+  const expected=outlook.referenceAvailable===false ? null : outlookAmounts(outlook).walletMinor;
+  const unknown={expected,issued:null,paid:null,pending:null};
+  if(!Array.isArray(outlook.bills))return unknown;
+  let issued=0,paid=0;
+  for(const bill of outlook.bills){
+    if(!bill || (bill.void!==undefined && typeof bill.void!=='boolean'))return unknown;
+    if(bill.void)continue;
+    if(!minor(bill.issued) || !minor(bill.paid) || bill.paid>bill.issued)return unknown;
+    issued+=bill.issued;
+    paid+=bill.paid;
+  }
+  if(!minor(issued) || !minor(paid))return unknown;
+  return {expected,issued,paid,pending:issued-paid};
+}
 
 export function outlookAmounts(outlook) {
   function total(field){
@@ -22,13 +48,18 @@ export async function accountOutlook(db,wallets,actor,company,today=localDay(),s
   const unknown={cut,lines:[],available:false};
   if(!company.loyalty_tenant) {
     const scheduled=db.get('SELECT 1 FROM wallet_schedules WHERE company_id=? AND consent_on IS NOT NULL LIMIT 1',company.id);
-    return {cut,lines:[],available:!scheduled,referenceAvailable:!scheduled,bills:[]};
+    return {cut,lines:[],available:!scheduled,referenceAvailable:!scheduled && cut===upcomingCut(today),bills:scheduled?null:[]};
   }
   try {
     const forecast=await wallets.outlook(actor,company,selectedCut);
     const stored=db.get('SELECT revision FROM wallet_calendar_sync WHERE company_id=?',company.id);
-    if(forecast?.cut!==cut || !Array.isArray(forecast.lines) || forecast.lines.some(line=>!minor(line?.walletMinor)) || !Number.isSafeInteger(forecast.revision) ||
-       (cut===upcomingCut(today) && stored && stored.revision!==forecast.revision))return unknown;
+    if(forecast?.cut!==cut)return unknown;
+    if(!Array.isArray(forecast.lines) || forecast.lines.some(line=>!minor(line?.walletMinor)) || !Number.isSafeInteger(forecast.revision) ||
+       (cut===upcomingCut(today) && stored && stored.revision!==forecast.revision)){
+      return selectedCut ? {...unknown,bills:forecast.bills} : unknown;
+    }
+    const historical=selectedCut && cut<upcomingCut(today);
+    if(historical && !forecast.lines.length && forecast.referenceAvailable!==true)return {...forecast,available:true,referenceAvailable:false};
     return {...forecast,available:true};
   } catch(e){
     if(!(e instanceof Problem)||![404,409,502,503].includes(e.status))throw e;

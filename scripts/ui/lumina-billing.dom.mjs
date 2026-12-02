@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { page } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/components.mjs';
 import { controlPage } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/business-control-pages.mjs';
 import { receiptPage, accountPage } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/billing-account-pages.mjs';
+import { walletCutPage } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/wallet-cut-page.mjs';
 const { JSDOM, VirtualConsole } = createRequire(import.meta.url)(process.env.LOYALTY_TEST_JSDOM || 'jsdom');
 const errors = [], windows = [], actor = { kind: 'AGENCY', csrf: 'fictional', name: 'Prueba' };
 const company = { id: randomUUID(), name: 'Negocio ficticio', phone: '0990000000' }, invoiceId = randomUUID(), paymentId = randomUUID();
@@ -52,6 +53,39 @@ try {
   assert.equal(printed, 0); receipt.document.querySelector('[data-print-receipt]').click(); assert.equal(printed, 1);
   assert.equal(receipt.document.querySelector('form[action*="/reverse"]'), null);
   assert.ok(receipt.document.querySelector('a[href$="' + paymentId + '.txt"]'));
+  const period = { cut: '2027-02-01', latest: '2027-03-01' };
+  const cutWindow = dom(walletCutPage(period, {
+    cut: period.cut, available: true, referenceAvailable: true, observedOn: '2027-01-22',
+    lines: [{ name: 'Lealtad', branchNames: ['Local <Norte>'], branchCount: 1, walletMinor: 161, otherMinor: 0, from: '2027-01-22', through: '2027-01-31' }],
+    bills: [{ name: 'Sucursal <Norte>', issued: 161, paid: 100, void: false }]
+  }));
+  const cut = cutWindow.document.querySelector('.wallet-cut');
+  assert.equal(cut.querySelector('[aria-current="page"]').textContent, 'Cortes de Wallet');
+  const picker = cut.querySelector('form');
+  assert.equal(picker.method, 'get'); assert.equal(picker.getAttribute('action'), '/billing');
+  assert.equal(picker.elements.month.labels[0].textContent.trim(), 'Mes del corte');
+  assert.equal(picker.elements.month.min, '2026-12'); assert.equal(picker.elements.month.max, '2027-03');
+  assert.deepEqual([...new cutWindow.FormData(picker)], [['view','cuts'], ['month','2027-02']]);
+  assert.deepEqual([...cut.querySelectorAll('[aria-label="Cambiar de corte"] a')].map(link => link.getAttribute('href')),
+    ['/billing?view=cuts&month=2027-01','/billing?view=cuts&month=2027-03']);
+  const estimate = cut.querySelector('details');
+  assert.equal(estimate.open, false); estimate.querySelector('summary').click(); assert.equal(estimate.open, true);
+  assert.match(estimate.textContent, /10 días/); assert.match(estimate.textContent, /Local <Norte>/);
+  assert.equal(cut.querySelector('norte, form[method="post"]'), null);
+  assert.equal(cut.querySelector('.wallet-cut-records a').getAttribute('href'), '/billing?view=charges');
+
+  const invoice = account.invoices[0];
+  const invoices = [
+    { ...invoice, description: 'Wallet de enero', walletDue: true, dueOn: '2027-02-15' },
+    { ...invoice, description: 'Contenido de enero', dueOn: '2027-02-15' },
+    { ...invoice, description: 'Cargo antiguo', walletDue: true, dueOn: '2026-11-15' },
+    { ...invoice, description: 'Cargo posterior', walletDue: true, dueOn: '2027-08-15' }
+  ];
+  const ownerCharges = dom(accountPage({kind:'OWNER'}, {...account, today:'2027-02-06', invoices}, '/billing', '', {}, {view:'charges'})).document;
+  const links = ownerCharges.querySelectorAll('.owner-invoice details a');
+  assert.equal(links.length, 1);
+  assert.equal(links[0].getAttribute('href'), '/billing?view=cuts&month=2027-02');
+  assert.equal(links[0].closest('article').querySelector('h3').textContent, 'Wallet de enero');
   assert.deepEqual(errors, []);
-  console.log('LUMINA_BILLING_DOM_PASS: state consequences, native validation, retained retry, explicit print and owner controls');
+  console.log('LUMINA_BILLING_DOM_PASS: state consequences, native validation, retained retry, explicit print, owner statement navigation and invoice detail');
 } finally { for (const window of windows) window.close(); }

@@ -8,7 +8,7 @@ import { areas, localDay, uuid } from '../../shared/domain.mjs';
 import { button, check, disclosure, displayAmount, esc, form, hidden, localLink } from './components.mjs';
 import { contactField } from './contact.mjs';
 import { icon } from './icons.mjs';
-import { firstChargePreview, upcomingWalletCharge } from './billing-account-pages.mjs';
+import { firstChargePreview, upcomingWalletCharge, walletCutUrl } from './billing-account-pages.mjs';
 import { outlookDetail } from './plan-comparison.mjs';
 import { trialDeadline } from './wallet-reminders.mjs';
 import { walletStatusPanel } from './subscription-status.mjs';
@@ -257,7 +257,7 @@ export function walletCheckoutPage({actor,company,plans=[],contracts=[],orders={
   }
   if(selectionError)sections.push('<p class="notice" role="alert">'+esc(selectionError)+'</p>');
   sections.push(subscriptionSummary(actor,{current,booked,account,active,legacy,pending,error}));
-  if(outlook)sections.push('<section class="wallet-next" aria-labelledby="wallet-outlook"><div class="wallet-mark">'+icon('calendar')+'</div><div><h3 id="wallet-outlook">Estimación de Wallet para el '+esc(dayLabel(outlook.cut))+'</h3>'+outlookDetail(outlook,{compact:true})+'</div></section>');
+  if(outlook)sections.push('<section class="wallet-next" aria-labelledby="wallet-outlook"><div class="wallet-mark">'+icon('calendar')+'</div><div><h3 id="wallet-outlook">Estimación de Wallet para el '+esc(dayLabel(outlook.cut))+'</h3>'+outlookDetail(outlook,{compact:true})+'<p>'+localLink(walletCutUrl(outlook.cut),'Consultar el corte de Wallet')+'</p></div></section>');
   if(error)sections.push('<p class="notice" role="alert">'+esc(error)+' '+localLink('/plans/wallet','Volver a consultar')+'</p>');
   sections.push(openSelections(ongoing),renewalManagement(actor,company,{schedule,booked,plans,ongoing,blocked,account,outlook}));
   if(!blocked)sections.push(catalogue(actor,company,plans,filter,{current,booked,legacy,branches:account?.branchCount},existing||ongoing.length));

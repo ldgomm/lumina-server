@@ -1,17 +1,13 @@
 import { requireAgency } from '../access/accounts.mjs';
 import { operatingSql } from './operation-state.mjs';
 import { dateOnly, integer, isId, localDay, now, Problem, requireThat, text } from '../shared/domain.mjs';
-import { accountOutlook, upcomingCut } from '../memberships/cut-outlook.mjs';
+import { accountOutlook, walletCutAmounts, walletCutPeriod } from '../memberships/cut-outlook.mjs';
 
 export async function agencyCut(db,wallets,actor,params) {
   requireAgency(actor);
   const q=text(params.get('q')||'','negocio',0,100),company=params.get('company')||'';
   const requested=integer(params.get('page')||'0','página',{max:100000});
-  const today=localDay(),latest=upcomingCut(today);
-  const month=params.get('month')||latest.slice(0,7);
-  requireThat(/^\d{4}-\d{2}$/.test(month),'Selecciona un mes de corte.');
-  const cut=dateOnly(month+'-01');
-  requireThat(cut>='2026-12-01'&&cut<=latest,'Selecciona un corte disponible.');
+  const today=localDay(),{cut,latest}=walletCutPeriod(params.get('month'),today);
   const where="FROM companies c WHERE instr(search_text(c.name),search_text(?))>0 AND (?='' OR c.id=?)";
   const total=db.get('SELECT count(*) n '+where,q,company,company).n;
   const size=12,page=Math.min(requested,Math.max(0,Math.ceil(total/size)-1)),rows=[];
@@ -21,10 +17,7 @@ export async function agencyCut(db,wallets,actor,params) {
     for(let i=0;i<businesses.length;i+=4){
       const batch=await Promise.all(businesses.slice(i,i+4).map(async business=>{
         const outlook=await accountOutlook(db,wallets,actor,business,today,cut);
-        const expected=outlook.available&&outlook.referenceAvailable!==false?outlook.lines.reduce((v,l)=>v+l.walletMinor,0):null;
-        const bills=outlook.available&&Array.isArray(outlook.bills)?outlook.bills.filter(b=>!b.void):null;
-        const issued=bills?.reduce((v,b)=>v+b.issued,0)??null,paid=bills?.reduce((v,b)=>v+b.paid,0)??null;
-        return {...business,outlook,expected,issued,paid,pending:issued===null?null:issued-paid};
+        return {...business,outlook,...walletCutAmounts(outlook)};
       }));
       for(const row of batch){
         if(row.expected===null)amounts.unknownExpected++;else amounts.expected+=row.expected;

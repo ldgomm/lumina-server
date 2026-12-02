@@ -63,6 +63,24 @@
   .owner-payments > a {gap:8px;align-items:flex-start}
   .owner-payments a > span:last-child {max-width:48%;flex-shrink:1;overflow-wrap:anywhere}
 }
+.owner-account .account-tabs { max-width: 40rem; flex-wrap: wrap; }
+.owner-account .account-tabs > a { flex: 1 1 auto; }
+.wallet-cut-header, .wallet-cut-picker {
+  display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .8rem 1.5rem;
+}
+.wallet-cut-header h2 { margin-block: 0 .6rem; }
+.wallet-cut-picker { justify-content: start; gap: .6rem; }
+.wallet-cut-picker label { min-width: 0; }
+.wallet-cut-picker input, .wallet-cut-picker button { max-width: 100%; }
+.wallet-cut .closing-totals dd { margin: 0; }
+.wallet-cut-charges { list-style: none; padding: 0; margin: .5rem 0 0; }
+.wallet-cut-charges li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; padding-block: .8rem; border-top: 1px solid #dbe4ee; overflow-wrap: anywhere; }
+.wallet-cut-charges .badge { margin-inline-start: .4rem; }
+.wallet-cut-charges small { display: block; color: #50627b; }
+@media (max-width: 420px) {
+  .owner-account .account-tabs > a { flex-basis: 40%; }
+  .wallet-cut-picker, .wallet-cut-picker label { width: 100%; }
+}
 .owner-account #pago-wallet {scroll-margin-block-start:6rem}
 .owner-account .owner-wallet-paid:not(:target) {display:none}
 

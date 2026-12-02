@@ -1,5 +1,6 @@
-import { accountOutlook, planComparison, pricedContracts } from '../memberships/cut-outlook.mjs';
+import { accountOutlook, planComparison, pricedContracts, walletCutPeriod } from '../memberships/cut-outlook.mjs';
 import { agencyCut, followUp, recordContact } from '../businesses/follow-up.mjs';
+import { walletCutPage } from '../presentation/pages/wallet-cut-page.mjs';
 import { agencyOutlookPage, followUpPage } from '../presentation/pages/agency-follow-up.mjs';
 import { planComparisonPanel } from '../presentation/pages/plan-comparison.mjs';
 import { requestProgressSql } from '../production/request-progress.mjs';
@@ -496,7 +497,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       const billingView=()=>{
         const offset=Number(target.searchParams.get('offset')||0);
         const view=target.searchParams.get('view')||(offset?'charges':'overview');
-        requireThat(Number.isSafeInteger(offset)&&offset>=0&&offset<=1_000_000&&(['overview','charges','payments'].includes(view)||view==='wallet'&&actor.kind==='AGENCY'),'Página inválida.');
+        requireThat(Number.isSafeInteger(offset)&&offset>=0&&offset<=1_000_000&&(['overview','charges','payments'].includes(view)||view==='wallet'&&actor.kind==='AGENCY'||view==='cuts'&&path==='/billing'&&actor.kind==='OWNER'),'Página inválida.');
         return {offset:view==='overview'?0:offset,view};
       };
       const paymentReceipt=path.match(/^\/(billing|admin\/businesses\/([0-9a-f-]{36}))\/payments\/([0-9a-f-]{36})(\.txt)?$/i);
@@ -514,6 +515,15 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if(path==='/billing'&&method==='GET') {
         requireOwner(actor);company=companyFor(db,actor);
         const {offset,view}=billingView();
+        if(view==='cuts'){
+          const scope=[...target.searchParams.getAll('company'),req.headers['x-lumina-company']].filter(Boolean);
+          requireThat(scope.every(id=>id===company.id),'Este corte pertenece a otra cuenta.',403);
+          const today=localDay(),period=walletCutPeriod(target.searchParams.get('month'),today);
+          const outlook=await accountOutlook(db,wallets,actor,company,today,period.cut);
+          const fresh=getSession(db,cookie);
+          requireThat(fresh?.id===actor.id && fresh.kind==='OWNER' && fresh.company_id===company.id && fresh.revision===actor.revision,'Tu sesión cambió. Ingresa nuevamente.',403);
+          return render({title:'Cortes de Wallet',omitCourtesy:true,body:walletCutPage(period,outlook)},!outlook.available && !Array.isArray(outlook.bills)?503:200);
+        }
         let account;
         try{account=company.loyalty_tenant?await wallets.account(actor,offset):emptyAccount(company,localDay());}
         catch(error){if(!(error instanceof Problem))throw error;ownerWallet=subscriptionStatus(db,company.id,{unavailable:true});return render({title:'Mi cuenta y pagos',body:card('Saldo no disponible','<p>No pudimos consultar los cargos y pagos. Tus registros se conservan.</p>'+localLink('/billing','Reintentar','btn secondary'))+contractSummary(contractsFor(db,company.id),localDay())},503);}

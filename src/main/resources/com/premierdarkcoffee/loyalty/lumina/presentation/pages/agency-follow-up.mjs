@@ -1,6 +1,7 @@
 import { localDay, uuid } from '../../shared/domain.mjs';
 import { button, esc, hidden, input, localLink, textarea, timestamp } from './components.mjs';
 import { billingDate, money } from './billing-account-pages.mjs';
+import { firstWalletCut } from '../../memberships/cut-outlook.mjs';
 import { outlookDetail } from './plan-comparison.mjs';
 import { paging } from './workday-pages.mjs';
 
@@ -14,14 +15,14 @@ export function agencyOutlookPage(data) {
   const total=data.amounts;
   const figure=v=>v==null?'Por confirmar':money(v);
   return localLink('/businesses','← Negocios')+`<section class="card"><h2>Cierre de Wallet · ${billingDate(data.cut)}</h2>
-    ${search(path,q,input('month','Corte','month','min="2027-02" max="'+data.latest.slice(0,7)+'"',month)+(data.company?hidden('company',data.company):''))}
+    ${search(path,q,input('month','Corte','month','min="'+firstWalletCut.slice(0,7)+'" max="'+data.latest.slice(0,7)+'"',month)+(data.company?hidden('company',data.company):''))}
     ${data.company?localLink(path+'?month='+month,'Ver todos los negocios'):''}
     <div class="closing-totals">${[['Previsto',total.expected,total.unknownExpected],['Emitido',total.issued,total.unknownBills],['Pagado',total.paid,total.unknownBills],['Pendiente',total.pending,total.unknownBills]].map(([name,value,missing])=>'<div><span>'+name+'</span><strong>'+figure(data.total>0&&missing===data.total?null:value)+'</strong>'+(missing?'<small>Parcial · '+missing+' por confirmar</small>':'')+'</div>').join('')}</div>
     <p>Incluye los ${data.total} negocios de esta consulta. Los pagos reflejan lo registrado hasta hoy.</p>
     ${data.rows.map(row=>{
-      const detail=row.outlook.referenceAvailable===false?'<p>Sin previsión guardada para este corte.</p>':outlookDetail(row.outlook);
+      const detail=row.outlook.referenceAvailable===false?'<p>Sin previsión guardada para este corte.</p>':outlookDetail(row.outlook,{historical:data.cut!==data.latest});
       const diff=data.cut!==data.latest&&row.expected!==null&&row.issued!==null?row.issued-row.expected:null;
-      const bills=row.outlook.bills||[];
+      const bills=row.issued===null ? [] : row.outlook.bills;
       return '<section class="outlook-business"><h3>'+esc(row.name)+'</h3><p>Previsto '+figure(row.expected)+' · Emitido '+figure(row.issued)+' · Pagado '+figure(row.paid)+' · Pendiente '+figure(row.pending)+'</p>'+
         (diff?'<p class="notice">Diferencia entre lo previsto y lo emitido · '+figure(diff)+'</p>':'')+
         '<details><summary>Ver períodos, sucursales y cargos</summary>'+detail+
