@@ -99,7 +99,7 @@ function contractsPanel(actor,company,url,contracts) {
       const status=c.cancelled_at?'Cancelado':c.starts_on>localDay()?'Programado':c.ends_before<=localDay()?'Finalizado':'Vigente';
       const renew=actor.kind==='OWNER'&&!c.schedule_id&&!c.cancelled_at&&c.term==='MONTHLY'&&c.ends_before>=localDay()&&!contracts.some(n=>n.renewal_of===c.id);
       return `<article class="card"><div class="split"><h2>${esc(c.name)}${c.units>1?' × '+c.units:''}</h2>${badge(status)}</div>
-        <p class="agreement-price">${c.agreed_minor===null?'Por confirmar':esc(displayAmount(c.agreed_minor))} <small>${c.months===12?'por este período anual':c.term==='MONTHLY'?'por este período mensual':'por este trabajo puntual'}</small></p>
+        <p class="agreement-price">${c.agreed_minor===null?'Por confirmar':esc(displayAmount(c.agreed_minor))} <small>${c.months===12?'tarifa anual':c.term==='MONTHLY'?'tarifa mensual':'por este trabajo puntual'}</small></p>
         <p>Desde <strong>${esc(c.starts_on)}</strong> hasta <strong>${esc(inclusiveEnd(c.ends_before))}</strong>, ambos días incluidos.</p>${walletNote(c.wallet)}
         ${table(['Servicio','Incluidos','Entregados','Reservados','Disponibles'],c.items.map(i=>[esc(i.service==='WALLET'?'Servicio de fidelización':serviceName(i.service)),i.quantity,i.used,i.reserved,Math.max(0,i.quantity-i.used-i.reserved)]))}
         ${c.schedule_id&&actor.kind==='OWNER'?localLink('/plans/wallet','Gestionar suscripción','btn secondary'):''}
@@ -173,11 +173,14 @@ export function orderPage({actor,company,url,order,audit,values={},error='',wall
   if(walletPlan){
     const price=walletPlan.unit_minor*walletPlan.units;
     const other=(walletPlan.wallet==='GIFT'?walletPlan.unit_minor:walletPlan.other_minor||0)*walletPlan.units;
-    const first=firstStatement(walletPlan.starts_on,(price-other)*(walletPlan.branchCount||order.initial_branches||1),walletPlan.campaign?walletPlan.ends_before:null,walletPlan.months);
-    statement=`<section class="member-bill"><h3>Tu primer cargo de Wallet</h3>
+    const perBranch=standardIds.includes(walletPlan.plan_id);
+    const branchCount=perBranch?(walletPlan.branchCount||order.initial_branches||1):1;
+    const first=firstStatement(walletPlan.starts_on,(price-other)*branchCount,walletPlan.ends_before,walletPlan.months);
+    const signedEstimate=order.after_trial && order.status==='ACTIVE' && perBranch;
+    statement=`<section class="member-bill"><h3>${signedEstimate?'Primer cargo de Wallet estimado al confirmar':'Tu primer cargo de Wallet'}</h3>
       ${first.days&&first.amount?`<p>Se registra el ${esc(first.cut)}. Puedes pagar hasta el ${esc(first.due)}.</p>
       <dl><div><dt>${first.days!==first.monthDays?first.days+' de '+first.monthDays+' días':walletPlan.months===12?'Tarifa anual':'Mes terminado'}</dt><dd>${esc(displayAmount(first.amount))}</dd></div></dl>`:'<p>Wallet de cortesía para este período.</p>'}
-      ${standardIds.includes(walletPlan.plan_id)?`<p>${(walletPlan.branchCount||order.initial_branches||1)===1?'1 sucursal':(walletPlan.branchCount||order.initial_branches)+' sucursales'} · ${esc(displayAmount(walletPlan.unit_minor))} por sucursal.</p>`:''}
+      ${perBranch?`<p>${branchCount===1?'1 sucursal':branchCount+' sucursales'} · ${esc(displayAmount(walletPlan.unit_minor))} por sucursal.</p>`:''}
       ${other?`<p>Los otros servicios de este paquete cuestan ${esc(displayAmount(other))} por ${walletPlan.months===12?'año':'mes'}. Se registran por separado.</p>`:''}</section>`;
 
   }

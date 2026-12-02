@@ -12,7 +12,7 @@ import {getPlan} from '../../../../../../main/resources/com/premierdarkcoffee/lo
 import {localDay, priceFromInput} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/shared/domain.mjs';
 
 import {standardIds,trialChoice,trialEnd} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/trial.mjs';
-import {advanceCalendar,calendarSnapshot,firstStatement,nextCut,expiryAlerts} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/calendar.mjs';
+import {advanceCalendar,calendarSnapshot,firstStatement,nextCut,expiryAlerts,scheduledFirstCharge,scheduledTrialPlan} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/calendar.mjs';
 
 async function world(t,configuration={},date='2027-01-22T17:00:00Z',launchCustomer=true) {
  t.mock.timers.enable({apis:['Date'],now:new Date(date)});
@@ -524,7 +524,7 @@ test('los acuerdos de una renovación usan el número histórico de sucursales a
    const start=months===1?'2027-02-01':'2028-01-01';
    const first={plan_id:standardIds[months===1?0:1],starts_on:'2027-01-01',schedule_start:'2027-01-01',initial_branches:2,agreed_minor:unit,consent_on:'2027-01-01',wallet:'INCLUDED',items:[{service:'WALLET'}]};
    const later={...first,starts_on:start};
-   const rows=withPeriodBranches([first,later],{available:true,branchHistory:[{on:'2027-01-02',count:2},{on:'2027-01-23',count:1},{on:'2028-02-01',count:1}]});
+   const rows=withPeriodBranches([first,later],{available:true,branchHistory:[{on:'2027-01-02',count:2},{on:'2027-01-23',count:1},{on:'2028-02-01',count:1}]},'2028-02-01');
    assert.deepEqual(visibleContracts(rows).map(c=>c.agreed_minor),[2*unit,3*unit]);
    assert.equal(visibleContracts([later])[0].agreed_minor,null);
  }
@@ -1028,4 +1028,126 @@ test('after-trial unsigned drafts wait for fresh consent after expiry and charge
  const row=w.db.get('SELECT starts_on,initial_branches,consent_on FROM wallet_schedules');
  assert.deepEqual({...row},{starts_on:'2027-02-22',initial_branches:2,consent_on:'2027-02-22'});
  assert.equal(trialChoice(w.db,w.id).lastDay,'2027-02-10');
+});
+
+test('la prueba muestra el primer cargo actualizado en Wallet y en pagos sin cambiar el acuerdo firmado',async t=>{
+ let branches=1,outlookReads=0;
+ const w=await world(t,{
+   account:business=>({business,branchCount:branches,today:localDay(),membership:null,summary:{balanceMinor:0,overdueMinor:0,invoiceCount:0},invoices:[],payments:[],paymentCount:0,walletBilling:{nextCut:null,overdueMinor:0}}),
+   outlook:()=>{outlookReads++;return {cut:nextCut(localDay()),revision:0,lines:[]};}
+ },'2026-12-10T16:00:00Z',false);
+ const p=await plan(w,{name:'Lealtad',price:'5'});
+ const o=await selection(w,[p],{start_when:'AFTER_TRIAL'});
+ assert.doesNotMatch((await w.client.get('/plans/wallet')).body,/class="first-wallet-charge"/);
+ assert.equal((await w.client.post(o.path+'/accept',o.data)).status,303);
+ const agreements=w.db.all('SELECT * FROM wallet_schedules');
+ const offers=w.db.all('SELECT * FROM package_orders');
+ async function preview(path,viewer=w.client){
+   const response=await viewer.get(path);
+   assert.equal(response.status,200);
+   return response.body.match(/<section class="first-wallet-charge"[^>]*>[\s\S]*?<\/section>/)?.[0];
+ }
+ for(const path of ['/plans/wallet','/billing'])assert.match(await preview(path),/3,39/);
+ branches=2;
+ for(const path of ['/plans/wallet','/billing']){
+   const box=await preview(path);
+   assert.match(box,/6,77/);assert.match(box,/2 sucursales × [^<]*5,00/);
+   assert.match(box,/21 de los 31 días/);assert.match(box,/1 de febrero de 2027/);assert.match(box,/15 de febrero de 2027/);
+   assert.match(box,/1 de marzo de 2027[\s\S]*mes completo por [^<]*10,00/);
+ }
+ const adminPath='/admin/businesses/'+w.id;
+ for(const path of [adminPath,adminPath+'?view=wallet'])assert.match(await preview(path,w.admin),/6,77/);
+ const collections=(await w.admin.get(adminPath+'?view=wallet')).body;
+ assert.match(collections,/Sin cobros pendientes de Wallet/);assert.doesNotMatch(collections,/Registrar pago de|name="invoiceId"/);
+ assert.equal((await w.client.get(adminPath+'?view=wallet')).status,403);
+ const receipt=(await w.client.get(o.path)).body;
+ assert.match(receipt,/Estimación al confirmar el plan/);assert.match(receipt,/3,39/);assert.doesNotMatch(receipt,/6,77/);
+ assert.match(receipt,/href="\/plans\/wallet#after-trial"/);
+ branches=null;
+ for(const path of ['/plans/wallet','/billing']){
+   const box=await preview(path);assert.match(box,/Por confirmar/);assert.doesNotMatch(box,/0,00|3,39|6,77/);
+ }
+ assert.equal(await preview('/billing?view=charges'),undefined);
+ assert.equal(await preview('/billing?view=payments'),undefined);
+ assert.equal(outlookReads,0);
+ w.native.unavailable(true);
+ const offline=await w.client.get('/billing?view=charges');
+ assert.equal(offline.status,503);assert.match(offline.body,/Saldo no disponible/);assert.match(offline.body,/Lealtad/);
+ assert.doesNotMatch(offline.body,/class="first-wallet-charge"/);
+ w.native.unavailable(false);
+ assert.deepEqual(w.db.all('SELECT * FROM wallet_schedules'),agreements);
+ assert.deepEqual(w.db.all('SELECT * FROM package_orders'),offers);
+ assert.equal(count(w,'contracts'),1);assert.equal(trialChoice(w.db,w.id).lastDay,'2027-01-10');
+ assert.equal((await w.client.post('/plans/wallet/stop',await reviewedStop(w,agreements[0].id))).status,303);
+ for(const path of ['/plans/wallet','/billing'])assert.equal(await preview(path),undefined);
+ assert.equal(await preview(adminPath+'?view=wallet',w.admin),undefined);
+});
+
+test('el primer período con consentimiento anticipado usa las sucursales que existían al comenzar',async()=>{
+ const {withPeriodBranches}=await import('../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/cut-outlook.mjs');
+ const {visibleContracts}=await import('../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/trial.mjs');
+ const initial={plan_id:standardIds[0],starts_on:'2027-01-11',schedule_start:'2027-01-11',consent_on:'2026-12-10',initial_branches:1,agreed_minor:500,wallet:'INCLUDED',items:[]};
+ const outlook={available:true,branches:3,branchHistory:[{on:'2026-12-10',count:1},{on:'2027-01-11',count:1},{on:'2027-01-12',count:1}]};
+ const amount=(c,day,source=outlook,live=null)=>visibleContracts(withPeriodBranches([c],source,day,live))[0].agreed_minor;
+ assert.equal(amount(initial,'2027-01-10',null,2),1000);
+ assert.equal(amount(initial,'2027-01-12'),1000);
+ assert.equal(amount({...initial,initial_branches:3},'2027-01-12'),1500);
+ assert.equal(amount({...initial,consent_on:initial.starts_on},'2027-01-12'),500);
+ assert.equal(amount({...initial,starts_on:'2027-02-01'},'2027-02-02'),1500);
+ assert.equal(amount(initial,'2027-01-12',null,3),null);
+ assert.equal(amount(initial,'2027-01-12',{...outlook,branches:4}),null);
+ assert.equal(amount(initial,'2027-01-12',{...outlook,branchHistory:[null]}),null);
+ assert.equal(amount(initial,'2027-01-12',{available:true,branchHistory:[]}),null);
+});
+
+test('la estimación anual distingue el mes proporcional del primer año completo',()=>{
+ const row={id:'a',schedule_id:'a',schedule_start:'2027-01-11',starts_on:'2027-01-11',ends_before:'2027-02-01',initial_branches:1,plan_id:standardIds[1],months:12,monthly_minor:5000,other_minor:0,consent_on:'2026-12-10',after_trial:1};
+ const bill=scheduledFirstCharge(row,2);
+ assert.equal(bill.amount,565);assert.equal(bill.rate,10000);assert.equal(bill.nextFull,'2027-03-01');
+ const firstDay=scheduledFirstCharge({...row,starts_on:'2027-02-01',schedule_start:'2027-02-01',ends_before:'2028-02-01'},2);
+ assert.equal(firstDay.amount,10000);assert.equal(firstDay.cut,'2027-03-01');assert.equal(firstDay.nextFull,null);
+ assert.equal(scheduledFirstCharge({...row,stop_on:row.ends_before},2).nextFull,null);
+ assert.equal(firstStatement('2027-02-01',5000,'2027-04-01',12).amount,878);
+ const stopped={...row,stop_on:row.starts_on},renewal={...row,id:'b'},draft={...row,consent_on:null};
+ assert.equal(scheduledTrialPlan([stopped,renewal,draft,row],row.starts_on),row);
+ assert.equal(scheduledTrialPlan([stopped,renewal,draft],row.starts_on),undefined);
+});
+
+test('un paquete mixto se calcula por los importes aceptados y redondea cada servicio por separado',async()=>{
+ const {firstChargePreview}=await import('../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/billing-account-pages.mjs');
+ const plan={plan_id:'combined',monthly_minor:202,other_minor:101,months:1,starts_on:'2027-01-16',ends_before:'2027-02-01'};
+ const mixed=scheduledFirstCharge(plan,3);
+ assert.equal(mixed.perBranch,false);assert.equal(mixed.walletMinor,52);assert.equal(mixed.otherMinor,52);assert.equal(mixed.rate,202);
+ const agency=firstChargePreview(plan,null,{walletOnly:true}),owner=firstChargePreview(plan,null);
+ assert.match(agency,/Primer cargo estimado de Wallet<\/h3>[\s\S]*?<strong>[^<]*0,52/);
+ assert.match(owner,/Primer cargo estimado del paquete<\/h3>[\s\S]*?<strong>[^<]*1,04/);
+ const split=scheduledFirstCharge({...plan,monthly_minor:200,other_minor:100},3);
+ assert.equal(split.amount,104);assert.equal(Math.round(200*16/31),103);
+ const gift=scheduledFirstCharge({...plan,monthly_minor:500,other_minor:500},null);
+ assert.equal(gift.walletMinor,0);assert.equal(gift.otherMinor,258);assert.equal(gift.amount,258);
+ assert.equal(scheduledFirstCharge({...plan,monthly_minor:null},3).amount,null);
+});
+
+test('al empezar Lealtad, los acuerdos y el primer corte conservan el censo de la medianoche local',async t=>{
+ let branches=1,db;
+ const w=await world(t,{
+   account:business=>({business,branchCount:branches,today:localDay(),membership:null,summary:{balanceMinor:0,overdueMinor:0,invoiceCount:0},invoices:[],payments:[],paymentCount:0}),
+   outlook:()=>({cut:'2027-02-01',due:'2027-02-15',revision:db.get('SELECT revision FROM wallet_calendar_sync').revision,branches,branchHistory:[
+     {on:'2026-12-11',count:1},{on:'2027-01-11',count:1},{on:'2027-01-12',count:1}],
+     lines:[{name:'Lealtad',from:'2027-01-11',through:'2027-01-31',months:1,unitMinor:500,branchCount:2,branchNames:[],walletMinor:677,otherMinor:0}]})
+ },'2026-12-10T16:00:00Z',false);
+ db=w.db;
+ const p=await plan(w,{name:'Lealtad',price:'5'});
+ const o=await selection(w,[p],{start_when:'AFTER_TRIAL'});
+ assert.equal((await w.client.post(o.path+'/accept',o.data)).status,303);
+ t.mock.timers.setTime(Date.parse('2027-01-12T18:00:00Z'));
+ branches=3;advanceCalendar(db);await signIn(w);
+ const wallet=await w.client.get('/plans/wallet');
+ assert.equal(wallet.status,200);assert.doesNotMatch(wallet.body,/class="first-wallet-charge"/);
+ assert.match(wallet.body,/2 sucursales × [^<]*5,00/);assert.match(wallet.body,/6,77/);
+ const billing=await w.client.get('/billing');
+ assert.equal(billing.status,200);assert.match(billing.body,/2 sucursales × [^<]*5,00 = <strong>[^<]*10,00/);
+ const agreements=await w.client.get('/plans?view=agreements');
+ assert.equal(agreements.status,200);assert.match(agreements.body,/agreement-price">[^<]*10,00 <small>tarifa mensual/);
+ assert.equal(db.get('SELECT initial_branches FROM wallet_schedules').initial_branches,1);
 });

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { agency, documentFor, password, portal } from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
 import { fakeLoyalty } from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/loyalty-fixture.mjs';
 import { lastTrialDay, trialDate, trialEnd } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/trial.mjs';
+import { firstStatement } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/calendar.mjs';
 import { localDay } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/shared/domain.mjs';
 
 const {JSDOM}=createRequire(import.meta.url)(process.env.LOYALTY_TEST_JSDOM||'jsdom');
@@ -155,6 +156,27 @@ try {
   assert.equal(action.pathname,'/billing');updated=null;await refresh();
   assert.match(panel.querySelector('.wallet-status-note').textContent,/última consulta/);
   updated=initial;await refresh();assert.equal(panel.dataset.walletStatus,'TRIAL_ACTIVE');assert.equal(action.pathname,'/plans/wallet');
+  const published=(await catalogScreen()).getElementById(card.id).querySelector('button[form]');
+  const booking=await client.post(published.form.getAttribute('action'),Object.fromEntries(new catalog.defaultView.FormData(published.form)));
+  assert.equal(booking.status,303);
+  const agreement=await screen(booking.location);
+  const accept=agreement.querySelector('form.wallet-confirm');
+  const consent=Object.fromEntries(new agreement.defaultView.FormData(accept));
+  assert.equal((await client.post(accept.getAttribute('action'),{...consent,confirm:'yes'})).status,303);
+  const ownerCompany=world.db.get('SELECT id,loyalty_tenant FROM companies WHERE name=?','Café de prueba');
+  native.branches.get(ownerCompany.loyalty_tenant).push({id:crypto.randomUUID(),name:'Segunda sucursal'});
+  const expected=firstStatement(trialEnd(localDay()),1000);
+  for(const [path,viewer] of [['/plans/wallet',client],['/billing',client],['/admin/businesses/'+ownerCompany.id+'?view=wallet',admin]]){
+    const summary=await screen(path,viewer),box=summary.querySelector('section[aria-label="Primer cargo estimado"]');
+    assert.ok(box,path);assert.equal(box.closest('details,[hidden],[aria-hidden="true"]'),null,path);
+    assert.ok(box.querySelector('.billing-plan-price').textContent.includes((expected.amount/100).toFixed(2).replace('.',',')));
+    assert.match(box.textContent,/2 sucursales/);
+    assert.deepEqual([...box.querySelectorAll('dl time')].map(time=>time.dateTime),[expected.cut,expected.due]);
+    assert.equal(box.querySelector('form,button'),null);
+  }
+  const signed=await screen(booking.location);
+  const currentLink=signed.querySelector('a[href="/plans/wallet#after-trial"]');
+  assert.ok((await screen(currentLink.pathname)).getElementById(currentLink.hash.slice(1)));
   console.log('LUMINA_WALLET_TRIAL_DOM_PASS');
 } finally {
   for(const cleanup of cleanups.reverse())await cleanup();

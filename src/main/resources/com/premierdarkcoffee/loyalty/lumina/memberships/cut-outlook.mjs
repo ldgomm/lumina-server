@@ -1,7 +1,9 @@
 import { localDay, Problem } from '../shared/domain.mjs';
-import { firstStatement, nextCut, selectionStart, walletLine } from './calendar.mjs';
-import { inTrial, paidFrom, standardIds, trialChoice, visibleContracts } from './trial.mjs';
+import { firstPackageStatement, nextCut, selectionStart, walletLine } from './calendar.mjs';
+import { estimatedBranchCount, needsBranchCensus, standardIds, trialChoice, visibleContracts } from './trial.mjs';
 import { contractsFor } from './billing.mjs';
+
+const minor=value=>Number.isSafeInteger(value)&&value>=0;
 
 export const upcomingCut=(today=localDay())=>nextCut(today);
 
@@ -15,7 +17,7 @@ export async function accountOutlook(db,wallets,actor,company,today=localDay(),s
   try {
     const forecast=await wallets.outlook(actor,company,selectedCut);
     const stored=db.get('SELECT revision FROM wallet_calendar_sync WHERE company_id=?',company.id);
-    if(forecast?.cut!==cut || !Array.isArray(forecast.lines) || forecast.lines.some(line=>!Number.isSafeInteger(line?.walletMinor)||line.walletMinor<0) || !Number.isSafeInteger(forecast.revision) ||
+    if(forecast?.cut!==cut || !Array.isArray(forecast.lines) || forecast.lines.some(line=>!minor(line?.walletMinor)) || !Number.isSafeInteger(forecast.revision) ||
        (cut===upcomingCut(today) && stored && stored.revision!==forecast.revision))return unknown;
     return {...forecast,available:true};
   } catch(e){
@@ -24,14 +26,30 @@ export async function accountOutlook(db,wallets,actor,company,today=localDay(),s
   }
 }
 
-export function withPeriodBranches(contracts,outlook) {
-  if(!outlook?.available||!outlook.branchHistory)return contracts;
-  return contracts.map(c=>standardIds.includes(c.plan_id)&&c.schedule_start&&c.starts_on!==c.schedule_start?
-    {...c,period_branches:outlook.branchHistory.reduce((sum,b)=>sum+(b.on<=c.starts_on?b.count:0),0)}:c);
+export function withPeriodBranches(contracts,outlook,today=localDay(),liveCount=null) {
+  const history=outlook?.available?outlook.branchHistory:null;
+  const complete=Array.isArray(history) && history.every(b=>b && /^\d{4}-\d{2}-\d{2}$/.test(b.on) &&
+    Number.isSafeInteger(b.count) && b.count>0) && (outlook.branches===undefined ? history.length>0 :
+    history.reduce((sum,b)=>sum+b.count,0)===outlook.branches);
+  const roster=liveCount??(outlook?.available?outlook.branches:null);
+  return contracts.map(c=>{
+    if(!needsBranchCensus(c))return c;
+    let count=null;
+    if(c.starts_on>today)count=estimatedBranchCount(c,roster);
+    else if(complete){
+      const atStart=history.reduce((sum,b)=>sum+(b.on<=c.starts_on?b.count:0),0);
+      count=c.starts_on===c.schedule_start?Math.max(c.initial_branches||1,atStart):atStart;
+    }
+    return {...c,period_branches:count};
+  });
 }
-export async function pricedContracts(db,wallets,actor,company,contracts) {
-  if(!contracts.some(c=>standardIds.includes(c.plan_id)&&c.schedule_start&&c.starts_on!==c.schedule_start))return contracts;
-  return withPeriodBranches(contracts,await accountOutlook(db,wallets,actor,company));
+export async function pricedContracts(db,wallets,actor,company,contracts,account=null) {
+  const today=localDay();
+  const census=contracts.filter(needsBranchCensus);
+  if(!census.length)return contracts;
+  const needHistory=census.some(c=>c.starts_on<=today);
+  const outlook=needHistory || !account ? await accountOutlook(db,wallets,actor,company,today) : null;
+  return withPeriodBranches(contracts,outlook,today,account?.branchCount);
 }
 // Only combine prices that apply on the same day. Monthly and yearly amounts
 // are independent commitments; a job is shown once, at its agreed price.
@@ -64,7 +82,7 @@ function ratesAfterChange(contracts,changes,outlook) {
 }
 
 export function planComparison(db,company,order,outlook,today=localDay()) {
-  const contracts=visibleContracts(withPeriodBranches(contractsFor(db,company.id),outlook));
+  const contracts=visibleContracts(withPeriodBranches(contractsFor(db,company.id),outlook,today));
   const current=contracts.filter(c=>!c.cancelled_at && c.starts_on<=today && today<c.ends_before);
   const trial=trialChoice(db,company.id,today).enabled;
   const changes=order.lines.map(line=>{
@@ -77,15 +95,15 @@ export function planComparison(db,company,order,outlook,today=localDay()) {
     if(scheduled){
       const other=(line.wallet==='GIFT'?line.unit_minor:(line.other_minor||0))*line.units;
       const end=line.ends_before;
-      const wallet=firstStatement(start,(line.unit_minor*line.units-other)*count,end,line.months);
-      const services=firstStatement(start,other,end,line.months);
-      bill={cut:wallet.cut,amount:wallet.amount+services.amount};
+      bill=firstPackageStatement(start,line.unit_minor*line.units,other,count,end,line.months);
     }
     return {name:line.name,term:line.months===12?'por año':line.term==='MONTHLY'?'por mes':'por este trabajo',start,requested:!line.starts_on,amount,bill,hasWallet:walletLine(line),replaces:line.renewal_of};
   });
   const switchAt=order.start_when==='NEXT_MONTH'?changes.find(change=>change.hasWallet&&!change.requested)?.start:null;
   const retained=outlook.lines.filter(line=>!switchAt||line.from<switchAt);
-  const known=retained.reduce((sum,row)=>sum+row.walletMinor+row.otherMinor,0)+changes.reduce((sum,row)=>sum+(row.bill?.cut===outlook.cut?row.bill.amount:0),0);
+  const known=retained.every(line=>minor(line.otherMinor))
+    ? retained.reduce((sum,row)=>sum+row.walletMinor+row.otherMinor,0)+changes.reduce((sum,row)=>sum+(row.bill?.cut===outlook.cut?row.bill.amount:0),0)
+    : null;
   const separate=[...new Set([
     ...current.filter(c=>!c.schedule_id&&!walletLine(c)).map(c=>c.name),
     ...changes.filter(c=>!c.bill&&c.start<=outlook.cut).map(c=>c.name)

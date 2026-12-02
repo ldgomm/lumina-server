@@ -36,7 +36,7 @@ import { subscriptionPage, legalProfilePage } from '../presentation/pages/subscr
 import { openWalletOrders, walletPlanContext } from '../memberships/wallet-overview.mjs';
 import { walletCheckoutPage } from '../presentation/pages/wallet-checkout-pages.mjs';
 import { nativeConsent, confirmedBranchCount, inTrial, paidFrom, paidWallet, setChoice, standardFor, standardIds, trialChoice, trialDate, walletLine } from '../memberships/trial.mjs';
-import { advanceCalendar, stopSchedule, syncCalendars, expiryAlerts } from '../memberships/calendar.mjs';
+import { advanceCalendar, scheduledTrialPlan, stopSchedule, syncCalendars, expiryAlerts } from '../memberships/calendar.mjs';
 import { includesWallet, walletCheckout, validateWalletCheckout, confirmWalletCheckout } from '../memberships/wallet-checkout.mjs';
 import { canReadFidelityReport, centralPaths, managementSections, managementTitles } from '../wallet/management-policy.mjs';
 import { managementPage, managementFramePage, managementDocument } from '../presentation/pages/management-pages.mjs';
@@ -511,10 +511,10 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if(path==='/billing'&&method==='GET') {
         requireOwner(actor);company=companyFor(db,actor);
         const {offset,view}=billingView();
-        const contracts=await pricedContracts(db,wallets,actor,company,contractsFor(db,company.id));
         let account;
         try{account=company.loyalty_tenant?await wallets.account(actor,offset):emptyAccount(company,localDay());}
-        catch(error){if(!(error instanceof Problem))throw error;ownerWallet=subscriptionStatus(db,company.id,{unavailable:true});return render({title:'Mi cuenta y pagos',body:card('Saldo no disponible','<p>No pudimos consultar los cargos y pagos. Tus registros se conservan.</p>'+localLink('/billing','Reintentar','btn secondary'))+contractSummary(contracts,localDay())},503);}
+        catch(error){if(!(error instanceof Problem))throw error;ownerWallet=subscriptionStatus(db,company.id,{unavailable:true});return render({title:'Mi cuenta y pagos',body:card('Saldo no disponible','<p>No pudimos consultar los cargos y pagos. Tus registros se conservan.</p>'+localLink('/billing','Reintentar','btn secondary'))+contractSummary(contractsFor(db,company.id),localDay())},503);}
+        const contracts=view==='overview'?await pricedContracts(db,wallets,actor,company,contractsFor(db,company.id),account):[];
         ownerWallet=subscriptionStatus(db,company.id,{account});
         return render({title:'Mi cuenta y pagos',body:billingAccountPage(actor,account,'/billing','',{},{view,contracts,trial:ownerWallet.trial,walletStatus:ownerWallet})});
       }
@@ -544,7 +544,12 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           let account=company.loyalty_tenant?null:emptyAccount(company,localDay());if(company.loyalty_tenant)try{account=await wallets.administration(actor,company.id,'account',{offset:panel.offset});}catch(error){issueText=issueText||error.message;}
           const walletOnly=panel.view==='wallet';
           const commands=walletOnly?[]:db.all('SELECT * FROM business_commands WHERE company_id=? ORDER BY created_at DESC LIMIT 50',company.id);
-          const details=walletOnly?{walletStatus:subscriptionStatus(db,company.id,{account,unavailable:!account&&Boolean(company.loyalty_tenant)})}:{courtesy:courtesyState(db,company.id),work:businessWorkSummary(db,actor,company.id),serviceStatus:serviceStatus(db,actor,company.id,{nativeAccess:account?.access??null}),contracts:await pricedContracts(db,wallets,actor,company,contractsFor(db,company.id))};
+          const showSummary=panel.view==='overview';
+          const statusView=walletOnly || showSummary ? subscriptionStatus(db,company.id,{account,unavailable:!account&&Boolean(company.loyalty_tenant)}) : null;
+          const scheduledDay=statusView?.key.startsWith('TRIAL_') && statusView.scheduledOn===statusView.trial?.endsBefore ? statusView.scheduledOn : null;
+          const rows=showSummary || scheduledDay ? contractsFor(db,company.id,walletOnly?{walletSince:localDay()}:{}) : [];
+          const details=walletOnly?{walletStatus:statusView}:{courtesy:courtesyState(db,company.id),work:businessWorkSummary(db,actor,company.id),serviceStatus:serviceStatus(db,actor,company.id,{nativeAccess:account?.access??null}),contracts:await pricedContracts(db,wallets,actor,company,rows,account)};
+          if(scheduledDay)details.scheduledPlan=scheduledTrialPlan(rows,scheduledDay);
           return render({title:walletOnly?'Cobros de Wallet · '+company.name:'Administrar negocio',body:controlPage(actor,company,businessControl(db,company.id),commands,account,issueText,data||{},{...details,view:panel.view,action:method==='POST'?administration[2]:'',notice:{charge:'Cargo registrado.',reverse:'Registro de pago revertido.',void:'Cargo anulado.',state:'Estado actualizado.',delete:'Negocio eliminado. Su historial se conserva.',restore:'Negocio restaurado.',retry:'Sincronización confirmada.'}[target.searchParams.get('saved')]||''})},status);
         };
         if(method==='POST')try {
@@ -958,7 +963,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           requireThat(['catalog','agreements','orders'].includes(view),'Vista no encontrada.',404);
           const orders=ordersFor(db,actor,company,integer(target.searchParams.get('page')||'0','página',{min:0,max:100000}),target.searchParams.get('history')==='trial');
           return render({title:'Paquetes y servicios',description:'Combina servicios mensuales y trabajos puntuales, con cada precio y cupo claro.',
-            body:packagesPage({actor,company,url,free:inTrial(db,company?.id),plans,contracts:view==='agreements'&&company?await pricedContracts(db,wallets,actor,company,contracts):contracts,orders,view})});
+            body:packagesPage({actor,company,url,free:inTrial(db,company?.id),plans,contracts:view==='agreements'&&company?await pricedContracts(db,wallets,actor,company,contracts,walletRead?.account):contracts,orders,view})});
         }
         if(method==='POST'&&path==='/plans/request') {
           try{

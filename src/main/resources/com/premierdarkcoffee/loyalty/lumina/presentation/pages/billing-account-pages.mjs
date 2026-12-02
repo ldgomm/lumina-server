@@ -1,3 +1,4 @@
+import { scheduledFirstCharge, scheduledTrialPlan } from '../../memberships/calendar.mjs';
 import { walletDues } from '../../memberships/wallet-balance.mjs';
 import { contractSummary } from './contract-summary.mjs';
 import { randomUUID } from 'node:crypto';
@@ -22,6 +23,30 @@ export function upcomingWalletCharge(day, addition, formatDate = billingDate) {
     ? ' El plazo de pago termina el <strong>' + esc(formatDate(addition.dueOn)) + '</strong>.' : '';
   return date + '<p>El cargo del <strong>' + esc(formatDate(addition.cutOn)) + '</strong> incluye <strong>' +
     money(addition.amountMinor) + '</strong> por la apertura de ' + branches + '.' + deadline + '</p>';
+}
+export function firstChargePreview(plan,account,{walletOnly=false}={}) {
+  if(!plan)return '';
+  const bill=scheduledFirstCharge(plan,account?.branchCount);
+  const cadence=plan.months===12?'año':'mes';
+  const mixed=plan.other_minor>0;
+  const title=mixed?'Primer cargo estimado '+(walletOnly?'de Wallet':'del paquete'):'Primer cargo estimado';
+  const amount=walletOnly && bill.amount!==null ? bill.walletMinor : bill.amount;
+  const date=day=>'<time datetime="'+esc(day)+'">'+esc(trialDate(day))+'</time>';
+  let detail='';
+  if(amount===null)detail='<p>Vuelve a consultar el resumen para verificar el importe.</p>';
+  else {
+    const rate=walletOnly?bill.rate-plan.other_minor:bill.rate;
+    const basis=bill.perBranch ? bill.count+' '+(bill.count===1?'sucursal':'sucursales')+' × '+money(bill.unit)+' por '+cadence :
+      (walletOnly?'Tarifa de Wallet de ':'Tarifa del paquete de ')+money(rate)+' por '+cadence;
+    detail='<p>'+basis+'.'+(bill.days<bill.monthDays?' El primer cargo cubre '+bill.days+' de los '+bill.monthDays+' días del mes.':'')+'</p>';
+    if(mixed)detail+=walletOnly?'<p>Los demás servicios tienen un cargo separado de '+money(bill.otherMinor)+'.</p>':
+      '<p>Del primer cargo, '+money(bill.walletMinor)+' corresponden a Wallet y '+money(bill.otherMinor)+' a los demás servicios.</p>';
+    if(bill.nextFull && rate>0)detail+='<p>El '+date(bill.nextFull)+' se registraría '+(plan.months===12?'el primer año':'el primer mes')+' completo por '+money(rate)+'.</p>';
+    if(bill.perBranch)detail+='<p class="muted">La estimación usa las sucursales de hoy. Se actualiza si el negocio abre otra antes del inicio del plan.</p>';
+  }
+  return '<section class="first-wallet-charge" aria-label="'+title+'"><h3>'+title+'</h3>'+
+    '<p class="billing-plan-price"><strong>'+(amount===null?'Por confirmar':money(amount))+'</strong></p>'+
+    (amount===0?'':'<dl class="billing-amounts"><div><dt>Se registra el</dt><dd>'+date(bill.cut)+'</dd></div><div><dt>Plazo de pago</dt><dd>'+date(bill.due)+'</dd></div></dl>')+detail+'</section>';
 }
 const invoiceStatus = row => badge(invoiceStates[row.status] || row.status, row.status === 'PAID' ? 'success' : row.status === 'OVERDUE' ? 'warning' : '');
 const receiptPath = (base, id) => base + '/payments/' + id;
@@ -67,7 +92,8 @@ function chargeForm(actor, account, base, values = {}, open = false) {
     '<div class="fields two">' + input('amount', 'Total acordado (USD)', 'number', 'required min="0.01" step="0.01"', values.amount || '') + input('dueOn', 'Vencimiento', 'date', 'required', values.dueOn || account.today) + '</div>' +
     check('confirm', 'Verifiqué el acuerdo y que este cargo no está registrado.', false, true) + button('Registrar cargo'), 'billing-form')}</details>`;
 }
-function agencySubscriptionSummary(account, base) {
+function agencySubscriptionSummary(account, base, scheduledPlan) {
+  if(scheduledPlan)return card(scheduledPlan.name,'<p>Wallet está en su mes gratuito. El plan confirmado comienza el '+esc(trialDate(scheduledPlan.starts_on))+'.</p>'+firstChargePreview(scheduledPlan,account));
   const membership=account.membership,saved=membership?.plan;
   const signed=saved?.walletAgreement?.activationOn||saved?.startedOn;
   const plan=signed&&signed<paidFrom&&!nativeConsent(saved?.walletAgreement)?null:saved,agreement=plan?.walletAgreement;
@@ -136,8 +162,9 @@ function ownerWallet(account, options) {
   if (options.walletStatus ? options.trial && options.walletStatus.key.startsWith('TRIAL_') : options.trial || account.access?.walletSubscriptionState==='TRIAL') {
     const enabled = options.trial?.enabled ?? (account.access?.walletSubscriptionState === 'TRIAL');
     const scheduled=options.walletStatus?.scheduledName;
+    const plan=scheduledTrialPlan(options.contracts||[],options.trial?.endsBefore);
     const continuation=scheduled?esc(scheduled)+' empieza automáticamente el '+esc(trialDate(options.walletStatus.scheduledOn))+'.':'Puedes confirmar hoy el plan que empezará después de la prueba.';
-    return card('Wallet', `<p><strong>Primer mes de Wallet gratis.</strong></p><p>${enabled ? 'Tu prueba está activa.' : options.trial?.used ? 'La prueba está en pausa.' : 'Puedes activarla cuando quieras.'} ${options.trial?.lastDay?'Último día gratuito: '+esc(trialDate(options.trial.lastDay))+'. ':''}${continuation}</p>${action(scheduled?'Ver mi plan programado':enabled ? 'Gestionar mi prueba' : 'Ver la prueba gratuita')}`);
+    return card('Wallet', `<p><strong>Primer mes de Wallet gratis.</strong></p><p>${enabled ? 'Tu prueba está activa.' : options.trial?.used ? 'La prueba está en pausa.' : 'Puedes activarla cuando quieras.'} ${options.trial?.lastDay?'Último día gratuito: '+esc(trialDate(options.trial.lastDay))+'. ':''}${continuation}</p>${firstChargePreview(plan,account)}${action(scheduled?'Ver mi plan programado':enabled ? 'Gestionar mi prueba' : 'Ver la prueba gratuita')}`);
   }
   const walletContracts = (options.contracts || []).filter(c => !c.cancelled_at && (c.consent_on || c.rolling_wallet || (c.accepted_on || '')>=paidFrom) && walletLine(c));
   const current = walletContracts.find(c => c.starts_on <= today && today < c.ends_before);
@@ -216,7 +243,7 @@ export function accountPage(actor, account, base = '/billing', error = '', value
       ${row.walletDue && row.remainingMinor>0 && row.walletCutMinor>row.remainingMinor ? `<details class="billing-action"><summary>Registrar todo el corte de Wallet · ${money(row.walletCutMinor)}</summary>${paymentForm(actor,account,base,row,{walletCut:'yes'})}</details>` : ''}
       ${row.paidMinor === 0 && row.status !== 'VOID' ? `<details class="billing-action secondary-action"><summary>Anular cargo</summary>${correctionForm(actor, base, 'void', row.id)}</details>` : ''}</article>`).join('') || '<div class="empty">Todavía no hay cargos en esta página.</div>'}</div>${pagination(base, view, account, summary.invoiceCount)}</section>${action !== 'charge' ? chargeForm(actor, account, base) : ''}`;
   else if (view === 'payments') content = card('Pagos registrados', table(['Fecha', 'Referencia / concepto', 'Medio', 'Importe', 'Estado', 'Comprobante'], account.payments.map(row => [esc(billingDate(row.paidOn)), `<strong>${esc(row.reference)}</strong>${row.invoiceDescription ? '<br><small>' + esc(row.invoiceDescription) + '</small>' : ''}`, esc(paymentMethods[row.method] || row.method), money(row.amountMinor), badge(row.reversed ? 'Revertido' : 'Confirmado', row.reversed ? 'warning' : 'success'), localLink(receiptPath(base, row.id), 'Ver comprobante')]), 'Los pagos confirmados por Lúmina aparecerán aquí.') + pagination(base, view, account, account.paymentCount));
-  else content = `<div class="billing-overview-grid">${agencySubscriptionSummary(account, base)}${card(summary.balanceMinor > 0 ? 'Cuenta con saldo pendiente' : 'Cuenta al día', `<p>${summary.balanceMinor > 0 ? 'Pendiente: <strong>' + money(summary.balanceMinor) + '</strong>.' : 'El negocio no tiene cargos pendientes de pago.'}</p>${summary.overdueMinor > 0 ? '<p class="billing-warning">Hay pagos vencidos. Revisa los cargos o contacta a Lúmina.</p>' : ''}<div class="actions">${localLink(base + '?view=charges', 'Revisar y registrar pagos', 'btn')}</div>`)}</div>
+  else content = `<div class="billing-overview-grid">${agencySubscriptionSummary(account, base,options.scheduledPlan)}${card(summary.balanceMinor > 0 ? 'Cuenta con saldo pendiente' : 'Cuenta al día', `<p>${summary.balanceMinor > 0 ? 'Pendiente: <strong>' + money(summary.balanceMinor) + '</strong>.' : 'El negocio no tiene cargos pendientes de pago.'}</p>${summary.overdueMinor > 0 ? '<p class="billing-warning">Hay pagos vencidos. Revisa los cargos o contacta a Lúmina.</p>' : ''}<div class="actions">${localLink(base + '?view=charges', 'Revisar y registrar pagos', 'btn')}</div>`)}</div>
     ${contractSummary(options.contracts||[],account.today,false)}
     ${card('Últimos pagos', account.payments.length ? `<div class="billing-recent">${account.payments.slice(0, 3).map(row => `<a href="${esc(receiptPath(base, row.id))}"><span><strong>${esc(row.reference)}</strong><small>${esc(billingDate(row.paidOn))} · ${row.reversed ? 'Revertido' : 'Confirmado'}</small></span><strong>${money(row.amountMinor)}</strong><span aria-hidden="true">→</span></a>`).join('')}</div>${localLink(base + '?view=payments', 'Ver todos los pagos')}` : '<p>Los pagos confirmados por Lúmina aparecerán aquí.</p>')}`;
   return `<div class="billing-workspace">${error ? `<p role="alert" class="notice">${esc(error)}</p>` : ''}${navigation(base, view)}${stats}${options.action ? billingDraft(actor, account, base, action, values) : ''}${content}<p class="billing-footnote">Cuenta en USD. Los cargos se registran en tu cuenta; no se debitan de una tarjeta bancaria. Los pagos confirmados no sustituyen la factura tributaria.</p></div>`;

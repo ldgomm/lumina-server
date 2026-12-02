@@ -42,6 +42,6 @@ export async function walletPlanContext(db,wallets,actor,company,read=null,{show
   }
   const pending=Boolean(db.get('SELECT 1 FROM wallet_calendar_sync WHERE company_id=? AND sent<revision',company.id));
   const outlook=showOutlook && account && !error && !pending ? await accountOutlook(db,wallets,actor,company,today) : null;
-  const all=showOutlook ? withPeriodBranches(rows,outlook) : await pricedContracts(db,wallets,actor,company,rows);
+  const all=showOutlook ? withPeriodBranches(rows,outlook,today,account?.branchCount) : await pricedContracts(db,wallets,actor,company,rows,account);
   return {contracts:all.filter(c=>c.starts_on<=today),booked:all.filter(c=>c.starts_on>today),active,legacy,error,account,pending,outlook};
 }

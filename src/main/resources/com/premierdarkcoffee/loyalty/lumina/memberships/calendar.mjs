@@ -4,7 +4,7 @@ import { serviceArea } from './catalog.mjs';
 
 export const monthStart = date => date.slice(0,7)+'-01';
 export const nextCut = date => nextMonth(monthStart(date));
-import { afterTrialStart, dirtyCalendar as dirty, paidFrom, standardIds, trialChoice, walletLine } from './trial.mjs';
+import { afterTrialStart, dirtyCalendar as dirty, estimatedBranchCount, paidFrom, standardIds, trialChoice, walletLine } from './trial.mjs';
 export {paidFrom,walletLine};
 export function periodEnd(start,months=1) {
   if(months!==12)return nextCut(start);
@@ -12,13 +12,42 @@ export function periodEnd(start,months=1) {
 }
 export function firstStatement(start, amount, end=null, months=1) {
   const from=start,cut=nextCut(from);
-  const stop=end&&end<cut?end:cut;
-  const days=Math.max(0,(Date.parse(stop)-Date.parse(from))/86400000);
+  const boundary=periodEnd(start,months);
+  const stop=end&&end<boundary?end:boundary;
+  const fullYear=months===12 && from===monthStart(from) && stop===boundary;
   const monthDays=(Date.parse(cut)-Date.parse(monthStart(from)))/86400000;
-  const fee=months===12 && from===monthStart(from) && days===monthDays ? amount : Math.round(amount*days/(monthDays*months));
+  const days=fullYear?monthDays:Math.max(0,(Date.parse(stop)-Date.parse(from))/86400000);
+  const fee=fullYear?amount:Math.round(amount*days/(monthDays*months));
   return {cut,due:cut.slice(0,8)+'15',days,monthDays,amount:fee};
 }
 
+
+// Wallet and the other services are separate invoice lines. Round each line in cents.
+export function firstPackageStatement(start,fee,other,branches,end,months) {
+  const wallet=firstStatement(start,(fee-other)*branches,end,months);
+  const services=firstStatement(start,other,end,months);
+  return {...wallet,amount:wallet.amount+services.amount,walletMinor:wallet.amount,otherMinor:services.amount};
+}
+
+export function scheduledTrialPlan(contracts,firstPaidDay) {
+  return contracts.find(c=>c.after_trial && c.consent_on && !c.cancelled_at && c.id===c.schedule_id &&
+    c.starts_on===firstPaidDay && (!c.stop_on || c.starts_on<c.stop_on));
+}
+
+export function scheduledFirstCharge(plan,roster) {
+  const perBranch=standardIds.includes(plan.plan_id);
+  const count=perBranch?estimatedBranchCount(plan,roster):1;
+  const fee=plan.monthly_minor, other=plan.other_minor;
+  const valid=Number.isSafeInteger(fee)&&Number.isSafeInteger(other)&&other>=0&&fee>=other;
+  const end=plan.stop_on && plan.stop_on<plan.ends_before?plan.stop_on:plan.ends_before;
+  const cut=nextCut(plan.starts_on);
+  if(!valid || count===null)return {cut,due:cut.slice(0,8)+'15',amount:null,perBranch,count};
+  const first=firstPackageStatement(plan.starts_on,fee,other,count,end,plan.months);
+  const rate=(fee-other)*count+other;
+  const nextFull=first.days<first.monthDays && (!plan.stop_on || periodEnd(cut,plan.months)<=plan.stop_on)
+    ? nextCut(cut) : null;
+  return {...first,perBranch,count,unit:fee-other,rate,nextFull};
+}
 
 // Accepted fixed-term contracts continue through their exclusive end. A recurring
 // plan can be replaced at the first uncommitted calendar cut.

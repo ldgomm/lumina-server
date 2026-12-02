@@ -71,9 +71,18 @@ export function confirmedBranchCount(account) {
   requireThat(Number.isSafeInteger(count)&&count>=1,'No pudimos confirmar cuántas sucursales tiene tu negocio. Vuelve a consultar antes de aceptar el precio de Wallet.',503);
   return count;
 }
+// Same-day acceptance fixes the first period's count. Advance consent uses the
+// opening roster, with the signed count as its minimum (WalletCalendar.kt).
+export function needsBranchCensus(c) {
+  return standardIds.includes(c.plan_id) && c.schedule_start &&
+    (c.starts_on!==c.schedule_start || c.consent_on && c.consent_on<c.schedule_start);
+}
 export function periodBranchCount(c) {
-  if(!c.schedule_start||c.starts_on===c.schedule_start)return c.initial_branches||1;
-  return c.period_branches??null;
+  return needsBranchCensus(c) ? c.period_branches??null : c.initial_branches||1;
+}
+export function estimatedBranchCount(c,roster) {
+  if(!Number.isSafeInteger(roster) || roster<1)return null;
+  return c.starts_on===c.schedule_start ? Math.max(c.initial_branches||1,roster) : roster;
 }
 export function visibleContracts(contracts){
   return contracts.flatMap(c=>{

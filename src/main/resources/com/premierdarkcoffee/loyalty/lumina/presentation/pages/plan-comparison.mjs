@@ -8,7 +8,7 @@ export function planComparisonPanel(model) {
     const replaced=changes.some(row=>row.replaces===c.id)||Boolean(switchAt&&walletLine(c));
     const stop=replaced&&switchAt&&switchAt<c.ends_before?switchAt:c.ends_before;
     const through=billingDate(new Date(Date.parse(stop)-86400000).toISOString().slice(0,10));
-    return `<li><strong>${esc(c.name)}</strong> · ${c.agreed_minor===null?'Importe por confirmar':money(c.agreed_minor)} ${c.months===12?'por año':c.term==='MONTHLY'?'por este período mensual':'por este trabajo'}<small>${replaced?'Cambia al terminar el período':'Período contratado'} hasta el ${esc(through)}.</small></li>`;
+    return `<li><strong>${esc(c.name)}</strong> · ${c.agreed_minor===null?'Importe por confirmar':money(c.agreed_minor)} ${c.months===12?'por año':c.term==='MONTHLY'?'por mes':'por este trabajo'}<small>${replaced?'Cambia al terminar el período':'Período contratado'} hasta el ${esc(through)}.</small></li>`;
   });
   if(trial)currentRows.push('<li><strong>Prueba de Wallet</strong> · $0 durante tu prueba.</li>');
   if(outlook.available&&!trial&&!current.some(walletLine)){
@@ -16,11 +16,11 @@ export function planComparisonPanel(model) {
   }
   const requested=changes.map(row=>`<li><strong>${esc(row.name)}</strong> · ${row.amount===null?'Por confirmar':money(row.amount)+' '+row.term}<small>${row.requested?'Inicio solicitado para el':'Desde el'} ${esc(billingDate(row.start))}.</small></li>`).join('');
   const pending=separate.length>0;
-  const total=outlook.available&&!pending?money(known):'Por confirmar';
+  const total=outlook.available&&!pending&&known!==null?money(known):'Por confirmar';
   const combined=rates?'<section class="plan-rates"><h3>Tarifas desde el '+esc(billingDate(rates.day))+'</h3><ul>'+rates.groups.map(g=>'<li>'+ (g.pending?'Por confirmar'+(g.amount?' · '+money(g.amount)+' ya definidos':''):money(g.amount))+' '+g.term+'</li>').join('')+'</ul>'+(rates.estimatedBranches?'<p>El cálculo de la renovación usa las sucursales registradas hoy.</p>':'')+'</section>':'';
   return `<section class="card plan-comparison" aria-label="Comparación de servicios"><h2>Así quedaría tu cuenta</h2><div class="plan-compare-columns"><section><h3>Tu plan actual</h3>${currentRows.length?'<ul>'+currentRows.join('')+'</ul>':'<p>'+(!outlook.available?'Consulta pendiente de Wallet.':'Sin acuerdos vigentes.')+'</p>'}</section><section><h3>Con este cambio</h3><ul>${requested}</ul></section></div>
     ${combined}<div class="cut-summary"><h3>Corte del ${esc(billingDate(outlook.cut))}</h3><strong>${total}</strong>
-    ${!outlook.available?'<p>El calendario de Wallet está pendiente de verificación. Consulta de nuevo para ver el total.</p>':pending?'<p>Importe con fecha de cargo confirmada · '+money(known)+'.</p>':''}
+    ${!outlook.available?'<p>El calendario de Wallet está pendiente de verificación. Consulta de nuevo para ver el total.</p>':known===null?'<p>Falta confirmar el importe de los demás servicios del paquete.</p>':pending?'<p>Importe con fecha de cargo confirmada · '+money(known)+'.</p>':''}
     ${pending?'<p>'+esc(separate.join(', '))+'. El cobro se acuerda por separado. La cotización indicará el importe y la fecha que correspondan.</p>':''}
     </div></section>`;
 }

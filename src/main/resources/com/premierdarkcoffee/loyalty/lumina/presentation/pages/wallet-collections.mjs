@@ -3,7 +3,7 @@ import { walletDues } from '../../memberships/wallet-balance.mjs';
 import { maximumPaymentMinor } from '../../billing/payment-input.mjs';
 import { isId, localDay } from '../../shared/domain.mjs';
 import { badge, esc, localLink } from './components.mjs';
-import { billingDate, money, paymentForm, upcomingWalletCharge } from './billing-account-pages.mjs';
+import { billingDate, firstChargePreview, money, paymentForm, upcomingWalletCharge } from './billing-account-pages.mjs';
 
 function walletStatus(account) {
   const state = account.access?.walletSubscriptionState;
@@ -41,7 +41,8 @@ export function walletCollections(actor, company, account, error, values, option
   } else if (!cut) {
     const state = account.access?.walletSubscriptionState;
     let next = 'Puedes consultar los pagos anteriores en el historial.';
-    if (state === 'TRIAL') next = account.nextWalletChargeOn?'La prueba sigue siendo gratuita. El primer cargo previsto es el '+billingDate(account.nextWalletChargeOn)+'.':'La prueba es gratuita. El dueño puede confirmar un plan para después.';
+    if (options.scheduledPlan) next = 'El plan '+options.scheduledPlan.name+' empieza el '+billingDate(options.scheduledPlan.starts_on)+'.';
+    else if (state === 'TRIAL') next = account.nextWalletChargeOn?'La prueba sigue siendo gratuita. El primer cargo previsto es el '+billingDate(account.nextWalletChargeOn)+'.':'La prueba es gratuita. El dueño puede confirmar un plan para después.';
     else if (state === 'OVERDUE') next = 'Revisa el estado del negocio y su cuenta general antes de solicitar un pago.';
     else if (account.nextWalletChargeOn && state !== 'LEGACY') next = 'El próximo cargo de Wallet se registrará el '+billingDate(account.nextWalletChargeOn)+'.';
     else if (state === 'INACTIVE') next = 'El dueño puede elegir su plan desde Mi suscripción cuando quiera volver.';
@@ -61,6 +62,6 @@ export function walletCollections(actor, company, account, error, values, option
       ${balance.balanceMinor > cut.remainingMinor ? `<p>Quedan <strong>${money(balance.balanceMinor)}</strong> pendientes entre todos los vencimientos de Wallet. Se muestra primero el más antiguo.</p>` : ''}`;
   }
   return `<div class="billing-workspace">${nav}${alert}
-    ${walletStatusPanel(options.walletStatus,{admin:true})}<section class="card"><div class="split"><h2>${esc(company.name)}</h2>${heading}</div>${detail}</section>
+    ${walletStatusPanel(options.walletStatus,{admin:true})}<section class="card"><div class="split"><h2>${esc(company.name)}</h2>${heading}</div>${detail}${firstChargePreview(options.scheduledPlan,account,{walletOnly:true})}</section>
     ${action}<div class="actions">${localLink(base+'?view=charges','Ver cargos de todos los servicios','btn secondary')}</div></div>`;
 }
