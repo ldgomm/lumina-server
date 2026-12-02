@@ -11,15 +11,27 @@ function walletPromotionDisplay(kind, goal, mode = 'AUTOMATIC') {
     return {type:'bar', label:'Barra de progreso'};
 }
 
+function compareWalletProgress(balanceA, costA, balanceB, costB) {
+    const left = BigInt(Math.min(balanceA,costA)) * BigInt(costB);
+    const right = BigInt(Math.min(balanceB,costB)) * BigInt(costA);
+    return left === right ? 0 : left > right ? -1 : 1;
+}
+
+function walletProgressGraphic(type, available, goal, label) {
+    const filled = Math.min(available,goal);
+    if (type === 'stamps') {
+        const marks = Array.from({length:goal}, (_,i) => '<i' + (i < filled ? ' class="marked">✓' : '>') + '</i>').join('');
+        return '<div class="promo-stamp-example" role="img" aria-label="' + esc(label + ' · ' + filled + ' de ' + goal + ' sellos') + '">' + marks + '</div>';
+    }
+    return '<progress aria-label="' + esc(label) + '" max="' + goal + '" value="' + filled + '"></progress>';
+}
+
 function walletPromotionPreview(kind, goal, mode) {
     const model = walletPromotionDisplay(kind, goal, mode);
     const title = '<strong>' + model.label + '</strong>';
     if (model.type === 'empty') return title;
     const earned = Math.floor(goal / 2);
-    const ratio = Math.floor(earned * 100 / goal);
-    const visual = model.type === 'stamps'
-        ? '<div class="promo-stamp-example" aria-hidden="true">' + Array.from({length:goal}, (_,i) => '<i' + (i < earned ? ' class="marked">✓' : '>') + '</i>').join('') + '</div>'
-        : '<progress aria-label="Ejemplo de avance" max="100" value="' + ratio + '"></progress>';
+    const visual = walletProgressGraphic(model.type,earned,goal,'Ejemplo de avance');
     const unit = kind === 'CASHBACK' ? state.data.business.currency : kind === 'STAMPS' ? 'sellos' : 'puntos';
     const value = n => kind === 'CASHBACK' ? (n/100).toFixed(2) : n;
     return title + visual + '<small>Ejemplo · ' + value(earned) + ' de ' + value(goal) + ' ' + esc(unit) + '</small>';
@@ -370,30 +382,45 @@ function counterRewards(member) {
     return member.rewards.filter(reward => reward.active).map(reward => {
         const balance = member.balances.find(b => b.programId === reward.programId);
         const program = state.data.programs.find(p => p.id === reward.programId)?.config;
-        const kind = balance?.kind || program?.kind, available = balance?.available ?? 0;
+        const kind = reward.kind || balance?.kind || program?.kind, available = balance?.available ?? 0;
         const exact = Number.isSafeInteger(available) && available >= 0 && Number.isSafeInteger(reward.cost) &&
             reward.cost > 0 && ['POINTS','STAMPS','CASHBACK'].includes(kind);
-        return {reward, name:balance?.name || program?.name || 'Promoción', kind, available, exact, ready:exact && available >= reward.cost};
+        return {reward, name:reward.programName || balance?.name || program?.name || 'Promoción', kind, mode:reward.walletProgressMode ?? program?.walletProgressMode, available, exact, ready:exact && available >= reward.cost};
     }).sort((a, b) => {
         if (a.exact !== b.exact) return Number(b.exact) - Number(a.exact);
         if (!a.exact) return 0;
-        if (a.ready && b.ready) return Number(canPrepareCounterReward(b.reward)) - Number(canPrepareCounterReward(a.reward));
-        const left = BigInt(Math.min(a.available, a.reward.cost)) * BigInt(b.reward.cost);
-        const right = BigInt(Math.min(b.available, b.reward.cost)) * BigInt(a.reward.cost);
-        return left === right ? 0 : left > right ? -1 : 1;
+        // Ties retain the server's Wallet order, including the business's preferred reward.
+        return compareWalletProgress(a.available,a.reward.cost,b.available,b.reward.cost);
     });
 }
+function sharedRewardImpact(chosen, rewards, currency) {
+    const other = rewards.filter(r => r.ready && r.reward.programId === chosen.reward.programId && r.reward.id !== chosen.reward.id);
+    if (!other.length) return '';
+    const rest = chosen.available - chosen.reward.cost;
+    if (other.length === 1) {
+        const next = other[0].reward;
+        return rest >= next.cost ? 'También alcanzaría para «' + next.name + '» después del canje.' :
+            '«' + next.name + '» usa este mismo saldo. Después del canje ' + (next.cost-rest===1 && chosen.kind!=='CASHBACK' ? 'faltaría ' : 'faltarían ') + rewardUnits(next.cost-rest,chosen.kind,currency) + '.';
+    }
+    const stillReady = other.filter(r => rest >= r.reward.cost).length;
+    if (!stillReady) return 'Los otros ' + other.length + ' premios comparten este saldo y volverían a estar en progreso.';
+    return 'Con el saldo restante aún alcanzaría para ' + stillReady + ' de los otros ' + other.length + ' premios, cada uno por separado.';
+}
+
 function counterRewardSummary(member, business) {
-    const first = counterRewards(member)[0];
+    const rewards = counterRewards(member), first = rewards[0];
     if (!first?.exact) return '';
     const {reward, kind, available, ready} = first;
     const unit = value => rewardUnits(value, kind, business.currency);
     const detail = ready ? 'Canje de ' + unit(reward.cost) + ' · Saldo disponible ' + unit(available) :
         'Avance ' + unit(available) + ' de ' + unit(reward.cost);
+    const action = rewards.find(r => r.ready && canPrepareCounterReward(r.reward))?.reward;
+    const actionLabel = action?.benefit ? 'Aplicar a una compra' : 'Preparar canje';
     return `<section class="counter-wallet-reward${ready ? ' is-ready' : ''}" aria-labelledby="counterWalletReward">
-        <div><span>${ready ? 'Disponible para canjear' : 'Próximo premio'}</span><h3 id="counterWalletReward">${esc(reward.name)}</h3><p>${esc(detail)}</p>
-        ${ready && reward.benefit ? '<p>Se aplica al registrar una compra elegible.</p>' : ''}</div>
-        ${ready ? `<button type="button" id="counterPriorityAction" data-reward="${esc(reward.id)}" hidden>${reward.benefit ? 'Aplicar a una compra' : 'Preparar canje'}</button>` : ''}</section>`;
+        <div><span>${ready ? 'Disponible para canjear en Wallet' : 'Próximo premio en Wallet'}</span><h3 id="counterWalletReward">${esc(reward.name)}</h3><p>${esc(detail)}</p>
+        ${ready && reward.benefit ? '<p>Se aplica al registrar una compra elegible.</p>' : ''}
+        ${ready && !canPrepareCounterReward(reward) ? '<p>Este premio requiere a otro colaborador con permiso para entregarlo.</p>' : ''}</div>
+        ${action ? `<button type="button" id="counterPriorityAction" data-reward="${esc(action.id)}" hidden>${action.id === reward.id ? actionLabel : esc('Preparar «' + action.name + '»')}</button>` : ''}</section>`;
 }
 function counterLookupReady(lookup) {
     const value = lookup.elements.value.value.trim();

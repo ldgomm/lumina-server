@@ -64,6 +64,49 @@ const staff={role:'OWNER',business:{id:'fiction',name:'Café de ejemplo',currenc
  assert.ok(q('#saveDesign').disabled);assert.equal(calls.length,before);
  checks.push('Independent stamp and bar promotions share one card; Apple and Google previews follow the selected example without saving it');
 
+ const panel=q('#studioComparison');
+ const toggleComparison=value=>{panel.open=value;panel.dispatchEvent(new w.Event('toggle'));};
+ const balanceField=program=>panel.querySelector('[data-program="'+program+'"]');
+ const setBalance=(program,value)=>{const field=balanceField(program);field.value=value;field.dispatchEvent(new w.Event('input',{bubbles:true}));};
+ const message=()=>panel.querySelector('[data-comparison-message]').textContent;
+ assert.ok(!panel.hidden);toggleComparison(true);
+ assert.equal(balanceField('empty'),null);assert.equal(panel.querySelectorAll('input').length,5);
+ // These two valid proportions are indistinguishable with floating-point division.
+ const compareProgress=w.eval('compareWalletProgress'),goal=1_000_000_000;
+ assert.equal((goal-1)/goal,(goal-2)/(goal-1));
+ assert.equal(compareProgress(goal-1,goal,goal-2,goal-1),-1);
+ assert.equal(compareProgress(goal-2,goal-1,goal-1,goal),1);
+ assert.equal(q('#studioSampleProgram').hidden,true);assert.ok(!q('.studio-wallet-pair').hidden);
+ setBalance('visits','9');setBalance('p','20');
+ both('9 de 10 sellos');art('STAMPBOOK','/9/10.png');
+ setBalance('p','95');both('95 de 100 puntos');art('PANORAMA','/95/100.png');
+ setBalance('c','7,25');art('PANORAMA','/100/100.png');
+ assert.match(message(),/Un premio tiene saldo suficiente.*«Bono»/);
+ assert.match(q('#previewRewardDetail').textContent,/7\.25 USD/);
+ click('[data-comparison-redeem]');assert.equal(balanceField('c').value,'2.25');assert.equal(balanceField('visits').value,'9');assert.equal(balanceField('p').value,'95');
+ both('95 de 100 puntos');assert.match(message(),/Canje simulado de «Bono».*«Premio de puntos»/);
+ click('[data-comparison-undo]');assert.equal(balanceField('c').value,'7,25');assert.match(message(),/«Bono»/);
+ for(const [program,bad] of [['c','1.001'],['visits','1,5'],['p','9007199254740992']]){
+    const saved=balanceField(program).value;setBalance(program,bad);
+    assert.equal(balanceField(program).getAttribute('aria-invalid'),'true');assert.ok(q('.studio-wallet-pair').hidden);
+    assert.ok(q('#studioDetailsPreview').hidden);assert.ok(panel.querySelector('[data-comparison-redeem]').disabled);
+    setBalance(program,saved);assert.ok(!q('.studio-wallet-pair').hidden);
+ }
+ setBalance('c','0');setBalance('p','100');setBalance('visits','10');
+ assert.match(message(),/Hay 2 premios con saldo suficiente.*«Premio de puntos»/);
+ input('featuredProgramId','visits');input('featuredRewardId','v');
+ assert.match(message(),/Hay 2 premios con saldo suficiente.*«Desayuno»/);art('STAMPBOOK','/10/10.png');
+ setBalance('visits','0');setBalance('p','210');input('featuredProgramId','p');input('featuredRewardId','p2');
+ assert.match(message(),/Hay 2 premios con saldo suficiente.*«Premio mayor»/);
+ click('[data-comparison-redeem]');assert.equal(balanceField('p').value,'10');both('10 de 100 puntos');
+ assert.equal(panel.querySelector('[data-comparison-redeem]').hidden,true);
+ click('[data-comparison-undo]');assert.equal(balanceField('p').value,'210');
+ click('#restoreDesign');assert.ok(q('#saveDesign').disabled);
+ setBalance('p','0');setBalance('s','3');assert.ok(message().includes(evil));assert.equal(panel.querySelector('img'),null);assert.equal(w.bad,undefined);
+ toggleComparison(false);compare('visits');both('9 de 10 sellos');assert.equal(calls.length,before);
+ assert.ok(q('#saveDesign').disabled);assert.equal(w.localStorage.length,0);
+ checks.push('Fictional balances compare exact progress, ties, ready rewards and stamp/bar artwork on both platforms; redeem and undo spend just one program balance; invalid amounts and unsafe names are handled without requests');
+
  w.eval('state.tab="programs";renderPrograms()');
  assert.match(q('[data-reward-goals="s"]').textContent,/Libreta de sellos · 5 casillas/);
  assert.match(q('[data-reward-goals="s"]').textContent,/Premio de 25.*Barra de progreso/);

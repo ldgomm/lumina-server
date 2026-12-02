@@ -14,6 +14,8 @@ import com.premierdarkcoffee.loyalty.marketing.WalletDesignChange
 import com.premierdarkcoffee.loyalty.marketing.design
 import com.premierdarkcoffee.loyalty.marketing.saveDesign
 import com.premierdarkcoffee.loyalty.shared.Kind
+import com.premierdarkcoffee.loyalty.shared.Lookup
+import com.premierdarkcoffee.loyalty.shared.WalletProgressMode
 import com.premierdarkcoffee.loyalty.shared.NewBranch
 import com.premierdarkcoffee.loyalty.shared.NewStaff
 import com.premierdarkcoffee.loyalty.shared.NewTenant
@@ -166,6 +168,28 @@ class WalletFeaturedRewardPostgresTest {
         assertEquals(225,next.journey()!!.available);assertEquals(275,next.journey()!!.remaining)
         assertEquals("Te faltan 2.75 USD.",next.snapshot.getValue("rewardProgress").jsonArray.first().jsonObject.str("message"))
         assertEquals(44,balance(f));assertEquals(card.serial,next.serial);assertTrue(next.tag>card.tag)
+    }
+    @Test fun `cashier and member read the current reward model after the owner changes a promotion`() {
+        val f = fixture(Kind.STAMPS, 7)
+        val foreign = fixture(Kind.STAMPS, 7)
+        fun cashier() = service.lookup(f.owner, Lookup(memberId = f.member.id)).getValue("rewards").jsonArray
+        val before = cashier().single().jsonObject
+        assertEquals(f.reward, before.str("id"))
+        assertEquals("STAMPS", before.str("kind"))
+        assertEquals("AUTOMATIC", before.str("walletProgressMode"))
+        val edited = Program("Cafés de la casa", Kind.STAMPS, cashbackBps = 500, countUnits = true, walletProgressMode = WalletProgressMode.BAR)
+        service.editProgram(f.owner, f.program, ProgramChange(1, edited))
+        val current = cashier().single().jsonObject
+        assertEquals("Cafés de la casa", current.str("programName"))
+        assertEquals("BAR", current.str("walletProgressMode"))
+        assertEquals(current, service.card(f.member).getValue("rewards").jsonArray.single().jsonObject)
+        val passReward = wallet.materialize(f.member).snapshot.getValue("rewardProgress").jsonArray.first().jsonObject
+        assertEquals(current.str("id"), passReward.str("id"))
+        assertEquals(current.str("walletProgressMode"), passReward.str("walletProgressMode"))
+        assertEquals("AUTOMATIC", service.card(foreign.member).getValue("rewards").jsonArray.single().jsonObject.str("walletProgressMode"))
+        service.editProgram(f.owner, f.program, ProgramChange(2, edited.copy(active = false)))
+        assertTrue(cashier().isEmpty())
+        assertTrue(wallet.materialize(f.member).snapshot.getValue("rewardProgress").jsonArray.isEmpty())
     }
     @Test fun `concurrent design choices keep exactly one winner and no transaction side effects`() {
         val f=fixture();val reward=extra(f);val executor=Executors.newFixedThreadPool(2);val barrier=CyclicBarrier(2)

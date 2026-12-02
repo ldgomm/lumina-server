@@ -66,14 +66,32 @@ try{
  assert.match(w.document.querySelector('.counter-receipt').textContent,/Canje confirmado/);assert.equal(native.calls.filter(c=>c.path==='/api/staff/counter-redemptions').length,1);
  checks.push('Direct reward redemption requires holder verification and consent, then produces its receipt');
  const purchases=await open({purchases:'yes'});await lookup(purchases);assert.equal(purchases.document.querySelector('[data-counter-mode=redemption]').hidden,true);assert.equal(purchases.document.querySelector('#counterPurchase').hidden,false);
- const discount={...reward,id:'discount-first',name:'Descuento con compra',benefit:{percentBps:1000,scope:'ITEM',group:'cafe'}};
- fixture.member.rewards.unshift(discount);
+ const discount={...reward,id:'discount-first',name:'Descuento con compra',cost:3,benefit:{percentBps:1000,scope:'ITEM',group:'cafe'}};
+ const currentProgram={kind:'STAMPS',programName:'Visitas de hoy',walletProgressMode:'AUTOMATIC'};
+ fixture.programs[0].config.walletProgressMode='BAR';
+ fixture.member.rewards.splice(0,1,{...discount,...currentProgram},{...reward,...currentProgram},
+   {id:'cash-near',programId:'cash-fixture',name:'Bono de saldo',kind:'CASHBACK',programName:'Saldo por volver',walletProgressMode:'BAR',active:true,cost:500,version:1});
+ fixture.member.balances.push({programId:'cash-fixture',kind:'CASHBACK',available:499});
  const rewards=await open({rewards:'yes'});await lookup(rewards);assert.equal(rewards.document.querySelector('[data-counter-mode=purchase]').hidden,true);assert.equal(rewards.document.querySelector('#counterRedemption').hidden,false);
  await settle(()=>rewards.document.querySelector('#counterPriorityAction')?.hidden===false);
- assert.equal(rewards.document.querySelector('#counterPriorityAction').dataset.reward,reward.id);
+ const doc=rewards.document,priority=doc.querySelector('#counterPriorityAction');
+ assert.equal(doc.querySelector('#counterWalletReward').textContent,discount.name);
+ assert.match(doc.querySelector('.counter-wallet-reward').textContent,/otro colaborador con permiso/);
+ assert.equal(priority.dataset.reward,reward.id);assert.ok(priority.textContent.includes(reward.name));
+ const first=doc.querySelector('.counter-reward-card');
+ assert.equal(first.querySelector('.counter-reward-program').textContent,'Visitas de hoy');assert.equal(first.querySelector('h4').textContent,discount.name);
+ assert.equal(first.querySelectorAll('.promo-stamp-example i.marked').length,3);
+ assert.match(first.querySelector('.promo-stamp-example').getAttribute('aria-label'),/3 de 3 sellos/);
+ assert.match(first.querySelector('.counter-shared-balance').textContent,/«Premio de prueba».*faltaría 1 sello/);
+ assert.ok(first.querySelector('button').disabled);first.querySelector('button').click();assert.equal(doc.querySelector('#counterRewardSelection').textContent,'');
+ doc.querySelector('#moreCounterRewards').click();
+ const cash=[...doc.querySelectorAll('.counter-reward-card')].find(card=>card.querySelector('h4').textContent==='Bono de saldo');
+ assert.equal(cash.querySelector('progress').getAttribute('max'),'500');assert.equal(cash.querySelector('progress').getAttribute('value'),'499');
+ assert.match(cash.querySelector('.counter-reward-status').textContent,/0\.01 USD/);assert.equal(cash.querySelector('button'),null);
+ priority.click();assert.match(doc.querySelector('#counterRewardSelection').textContent,/Premio de prueba/);
  assert.equal(rewards.document.querySelector('#rewardId').value,reward.id);
  assert.equal(native.calls.filter(c=>c.path==='/api/staff/counter-redemptions').length,1);
- checks.push('Purchases-only and rewards-only roles retain useful operations without design, recovery or unauthorized controls');
+ checks.push('Cashier keeps the card winner regardless of permissions, prepares the permitted alternative without redeeming, uses the latest stamp or bar model and explains the shared balance');
  assert.equal(purchases.document.querySelector('[data-bf-summary],#createWalletBF'),null);
  assert.deepEqual(errors,[]);console.log(JSON.stringify({status:'LUMINA_CASHIER_DOM_PASS',checks},null,2));
 }finally{for(const cleanup of cleanups.reverse())await cleanup();}

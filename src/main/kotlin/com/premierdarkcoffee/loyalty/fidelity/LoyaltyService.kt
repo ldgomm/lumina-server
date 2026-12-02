@@ -278,10 +278,15 @@ class LoyaltyService(val db: Database, internal val pepper: String, val clock: C
     private fun memberRewards(c: Connection, member: Member): List<JsonObject> {
         val design = walletDesign(c, member.tenant)
         return c.rows("""
-            SELECT r.* FROM rewards r JOIN customer_programs p ON p.tenant_id=r.tenant_id AND p.id=r.program_id
+            SELECT r.*,p.kind AS program_kind,p.config->>'name' AS program_name,
+                   COALESCE(p.config->>'walletProgressMode','AUTOMATIC') AS wallet_progress_mode
+            FROM rewards r JOIN customer_programs p ON p.tenant_id=r.tenant_id AND p.id=r.program_id
             LEFT JOIN balances b ON b.tenant_id=r.tenant_id AND b.program_id=r.program_id AND b.member_id=?
             WHERE r.tenant_id=? AND r.active ORDER BY $rewardProgressOrder
-        """.trimIndent(), member.id, member.tenant, design.featuredRewardId, design.featuredProgramId, design.featuredProgramId, read=::rewardFields)
+        """.trimIndent(), member.id, member.tenant, design.featuredRewardId, design.featuredProgramId, design.featuredProgramId) { row ->
+            JsonObject(rewardFields(row) + obj("kind" to row.getString("program_kind"),"programName" to row.getString("program_name"),
+                "walletProgressMode" to row.getString("wallet_progress_mode")))
+        }
     }
     fun dashboard(s: Staff) = db.tx { c -> obj(
         "walletAccess" to commercial.walletAccess(c,s.tenant),

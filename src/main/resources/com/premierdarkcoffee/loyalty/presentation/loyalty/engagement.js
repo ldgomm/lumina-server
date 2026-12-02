@@ -99,7 +99,7 @@
 
     function enhanceCounterRewards() {
         const counter = document.querySelector('.customer-counter'), member = state.member;
-        if (!counter || !member || counter.dataset.rewardsReady) return;
+        if (!counter || !member || counter.dataset.rewardsReady || (state.data.walletAccess?.effectiveState && state.data.walletAccess.effectiveState !== 'ACTIVE')) return;
         counter.dataset.rewardsReady = 'true';
         const amount = (value, kind) => rewardUnits(value, kind, state.data.business.currency);
         const rewards = counterRewards(member);
@@ -124,7 +124,7 @@
             target.scrollIntoView({behavior: 'smooth', block: 'start'}); choice.focus({preventScroll: true});
         }
         const priority = counter.querySelector('#counterPriorityAction');
-        if (priority && rewards[0]?.ready && canPrepareCounterReward(rewards[0].reward)) {
+        if (priority) {
             priority.hidden = false; priority.onclick = () => prepare(priority.dataset.reward);
         }
         const draw = () => {
@@ -132,8 +132,10 @@
             section.querySelector('.counter-reward-grid').innerHTML = visible.map(model => {
                 const {reward: r, name, available, kind, ready, exact} = model;
                 const remaining = Math.max(0, r.cost - available);
+                const modelType = walletPromotionDisplay(kind,r.cost,model.mode).type;
+                const impact = ready ? sharedRewardImpact(model,rewards,state.data.business.currency) : '';
                 const status = !exact ? 'Consulta el saldo exacto en caja' : ready ? 'Saldo suficiente' : `Falta${remaining === 1 && kind !== 'CASHBACK' ? '' : 'n'} ${amount(remaining, kind)}`;
-                return `<article class="counter-reward-card ${ready ? 'is-ready' : ''}"><p class="counter-reward-program">${esc(name)}</p><h4>${esc(r.name)}</h4><span class="counter-reward-status">${esc(status)}</span>${exact ? `<progress max="${r.cost}" value="${Math.min(available, r.cost)}" aria-label="${esc('Progreso para ' + r.name)}"></progress><p class="counter-reward-balance">Saldo: <strong>${esc(amount(available, kind))}</strong><br>Canje: ${esc(amount(r.cost, kind))}</p>` : ''}<p class="counter-reward-conditions">${esc(r.benefitText || (r.benefit ? 'El descuento se calcula al revisar los productos de la compra.' : 'Se entrega tras confirmar el canje en caja.'))}</p>${ready ? `<p class="small">Si eliges este premio, el saldo queda en ${esc(amount(available - r.cost, kind))}.</p><button type="button" ${(!canPrepareCounterReward(r))?'disabled title="Necesita un usuario autorizado para esta operación"':''} data-select-counter-reward="${esc(r.id)}">${r.benefit ? 'Aplicar en una compra' : 'Preparar canje'}</button>` : ''}</article>`;
+                return `<article class="counter-reward-card ${ready ? 'is-ready' : ''}"><p class="counter-reward-program">${esc(name)}</p><h4>${esc(r.name)}</h4><span class="counter-reward-status">${esc(status)}</span>${exact ? `${walletProgressGraphic(modelType,available,r.cost,'Progreso para ' + r.name)}<p class="counter-reward-balance">Saldo: <strong>${esc(amount(available, kind))}</strong><br>Canje: ${esc(amount(r.cost, kind))}</p>` : ''}<p class="counter-reward-conditions">${esc(r.benefitText || (r.benefit ? 'El descuento se calcula al revisar los productos de la compra.' : 'Se entrega tras confirmar el canje en caja.'))}</p>${ready ? `<p class="small">Si eliges este premio, el saldo queda en ${esc(amount(available - r.cost, kind))}.</p>${impact ? '<p class="counter-shared-balance">' + esc(impact) + '</p>' : ''}<button type="button" ${(!canPrepareCounterReward(r))?'disabled title="Necesita un usuario autorizado para esta operación"':''} data-select-counter-reward="${esc(r.id)}">${r.benefit ? 'Aplicar en una compra' : 'Preparar canje'}</button>` : ''}</article>`;
             }).join('') || '<p class="empty-reward">Todavía no tiene saldo suficiente. En «Todos» puedes ver cuánto falta para cada premio.</p>';
             const more = section.querySelector('#moreCounterRewards'); more.hidden = filtered.length <= 2; more.textContent = expanded ? 'Mostrar menos' : `Mostrar los ${filtered.length} premios`;
             section.querySelectorAll('[data-reward-filter]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.rewardFilter === filter)));
@@ -264,6 +266,76 @@
             if (walletColorContrast(background,color) >= 3) return color;
         }
         return target ? '#ffffff' : '#000000';
+    }
+
+    function setupWalletComparison(panel, programs, rewardsFor, currency, refresh) {
+        const groups = programs.map(program => ({program,rewards:rewardsFor(program).filter(r=>Number.isSafeInteger(r.cost) && r.cost>0)}))
+            .filter(group=>group.rewards.length);
+        // The server breaks equal progress by preferred reward, preferred program, program ID, cost and reward ID.
+        const byId = (a,b) => a < b ? -1 : a > b ? 1 : 0;
+        const candidates = groups.flatMap(({program,rewards}) => rewards.map(reward=>({program,reward})))
+            .sort((a,b)=>byId(a.program.id,b.program.id) || a.reward.cost-b.reward.cost || byId(a.reward.id,b.reward.id));
+        panel.hidden = candidates.length < 2;
+        if (panel.hidden) return () => null;
+        const balances = panel.querySelector('.comparison-balances'), message = panel.querySelector('[data-comparison-message]');
+        const redeem = panel.querySelector('[data-comparison-redeem]'), undo = panel.querySelector('[data-comparison-undo]');
+        balances.innerHTML = groups.map(({program},i) => {
+            const cash = program.config.kind === 'CASHBACK';
+            const unit = cash ? currency : program.config.kind === 'STAMPS' ? 'sellos' : 'puntos';
+            return `<label for="exampleBalance${i}">${esc(program.config.name)} <small>(${esc(unit)})</small>
+                <input id="exampleBalance${i}" data-program="${esc(program.id)}" inputmode="${cash?'decimal':'numeric'}" maxlength="20" value="0" autocomplete="off"></label>`;
+        }).join('');
+        const fields = new Map([...balances.querySelectorAll('input')].map(input=>[input.dataset.program,input]));
+        let leader = null, lastChange = null;
+        panel.addEventListener('toggle',()=>{ if (panel.isConnected) refresh(); });
+        balances.addEventListener('input',()=>{ lastChange=null; refresh(); });
+        redeem.onclick=()=>{
+            if (!leader || redeem.disabled) return;
+            const {program,reward,available} = leader, field = fields.get(program.id);
+            lastChange={field,before:field.value,name:reward.name};
+            const left=available-reward.cost;
+            field.value=program.config.kind === 'CASHBACK' ? (BigInt(left)/100n)+'.'+String(BigInt(left)%100n).padStart(2,'0') : String(left);
+            refresh();
+            if (redeem.hidden || redeem.disabled) undo.focus();
+        };
+        undo.onclick=()=>{
+            if (!lastChange || undo.disabled) return;
+            const {field,before}=lastChange; field.value=before; lastChange=null; refresh(); field.focus();
+        };
+        return function read(preferredProgram,preferredReward,locked) {
+            if (!panel.open) return null;
+            const values=new Map();
+            let invalid=null;
+            for (const {program} of groups) {
+                const field=fields.get(program.id), raw=field.value.trim(), cash=program.config.kind==='CASHBACK';
+                const syntax=cash ? /^\d+(?:[.,]\d{1,2})?$/ : /^\d+$/;
+                const [whole,fraction='']=raw.replace(',','.').split('.');
+                const amount=syntax.test(raw) ? Number(cash ? whole+fraction.padEnd(2,'0') : whole) : NaN;
+                const valid=Number.isSafeInteger(amount) && amount>=0;
+                field.disabled=locked; field.setAttribute('aria-invalid',String(!valid));
+                if (!valid && !invalid) invalid = 'Revisa «'+program.config.name+'». '+(cash?'Escribe un saldo positivo o cero con hasta dos decimales.':'Escribe una cantidad entera desde cero.');
+                values.set(program.id,amount);
+            }
+            leader=null;
+            let ready=0;
+            if (!invalid) {
+                const preference = candidate => candidate.program.id===preferredProgram ? (candidate.reward.id===preferredReward ? 0 : 1) : 2;
+                for (const candidate of candidates) {
+                    const available=values.get(candidate.program.id);
+                    if (available >= candidate.reward.cost) ready++;
+                    const order=leader ? compareWalletProgress(available,candidate.reward.cost,leader.available,leader.reward.cost) : -1;
+                    if (order<0 || order===0 && preference(candidate)<preference(leader)) leader={...candidate,available};
+                }
+            }
+            const canRedeem=!!leader && leader.available>=leader.reward.cost;
+            redeem.hidden=!canRedeem; redeem.disabled=locked || !canRedeem;
+            undo.hidden=!lastChange; undo.disabled=locked || !lastChange;
+            redeem.textContent=canRedeem?'Simular canje de «'+leader.reward.name+'»':'Simular canje';
+            message.textContent=invalid || ((lastChange?'Canje simulado de «'+lastChange.name+'». ':'')+
+                (ready ? (ready===1?'Un premio tiene':'Hay '+ready+' premios con')+' saldo suficiente. ' : 'El premio más cercano es el que lleva mayor porcentaje de avance. ')+
+                'La tarjeta muestra «'+leader.reward.name+'».');
+            return {leader};
+        };
     }
 
     async function designPage() {
@@ -688,7 +760,7 @@
             ${field('usage', 'Cómo usar la tarjeta', 'text', d.usage, 'required maxlength="350"')}
             <p class="design-help">Configura títulos, mensajes y felicitaciones automáticas desde Eventos y cumpleaños.</p>
             </section></fieldset><div class="studio-step-footer"><button type="button" class="quiet" id="studioPrevious">Anterior</button><button type="button" id="studioNext">Siguiente: Marca</button></div><details class="studio-change-review" id="studioReviewChanges" hidden><summary><span>Revisar mis cambios</span><strong id="studioChangeCount"></strong></summary><p class="design-help">Compara lo guardado con tu borrador. El envío a ambas Wallet empieza al guardar.</p><ul id="studioChangeList"></ul></details><p id="designSaveError" class="design-error" role="alert" hidden></p><div class="studio-savebar"><div><strong id="designChangeStatus" role="status">Diseño guardado</strong><p id="designSaveHint" class="design-help"></p></div><div class="studio-save-actions"><button id="designFixColors" class="quiet" type="button" hidden>Revisar colores</button><button id="restoreDesign" class="quiet" type="button">Restaurar guardado</button><button id="saveDesign" type="submit" aria-describedby="designSaveHint">Guardar diseño</button></div></div></form>
-            <aside class="design-preview-wrap" id="studioPreview" tabindex="-1"><h3>Así vive tu tarjeta</h3><p class="studio-current-design" id="studioCurrentDesign"></p><p class="design-help">Promociones reales, saldos ficticios. Cada Wallet decide la distribución final.</p><div id="studioSampleProgram" class="studio-sample-program"${availablePrograms().length < 2 ? ' hidden' : ''}>${select('sampleProgramId','Promoción de ejemplo',previewChoices,'')}</div><div class="wallet-preview-platforms" role="group" aria-label="Wallet de la vista previa"><button type="button" data-preview-provider="apple">Apple Wallet</button><button type="button" data-preview-provider="google">Google Wallet</button><button type="button" data-preview-provider="both">Comparar ambas</button></div><p id="previewPlatformHint" class="design-help"></p><button type="button" id="studioBackToEditing" class="quiet" hidden>Volver a editar</button><details class="studio-preview-controls" id="studioPreviewControls"><summary><span>Probar avance y canjes</span><strong id="studioSimulationStatus"></strong></summary><div class="wallet-apple-layouts" role="group" aria-label="Formato de Apple"><button type="button" data-apple-layout="poster">Póster · iOS 27+</button><button type="button" data-apple-layout="classic">Clásica · versiones anteriores</button></div>
+            <aside class="design-preview-wrap" id="studioPreview" tabindex="-1"><h3>Así vive tu tarjeta</h3><p class="studio-current-design" id="studioCurrentDesign"></p><p class="design-help">Promociones reales, saldos ficticios. Cada Wallet decide la distribución final.</p><div id="studioSampleProgram" class="studio-sample-program"${availablePrograms().length < 2 ? ' hidden' : ''}>${select('sampleProgramId','Promoción de ejemplo',previewChoices,'')}</div><details class="studio-comparison" id="studioComparison"><summary>Comparar promociones</summary><p>Escribe los saldos de un cliente de ejemplo para ver qué premio aparece en su tarjeta. Los premios de una misma promoción comparten saldo.</p><div class="comparison-balances"></div><p role="status" data-comparison-message></p><div class="comparison-actions"><button type="button" data-comparison-redeem hidden>Simular canje</button><button type="button" class="quiet" data-comparison-undo hidden>Deshacer el último canje</button></div></details><div class="wallet-preview-platforms" role="group" aria-label="Wallet de la vista previa"><button type="button" data-preview-provider="apple">Apple Wallet</button><button type="button" data-preview-provider="google">Google Wallet</button><button type="button" data-preview-provider="both">Comparar ambas</button></div><p id="previewPlatformHint" class="design-help"></p><button type="button" id="studioBackToEditing" class="quiet" hidden>Volver a editar</button><details class="studio-preview-controls" id="studioPreviewControls"><summary><span>Probar avance y canjes</span><strong id="studioSimulationStatus"></strong></summary><div class="wallet-apple-layouts" role="group" aria-label="Formato de Apple"><button type="button" data-apple-layout="poster">Póster · iOS 27+</button><button type="button" data-apple-layout="classic">Clásica · versiones anteriores</button></div>
             <div class="wallet-preview-modes" role="group" aria-label="Estado de ejemplo de la tarjeta"><button type="button" data-wallet-example="new">Nueva</button><button type="button" data-wallet-example="half">A mitad</button><button type="button" data-wallet-example="progress" class="active">Cerca del premio</button><button type="button" data-wallet-example="ready">Con premio</button><button type="button" data-wallet-example="surplus">Saldo extra</button><button type="button" data-wallet-example="paused">Pausada</button></div>
             <div class="studio-simulator"><label for="walletSampleProgress">Prueba el avance de un cliente</label><input id="walletSampleProgress" type="range" min="0" max="100" step="1" value="50" aria-describedby="sampleProgressHint"><div class="studio-progress-metrics"><div><span>ACUMULADO</span><strong id="sampleEarned"></strong></div><div><span>META</span><strong id="sampleGoal"></strong></div><div><span>FALTAN</span><strong id="sampleRemaining"></strong></div></div><p id="sampleProgressHint" class="design-help">Simulación. No cambia saldos ni promociones.</p></div>
             <section class="studio-canje" id="studioCanje" aria-labelledby="studioCanjeTitle"><span class="eyebrow">SIMULACIÓN · SIN MOVIMIENTOS</span><h4 id="studioCanjeTitle">Después de un canje</h4><p id="studioCanjeHint" class="design-help"></p><dl class="studio-canje-metrics"><div><dt>ANTES</dt><dd id="studioCanjeBefore"></dd></div><div><dt>COSTO</dt><dd id="studioCanjeCost"></dd></div><div><dt>QUEDA</dt><dd id="studioCanjeAfter"></dd></div></dl><div class="studio-canje-actions"><button type="button" id="prepareWalletRedemption" class="quiet">Probar con saldo suficiente</button><button type="button" id="simulateWalletRedemption">Ver después de un canje</button><button type="button" id="restoreWalletSimulation" class="quiet" hidden>Volver al saldo inicial</button></div><p id="studioCanjeStatus" role="status" aria-live="polite"></p></section></details><div class="studio-wallet-pair"><section class="studio-provider-card" id="studioAppleCard" aria-label="Vista previa de Apple Wallet"><h4 class="studio-provider-caption" hidden>Apple Wallet</h4><div id="designPreview" class="design-preview signature-poster"><div class="signature-brand-row"><div class="design-preview-brand"><img id="previewLogo" alt="" hidden><strong id="previewName"></strong></div><div class="apple-preview-fields"><div class="wallet-preview-status"><span id="previewStatusLabel" class="design-preview-label"></span><strong id="previewStatus"></strong></div><div class="wallet-preview-balance"><span id="previewProgram" class="design-preview-label"></span><span id="previewWelcome" class="design-preview-hero"></span></div></div></div><img id="appleStampArtwork" class="stamp-artwork apple-stamp-artwork" alt=""><div class="wallet-preview-code" aria-hidden="true"><span>QR personal</span></div><div class="signature-copy"><div class="wallet-native-journey" id="appleJourney" hidden><span id="appleJourneyLabel"></span><strong id="appleJourneyValue"></strong></div><div id="previewPrizeWrap"><span id="previewPrizeLabel" class="design-preview-label"></span><strong id="previewPrize"></strong></div></div><div class="signature-member"><span class="design-preview-label">TITULAR</span><span>Cliente de ejemplo</span></div></div>
@@ -846,6 +918,7 @@
             input.value=selected || '';
             return program;
         }
+        const comparison = setupWalletComparison(root.querySelector('#studioComparison'),availablePrograms(),rewardsFor,state.data.business.currency,update);
         function update() {
             syncRewardChoices();
             syncSteps();
@@ -894,8 +967,18 @@
             const chosenReward = preferred?.id === f.elements.featuredProgramId.value ? rewards.find(r=>r.id===selectedReward) : null;
             const preferredReward = chosenReward || rewards[0];
             const sampleId = root.querySelector('#sampleProgramId').value;
-            const program = availablePrograms().find(p => p.id === sampleId) || preferred;
-            const reward = program === preferred ? preferredReward : rewardsFor(program)[0];
+            const sampleComparison = comparison(f.elements.featuredProgramId.value,selectedReward,saving || loadingLogo);
+            const program = sampleComparison ? sampleComparison.leader?.program : availablePrograms().find(p => p.id === sampleId) || preferred;
+            const reward = sampleComparison ? sampleComparison.leader?.reward : program === preferred ? preferredReward : rewardsFor(program)[0];
+            root.querySelector('#studioSampleProgram').hidden = !!sampleComparison || availablePrograms().length < 2;
+            const singleControls = root.querySelector('#studioPreviewControls');
+            singleControls.hidden = !!sampleComparison && previewProvider === 'google';
+            singleControls.querySelector('summary span').textContent = sampleComparison ? 'Formato de Apple' : 'Probar avance y canjes';
+            root.querySelector('#studioSimulationStatus').hidden=!!sampleComparison;
+            singleControls.querySelector('.wallet-preview-modes').hidden=!!sampleComparison;
+            singleControls.querySelector('.studio-simulator').hidden=!!sampleComparison;
+            root.querySelector('.studio-wallet-pair').hidden=!!sampleComparison && !reward;
+            root.querySelector('#studioDetailsPreview').hidden=!!sampleComparison && !reward;
             root.querySelector('#studioRewardMode').textContent = chosenReward ? 'Preferido en empates' : selectedReward ? 'Respaldo automático' : 'Automático';
             root.querySelector('#studioRewardSelectionHint').textContent = chosenReward ? 'Cuando dos premios sean canjeables o tengan el mismo avance, este aparecerá primero.' : selectedReward ? 'Tu elección no está disponible. Ahora se muestra un premio activo, si existe. Puedes elegir otro o volver a Automático.' : rewards.length ? 'La tarjeta elige el premio según el saldo de cada cliente.' : 'Esta promoción no tiene premios activos. Crea o reactiva uno desde Premios.';
             f.elements.featuredRewardId.disabled = saving || loadingLogo || !rewards.length && !selectedReward;
@@ -905,16 +988,16 @@
             const measurable = reward && Number.isSafeInteger(reward.cost) && reward.cost > 0;
             const customAmount = measurable ? Number(BigInt(reward.cost) * BigInt(samplePercent) / 100n) : 0;
             const extraAmount = measurable ? Number([BigInt(Number.MAX_SAFE_INTEGER), BigInt(reward.cost)*2n+BigInt(reward.cost)/2n].reduce((a,b)=>a<b?a:b)) : 0;
-            const baseAmount = !program || example === 'new' || reward && !measurable ? 0 : reward ? (example === 'custom' && measurable ? customAmount : example === 'surplus' && measurable ? extraAmount : example === 'ready' ? reward.cost : example === 'half' ? Math.floor(reward.cost / 2) : Math.max(0, reward.cost - 1)) : kind === 'CASHBACK' ? 500 : kind === 'STAMPS' ? 3 : 100;
+            const baseAmount = sampleComparison ? sampleComparison.leader?.available ?? 0 : !program || example === 'new' || reward && !measurable ? 0 : reward ? (example === 'custom' && measurable ? customAmount : example === 'surplus' && measurable ? extraAmount : example === 'ready' ? reward.cost : example === 'half' ? Math.floor(reward.cost / 2) : Math.max(0, reward.cost - 1)) : kind === 'CASHBACK' ? 500 : kind === 'STAMPS' ? 3 : 100;
             const canSimulate = measurable && Number.isSafeInteger(baseAmount) && baseAmount >= reward.cost && example !== 'paused';
-            if(!canSimulate) simulatedCanje=false;
-            const amount = simulatedCanje ? baseAmount-reward.cost : baseAmount;
+            if(!sampleComparison && !canSimulate) simulatedCanje=false;
+            const amount = !sampleComparison && simulatedCanje ? baseAmount-reward.cost : baseAmount;
             const affordable = measurable && Number.isSafeInteger(amount) ? Number(BigInt(amount)/BigInt(reward.cost)) : 0;
             const budgetLabel = `Saldo para ${affordable} ${affordable===1 ? 'canje' : 'canjes'}`;
             const cashNumber = n => Number.isSafeInteger(n) && n>=0 ? `${BigInt(n)/100n}.${String(BigInt(n)%100n).padStart(2,'0')}` : (Number(n)/100).toFixed(2);
             const unit = n => kind === 'CASHBACK' ? cashNumber(n)+' '+state.data.business.currency : `${n} ${kind === 'STAMPS' ? (n === 1 ? 'sello' : 'sellos') : (n === 1 ? 'punto' : 'puntos')}`;
             const remaining = reward ? Math.max(0, reward.cost - amount) : null;
-            const paused = example === 'paused';
+            const paused = !sampleComparison && example === 'paused';
             sample.disabled = saving || loadingLogo || !measurable || paused;
             if(example !== 'custom') sample.value = measurable ? String(Math.min(100,Math.floor(amount/reward.cost*100))) : '0';
             root.querySelector('#sampleEarned').textContent = paused ? '—' : program ? unit(amount) : '—';
@@ -923,7 +1006,7 @@
             const simulationHint = paused ? 'Operaciones pausadas: no se ofrece un premio ni se muestra avance activo.' : reward && !measurable ? 'La meta supera la precisión de esta vista previa. La tarjeta usa los valores exactos del servidor.' : !reward ? 'Activa una promoción con premio para probar su avance. Este editor no crea promociones.' : remaining === 0 ? budgetLabel+' de este premio en este ejemplo. El canje se confirma en caja.' : `Ejemplo: ${unit(amount)} de ${unit(reward.cost)}. Te falta${remaining === 1 && kind !== 'CASHBACK' ? '' : 'n'} ${unit(remaining)}.`;
             root.querySelector('#sampleProgressHint').textContent = simulationHint + ' No cambia saldos ni promociones.';
             sample.setAttribute('aria-valuetext',simulationHint);
-            const canjePanel=root.querySelector('#studioCanje');canjePanel.hidden=!reward;
+            const canjePanel=root.querySelector('#studioCanje');canjePanel.hidden=!!sampleComparison || !reward;
             root.querySelector('#studioCanjeBefore').textContent=!paused && measurable ? unit(baseAmount) : '—';
             root.querySelector('#studioCanjeCost').textContent=!paused && measurable ? unit(reward.cost) : '—';
             root.querySelector('#studioCanjeAfter').textContent=canSimulate ? unit(baseAmount-reward.cost) : '—';

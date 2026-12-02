@@ -701,3 +701,12 @@ input[data-money]{appearance:textfield;-moz-appearance:textfield}input[data-mone
 .promo-stamp-example i { height:1.55rem; border:1px dashed #587488; border-radius:50%; display:grid; place-items:center; font-style:normal; }
 .promo-stamp-example .marked { background:#285669; color:white; border-style:solid; }
 .promotion-wallet-label { color:#345769; font-weight:600; }
+.counter-shared-balance { border-inline-start:3px solid #b58d4d; padding-inline-start:.7rem; }
+.studio-comparison { margin:.75rem 0; padding:.8rem 1rem; border:1px solid #bacbd8; border-radius:.8rem; background:#f6f9fb; }
+.studio-comparison summary { cursor:pointer; font-weight:700; }
+.studio-comparison p { margin:.65rem 0; }
+.comparison-balances { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap:.6rem; }
+.comparison-balances label { min-width:0; overflow-wrap:anywhere; }
+.comparison-balances input { width:100%; margin:.2rem 0 0; }
+.comparison-balances input[aria-invalid="true"] { border-color:#9a372e; }
+.comparison-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
