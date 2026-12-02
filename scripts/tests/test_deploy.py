@@ -24,6 +24,17 @@ class DeploymentTests(unittest.TestCase):
   for host in ('0.0.0.0','[::]','[::ffff:0.0.0.0]','142.93.83.35','*'):
    with self.subTest(host=host),patch.object(r,'run',return_value=f'LISTEN 0 4096 {host}:9101 *:*'):
     with self.assertRaises(r.Blocked):r.listeners()
+
+ def test_build_space_uses_exact_available_bytes_and_reports_the_shortfall(self):
+  limit=7*1024**3
+  for available in (limit-1,limit,limit+1):
+   with self.subTest(available=available),patch.object(r.shutil,'disk_usage',return_value=Mock(free=available)) as usage,contextlib.redirect_stdout(io.StringIO()) as log:
+    if available<limit:
+     with self.assertRaisesRegex(r.Blocked,'BUILD_DISK_SPACE_REQUIRED'):r.check_build_space()
+     self.assertEqual(log.getvalue().splitlines(),['BUILD_SPACE_REQUIRED_BYTES='+str(limit),'BUILD_SPACE_FREE_BYTES='+str(available),'BUILD_SPACE_MISSING_BYTES=1'])
+    else:
+     r.check_build_space();self.assertEqual(log.getvalue(),'')
+    usage.assert_called_once_with('/opt/lumina')
  def test_drain_precedes_switch(self):
   p=Mock();events=[]
   with patch.object(r,'run',side_effect=lambda args,**kw:events.append(args)),patch.object(r,'active_unit',return_value=False):

@@ -60,7 +60,7 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
         let body='';for await(const chunk of req)body+=chunk;
         return json(res,200,{rows:configuration.firstPurchases(JSON.parse(body).tenants)});
       }
-      if(configuration.administration&&/^\/api\/platform\/tenants\/[^/]+\/(access|account|payments|charges)(\/|$)/.test(path)){
+      if(configuration.administration&&/^\/api\/platform\/tenants\/[^/]+\/(access|account|payments|charges|wallet-charges)(\/|$)/.test(path)){
         let raw='';for await(const chunk of req)raw+=chunk;
         const answer=await configuration.administration({path,url:new URL(req.url,'http://127.0.0.1'),method:req.method,payload:raw?JSON.parse(raw):null,key:req.headers['idempotency-key']});
         if(answer.drop)return res.destroy();return json(res,answer.status||200,answer.body);
@@ -144,6 +144,11 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
       return json(res,answer.status||200,answer.body);
     }
     if(req.method==='GET'&&/^\/api\/staff\/payments\/[^/]+$/.test(path)&&configuration.receipt&&p.role==='OWNER'){const result=await configuration.receipt(p.company,path.split('/').at(-1));return json(res,result.status||200,result.body);}
+    const charge=path.match(/^\/api\/staff\/wallet-charges\/([^/]+)\/payments$/);
+    if(charge && req.method==='GET' && configuration.chargePayments && p.role==='OWNER'){
+      const result=await configuration.chargePayments(p.company.id,charge[1],new URL(req.url,'http://127.0.0.1').searchParams.get('before'));
+      return json(res,result.status||200,result.body);
+    }
     if(path==='/api/staff/lumina-subscription'&&req.method==='GET'&&p.role==='OWNER')return json(res,200,{accepted:false,legacy:false,recurring:false,endsOn:null,nextChargeOn:null,branches:branches.get(p.company.id)});
     if(path==='/api/staff/account'&&configuration.account&&p.role==='OWNER')return json(res,200,await configuration.account(p.company,new URL(req.url,'http://127.0.0.1')));
     if(req.method==='GET'&&path==='/api/staff/account'&&p.role==='OWNER')return json(res,200,{branchCount:branches.get(p.company.id)?.length||1,membership:null,summary:{balanceMinor:0,overdueMinor:0,invoiceCount:0},invoices:[],payments:[],paymentCount:0,offset:0,today:'2026-11-13'});

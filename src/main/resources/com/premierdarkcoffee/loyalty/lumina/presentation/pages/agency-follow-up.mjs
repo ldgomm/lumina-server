@@ -27,7 +27,7 @@ export function agencyOutlookPage(data) {
       return '<section class="outlook-business"><h3>'+esc(row.name)+'</h3><p>Previsto '+figure(row.expected)+' · Emitido '+figure(row.issued)+' · Pagado '+figure(row.paid)+' · Pendiente '+figure(row.pending)+'</p>'+
         (diff?'<p class="notice">Diferencia entre lo previsto y lo emitido · '+figure(diff)+'</p>':'')+
         '<details><summary>Ver períodos, sucursales y cargos</summary>'+detail+
-        (bills.length?walletCutBills(bills,row.outlook.today):'')+'</details>'+
+        (bills.length?walletCutBills(bills,row.outlook.today,'/admin/businesses/'+row.id):'')+'</details>'+
         localLink('/admin/businesses/'+row.id+'?view=wallet','Consultar cuenta de Wallet')+'</section>';
     }).join('')||'<p>Sin coincidencias.</p>'}
     ${paging({...data,path,url,params:{q,company:data.company,month}})}</section>`;

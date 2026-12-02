@@ -339,16 +339,18 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
         return obj("today" to date,"access" to effective(c,tenant,access,date),"summary" to summary,"notices" to notices,
             "membership" to p?.let { obj("name" to it.first.name,"recurring" to it.first.recurring,"nextChargeOn" to if(calendarPlan(c,tenant,it.first)) nextWalletCharge(c,tenant,it) else it.third,"feeMinor" to it.first.feeMinor,"intervalMonths" to it.first.intervalMonths) })
     }
+    internal fun requirePaymentOwner(c:Connection, tenant:String, staff:Staff) {
+        staff.owner()
+        need(staff.tenant == tenant && c.one("SELECT version FROM staff_tokens WHERE tenant_id=? AND id=? AND role='OWNER' AND revoked_at IS NULL AND archived_at IS NULL", tenant, staff.id) {
+            staff.version == null || it.getInt(1) == staff.version
+        } == true, "STAFF_ACCESS_CHANGED", "Tu acceso cambió. Ingresa nuevamente.", 401)
+    }
+
     /** Reading a payment never synchronizes invoices, changes access or calls Wallet providers. */
     fun paymentReceipt(tenant: String, payment: String, staff: Staff? = null): JsonObject = db.tx { c ->
         c.exec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         uuid(tenant); uuid(payment)
-        if (staff != null) {
-            staff.owner()
-            need(staff.tenant == tenant && c.one("SELECT version FROM staff_tokens WHERE tenant_id=? AND id=? AND role='OWNER' AND revoked_at IS NULL AND archived_at IS NULL", tenant, staff.id) {
-                staff.version == null || it.getInt(1) == staff.version
-            } == true, "STAFF_ACCESS_CHANGED", "Tu acceso cambió. Ingresa nuevamente.", 401)
-        }
+        if(staff!=null)requirePaymentOwner(c,tenant,staff)
         val business = c.one("SELECT name,currency FROM tenants WHERE id=?", tenant) { obj("id" to tenant, "name" to it.getString(1), "currency" to it.getString(2)) }
             ?: throw Problem(404, "NOT_FOUND", "Negocio no encontrado.")
         val date = today(c, tenant)
@@ -358,9 +360,11 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
                 "reversed" to (it.getTimestamp("reversed_at") != null), "reversalReason" to it.getString("reversal_reason"), "reversedAt" to it.getTimestamp("reversed_at")?.toInstant())
         } ?: throw Problem(404, "NOT_FOUND", "Pago no encontrado.")
         val bill = c.one("SELECT * FROM billing_invoices WHERE tenant_id=? AND id=?", tenant, record.getValue("invoiceId").jsonPrimitive.content) { invoice(it, date) }!!
-        val allocations=c.rows("""SELECT i.description,a.amount_minor FROM wallet_payment_allocations a JOIN billing_invoices i
-            ON i.tenant_id=a.tenant_id AND i.id=a.invoice_id WHERE a.tenant_id=? AND a.payment_id=? ORDER BY i.description""",tenant,payment){
-            obj("description" to it.getString(1),"amountMinor" to it.getLong(2))
+        val allocations=c.rows("""SELECT i.description,a.amount_minor,i.id,
+            CASE WHEN i.voided_at IS NULL THEN i.amount_minor-i.paid_minor ELSE 0 END AS remaining
+            FROM wallet_payment_allocations a JOIN billing_invoices i
+            ON i.tenant_id=a.tenant_id AND i.id=a.invoice_id WHERE a.tenant_id=? AND a.payment_id=? ORDER BY i.description,i.id""",tenant,payment){
+            obj("description" to it.getString(1),"amountMinor" to it.getLong(2),"invoiceId" to it.getString(3),"remainingMinor" to it.getLong(4))
         }
         obj("business" to business, "payment" to record, "invoice" to bill,"allocations" to allocations,"today" to date.toString())
     }

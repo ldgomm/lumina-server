@@ -839,6 +839,76 @@ test('corte de Wallet separa días cubiertos, servicios del paquete y vencimient
  assert.ok(w.native.calls.slice(baseline).every(c=>c.method==='GET' && c.path.endsWith('/wallet-outlook')));
 });
 
+test('cada cargo enlaza sus abonos y el comprobante compartido desde el corte del dueño y de la agencia',async t=>{
+ const charge=randomUUID(),baseCharge=randomUUID(),payment=randomUUID(),older=randomUUID();
+ const bill={id:charge,name:'Apertura Norte',issued:161,paid:161,void:false,dueOn:'2027-02-15',hasPayments:true};
+ const nextRow={id:payment,reference:'TRANSFERENCIA <NORTE>',paidOn:'2027-02-07',amountMinor:661,appliedMinor:161,reversed:false};
+ const oldRow={id:older,reference:'EFECTIVO ANTERIOR',paidOn:'2027-02-03',amountMinor:50,appliedMinor:50,reversed:true};
+ let tenant,invalid=false;
+ const chargePayments=(account,id,before)=>{
+   if(account!==tenant || id!==charge)return {status:404,body:{message:'Cargo no encontrado.'}};
+   const previous=before===payment;
+   return {body:{tenant,bill,payments:[previous?oldRow:{...nextRow,appliedMinor:invalid?700:161}],next:previous?null:payment}};
+ };
+ const w=await world(t,{chargePayments,outlook:(_tenant,cut)=>({cut,revision:0,lines:[],bills:[bill],today:localDay()}),administration:({path,url})=>{
+   const parts=path.split('/');
+   if(parts[4]!==tenant)return {status:404,body:{message:'Registro no encontrado.'}};
+   if(parts[5]==='wallet-charges')return chargePayments(parts[4],parts[6],url.searchParams.get('before'));
+   if(parts[5]==='payments' && parts[6]===payment)return {body:{business:{id:tenant,name:'Local Norte'},payment:{...nextRow,method:'TRANSFER'},
+     invoice:{id:baseCharge,description:'Lealtad',walletDue:true,remainingMinor:0,status:'PAID'},today:localDay(),
+     allocations:[{invoiceId:baseCharge,description:'Lealtad',amountMinor:500,remainingMinor:0},{invoiceId:charge,description:bill.name,amountMinor:161,remainingMinor:0}]}};
+   return {status:404,body:{message:'Registro no encontrado.'}};
+ }},'2027-02-09T15:00:00Z');
+ tenant=w.native.business.id;w.db.run('UPDATE companies SET loyalty_tenant=? WHERE id=?',tenant,w.id);
+ const businessBase='/admin/businesses/'+w.id,segment='/charges/'+charge+'/payments';
+ const other=await owner(w,'Otro negocio','comprobantes'),foreign=[...w.native.businesses.keys()].find(id=>id!==tenant);
+ w.db.run('UPDATE companies SET loyalty_tenant=? WHERE id=?',foreign,other.id);
+ const staff=await colleague(w,w.client,{name:'Asistente',document:documentFor('abonos-restringidos'),'WALLET.VIEW':'yes'});
+ const baseline=w.native.calls.length;
+ for(const [session,base,cut] of [[w.client,'/billing','/billing?view=cuts&month=2027-02'],[w.admin,businessBase,'/businesses/wallet-outlook?month=2027-02&company='+w.id]]){
+   const statement=await session.get(cut);assert.equal(statement.status,200);assert.ok(statement.body.includes(base+segment+'"'));
+   const detail=await session.get(base+segment);assert.equal(detail.status,200,detail.body);
+   assert.match(detail.body,/TRANSFERENCIA &lt;NORTE&gt;/);assert.match(detail.body,/1,61<\/strong><small>Aplicado a este cargo/);
+   assert.match(detail.body,/De un pago de [^<]*6,61 por varios cargos/);
+   const link=base+'/payments/'+payment+'?charge='+charge;
+   assert.ok(detail.body.includes(link+'"'));assert.ok(detail.body.includes('?before='+payment));
+   const old=await session.get(base+segment+'?before='+payment);
+   assert.equal(old.status,200);assert.match(old.body,/Abono revertido/);assert.doesNotMatch(old.body,/TRANSFERENCIA &lt;NORTE&gt;/);
+   const proof=await session.get(link);assert.equal(proof.status,200,proof.body);assert.match(proof.body,/Volver a los abonos del cargo/);
+   assert.ok(proof.body.includes(base+segment+'"'));assert.ok(proof.body.includes(base+'/payments/'+payment+'.txt'));
+   assert.match(proof.body,/Pago de 2 cargos de Wallet/);assert.match(proof.body,/Por pagar hoy/);assert.doesNotMatch(proof.body,/Saldo actual del cargo/);
+   const file=await session.get(base+'/payments/'+payment+'.txt');
+   assert.equal(file.status,200);assert.match(file.body,/Apertura Norte · Aplicado USD 1\.61 · Por pagar hoy USD 0\.00/);
+   const unrelated=await session.get(base+'/payments/'+payment+'?charge='+randomUUID());
+   assert.doesNotMatch(unrelated.body,/Volver a los abonos del cargo/);
+ }
+ assert.equal((await staff.session.get('/billing'+segment)).status,403);
+ assert.equal((await w.client.get(businessBase+segment)).status,403);
+ assert.equal((await other.client.get('/billing'+segment)).status,404);
+ assert.equal((await w.client.get('/billing'+segment+'?company='+other.id)).status,403);
+ assert.equal((await w.client.get('/billing'+segment+'?before=incorrecto')).status,400);
+ invalid=true;const broken=await w.client.get('/billing'+segment);assert.equal(broken.status,502);assert.doesNotMatch(broken.body,/TRANSFERENCIA &lt;NORTE&gt;/);
+ assert.ok(w.native.calls.slice(baseline).every(c=>c.method==='GET'));
+ const ownerId=w.db.get("SELECT id FROM accounts WHERE company_id=? AND kind='OWNER'",w.id).id;
+ assert.equal(w.db.get('SELECT count(*) n FROM wallet_access WHERE account_id=?',ownerId).n,0);
+ await w.client.get('/billing?view=payments');
+ assert.equal(w.db.get('SELECT status FROM wallet_access WHERE account_id=?',ownerId).status,'ACTIVE');
+ invalid=false;
+ const scoped=await w.client.get('/billing'+segment);assert.equal(scoped.status,200,scoped.body);
+ assert.equal(w.native.calls.at(-1).path,'/api/staff/wallet-charges/'+charge+'/payments');
+ w.native.beforeRequest(({path})=>{
+   if(path.includes('/api/staff/wallet-charges/')){
+     w.native.beforeRequest(null);
+     w.db.run("UPDATE wallet_access SET status='BLOCKED',sealed_token=NULL WHERE account_id=?",ownerId);
+   }
+ });
+ const revoked=await w.client.get('/billing'+segment);
+ assert.equal(revoked.status,403);assert.doesNotMatch(revoked.body,/TRANSFERENCIA &lt;NORTE&gt;/);
+ const count=w.native.calls.length;
+ assert.equal((await w.client.get('/billing/payments/'+payment)).status,403);
+ assert.equal(w.native.calls.length,count);
+});
+
 test('el historial distingue falta de estimación, falta de cargos y falta de conexión sin inventar saldos',async t=>{
  let model={cut:'2027-02-01',revision:0,lines:[],bills:[{name:'Alta real',issued:161,paid:0,void:false}],referenceAvailable:false};
  const w=await world(t,{outlook:()=>model},'2027-02-10T18:00:00Z');

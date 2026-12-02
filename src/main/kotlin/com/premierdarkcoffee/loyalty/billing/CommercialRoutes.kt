@@ -86,6 +86,9 @@ fun Route.commercialRoutes(service: LoyaltyService, platformToken: String) {
             }
 
             get("/wallet-outlook") { call.respond(io { commercial.walletOutlook(call.parameters["tenant"]!!,call.request.queryParameters["cut"]) }) }
+            get("/wallet-charges/{id}/payments") { call.respond(io {
+                commercial.walletChargePayments(call.parameters["tenant"]!!,call.parameters["id"]!!,call.request.queryParameters["before"])
+            }) }
             get("/account") { call.respond(io { commercial.account(call.parameters["tenant"]!!, offset = call.offset()) }) }
             get("/metrics") { call.respond(io { commercial.metrics(call.parameters["tenant"]!!, call.days()) }) }
             get("/return-radar") { val query=call.radarQuery(); call.respond(io { service.returnRadar(call.parameters["tenant"]!!,query) }) }
@@ -109,6 +112,9 @@ fun Route.commercialRoutes(service: LoyaltyService, platformToken: String) {
     post("/api/staff/lumina-subscription/accept") { val s=io {service.staff(call.bearer())};val input=call.body<WalletAcceptInput>();call.respond(io {service.acceptWalletSubscription(s,input,call.key())}) }
     post("/api/staff/lumina-subscription/cancel") { val s=io {service.staff(call.bearer())};val input=call.body<WalletCancelInput>();call.respond(io {service.cancelWalletSubscription(s,input,call.key())}) }
     get("/api/staff/account") { val s = io { service.staff(call.bearer()) }; call.respond(io { commercial.ownerAccount(s, call.offset()) }) }
+    get("/api/staff/wallet-charges/{id}/payments") { val s=io { service.staff(call.bearer()) }; call.respond(io {
+        commercial.walletChargePayments(s.tenant,call.parameters["id"]!!,call.request.queryParameters["before"],s)
+    }) }
     get("/api/staff/payments/{id}") { val s = io { service.staff(call.bearer()) }; call.respond(io { commercial.paymentReceipt(s.tenant, call.parameters["id"]!!, s) }) }
     get("/api/staff/business-profile") { val s=io { service.staff(call.bearer()).also { it.owner() } };call.respond(io { service.businessProfile(s.tenant) }) }
     put("/api/staff/business-profile") { val s=io { service.staff(call.bearer()).also { it.owner() } };val input=call.body<BusinessProfileChange>();call.respond(io { service.saveBusinessProfile(s.tenant,input,s.id) }) }

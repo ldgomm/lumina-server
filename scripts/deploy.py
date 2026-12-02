@@ -27,6 +27,7 @@ CONFIG = Path('/etc/lumina/production.json')
 EVIDENCE = SOURCE/'.local-staging'/'deploy'
 LEGACY_EVIDENCE = Path('/root/lumina-deploy')
 STEP = 'PREFLIGHT'
+BUILD_SPACE_REQUIRED = 7 * 1024**3
 
 class Blocked(RuntimeError): pass
 def need(value, code):
@@ -262,6 +263,14 @@ def stage(name):
     STEP=name
     print('STEP='+name,flush=True)
 
+def check_build_space():
+    available = shutil.disk_usage('/opt/lumina').free
+    if available < BUILD_SPACE_REQUIRED:
+        print('BUILD_SPACE_REQUIRED_BYTES='+str(BUILD_SPACE_REQUIRED),flush=True)
+        print('BUILD_SPACE_FREE_BYTES='+str(available),flush=True)
+        print('BUILD_SPACE_MISSING_BYTES='+str(BUILD_SPACE_REQUIRED-available),flush=True)
+        raise Blocked('BUILD_DISK_SPACE_REQUIRED')
+
 def execute_checkpoint(environment, evidence, timeout=5400, staging_run=None):
     log_path=safe(EVIDENCE/'checkpoint.log')
     with log_path.open('w') as log:
@@ -303,6 +312,7 @@ def configure_slot(slot,path,content,account,old):
 
 def main(expected_commit):
     os.umask(0o077)
+    stage('PREFLIGHT')
     need(os.geteuid()==0 and sys.platform=='linux','LINUX_ROOT_REQUIRED')
     need(re.fullmatch('[a-f0-9]{40}',expected_commit),'FULL_COMMIT_REQUIRED')
     for folder in (SOURCE,STATE,CONFIG,EVIDENCE):safe(folder)
@@ -333,7 +343,7 @@ def deploy_locked(expected_commit):
     for executable in ('git','docker','java','javac','node','psql','pg_dump','nginx','systemctl','runuser'):
         need(shutil.which(executable),executable.upper()+'_MISSING')
     run(['docker','info','--format','{{.ServerVersion}}'])
-    need(shutil.disk_usage('/opt/lumina').free>=7*1024**3,'BUILD_DISK_SPACE_REQUIRED')
+    check_build_space()
     # The checkpoint uses disposable databases and its own source tree. No
     # production configuration or secret is passed as an environment variable.
     environment={k:v for k,v in os.environ.items() if k in ('PATH','LANG','LC_ALL','JAVA_HOME','TZ')}

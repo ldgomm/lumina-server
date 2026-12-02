@@ -1,15 +1,19 @@
 import { firstWalletCut, upcomingCut, walletCutAmounts } from '../../memberships/cut-outlook.mjs';
+import { isId, requireThat } from '../../shared/domain.mjs';
 import { accountNavigation, billingDate, isBillingDate, money, walletCutUrl } from './billing-account-pages.mjs';
 import { badge, button, disclosure, esc, hidden, input, localLink } from './components.mjs';
 import { outlookDetail } from './plan-comparison.mjs';
 
-export function walletCutBills(bills,today) {
+export const chargePaymentsUrl=(base,id)=>base+'/charges/'+id+'/payments';
+
+export function walletCutBills(bills,today,base='/billing') {
   const knownToday=isBillingDate(today);
   const rows=bills.map(bill=>{
     const name=esc(bill.name||'Cargo de Wallet');
+    const receipts=bill.hasPayments===true && isId(bill.id)?'<small>'+localLink(chargePaymentsUrl(base,bill.id),'Ver abonos y comprobantes')+'</small>':'';
     if(bill.void){
       const original=Number.isSafeInteger(bill.issued) && bill.issued>=0?'<div>Importe anulado '+money(bill.issued)+'</div>':'';
-      return '<li><div><strong>'+name+'</strong> '+badge('Anulado')+'</div>'+original+'</li>';
+      return '<li><div><strong>'+name+'</strong> '+badge('Anulado')+receipts+'</div>'+original+'</li>';
     }
     const remaining=bill.issued-bill.paid;
     const due=remaining>0 && isBillingDate(bill.dueOn) ? bill.dueOn : null;
@@ -18,9 +22,37 @@ export function walletCutBills(bills,today) {
     const balance=remaining && bill.paid ? '<small>Pagado '+money(bill.paid)+' · Por pagar '+money(remaining)+'</small>' : '';
     const label=past?'Venció el ':dueToday?'Vence hoy, ':knownToday?'Pagar hasta el ':'Fecha límite · ';
     const deadline=due?'<small>'+label+'<time datetime="'+due+'">'+billingDate(due)+'</time></small>':'';
-    return '<li><div><strong>'+name+'</strong> '+badge(status,remaining===0?'success':past||dueToday?'warning':'')+deadline+'</div><div>'+money(bill.issued)+balance+'</div></li>';
+    return '<li><div><strong>'+name+'</strong> '+badge(status,remaining===0?'success':past||dueToday?'warning':'')+deadline+receipts+'</div><div>'+money(bill.issued)+balance+'</div></li>';
   }).join('');
   return '<ul class="wallet-cut-charges">'+rows+'</ul>';
+}
+
+export function chargePaymentsPage(data,base,company,before) {
+  const {bill,payments,next}=data;
+  const validAmount=n=>Number.isSafeInteger(n) && n>=0;
+  requireThat(typeof bill.name==='string' && typeof bill.void==='boolean' && validAmount(bill.issued) && validAmount(bill.paid) &&
+    bill.paid<=bill.issued && (!bill.void || bill.paid===0) && isBillingDate(bill.dueOn) && Array.isArray(payments) &&
+    payments.length<=20 && payments.every(p=>p && isId(p.id) && typeof p.reference==='string' && isBillingDate(p.paidOn) &&
+      typeof p.reversed==='boolean' && validAmount(p.appliedMinor) && p.appliedMinor>0 && p.appliedMinor<=bill.issued && validAmount(p.amountMinor) && p.amountMinor>=p.appliedMinor) &&
+    new Set(payments.map(p=>p.id)).size===payments.length && (next===null || isId(next) && next===payments.at(-1)?.id && next!==before),
+    'No pudimos verificar los abonos de este cargo.',502);
+  const month=bill.dueOn.slice(0,7),cut=month+'-01',url=chargePaymentsUrl(base,bill.id);
+  const listed=cut>=firstWalletCut && cut<=upcomingCut();
+  const back=listed?(base==='/billing'?walletCutUrl(month):'/businesses/wallet-outlook?month='+month+'&company='+company.id):base+'?view=charges';
+  const totals=[['Importe del cargo',bill.issued],['Pagado',bill.paid],['Por pagar',bill.void?0:bill.issued-bill.paid]];
+  const summary='<dl class="closing-totals">'+totals.map(([label,n])=>'<div><dt>'+label+'</dt><dd><strong>'+money(n)+'</strong></dd></div>').join('')+'</dl>';
+  const rows=payments.map(p=>{
+    const status=p.reversed?badge('Revertido','warning'):'';
+    const share=p.amountMinor>p.appliedMinor?'<small>De un pago de '+money(p.amountMinor)+' por varios cargos</small>':'';
+    return '<li><div><strong>'+esc(p.reference)+'</strong> '+status+'<small>'+billingDate(p.paidOn)+'</small>'+
+      localLink(base+'/payments/'+p.id+'?charge='+bill.id,'Ver comprobante')+'</div><div><strong>'+money(p.appliedMinor)+'</strong>'+
+      '<small>'+(p.reversed?'Abono revertido':'Aplicado a este cargo')+'</small>'+share+'</div></li>';
+  }).join('');
+  const nav=(before?localLink(url,'Ver los abonos más recientes'):'')+(next?localLink(url+'?before='+next,'Ver abonos anteriores'):'');
+  return '<div class="billing-workspace wallet-cut">'+localLink(back,listed?'← Volver al corte de Wallet':'← Volver a los cargos')+
+    '<section class="card"><h2>'+esc(bill.name)+'</h2><p>'+esc(company.name)+' · Corte del '+billingDate(cut)+'</p>'+(bill.void?badge('Cargo anulado'):'')+summary+
+    (rows?'<ul class="wallet-cut-charges">'+rows+'</ul>':before?'<p>Has llegado al primer abono de este cargo.</p>':'<p>Este cargo todavía no tiene abonos registrados.</p>')+
+    (nav?'<nav class="actions" aria-label="Historial de abonos">'+nav+'</nav>':'')+'</section></div>';
 }
 
 function registeredCharges(outlook, amounts, upcoming) {

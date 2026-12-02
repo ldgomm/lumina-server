@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { page } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/components.mjs';
 import { controlPage } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/business-control-pages.mjs';
 import { receiptPage, accountPage } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/billing-account-pages.mjs';
-import { walletCutPage } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/wallet-cut-page.mjs';
+import { chargePaymentsPage, walletCutBills, walletCutPage } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/wallet-cut-page.mjs';
 const { JSDOM, VirtualConsole } = createRequire(import.meta.url)(process.env.LOYALTY_TEST_JSDOM || 'jsdom');
 const errors = [], windows = [], actor = { kind: 'AGENCY', csrf: 'fictional', name: 'Prueba' };
 const company = { id: randomUUID(), name: 'Negocio ficticio', phone: '0990000000' }, invoiceId = randomUUID(), paymentId = randomUUID();
@@ -107,6 +107,18 @@ try {
   assert.equal(links.length, 1);
   assert.equal(links[0].getAttribute('href'), '/billing?view=cuts&month=2027-02');
   assert.equal(links[0].closest('article').querySelector('h3').textContent, 'Wallet de enero');
+  const bill={id:invoiceId,name:'Apertura <Norte>',issued:161,paid:0,void:true,dueOn:'2027-02-15',hasPayments:true};
+  const list=dom(walletCutBills([bill,{...bill,void:false,hasPayments:false,name:'Sin abonos'},{...bill,id:null,name:'Cargo antiguo'}],account.today,base)).document;
+  const proofs=list.querySelectorAll('.wallet-cut-charges a');
+  assert.equal(proofs.length,1);
+  assert.equal(proofs[0].pathname,base+'/charges/'+invoiceId+'/payments');
+  assert.match(proofs[0].closest('li').textContent,/Anulado/);
+  const reversed={id:paymentId,reference:'Pago por ambas sucursales',paidOn:'2027-02-07',amountMinor:661,appliedMinor:161,reversed:true};
+  const history=dom(chargePaymentsPage({bill,payments:[reversed],next:null},base,company,null)).document;
+  assert.equal(history.querySelector('.wallet-cut nav'),null);
+  assert.equal(history.querySelector('.wallet-cut-charges a').search,'?charge='+invoiceId);
+  assert.match(history.querySelector('.wallet-cut-charges li').textContent,/1,61Abono revertido.*6,61/);
+  assert.deepEqual([...history.querySelectorAll('.closing-totals dd')].map(el=>el.textContent.match(/[\d,]+/)[0]),['1,61','0,00','0,00']);
   assert.deepEqual(errors, []);
   console.log('LUMINA_BILLING_DOM_PASS: state consequences, native validation, retained retry, explicit print, owner statement navigation and invoice detail');
 } finally { for (const window of windows) window.close(); }

@@ -1,6 +1,6 @@
 import { accountOutlook, planComparison, pricedContracts, walletCutPeriod } from '../memberships/cut-outlook.mjs';
 import { agencyCut, followUp, recordContact } from '../businesses/follow-up.mjs';
-import { walletCutPage } from '../presentation/pages/wallet-cut-page.mjs';
+import { chargePaymentsPage, chargePaymentsUrl, walletCutPage } from '../presentation/pages/wallet-cut-page.mjs';
 import { agencyOutlookPage, followUpPage } from '../presentation/pages/agency-follow-up.mjs';
 import { planComparisonPanel } from '../presentation/pages/plan-comparison.mjs';
 import { requestProgressSql } from '../production/request-progress.mjs';
@@ -277,7 +277,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         }
         ownerWallet=subscriptionStatus(db,own.id,walletRead);
       }
-      const serviceAllowed=()=>path==='/logout'||path.startsWith('/account')||path==='/help'||(method==='GET'&&(path==='/billing'||path.startsWith('/billing/payments/')))||path==='/plans/wallet/cancel'||method==='GET'&&(path.startsWith('/plans/wallet')||path==='/home'||path==='/services'||path==='/wallet/benefits');
+      const serviceAllowed=()=>path==='/logout'||path.startsWith('/account')||path==='/help'||(method==='GET'&&(path==='/billing'||path.startsWith('/billing/payments/')||/^\/billing\/charges\/[\da-f-]{36}\/payments$/i.test(path)))||path==='/plans/wallet/cancel'||method==='GET'&&(path.startsWith('/plans/wallet')||path==='/home'||path==='/services'||path==='/wallet/benefits');
       const scopedCompany=actor.kind==='AGENCY'?(target.searchParams.get('company')||req.headers['x-lumina-company']):actor.company_id;
       if(scopedCompany) {
         const state=businessControl(db,scopedCompany);
@@ -500,6 +500,20 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         requireThat(Number.isSafeInteger(offset)&&offset>=0&&offset<=1_000_000&&(['overview','charges','payments'].includes(view)||view==='wallet'&&actor.kind==='AGENCY'||view==='cuts'&&path==='/billing'&&actor.kind==='OWNER'),'Página inválida.');
         return {offset:view==='overview'?0:offset,view};
       };
+      const chargeHistory=path.match(/^\/(billing|admin\/businesses\/([0-9a-f-]{36}))\/charges\/([0-9a-f-]{36})\/payments$/i);
+      if(chargeHistory){
+        requireThat(method==='GET','Consulta no disponible.',405);
+        if(chargeHistory[2])requireAgency(actor);else requireOwner(actor);
+        company=companyFor(db,actor,chargeHistory[2]);
+        const scope=[...target.searchParams.getAll('company'),req.headers['x-lumina-company']].filter(Boolean);
+        requireThat(scope.every(id=>id===company.id),'Este cargo pertenece a otra cuenta.',403);
+        requireThat(company.loyalty_tenant,'Cargo de Wallet no encontrado.',404);
+        const before=target.searchParams.get('before');
+        const history=await wallets.chargePayments(actor,company,chargeHistory[3],before);
+        const fresh=getSession(db,cookie);
+        requireThat(fresh?.id===actor.id && fresh.revision===actor.revision,'Tu sesión cambió. Ingresa nuevamente.',403);
+        return render({title:'Abonos del cargo',omitCourtesy:true,body:chargePaymentsPage(history,'/'+chargeHistory[1],company,before)});
+      }
       const paymentReceipt=path.match(/^\/(billing|admin\/businesses\/([0-9a-f-]{36}))\/payments\/([0-9a-f-]{36})(\.txt)?$/i);
       if(paymentReceipt) {
         requireThat(method==='GET','Consulta no disponible.',405);
@@ -510,7 +524,9 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         requireThat(receipt.payment?.id===paymentReceipt[3]&&receipt.business?.id===company.loyalty_tenant,'No se pudo verificar el comprobante.',502);
         const provider=legalProfile(db),base='/'+paymentReceipt[1];
         if(paymentReceipt[4]){res.setHeader('Content-Disposition','attachment; filename="comprobante-'+receipt.payment.id+'.txt"');return send(res,200,receiptText(receipt,provider),'text/plain; charset=utf-8');}
-        return render({title:'Comprobante de pago',body:receiptPage(actor,receipt,base,provider)});
+        const charge=target.searchParams.get('charge');
+        const linked=isId(charge) && (receipt.invoice?.walletDue && receipt.invoice.id===charge || receipt.allocations?.some(a=>a.invoiceId===charge));
+        return render({title:'Comprobante de pago',body:receiptPage(actor,receipt,base,provider,linked?chargePaymentsUrl(base,charge):null)});
       }
       if(path==='/billing'&&method==='GET') {
         requireOwner(actor);company=companyFor(db,actor);

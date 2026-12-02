@@ -262,14 +262,34 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     requireThat(!restricted,'Wallet tiene una restricción de acceso. Revisa Mi cuenta antes de activar otro plan.',423);
     return result;
   }
-  async function outlook(actor,company,cut=null) {
+  async function readWalletBilling(actor,company,path,{ownerCredential=false}={}) {
     const before=current(actor);
     requireThat(before.kind==='AGENCY'||before.kind==='OWNER'&&before.company_id===company.id,message,403);
     const tenant=db.get('SELECT loyalty_tenant FROM companies WHERE id=?',company.id)?.loyalty_tenant;
     requireThat(isId(tenant)&&tenant===company.loyalty_tenant,message,403);
-    const forecast=await remote('/api/platform/tenants/'+tenant+'/wallet-outlook'+(cut?'?cut='+encodeURIComponent(cut):''),{token:configured()});
+    // A billing-only owner can consult payments before first opening Wallet.
+    const checkGrant=ownerCredential && before.kind==='OWNER';
+    const grant=()=>db.get('SELECT * FROM wallet_access WHERE account_id=? AND company_id=?',before.id,company.id);
+    const access=checkGrant?grant():null;
+    if(access)requireThat(access.tenant_id===tenant && (access.status==='ACTIVE' && access.sealed_token ||
+      access.status==='PENDING' && !access.sealed_token && !access.staff_id),message,403);
+    const result=access?.status==='ACTIVE' ? await remote('/api/staff'+path,{token:unseal(key,context(access),access.sealed_token)}) :
+      await remote('/api/platform/tenants/'+tenant+path,{token:configured()});
     requireThat(current(actor).revision===before.revision&&db.get('SELECT loyalty_tenant FROM companies WHERE id=?',company.id)?.loyalty_tenant===tenant,message,403);
-    return forecast;
+    if(checkGrant){
+      const latest=grant();
+      requireThat(access ? latest?.status===access.status && latest.sealed_token===access.sealed_token && latest.staff_id===access.staff_id && latest.tenant_id===tenant : !latest,message,403);
+    }
+    return result;
+  }
+  function outlook(actor,company,cut=null) {
+    return readWalletBilling(actor,company,'/wallet-outlook'+(cut?'?cut='+encodeURIComponent(cut):''));
+  }
+  async function chargePayments(actor,company,id,before) {
+    requireThat(isId(id) && (before===null || isId(before)),'Elige un cargo y una página de abonos válidos.');
+    const result=await readWalletBilling(actor,company,'/wallet-charges/'+id+'/payments'+(before?'?before='+encodeURIComponent(before):''),{ownerCredential:true});
+    requireThat(result?.tenant===company.loyalty_tenant && result.bill?.id===id,'No se pudo verificar el cargo de Wallet.',502);
+    return result;
   }
   async function firstPurchases(actor,tenants) {
     const before=current(actor);
@@ -329,8 +349,12 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
   async function account(actor,offset=0){requireOwner(actor);const {item,fresh}=await validated(actor);const result=await remote('/api/staff/account?offset='+offset,{token:item.token});const latest=current(actor);requireThat(latest.revision===fresh.revision&&latest.loyalty_tenant===item.tenant_id,message,403);
     if(result?.business?.id)requireThat(result.business.id===item.tenant_id,'No pudimos verificar la cuenta de Wallet del negocio.',502);
     return result;}
-  async function receipt(actor,id){requireOwner(actor);requireThat(isId(id),'Pago no encontrado.',404);const {item,fresh}=await validated(actor);const result=await remote('/api/staff/payments/'+id,{token:item.token});const latest=current(actor);requireThat(latest.revision===fresh.revision&&latest.loyalty_tenant===item.tenant_id,message,403);return result;}
-  return {outlook,firstPurchases,controlRemote,administration,teamAdministration,statusAccount,account,receipt,subscription,prepareActivation,ensureCompany,summary,proxy,asset,artwork,repair,validate:async actor=>{
+  async function receipt(actor,id){
+    const owner=current(actor);requireOwner(owner);
+    requireThat(isId(id) && isId(owner.loyalty_tenant),'Pago no encontrado.',404);
+    return readWalletBilling(actor,{id:owner.company_id,loyalty_tenant:owner.loyalty_tenant},'/payments/'+id,{ownerCredential:true});
+  }
+  return {outlook,chargePayments,firstPurchases,controlRemote,administration,teamAdministration,statusAccount,account,receipt,subscription,prepareActivation,ensureCompany,summary,proxy,asset,artwork,repair,validate:async actor=>{
     const {data}=await validated(actor);
     requireThat(!data.walletAccess||data.walletAccess.effectiveState==='ACTIVE','Wallet está suspendida. Revisa Mi cuenta y pagos para reactivarla.',423);
     return data;

@@ -87,9 +87,56 @@ class WalletSubscriptionPostgresTest {
             val bill=invoices(f).first{it.jsonObject.getValue("amountMinor").jsonPrimitive.long==prorated}.jsonObject
             assertEquals("2027-02-01",close().str("today"))
             assertTrue(close().getValue("bills").jsonArray.all { it.jsonObject.str("dueOn")=="2027-02-15" })
-            service.commercial.pay(f.tenant,RecordPayment(bill.str("id"),100,"Pago parcial","TRANSFER","2027-02-01"),id())
+            val branchBill=bill.str("id")
+            val baseBill=invoices(f).map { it.jsonObject }.single { it.str("id")!=branchBill }.str("id")
+            val partial=service.commercial.pay(f.tenant,RecordPayment(branchBill,100,"Pago parcial","TRANSFER","2027-02-01"),id()).str("id")
             assertEquals(100L,sum("bills","paid"));assertEquals(unit+prorated-100,balance(f))
+            val payment=RecordPayment(baseBill,unit+prorated-100,"Pago del corte","TRANSFER","2027-02-01",walletCut=true)
+            val key=id()
+            val full=service.commercial.pay(f.tenant,payment,key).str("id")
+            assertEquals(full,service.commercial.pay(f.tenant,payment,key).str("id"))
+            fun history(invoice:String)=service.commercial.walletChargePayments(f.tenant,invoice).getValue("payments").jsonArray.map { it.jsonObject }
+            val branchHistory=history(branchBill).associate { it.str("id") to it.getValue("appliedMinor").jsonPrimitive.long }
+            assertEquals(mapOf(partial to 100L,full to prorated-100),branchHistory)
+            val basePayment=history(baseBill).single()
+            assertEquals(full,basePayment.str("id"));assertEquals(unit,basePayment.getValue("appliedMinor").jsonPrimitive.long)
+            assertEquals(unit+prorated-100,basePayment.getValue("amountMinor").jsonPrimitive.long)
+            assertEquals(0L,balance(f))
+            service.commercial.reverse(f.tenant,full,Correction("Transferencia revertida"),id())
+            assertTrue(history(baseBill).single().getValue("reversed").jsonPrimitive.boolean)
+            assertEquals(100L,sum("bills","paid"))
+            assertTrue(close().getValue("bills").jsonArray.all { it.jsonObject.getValue("hasPayments").jsonPrimitive.boolean })
+            val receipt=service.commercial.paymentReceipt(f.tenant,full,f.staff)
+            assertEquals(mapOf(branchBill to prorated-100,baseBill to unit),receipt.getValue("allocations").jsonArray.associate {
+                it.jsonObject.str("invoiceId") to it.jsonObject.getValue("remainingMinor").jsonPrimitive.long
+            })
         }
+    }
+    @Test fun `charge history pages keep their position and reject other businesses charges and cursors`() {
+        time.value=Instant.parse("2027-02-03T15:00:00Z")
+        val f=fixture();val other=fixture()
+        val bill=service.commercial.charge(f.tenant,NewCharge("Wallet enero",1000,"2027-02-15"),id()).str("id")
+        val web=service.commercial.charge(f.tenant,NewCharge("Página web",1000,"2027-02-15"),id()).str("id")
+        db.tx { it.exec("UPDATE billing_invoices SET wallet_due=true WHERE tenant_id=? AND id=?",f.tenant,bill) }
+        fun pay(invoice:String,n:Int)=service.commercial.pay(f.tenant,RecordPayment(invoice,10,"PAGO-$n","CASH","2027-02-03"),id()).str("id")
+        val ids=(1..23).map { pay(bill,it) }.toSet()
+        fun page(before:String?=null)=service.commercial.walletChargePayments(f.tenant,bill,before)
+        val first=page()
+        val recent=first.getValue("payments").jsonArray.map { it.jsonObject.str("id") }
+        assertEquals(20,recent.size);assertEquals(recent.last(),first.str("next"))
+        time.value=time.instant().plusSeconds(1)
+        val newer=pay(bill,24)
+        val last=page(first.str("next"))
+        val older=last.getValue("payments").jsonArray.map { it.jsonObject.str("id") }
+        assertEquals(3,older.size);assertEquals(ids,(recent+older).toSet());assertEquals(JsonNull,last.getValue("next"))
+        assertEquals(newer,page().getValue("payments").jsonArray.first().jsonObject.str("id"))
+        assertEquals(page(),service.commercial.walletChargePayments(f.tenant,bill,staff=f.staff))
+        assertEquals(403,assertFailsWith<Problem>{service.commercial.walletChargePayments(f.tenant,bill,staff=f.staff.copy(role="CASHIER"))}.status)
+        assertEquals(401,assertFailsWith<Problem>{service.commercial.walletChargePayments(f.tenant,bill,staff=f.staff.copy(version=-1))}.status)
+        val wrong=pay(web,25)
+        assertEquals(400,assertFailsWith<Problem>{page(wrong)}.status)
+        assertEquals(404,assertFailsWith<Problem>{service.commercial.walletChargePayments(f.tenant,web)}.status)
+        assertEquals(404,assertFailsWith<Problem>{service.commercial.walletChargePayments(other.tenant,bill)}.status)
     }
     @Test fun `opening during the free month reviews the combined first invoice without posting an extra charge`() {
         for ((months,unit) in listOf(1 to 500L,12 to 5000L)) {

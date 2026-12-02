@@ -1,5 +1,6 @@
 package com.premierdarkcoffee.loyalty.billing
 
+import com.premierdarkcoffee.loyalty.access.Staff
 import com.premierdarkcoffee.loyalty.infrastructure.persistence.exec
 import com.premierdarkcoffee.loyalty.infrastructure.persistence.one
 import com.premierdarkcoffee.loyalty.infrastructure.persistence.rows
@@ -7,6 +8,7 @@ import com.premierdarkcoffee.loyalty.shared.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import java.sql.Date
+import java.sql.ResultSet
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
@@ -117,6 +119,12 @@ internal fun CommercialService.captureCut(c:java.sql.Connection,tenant:String,da
         outlook.getValue("lines").toString(),Date.valueOf(day))
 }
 
+private fun ResultSet.walletCutBill() = obj(
+    "id" to getString("id"),"name" to getString("description"),
+    "issued" to getLong("amount_minor"),"paid" to getLong("paid_minor"),
+    "void" to (getTimestamp("voided_at")!=null),"dueOn" to getDate("due_on").toLocalDate()
+)
+
 fun CommercialService.walletOutlook(tenant:String, requested:String?=null):JsonObject = db.tx { c ->
     c.exec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
     val day=today(c,tenant)
@@ -129,10 +137,53 @@ fun CommercialService.walletOutlook(tenant:String, requested:String?=null):JsonO
     } else null
     val outlook=if(live)forecast(c,tenant,day) else obj("cut" to cut,"due" to cut.withDayOfMonth(15),"revision" to 0,"lines" to (prior?.first?:JsonArray(emptyList())))
     if(requested==null)return@tx outlook
-    val bills=c.rows("""SELECT description,amount_minor,paid_minor,voided_at,due_on FROM billing_invoices
-        WHERE tenant_id=? AND wallet_due AND due_on>=? AND due_on<? ORDER BY due_on,description,id""",tenant,Date.valueOf(cut),Date.valueOf(cut.plusMonths(1))){
-        obj("name" to it.getString("description"),"issued" to it.getLong("amount_minor"),"paid" to it.getLong("paid_minor"),
-            "void" to (it.getTimestamp("voided_at")!=null),"dueOn" to it.getDate("due_on").toLocalDate())
+    val bills=c.rows("""SELECT id,description,amount_minor,paid_minor,voided_at,due_on,
+          (paid_minor>0 OR id IN (SELECT invoice_id FROM billing_payments WHERE tenant_id=?
+                        UNION ALL SELECT invoice_id FROM wallet_payment_allocations WHERE tenant_id=?)) AS has_payments
+        FROM billing_invoices WHERE tenant_id=? AND wallet_due AND due_on>=? AND due_on<?
+        ORDER BY due_on,description,id""",tenant,tenant,tenant,Date.valueOf(cut),Date.valueOf(cut.plusMonths(1))){
+        JsonObject(it.walletCutBill()+obj("hasPayments" to it.getBoolean("has_payments")))
     }
     JsonObject(outlook+obj("referenceAvailable" to (live||prior!=null),"observedOn" to (if(live)day else prior?.second),"today" to day,"bills" to bills))
+}
+
+fun CommercialService.walletChargePayments(tenant:String, charge:String, before:String?=null, staff:Staff?=null):JsonObject = db.tx { c ->
+    c.exec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+    uuid(tenant); uuid(charge)
+    if(staff!=null)requirePaymentOwner(c,tenant,staff)
+    val bill=c.one("""SELECT id,description,amount_minor,paid_minor,voided_at,due_on FROM billing_invoices
+        WHERE tenant_id=? AND id=? AND wallet_due""",tenant,charge) {
+        it.walletCutBill()
+    } ?: throw Problem(404,"NOT_FOUND","Cargo de Wallet no encontrado.")
+    // A payment without allocations belongs entirely to its original invoice.
+    val applied="""WITH applied AS (
+        SELECT p.id,p.created_at,p.paid_on,p.reference,p.amount_minor,a.amount_minor AS applied_minor
+        FROM wallet_payment_allocations a JOIN billing_payments p ON p.tenant_id=a.tenant_id AND p.id=a.payment_id
+        WHERE a.tenant_id=? AND a.invoice_id=?
+        UNION ALL
+        SELECT p.id,p.created_at,p.paid_on,p.reference,p.amount_minor,p.amount_minor
+        FROM billing_payments p WHERE p.tenant_id=? AND p.invoice_id=? AND NOT EXISTS (
+            SELECT 1 FROM wallet_payment_allocations a WHERE a.tenant_id=p.tenant_id AND a.payment_id=p.id)
+    )"""
+    val args=arrayOf(tenant,charge,tenant,charge)
+    val cursor=before?.let { id ->
+        uuid(id)
+        c.one("$applied SELECT created_at FROM applied WHERE id=?",*args,id){it.getTimestamp(1)}
+            ?: throw Problem(400,"INVALID_PAGE","Elige una página de abonos de este cargo.")
+    }
+    val pageSize=20
+    val sql=applied+""" SELECT p.*,r.payment_id IS NOT NULL AS reversed
+        FROM applied p LEFT JOIN billing_reversals r ON r.tenant_id=? AND r.payment_id=p.id """+
+        (if(cursor!=null) "WHERE (p.created_at,p.id)<(?,?) " else "")+
+        "ORDER BY p.created_at DESC,p.id DESC LIMIT ?"
+    val params=mutableListOf<Any?>(*args,tenant)
+    if(cursor!=null){params.add(cursor);params.add(before)}
+    params.add(pageSize+1)
+    val rows=c.rows(sql,*params.toTypedArray()){
+        obj("id" to it.getString("id"),"paidOn" to it.getDate("paid_on").toLocalDate(),"reference" to it.getString("reference"),
+            "amountMinor" to it.getLong("amount_minor"),"appliedMinor" to it.getLong("applied_minor"),"reversed" to it.getBoolean("reversed"))
+    }
+    val page=rows.take(pageSize)
+    obj("tenant" to tenant,"bill" to bill,"payments" to page,
+        "next" to if(rows.size>pageSize) page.last().getValue("id").jsonPrimitive.content else null)
 }

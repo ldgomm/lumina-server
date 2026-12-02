@@ -5,7 +5,7 @@ import { contractSummary } from './contract-summary.mjs';
 import { randomUUID } from 'node:crypto';
 import { inclusiveEnd } from '../../memberships/orders.mjs';
 import { periodBranchCount, standardIds, trialDate, nativeConsent, paidFrom, walletLine } from '../../memberships/trial.mjs';
-import { localDay } from '../../shared/domain.mjs';
+import { localDay, requireThat } from '../../shared/domain.mjs';
 import { badge, button, card, check, displayAmount, esc, form, hidden, input, localLink, number, select, table, textarea } from './components.mjs';
 
 export const paymentMethods = Object.freeze({ TRANSFER: 'Transferencia', CASH: 'Efectivo', CARD: 'Tarjeta', OTHER: 'Otro' });
@@ -259,28 +259,41 @@ export function accountPage(actor, account, base = '/billing', error = '', value
     ${card('Últimos pagos', account.payments.length ? `<div class="billing-recent">${account.payments.slice(0, 3).map(row => `<a href="${esc(receiptPath(base, row.id))}"><span><strong>${esc(row.reference)}</strong><small>${esc(billingDate(row.paidOn))} · ${row.reversed ? 'Revertido' : 'Confirmado'}</small></span><strong>${money(row.amountMinor)}</strong><span aria-hidden="true">→</span></a>`).join('')}</div>${localLink(base + '?view=payments', 'Ver todos los pagos')}` : '<p>Los pagos confirmados por Lúmina aparecerán aquí.</p>')}`;
   return `<div class="billing-workspace">${error ? `<p role="alert" class="notice">${esc(error)}</p>` : ''}${accountNavigation(base, view)}${stats}${options.action ? billingDraft(actor, account, base, action, values) : ''}${content}<p class="billing-footnote">Cuenta en USD. Los cargos se registran en tu cuenta; no se debitan de una tarjeta bancaria. Los pagos confirmados no sustituyen la factura tributaria.</p></div>`;
 }
-export function receiptPage(actor, receipt, base, provider = null) {
+function receiptCharges(receipt) {
+  const rows=receipt.allocations??[];
+  requireThat(Array.isArray(rows) && rows.every(a=>a && typeof a.description==='string' && Number.isSafeInteger(a.amountMinor) && a.amountMinor>0) &&
+    (!rows.length || rows.reduce((sum,a)=>sum+a.amountMinor,0)===receipt.payment.amountMinor),'No pudimos verificar el reparto de este pago.',502);
+  const grouped=rows.length>1;
+  const balances=grouped && rows.every(a=>Number.isSafeInteger(a.remainingMinor) && a.remainingMinor>=0);
+  return {rows,grouped,balances,concept:grouped?'Pago de '+rows.length+' cargos de Wallet':receipt.invoice.description};
+}
+
+export function receiptPage(actor, receipt, base, provider = null, chargeHistory = null) {
   const p = receipt.payment, invoice = receipt.invoice;
+  const {rows,grouped,balances,concept}=receiptCharges(receipt);
   const walletCollection = actor.kind === 'AGENCY' && receipt.allocations?.length;
-  return `<div class="billing-workspace"><div class="actions">${walletCollection ? localLink(base + '?view=wallet', '← Volver a cobros de Wallet', 'btn secondary') : localLink(base + '?view=payments', '← Volver a pagos', 'btn secondary')}${localLink(receiptPath(base, p.id) + '.txt', 'Descargar comprobante', 'btn')}<button type="button" class="secondary" data-print-receipt>Imprimir</button></div>
+  const back=chargeHistory ? localLink(chargeHistory,'← Volver a los abonos del cargo','btn secondary') : walletCollection ? localLink(base + '?view=wallet', '← Volver a cobros de Wallet', 'btn secondary') : localLink(base + '?view=payments', '← Volver a pagos', 'btn secondary');
+  return `<div class="billing-workspace"><div class="actions">${back}${localLink(receiptPath(base, p.id) + '.txt', 'Descargar comprobante', 'btn')}<button type="button" class="secondary" data-print-receipt>Imprimir</button></div>
     <article class="card payment-receipt"><div class="split"><div><p class="eyebrow">LÚMINA DIGITAL</p><h2>Comprobante de pago</h2></div>${badge(p.reversed ? 'Registro revertido' : 'Pago confirmado', p.reversed ? 'warning' : 'success')}</div>
     <p class="receipt-business">${esc(receipt.business.name)}</p><p class="receipt-total">${money(p.amountMinor)}</p>
-    <dl class="receipt-details">${[['Referencia', p.reference], ['Fecha de pago', billingDate(p.paidOn)], ['Medio de pago', paymentMethods[p.method] || p.method], ['Concepto', invoice.description], ['Identificador del registro', p.id]].map(([name, value]) => `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
-    ${receipt.allocations?.length?table(['Cargo de Wallet','Importe aplicado'],receipt.allocations.map(a=>[esc(a.description),money(a.amountMinor)])):''}
+    <dl class="receipt-details">${[['Referencia', p.reference], ['Fecha de pago', billingDate(p.paidOn)], ['Medio de pago', paymentMethods[p.method] || p.method], ['Concepto', concept], ['Identificador del registro', p.id]].map(([name, value]) => `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
+    ${rows.length?table(['Cargo de Wallet',p.reversed?'Importe revertido':'Importe aplicado',...(balances?['Por pagar hoy']:[])],rows.map(a=>[esc(a.description),money(a.amountMinor),...(balances?[money(a.remainingMinor)]:[])])):''}
     ${p.reversed ? `<p class="notice"><strong>Este registro fue revertido.</strong> ${esc(p.reversalReason)}. No representa un pago vigente.</p>` : ''}
-    <div class="receipt-balance"><span>Saldo actual del cargo</span><strong>${money(invoice.remainingMinor)}</strong><small>${invoiceStatus(invoice)} · Consultado el ${esc(billingDate(receipt.today))}</small></div>
+    ${grouped?'<p>Consultado el '+esc(billingDate(receipt.today))+'.</p>':`<div class="receipt-balance"><span>Saldo actual del cargo</span><strong>${money(invoice.remainingMinor)}</strong><small>${invoiceStatus(invoice)} · Consultado el ${esc(billingDate(receipt.today))}</small></div>`}
     ${provider ? `<p>${esc(provider.legalName)} · RUC ${esc(provider.ruc)}<br>${esc(provider.email)} · ${esc(provider.phone)}</p>` : ''}
     <p class="billing-footnote">Comprobante interno de un pago registrado por Lúmina. No sustituye la factura tributaria ni confirma una operación bancaria.</p></article>
     ${actor.kind === 'AGENCY' && !p.reversed ? `<details class="card"><summary>Corregir este registro</summary>${correctionForm(actor, base, 'reverse', p.id)}</details>` : ''}</div>`;
 }
 export function receiptText(receipt, provider = null) {
   const p = receipt.payment, invoice = receipt.invoice;
+  const {rows,grouped,balances,concept}=receiptCharges(receipt);
   const plain = value => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ');
   return ['LÚMINA DIGITAL · COMPROBANTE DE PAGO', p.reversed ? 'ESTADO: REVERTIDO — no representa un pago vigente' : 'ESTADO: CONFIRMADO',
     'Negocio: ' + plain(receipt.business.name), 'Identificador: ' + plain(p.id), 'Referencia: ' + plain(p.reference),
     'Fecha del pago: ' + p.paidOn, 'Medio: ' + plain(paymentMethods[p.method] || p.method), 'Importe: USD ' + (p.amountMinor / 100).toFixed(2),
-    'Concepto: ' + plain(invoice.description), 'Saldo actual del cargo: USD ' + (invoice.remainingMinor / 100).toFixed(2), 'Consultado: ' + receipt.today,
-    ...(receipt.allocations||[]).map(a=>plain(a.description)+' · USD '+(a.amountMinor/100).toFixed(2)),
+    'Concepto: ' + plain(concept), ...(!grouped?['Saldo actual del cargo: USD ' + (invoice.remainingMinor / 100).toFixed(2)]:[]), 'Consultado: ' + receipt.today,
+    ...rows.map(a=>plain(a.description)+(p.reversed?' · Revertido USD ':' · Aplicado USD ')+(a.amountMinor/100).toFixed(2)+
+      (balances?' · Por pagar hoy USD '+(a.remainingMinor/100).toFixed(2):'')),
     ...(p.reversed ? ['Motivo de reversión: ' + plain(p.reversalReason)] : []),
     ...(provider ? ['Proveedor: ' + plain(provider.legalName), 'RUC: ' + plain(provider.ruc), 'Contacto: ' + plain(provider.email) + ' · ' + plain(provider.phone)] : []),
     'Comprobante interno. No sustituye la factura tributaria ni confirma una operación bancaria.', ''].join('\n');
