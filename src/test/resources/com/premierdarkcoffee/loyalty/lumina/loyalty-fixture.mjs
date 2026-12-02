@@ -88,6 +88,7 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
       }
       const calendar=path.match(/^\/api\/platform\/tenants\/([^/]+)\/wallet-calendar$/);
       if(calendar && req.method==='PUT'){
+        if (unavailable) return fail(res,503,'UNAVAILABLE');
         let raw=''; for await (const chunk of req)raw+=chunk;
         const data=JSON.parse(raw);
         if(registrations.get(data.companyId)?.id!==calendar[1])return fail(res,403,'BUSINESS_MISMATCH');
@@ -147,6 +148,15 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
     if(path==='/api/staff/account'&&configuration.account&&p.role==='OWNER')return json(res,200,await configuration.account(p.company,new URL(req.url,'http://127.0.0.1')));
     if(req.method==='GET'&&path==='/api/staff/account'&&p.role==='OWNER')return json(res,200,{branchCount:branches.get(p.company.id)?.length||1,membership:null,summary:{balanceMinor:0,overdueMinor:0,invoiceCount:0},invoices:[],payments:[],paymentCount:0,offset:0,today:'2026-11-13'});
     const b = branches.get(p.company.id);
+    if (path==='/api/staff/branch-directory' && p.role==='OWNER') {
+      if (req.method==='GET') return json(res,200,{business:p.company,items:b,total:b.length,branchOffer:null});
+      if (req.method==='POST') {
+        let raw=''; for await(const chunk of req)raw+=chunk;
+        const input=JSON.parse(raw),saved={id:uuid(),name:input.name,code:input.code};
+        b.push(saved);
+        return json(res,201,saved);
+      }
+    }
     if (req.method==='GET' && path==='/api/staff/dashboard') return json(res,200,{
       business:p.company,enrollmentUrl:origin+'/join/'+p.company.slug,role:p.role,branchId:p.branchId,permissions:p.permissions,
       branches:p.branchId ? b.filter(item=>item.id===p.branchId) : b,programs:configuration.programs||[],rewards:configuration.rewards||[],

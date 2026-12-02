@@ -109,6 +109,23 @@ private fun CommercialService.uncoveredStart(c:Connection,tenant:String,start:Lo
     return uncovered
 }
 
+internal fun readCatalogSchedule(rs: java.sql.ResultSet) = CatalogSchedule(
+    rs.getString("id"), rs.getString("name"), rs.getDate("starts_on").toString(), rs.getDate("ends_before")?.toString(),
+    rs.getLong("fee_minor"), rs.getDate("bill_before").toString(), rs.getBoolean("replaces_legacy"), rs.getInt("months"),
+    rs.getLong("other_minor"), rs.getDate("consent_on")?.toString(), rs.getBoolean("per_branch"), rs.getInt("initial_branches")
+)
+
+/** Read the coverage which the issuer preserves when the catalog replaces a previous plan. */
+internal fun catalogCoveredFrom(c: Connection, tenant: String, row: CatalogSchedule, start: LocalDate, end: LocalDate): LocalDate {
+    if (!row.replacesLegacy || row.consentOn == null) return start
+    val covered = c.one("""SELECT max(period_end) FROM billing_invoices
+        WHERE tenant_id=? AND wallet_due AND voided_at IS NULL AND period_start<? AND period_end>?
+          AND (paid_minor>0 OR period_start<?)""", tenant, Date.valueOf(end), Date.valueOf(start), Date.valueOf(start)) {
+        it.getDate(1)?.toLocalDate()
+    }
+    return covered?.coerceIn(start,end) ?: start
+}
+
 internal fun catalogBranchCount(c:Connection,tenant:String,row:CatalogSchedule,start:LocalDate,activation:LocalDate):Long {
     if(!row.perBranch)return 1
     if(start==activation && row.consentOn==row.startsOn)return row.initialBranches.toLong()

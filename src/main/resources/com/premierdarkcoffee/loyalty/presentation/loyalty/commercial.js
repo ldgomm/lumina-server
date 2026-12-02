@@ -709,7 +709,7 @@
         root.innerHTML = `<section class="panel admin-empty"><h2>No pudimos cargar esta sección.</h2><p role="alert">${esc(e.message)}</p><button type="button" data-admin-retry>Volver a intentar</button></section>`;
         root.querySelector('[data-admin-retry]').onclick = retry;
     }
-    function modal(title, html, valid, submit, label = 'Guardar cambios') {
+    function modal(title, html, valid, submit, label = 'Guardar cambios', ready) {
         const trigger = document.activeElement, d = document.createElement('dialog'); d.className = 'commercial-dialog admin-dialog'; d.id = 'adminDialog';
         d.innerHTML = `<span class="eyebrow">ADMINISTRACIÓN</span><h2>${esc(title)}</h2><form id="adminDialogForm">${html}<div class="admin-dialog-actions"><button type="button" class="quiet" data-close>Cancelar</button>${submit ? `<button type="submit">${esc(label)}</button>` : ''}</div></form>`;
         document.body.append(d); d.showModal();
@@ -719,7 +719,7 @@
         d.addEventListener('cancel', e => { e.preventDefault(); if (!busy()) {if(submit)window.loyaltyAdminLeave(() => d.close());else d.close();} });
         const observer = new MutationObserver(() => { if (!valid()) d.close(); }); observer.observe(app, { childList: true, subtree: true });
         d.addEventListener('close', () => { observer.disconnect(); d.remove(); if (trigger?.isConnected) trigger.focus(); });
-        if (submit) form('adminDialogForm', async (v, f) => { if (!valid()) { d.close(); return; } await submit(v, f, d); });
+        if (submit) form('adminDialogForm', async (v, f) => { if (!valid()) { d.close(); return; } await submit(v, f, d); }, ready);
         return d;
     }
     A.watchModal = (d, valid) => {
@@ -777,6 +777,28 @@
         root.querySelector('[data-home-refresh]').onclick = () => A.home(root, opt);
         root.querySelectorAll('[data-destination]').forEach(b => b.onclick = () => A.navigate(opt, b.dataset.destination));
     };
+    function branchPricing(offer, currency) {
+        if (!offer) return '';
+        const amount = n => esc(money(n, currency));
+        const line = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+        const scheduled = offer.kind === 'AFTER_TRIAL';
+        const cycle = offer.months === 12 ? 'año' : 'mes';
+        const locations = n => `${esc(n)} ${n === 1 ? 'sucursal' : 'sucursales'}`;
+        const renewal = offer.renewalMinor == null ? '' : line('Tarifa del negocio por ' + cycle, amount(offer.renewalMinor) + ' · ' + locations(offer.branchesAfter));
+        const period = esc(date(offer.from)) + ' al ' + esc(date(offer.through));
+        const details = scheduled
+            ? line('Apertura hoy', amount(0)) +
+              line('Primer cobro con ' + locations(offer.branchesBefore), amount(offer.firstBeforeMinor)) +
+              line('Primer cobro con ' + locations(offer.branchesAfter), '<strong>' + amount(offer.firstAfterMinor) + '</strong>')
+            : line(offer.inBase ? 'Importe incluido en el período' : 'Cargo de la nueva sucursal', amount(offer.amountMinor));
+        const timing = scheduled
+            ? `El mes gratis termina el ${esc(date(offer.trialThrough))}. El primer cobro de ${esc(offer.planName)} cubre del ${period}.`
+            : `Corresponde del ${period}.`;
+        return `<section class="admin-impact" aria-label="Precio de Wallet"><strong>${scheduled ? 'Primer cobro de tu plan' : 'Precio de la nueva sucursal'}</strong>
+            <p>${timing}</p><dl class="admin-review">${details}${renewal}</dl>
+            <p>El cargo se registra el ${esc(date(offer.cut))}.${offer.due ? ' Puedes pagar hasta el ' + esc(date(offer.due)) + '.' : ''}</p></section>
+            <label class="check"><input type="checkbox" name="acceptBranch" required> Acepto el importe indicado para mi negocio.</label>`;
+    }
     A.branches = async (root, opt, input = null) => {
         const f = { q: '', offset: 0, ...(input || A.takeIntent('branches', opt.path)) }, valid = guard(root, 'branches');
         root.innerHTML = '<section class="panel" role="status">Cargando sucursales y su actividad…</section>'; let d;
@@ -794,14 +816,61 @@
         root.querySelectorAll('[data-branch-team]').forEach(b=>b.onclick=()=>A.navigate(opt,'team',{branch:b.dataset.branchTeam}));
         root.querySelectorAll('[data-branch-report]').forEach(b=>b.onclick=()=>A.navigate(opt,'operations',{branchId:b.dataset.branchReport,days:30}));
         const edit = b => {
-            const dlog=modal(b?'Editar '+b.name:'Añadir sucursal',`${field('name','Nombre visible del local','text',b?.name||'','required minlength="2" maxlength="120"')}${field('code','Código interno del local','text',b?.code||'','required maxlength="40"')}${b?field('reason','Motivo de la corrección','text','','required minlength="5" maxlength="500"'):''}${!b&&d.branchOffer?`<label class="check"><input type="checkbox" name="acceptBranch" required> Acepto el cargo de ${esc(money(d.branchOffer.amountMinor,d.business.currency))} por esta sucursal, del ${esc(d.branchOffer.from)} al ${esc(d.branchOffer.through)}. Se registra el ${esc(d.branchOffer.cut)}. ${d.branchOffer.renewalMinor!=null?`La siguiente renovación del negocio será de ${esc(money(d.branchOffer.renewalMinor,d.business.currency))} por ${d.branchOffer.months===12?'año':'mes'} para ${esc(d.branchOffer.branchesAfter)} sucursales.`:''}</label>`:''}<div class="admin-impact"><strong>${b?'Se conserva la misma sucursal.':'Se unirá al mismo negocio.'}</strong><p>${b?'No se trasladan clientes, personal ni operaciones. El nombre y código se actualizarán en las listas; el cambio quedará en Actividad.':'Los clientes usarán su tarjeta actual. Después podrás asignar cajeros a este local.'}</p></div><div data-branch-conflict></div>`,valid,async(v,formNode,dialog)=>{
-                const body={name:v.name.trim(),code:v.code.trim(),...(!b&&d.branchOffer&&v.acceptBranch?{acceptedBranchQuote:d.branchOffer.hash}:{}),...(b?{expectedVersion:b.version,reason:v.reason.trim()}: {})};
-                try { const saved=await api(opt.path+'/branch-directory'+(b?'/'+encodeURIComponent(b.id):''),body,b?'PUT':'POST',operationKey(formNode,body));
-                    if(!valid()){dialog.close();return;}
-                    if(opt.path==='/api/staff'&&state.data?.branches){const old=state.data.branches.find(x=>x.id===saved.id);if(old)Object.assign(old,saved);else state.data.branches.push(saved);}
-                    A.clearDraft(formNode);dialog.close();await A.branches(root,opt,f);notice('Sucursal guardada. La tarjeta y el historial se conservan.');
-                } catch(e) {if(['BRANCH_CHANGED','BRANCH_QUOTE_CHANGED'].includes(e.code)&&valid()){const box=dialog.querySelector('[data-branch-conflict]');box.innerHTML='<p>Tu edición sigue aquí. Para usar la versión nueva, descarta este borrador y vuelve a abrir la sucursal.</p><button type="button" class="quiet" data-branch-reload>Recargar lista para revisar</button>';box.querySelector('button').onclick=()=>window.loyaltyAdminLeave(()=>{dialog.close();A.branches(root,opt,f);});}throw e;}
-            }, b?'Guardar cambios':'Crear sucursal');
+            let offer = b ? null : d.branchOffer;
+            let refreshNeeded = false;
+            const inputs = field('name','Nombre visible del local','text',b?.name||'','required minlength="2" maxlength="120"') +
+                field('code','Código interno del local','text',b?.code||'','required maxlength="40"');
+            const details = b
+                ? field('reason','Motivo de la corrección','text','','required minlength="5" maxlength="500"') +
+                  '<p>La sucursal conserva sus clientes, personal e historial.</p>'
+                : `<p>Los clientes podrán usar su tarjeta actual en este local.</p><div data-branch-pricing>${branchPricing(offer,d.business.currency)}</div>`;
+            const dlog = modal(b ? 'Editar ' + b.name : 'Añadir sucursal', inputs + details + '<div data-branch-conflict role="status"></div>', valid, async (v, formNode, dialog) => {
+                const body = {name:v.name.trim(),code:v.code.trim()};
+                if (offer && v.acceptBranch) body.acceptedBranchQuote = offer.hash;
+                if (b) Object.assign(body,{expectedVersion:b.version,reason:v.reason.trim()});
+                try {
+                    const saved = await api(opt.path+'/branch-directory'+(b?'/'+encodeURIComponent(b.id):''),body,b?'PUT':'POST',operationKey(formNode,body));
+                    if (!valid()) { dialog.close(); return; }
+                    if (opt.path==='/api/staff' && state.data?.branches) {
+                        const old=state.data.branches.find(x=>x.id===saved.id);
+                        if(old) Object.assign(old,saved); else state.data.branches.push(saved);
+                    }
+                    A.clearDraft(formNode); dialog.close(); await A.branches(root,opt,f);
+                    notice('Sucursal guardada. La tarjeta y el historial se conservan.');
+                } catch(e) {
+                    if (!valid() || !dialog.isConnected) return;
+                    const box = dialog.querySelector('[data-branch-conflict]');
+                    if (!b && e.code === 'BRANCH_QUOTE_CHANGED') {
+                        refreshNeeded = true;
+                        offer = null;
+                        const pricing = dialog.querySelector('[data-branch-pricing]');
+                        pricing.replaceChildren();
+                        const refresh = async () => {
+                            box.textContent = 'Consultando el precio actual…';
+                            try {
+                                const directory = await api(opt.path + '/branch-directory');
+                                if (!valid() || !dialog.isConnected) return;
+                                offer = d.branchOffer = directory.branchOffer;
+                                pricing.innerHTML = branchPricing(offer,directory.business.currency);
+                                refreshNeeded = false;
+                                box.textContent = offer ? 'El precio cambió. Revisa los nuevos importes antes de crear la sucursal.' : 'El precio cambió. Esta apertura ya no requiere aceptar un cargo adicional.';
+                                formNode.dispatchEvent(new Event('change',{bubbles:true}));
+                            } catch {
+                                if (!valid() || !dialog.isConnected) return;
+                                box.innerHTML = '<p>Tus datos siguen aquí. Falta consultar el precio actual.</p><button type="button" class="quiet">Reintentar consulta</button>';
+                                box.querySelector('button').onclick = refresh;
+                            }
+                        };
+                        await refresh();
+                        return;
+                    }
+                    if (b && e.code==='BRANCH_CHANGED') {
+                        box.innerHTML='<p>La sucursal cambió mientras la editabas. Recarga su ficha para revisar la versión actual.</p><button type="button" class="quiet" data-branch-reload>Recargar lista para revisar</button>';
+                        box.querySelector('button').onclick=()=>window.loyaltyAdminLeave(()=>{dialog.close();A.branches(root,opt,f);});
+                    }
+                    throw e;
+                }
+            }, b ? 'Guardar cambios' : 'Crear sucursal', () => !refreshNeeded);
             A.track(dlog.querySelector('form'),()=>valid()&&dlog.isConnected);
         };
         root.querySelector('#addManagedBranch').onclick=()=>edit(null);root.querySelectorAll('[data-branch-edit]').forEach(b=>b.onclick=()=>edit(d.items.find(x=>x.id===b.dataset.branchEdit)));

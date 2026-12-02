@@ -87,6 +87,70 @@ class WalletSubscriptionPostgresTest {
             assertEquals(100L,sum("bills","paid"));assertEquals(unit+prorated-100,balance(f))
         }
     }
+    @Test fun `opening during the free month reviews the combined first invoice without posting an extra charge`() {
+        for ((months,unit) in listOf(1 to 500L,12 to 5000L)) {
+            time.value=Instant.parse("2026-12-10T15:00:00Z")
+            val f=fixture()
+            val terms=CatalogSchedule(id(),"Lealtad","2027-01-11",null,unit,"2027-02-01",
+                months=months,consentOn="2026-12-10",perBranch=true)
+            service.commercial.updateCalendar(f.tenant,CatalogCalendar(f.registration.companyId,1,listOf(terms),true,"2027-01-11"))
+            time.value=Instant.parse("2027-01-11T04:59:59Z")
+            fun quote()=db.tx { service.commercial.branchOffer(it,f.tenant) }!!
+            val preview=quote()
+            val expectedBefore=if(months==1)339L else 282L
+            val expectedAfter=if(months==1)677L else 565L
+            assertEquals("AFTER_TRIAL",preview.str("kind"))
+            assertEquals(expectedBefore,preview.getValue("firstBeforeMinor").jsonPrimitive.long)
+            assertEquals(expectedAfter,preview.getValue("firstAfterMinor").jsonPrimitive.long)
+            assertEquals(expectedAfter-expectedBefore,preview.getValue("amountMinor").jsonPrimitive.long)
+            assertEquals(2*unit,preview.getValue("renewalMinor").jsonPrimitive.long)
+            assertEquals("2027-01-10",preview.str("trialThrough"))
+            assertEquals("2027-02-15",preview.str("due"))
+            val input=ManagedBranch("Sucursal norte","NORTE",preview.str("hash"))
+            val key=id()
+            val saved=service.createManagedBranch(f.staff,input,key)
+            val replayed=service.createManagedBranch(f.staff,input,key)
+            assertTrue(replayed.getValue("replayed").jsonPrimitive.boolean)
+            assertEquals(saved.str("id"),replayed.str("id"))
+            val stale=assertFailsWith<Problem>{service.createManagedBranch(f.staff,input.copy(code="SUR"),id())}
+            assertEquals("BRANCH_QUOTE_CHANGED",stale.code)
+            assertEquals(2L,quote().getValue("branchesBefore").jsonPrimitive.long)
+            assertEquals(0L,balance(f))
+            assertEquals(0L,db.tx{c->c.one("SELECT count(*) FROM wallet_branch_additions WHERE tenant_id=?",f.tenant){it.getLong(1)}})
+            time.value=Instant.parse("2027-01-11T05:00:00Z")
+            val outlook=service.commercial.walletOutlook(f.tenant).getValue("lines").jsonArray.single().jsonObject
+            assertEquals(expectedAfter,outlook.getValue("walletMinor").jsonPrimitive.long)
+            assertEquals(0L,balance(f))
+            time.value=Instant.parse("2027-02-01T05:00:00Z")
+            repeat(2){service.commercial.sweep()}
+            assertEquals(expectedAfter,balance(f))
+            assertEquals(1,invoices(f).size)
+        }
+    }
+
+    @Test fun `cancelled and fixed price plans never charge for opening a location during the trial`() {
+        time.value=Instant.parse("2027-03-10T16:00:00Z")
+        val f=fixture()
+        val trial=CatalogCalendar(f.registration.companyId,1,emptyList(),true,"2027-04-11")
+        service.commercial.updateCalendar(f.tenant,trial)
+        fun quote()=db.tx{service.commercial.branchOffer(it,f.tenant)}
+        assertNull(quote())
+        val terms=CatalogSchedule(id(),"Wallet","2027-04-11",null,500L,"2027-05-01",consentOn="2027-03-10",perBranch=true)
+        service.commercial.updateCalendar(f.tenant,trial.copy(revision=2,entries=listOf(terms)))
+        val offered=requireNotNull(quote()).str("hash")
+        val cancelled=terms.copy(endsBefore=terms.startsOn)
+        val fixed=terms.copy(id=id(),name="Paquete fijo",perBranch=false)
+        service.commercial.updateCalendar(f.tenant,trial.copy(revision=3,entries=listOf(cancelled,fixed)))
+        assertNull(quote())
+        assertEquals("BRANCH_QUOTE_CHANGED",assertFailsWith<Problem>{
+            service.createManagedBranch(f.staff,ManagedBranch("Nuevo local","NUEVO",offered),id())
+        }.code)
+        service.createManagedBranch(f.staff,ManagedBranch("Nuevo local","NUEVO"),id())
+        time.value=Instant.parse("2027-05-01T05:00:00Z")
+        assertEquals(333L,balance(f))
+        assertEquals(1,invoices(f).size)
+    }
+
     @Test fun `a branch opened at the renewal instant appears once in the branch census`() {
         val f=fixture();accept(f)
         time.value=Instant.parse("2027-02-01T05:00:00Z")

@@ -31,21 +31,13 @@ internal fun CommercialService.forecast(c:java.sql.Connection,tenant:String,day:
     val revision=c.one("SELECT revision FROM wallet_catalog_calendars WHERE tenant_id=?",tenant){it.getLong(1)}?:0L
     val lines=mutableListOf<JsonObject>()
     val schedules=c.rows("""SELECT * FROM wallet_catalog_schedules WHERE tenant_id=? AND starts_on<?
-        AND (ends_before IS NULL OR ends_before>?) ORDER BY starts_on,id""",tenant,Date.valueOf(cut),Date.valueOf(month)){
-        CatalogSchedule(it.getString("id"),it.getString("name"),it.getDate("starts_on").toString(),it.getDate("ends_before")?.toString(),
-            it.getLong("fee_minor"),it.getDate("bill_before").toString(),it.getBoolean("replaces_legacy"),it.getInt("months"),
-            it.getLong("other_minor"),it.getDate("consent_on")?.toString(),it.getBoolean("per_branch"),it.getInt("initial_branches"))
-    }
+        AND (ends_before IS NULL OR ends_before>?) ORDER BY starts_on,id""",tenant,Date.valueOf(cut),Date.valueOf(month),read=::readCatalogSchedule)
     for(row in schedules) {
         val activation=billingDate(row.startsOn)
         val start=periodInMonth(activation,row.months,month)?:continue
         val end=minOf(walletPeriodEnd(start,row.months),row.endsBefore?.let(::billingDate)?:LocalDate.MAX)
         if(start>=end || row.consentOn==null && (row.otherMinor==0L || end>billingDate(requireNotNull(row.billBefore))))continue
-        // Only the old invoice coverage the real issuer preserves offsets this period.
-        val covered=if(row.replacesLegacy && row.consentOn!=null)c.one("""SELECT max(period_end) FROM billing_invoices
-            WHERE tenant_id=? AND wallet_due AND voided_at IS NULL AND period_start<? AND period_end>?
-            AND (paid_minor>0 OR period_start<?)""",tenant,Date.valueOf(end),Date.valueOf(start),Date.valueOf(start)){it.getDate(1)?.toLocalDate()} else null
-        val from=covered?.coerceIn(start,end)?:start
+        val from=catalogCoveredFrom(c,tenant,row,start,end)
         val count=catalogBranchCount(c,tenant,row,start,activation)
         val names=when {
             !row.perBranch -> emptyList()

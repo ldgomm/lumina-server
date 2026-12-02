@@ -46,13 +46,14 @@ try{
  const actor={kind:'OWNER',company_id:'fictional',csrf:'fictional-csrf'},company={id:'fictional',name:f.business.name},calls=[];
  const saleId='a1054484-a8b7-4afd-b30c-167bedee8b73';
  let corrected=false;
- async function native(section,central=false){
+ async function native(section,central=false,branchResponse=null){
   const win=dom(central?managementDocument(actor,company,section):loyaltyWorkspaceHtml(actor,section,walletSections(actor),company),central?'/management/view?section='+section+'&branchId=norte&days=7':'/wallet');
   win.fetch=async(url,opt={})=>{
    const u=new URL(String(url),win.location.href),headers=new Headers(opt.headers);calls.push({section,path:u.pathname,query:u.search,headers});assert.equal(headers.has('Authorization'),false);assert.equal(headers.get('X-Lumina-CSRF'),'fictional-csrf');assert.equal(headers.get('X-Lumina-Company'),'fictional');
    assert.ok(u.pathname.startsWith(central?'/management-api/':'/wallet-api/'));const path=u.pathname.replace(/^\/(management|wallet)-api/,'');let data;
    if(path.endsWith('/dashboard'))data={role:'OWNER',business:f.business,branches:f.baseBranches,programs:[],rewards:[]};
    else if(path.endsWith('/access'))data={canOperate:true};
+   else if(path.endsWith('/branch-directory')&&branchResponse)return branchResponse(opt);
    else if(path.endsWith('/branch-directory'))data={business:f.business,items:f.baseBranches,total:2,offset:0,hasMore:false,branchOffer:{hash:'vista',from:'2027-01-22',through:'2027-01-31',cut:'2027-02-01',unitMinor:500,months:1,amountMinor:161,branchesAfter:3,renewalMinor:1500}};
    else if(path.endsWith('/business-profile'))data={business:f.business,profile:f.baseProfile,version:1,requests:[],categoryOptions:[{id:'cafe',name:'Cafetería',group:'Alimentación'}],categoryContext:{id:'cafe',name:'Cafetería',source:'CATEGORY'}};
    else if(path.endsWith('/account'))data=f.account;
@@ -90,12 +91,47 @@ try{
   }
   if(section==='branches'){
    win.document.querySelector('#addManagedBranch').click();const dialog=win.document.querySelector('#adminDialogForm'),accepted=dialog.querySelector('[name=acceptBranch]');
-   assert.equal(accepted.required,true);assert.match(accepted.parentElement.textContent,/1[,.]61/);assert.match(accepted.parentElement.textContent,/15[,.]00/);
+   assert.equal(accepted.required,true);assert.match(dialog.querySelector('[data-branch-pricing]').textContent,/1[,.]61/);assert.match(dialog.querySelector('[data-branch-pricing]').textContent,/15[,.]00/);
    dialog.querySelector('[data-close]').click();
   }
   if(section==='account'){assert.equal(win.document.querySelector('#membershipForm'),null);assert.equal(win.document.querySelector('#addCharge'),null);}
   if(section==='branches'){win.document.querySelector('[data-branch-edit=centro]').click();await settle(()=>win.document.querySelector('#adminDialogForm'));const field=win.document.querySelector('#adminDialogForm [name=name]');field.value='Borrador';field.dispatchEvent(new win.Event('input',{bubbles:true}));let left=false;win.loyaltyAdminLeave(()=>left=true);assert.equal(left,false);win.document.querySelector('#adminDraftDialog [data-stay]').click();assert.equal(field.value,'Borrador');win.loyaltyAdminLeave(()=>left=true);win.document.querySelector('#adminDraftDialog [data-discard]').click();assert.equal(left,true);}
  }
+ const scheduled={hash:'hay-una',kind:'AFTER_TRIAL',planName:'Lealtad',trialThrough:'2027-01-10',from:'2027-01-11',through:'2027-01-31',cut:'2027-02-01',due:'2027-02-15',months:1,branchesBefore:1,branchesAfter:2,firstBeforeMinor:339,firstAfterMinor:677,renewalMinor:1000};
+ const updated={...scheduled,hash:'hay-dos',branchesBefore:2,branchesAfter:3,firstBeforeMinor:677,firstAfterMinor:1016,renewalMinor:1500};
+ for(const revised of [updated,null]){
+  let offer=scheduled,failRead=false;
+  const posts=[], reply=(status,data)=>({ok:status<400,status,json:async()=>structuredClone(data)});
+  const win=await native('branches',true,opt=>{
+   if(opt.method==='POST'){
+    const data=JSON.parse(opt.body);posts.push(data);
+    if(posts.length===1){offer=revised;failRead=true;return reply(409,{code:'BRANCH_QUOTE_CHANGED'});}
+    return reply(201,{id:'sur',name:data.name,code:data.code});
+   }
+   if(failRead){failRead=false;return reply(503,{});}
+   return reply(200,{business:f.business,items:f.baseBranches,total:2,offset:0,hasMore:false,branchOffer:offer});
+  });
+  await settle(()=>win.document.querySelector('#addManagedBranch'));
+  win.document.querySelector('#addManagedBranch').click();
+  const form=win.document.querySelector('#adminDialogForm'),status=form.querySelector('[data-branch-conflict]'),submit=form.querySelector('button[type=submit]');
+  const pricing=()=>form.querySelector('[data-branch-pricing]').textContent;
+  assert.match(pricing(),/mes gratis termina el 10/);assert.match(pricing(),/Apertura hoy.*0[,.]00/s);assert.match(pricing(),/3[,.]39/);assert.match(pricing(),/6[,.]77/);assert.match(pricing(),/15.*feb/s);
+  for(const [name,value] of [['name','Sucursal sur'],['code','SUR']]){
+   form.elements[name].value=value;form.elements[name].dispatchEvent(new win.Event('input',{bubbles:true}));
+  }
+  assert.ok(submit.disabled);form.elements.acceptBranch.click();assert.equal(submit.disabled,false);
+  form.requestSubmit();await settle(()=>status.querySelector('button'));
+  assert.ok(submit.disabled);assert.equal(posts.length,1);assert.equal(posts[0].acceptedBranchQuote,scheduled.hash);
+  status.querySelector('button').click();await settle(()=>status.textContent.includes('El precio cambió'));
+  assert.equal(form.elements.name.value,'Sucursal sur');assert.equal(form.elements.code.value,'SUR');assert.equal(posts.length,1);
+  if(revised){
+   assert.match(pricing(),/10[,.]16/);assert.doesNotMatch(pricing(),/3[,.]39/);
+   assert.equal(form.elements.acceptBranch.checked,false);assert.ok(submit.disabled);form.elements.acceptBranch.click();
+  }else{assert.equal(form.elements.acceptBranch,undefined);assert.equal(pricing(),'');}
+  assert.equal(submit.disabled,false);form.requestSubmit();await settle(()=>!form.isConnected);
+  assert.equal(posts.length,2);assert.equal(posts[1].acceptedBranchQuote,revised?.hash);assert.equal(posts[1].name,'Sucursal sur');
+ }
+ checks.push('Alta durante la prueba con precio antes y después, revisión caducada, reintento sin perder el borrador y cambio a plan sin recargo');
  checks.push('El dueño revisa el prorrateo de la nueva sucursal y confirma la corrección de una venta desde Actividad');
  checks.push('Six native management views embedded in Lúmina, no duplicate menu, profile/branches/reports/history, preserved filters and dirty-form guard');
  assert.deepEqual(errors,[]);console.log(JSON.stringify({status:'LUMINA_MANAGEMENT_DOM_PASS',checks},null,2));

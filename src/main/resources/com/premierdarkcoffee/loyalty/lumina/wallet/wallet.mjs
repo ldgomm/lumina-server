@@ -1,6 +1,7 @@
 import { requireLiveTeamManager } from '../access/team-administration.mjs';
 import { requireOperating } from '../businesses/control.mjs';
 import { isManagementPath, managementRouteAllowed } from './management-policy.mjs';
+import { syncCalendars } from '../memberships/calendar.mjs';
 import { walletDues } from '../memberships/wallet-balance.mjs';
 import { createWalletOnboarding } from './onboarding.mjs';
 import { can, requireOwner } from '../access/accounts.mjs';
@@ -158,6 +159,13 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
       requireThat(program?.blackFridayYear==null && !program?.blackFridayMessage,'Esta promoción fue retirada.',409);
     }
     const {item,data:dashboard}=await validated(actor);
+    if (surface==='management' && path==='/api/staff/branch-directory' && ['GET','POST'].includes(method)) {
+      const pending = () => db.get('SELECT 1 FROM wallet_calendar_sync WHERE company_id=? AND sent<revision',fresh.company_id);
+      if (pending()) {
+        await syncCalendars(db,controlRemote,fresh.company_id);
+        requireThat(!pending(),'Estamos actualizando el plan de Wallet. Vuelve a consultar el precio de la sucursal en un momento.',503);
+      }
+    }
     if(surface==='wallet')requireThat(!dashboard.walletAccess || dashboard.walletAccess.effectiveState==='ACTIVE',
       'Wallet está suspendida. El dueño puede revisar el saldo en Mi cuenta y pagos.',423);
     fresh=current(actor);

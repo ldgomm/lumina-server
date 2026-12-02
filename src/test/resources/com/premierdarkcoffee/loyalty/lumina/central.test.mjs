@@ -69,6 +69,22 @@ test('API de Wallet rechaza gestión común y contratación; API central conserv
  assert.equal((await api(w,w.admin,'/management-api/api/staff/metrics')).status,403);
 });
 
+test('el alta de sucursal espera al calendario confirmado de ese negocio antes de llegar a Wallet',async t=>{
+ const w=await setup(t);await w.client.get('/wallet');
+ const route='/management-api/api/staff/branch-directory', payload={name:'Sucursal norte',code:'NORTE'};
+ const changes=()=>w.l.calls.filter(c=>c.path==='/api/staff/branch-directory'&&c.method==='POST').length;
+ const pending=()=>w.db.get('SELECT revision>sent AS pending FROM wallet_calendar_sync WHERE company_id=?',w.id).pending;
+ w.db.run('INSERT INTO wallet_calendar_sync(company_id) VALUES(?) ON CONFLICT(company_id) DO UPDATE SET revision=revision+1',w.id);
+ w.l.registrationUnavailable(true);
+ const blocked=await api(w,w.client,route,'POST',payload);
+ assert.equal(blocked.status,503);assert.match(blocked.body,/actualizando el plan/);
+ assert.equal(changes(),0);assert.equal(pending(),1);
+ w.l.registrationUnavailable(false);
+ const reviewed=await api(w,w.client,route);assert.equal(reviewed.status,200);assert.equal(pending(),0);assert.equal(changes(),0);
+ assert.equal((await api(w,w.client,route,'POST',payload)).status,201);
+ assert.equal(changes(),1);
+});
+
 test('permisos de informes se aplican desde Lúmina sin exponer cargos, equipo ni datos de otros negocios',async t=>{
  const w=await setup(t),a=await colleague(w,w.client,{name:'Análisis',document:'1749844500','WALLET.VIEW':'yes','WALLET_REPORTS.VIEW':'yes'});
  assert.equal((await a.session.get('/management/reports')).status,200);assert.equal((await a.session.get('/management')).status,403);assert.equal((await a.session.get('/management/view?section=reports')).status,403);

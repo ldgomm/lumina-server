@@ -316,7 +316,10 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         requireThat(actor,'Tu sesión terminó. Ingresa nuevamente.',401);
         requireThat(equal(actor.csrf,req.headers['x-lumina-csrf']),'Tu sesión de Wallet cambió. Abre de nuevo Wallet.',403);
         if(req.headers['x-lumina-company'])actor={...actor,wallet_company:req.headers['x-lumina-company']};
-        const result=await wallets.proxy(actor,path.slice((management?'/management-api':'/wallet-api').length),{method,body,query:target.search,key:req.headers['idempotency-key'],surface:management?'management':'wallet'});
+        const nativePath=path.slice((management?'/management-api':'/wallet-api').length);
+        const forward=()=>wallets.proxy(actor,nativePath,{method,body,query:target.search,key:req.headers['idempotency-key'],surface:management?'management':'wallet'});
+        const branchCreation=management && method==='POST' && nativePath==='/api/staff/branch-directory' && actor.kind==='OWNER';
+        const result=branchCreation ? await commercialTurn(actor.company_id,forward) : await forward();
         return send(res,result.status,result.bytes,result.type);
       }
       if (method==='GET' && (path.startsWith('/wallet/art/') || path.startsWith('/wallet/brand/') || /^\/api\/public\/[a-z0-9-]+\/qr$/.test(path))) {

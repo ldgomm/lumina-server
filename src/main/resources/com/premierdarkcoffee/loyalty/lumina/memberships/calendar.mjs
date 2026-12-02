@@ -178,9 +178,9 @@ export function calendarSnapshot(db,company) {
     entries:[...coverage.map(c=>({...c,billBefore:c.endsBefore,replacesLegacy:false})),...fixed.map(c=>({...c,feeMinor:0})),
       ...entries.map(({plan_id,...e})=>({...e,perBranch:standardIds.includes(plan_id)}))]};
 }
-export async function syncCalendars(db,remote) {
+export async function syncCalendars(db,remote,companyId=null) {
   const pending=db.all(`SELECT q.company_id,c.loyalty_tenant FROM wallet_calendar_sync q JOIN companies c ON c.id=q.company_id
-    WHERE q.sent<q.revision AND c.loyalty_tenant IS NOT NULL`);
+    WHERE q.sent<q.revision AND c.loyalty_tenant IS NOT NULL` + (companyId?' AND q.company_id=?':''),...(companyId?[companyId]:[]));
   for(const row of pending) {
     const snapshot=calendarSnapshot(db,row.company_id);
     if(!snapshot)continue;
