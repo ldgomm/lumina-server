@@ -75,7 +75,7 @@ function trialPage(actor,company,trial,pending,status,account,plans,booked,order
       `<p>${trial.used?'Aún no tienes un plan de pago programado. ':''}Puedes confirmar tu paquete hoy por ${money(0)}. ${trial.used?'':'Al confirmar también activas tu mes gratis. '}El plan empezará automáticamente el <strong>${esc(dayLabel(until))}</strong>. Si termina tu prueba sin un plan, Wallet quedará en pausa.</p>`+pause+choices}
     ${!next?disclosure('¿Cuándo se paga el primer mes?','<h3>'+esc(branches?'Precios para '+branchesLabel(branches):'Precios por sucursal')+'</h3><p>Si tu plan mensual empieza el '+esc(dayLabel(until))+', usarías '+first.days+' de los '+first.monthDays+' días de ese mes. El primer cargo sería de <strong>'+money(first.amount)+'</strong> '+scope+'. Se registraría el '+esc(dayLabel(first.cut))+' y podrías pagarlo hasta el '+esc(dayLabel(first.due))+'.</p>'+
       '<p>Si el plan anual empieza ese mismo día, el primer cargo sería de <strong>'+money(annual.amount)+'</strong> '+scope+'. '+annualExample+'</p>'):''}</section>
-    ${localLink('/wallet/benefits','Qué incluye Wallet')}</div>`;
+    <nav class="wallet-links" aria-label="Más opciones">${trial.enabled&&company.loyalty_tenant?localLink('/management/branches','Gestionar mis sucursales'):''}${localLink('/wallet/benefits','Qué incluye Wallet')}</nav></div>`;
 }
 
 function reviewOfferForm(actor,company,plan,when,title,period=null) {
@@ -263,6 +263,7 @@ export function walletCheckoutPage({actor,company,plans=[],contracts=[],orders={
   if(!blocked)sections.push(catalogue(actor,company,plans,filter,{current,booked,legacy,branches:account?.branchCount},existing||ongoing.length));
   if(!existing&&!ongoing.length&&!blocked)sections.push(choiceForm(actor,'later','Ahora no','secondary'));
   const links=[];
+  if(company.loyalty_tenant && (active||existing))links.push(localLink('/management/branches','Gestionar mis sucursales'));
   if(existing)links.push(localLink('/billing?view=charges','Mi cuenta y pagos'));
   if(legacy&&(active||blocked))links.push(localLink('/plans/wallet/legacy','Ver mi acuerdo anterior'));
   links.push(localLink('/wallet/benefits','Qué incluye Wallet'),localLink('/plans?view=catalog','Agregar otro servicio'));

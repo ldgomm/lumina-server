@@ -3,6 +3,7 @@ import { requireOperating } from '../businesses/control.mjs';
 import { isManagementPath, managementRouteAllowed } from './management-policy.mjs';
 import { syncCalendars } from '../memberships/calendar.mjs';
 import { walletDues } from '../memberships/wallet-balance.mjs';
+import { branchOpeningSummary } from '../memberships/cut-outlook.mjs';
 import { createWalletOnboarding } from './onboarding.mjs';
 import { can, requireOwner } from '../access/accounts.mjs';
 import { seal, unseal } from '../access/security.mjs';
@@ -173,7 +174,20 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     requireThat(allowed(fresh),message,403);
     requireThat(!query||(query.startsWith('?')&&query.length<=3000),'Filtro inválido.');
     requireThat(!key||/^[A-Za-z0-9_:-]{8,128}$/.test(key),'Referencia de operación inválida.');
-    const result=await remote(path+query,{method,body,key,token:item.token,raw:true});
+    const opening=surface==='management' && method==='GET' && path==='/api/staff/branch-directory' && query==='?opening=1';
+    const calendarRevision=()=>db.get('SELECT revision FROM wallet_calendar_sync WHERE company_id=?',fresh.company_id)?.revision??0;
+    const revision=opening ? calendarRevision() : null;
+    const result=await remote(path+(opening?'':query),{method,body,key,token:item.token,raw:true});
+    if(opening && result.status===200){
+      requireThat(/^application\/json/i.test(result.type),'No pudimos leer el precio de la sucursal.',502);
+      let directory;
+      try{directory=JSON.parse(result.bytes);}catch{throw new Problem('No pudimos leer el precio de la sucursal.',502);}
+      requireThat(directory?.business?.id===fresh.loyalty_tenant && Object.hasOwn(directory,'branchOffer'),'No pudimos verificar el precio de la sucursal.',502);
+      const company={id:fresh.company_id,loyalty_tenant:fresh.loyalty_tenant};
+      const summary=await branchOpeningSummary(db,{outlook},actor,company,directory.branchOffer,revision);
+      requireThat(calendarRevision()===revision,'Tu plan de Wallet cambió. Vuelve a consultar el precio de la sucursal.',409);
+      result.bytes=Buffer.from(JSON.stringify({business:directory.business,branchOffer:directory.branchOffer,opening:summary}));
+    }
     const latest=current(actor);
     if(method!=='GET')requireOperating(db,latest.company_id);
     requireThat(latest.revision===fresh.revision && latest.approved===fresh.approved && latest.loyalty_tenant===fresh.loyalty_tenant && allowed(latest),message,403);

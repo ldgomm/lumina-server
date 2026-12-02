@@ -149,7 +149,7 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
     if(req.method==='GET'&&path==='/api/staff/account'&&p.role==='OWNER')return json(res,200,{branchCount:branches.get(p.company.id)?.length||1,membership:null,summary:{balanceMinor:0,overdueMinor:0,invoiceCount:0},invoices:[],payments:[],paymentCount:0,offset:0,today:'2026-11-13'});
     const b = branches.get(p.company.id);
     if (path==='/api/staff/branch-directory' && p.role==='OWNER') {
-      if (req.method==='GET') return json(res,200,{business:p.company,items:b,total:b.length,branchOffer:null});
+      if (req.method==='GET') return json(res,200,{business:p.company,items:b,total:b.length,branchOffer:configuration.branchOffer?.(p.company)??null});
       if (req.method==='POST') {
         let raw=''; for await(const chunk of req)raw+=chunk;
         const input=JSON.parse(raw),saved={id:uuid(),name:input.name,code:input.code};

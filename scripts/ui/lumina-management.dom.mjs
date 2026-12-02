@@ -53,8 +53,8 @@ try{
    assert.ok(u.pathname.startsWith(central?'/management-api/':'/wallet-api/'));const path=u.pathname.replace(/^\/(management|wallet)-api/,'');let data;
    if(path.endsWith('/dashboard'))data={role:'OWNER',business:f.business,branches:f.baseBranches,programs:[],rewards:[]};
    else if(path.endsWith('/access'))data={canOperate:true};
-   else if(path.endsWith('/branch-directory')&&branchResponse)return branchResponse(opt);
-   else if(path.endsWith('/branch-directory'))data={business:f.business,items:f.baseBranches,total:2,offset:0,hasMore:false,branchOffer:{hash:'vista',from:'2027-01-22',through:'2027-01-31',cut:'2027-02-01',unitMinor:500,months:1,amountMinor:161,branchesAfter:3,renewalMinor:1500}};
+   else if(path.endsWith('/branch-directory')&&branchResponse)return branchResponse(opt,u);
+   else if(path.endsWith('/branch-directory'))data={business:f.business,items:f.baseBranches,total:2,offset:0,hasMore:false,branchOffer:{hash:'vista',from:'2027-01-22',through:'2027-01-31',cut:'2027-02-01',unitMinor:500,months:1,inBase:false,amountMinor:161,branchesAfter:3,renewalMinor:1500},opening:u.searchParams.get('opening')==='1'?{cut:'2027-02-01',beforeMinor:1000,afterMinor:1161}:undefined};
    else if(path.endsWith('/business-profile'))data={business:f.business,profile:f.baseProfile,version:1,requests:[],categoryOptions:[{id:'cafe',name:'Cafetería',group:'Alimentación'}],categoryContext:{id:'cafe',name:'Cafetería',source:'CATEGORY'}};
    else if(path.endsWith('/account'))data=f.account;
    else if(path.endsWith('/correction/preview')){const change=JSON.parse(opt.body);assert.equal(change.reason,'Se anotó otro importe');data={review:'revision-1',canSave:true,before:{paidMinor:500},after:{paidMinor:change.amountMinor,benefits:[]}};}
@@ -91,7 +91,10 @@ try{
   }
   if(section==='branches'){
    win.document.querySelector('#addManagedBranch').click();const dialog=win.document.querySelector('#adminDialogForm'),accepted=dialog.querySelector('[name=acceptBranch]');
-   assert.equal(accepted.required,true);assert.match(dialog.querySelector('[data-branch-pricing]').textContent,/1[,.]61/);assert.match(dialog.querySelector('[data-branch-pricing]').textContent,/15[,.]00/);
+   await settle(()=>accepted.required);
+   const prices=dialog.querySelector('[data-branch-pricing]').textContent;
+   assert.match(prices,/Cargo de la nueva sucursal.*1[,.]61/);assert.match(prices,/actuales.*10[,.]00/);
+   assert.match(prices,/añadir esta sucursal.*11[,.]61/);assert.match(prices,/Al renovar el plan mensual.*15[,.]00/);
    dialog.querySelector('[data-close]').click();
   }
   if(section==='account'){assert.equal(win.document.querySelector('#membershipForm'),null);assert.equal(win.document.querySelector('#addCharge'),null);}
@@ -115,6 +118,7 @@ try{
   win.document.querySelector('#addManagedBranch').click();
   const form=win.document.querySelector('#adminDialogForm'),status=form.querySelector('[data-branch-conflict]'),submit=form.querySelector('button[type=submit]');
   const pricing=()=>form.querySelector('[data-branch-pricing]').textContent;
+  await settle(()=>form.elements.acceptBranch.required);
   assert.match(pricing(),/mes gratis termina el 10/);assert.match(pricing(),/Apertura hoy.*0[,.]00/s);assert.match(pricing(),/3[,.]39/);assert.match(pricing(),/6[,.]77/);assert.match(pricing(),/15.*feb/s);
   for(const [name,value] of [['name','Sucursal sur'],['code','SUR']]){
    form.elements[name].value=value;form.elements[name].dispatchEvent(new win.Event('input',{bubbles:true}));
@@ -127,10 +131,54 @@ try{
   if(revised){
    assert.match(pricing(),/10[,.]16/);assert.doesNotMatch(pricing(),/3[,.]39/);
    assert.equal(form.elements.acceptBranch.checked,false);assert.ok(submit.disabled);form.elements.acceptBranch.click();
-  }else{assert.equal(form.elements.acceptBranch,undefined);assert.equal(pricing(),'');}
+  }else{assert.ok(form.querySelector('[data-branch-accept]').hidden);assert.equal(form.elements.acceptBranch.required,false);assert.equal(form.elements.acceptBranch.checked,false);assert.match(pricing(),/conserva la suscripción/);}
   assert.equal(submit.disabled,false);form.requestSubmit();await settle(()=>!form.isConnected);
+  await settle(()=>win.document.querySelector('[data-branch-created]'));
+  assert.match(win.document.activeElement.textContent,/Sucursal creada.*Sucursal sur.*SUR/);assert.equal(win.document.querySelector('#branchDirectorySearch [name=q]').value,'SUR');
   assert.equal(posts.length,2);assert.equal(posts[1].acceptedBranchQuote,revised?.hash);assert.equal(posts[1].name,'Sucursal sur');
  }
+ // An open dialog can outlive the price in the directory. A failed read or an outstanding one must never permit submission.
+ const scenarios=[
+  {offer:null,opening:{trialThrough:'2027-02-10'},text:/Tu prueba cubre esta sucursal.*0[,.]00.*10.*feb/s,receipt:/prueba hasta el 10.*feb/},
+  {offer:null,opening:{fixedPlan:'Wallet y Contenido'},text:/Esta sucursal está incluida.*Wallet y Contenido/s,receipt:/incluida en Wallet y Contenido/},
+  {offer:{hash:'mensual',amountMinor:161,inBase:false,from:'2027-01-22',through:'2027-01-31',cut:'2027-02-01',months:1,renewalMinor:1000,branchesAfter:2},opening:{estimatePending:true},text:/Cargo de la nueva sucursal.*1[,.]61.*este cortePor confirmar.*10[,.]00/s,receipt:/cargo por este local.*1[,.]61.*feb/s},
+  {offer:{hash:'anual',amountMinor:5000,inBase:true,from:'2027-01-01',through:'2027-12-31',cut:'2027-02-01',months:12,branchesAfter:2,renewalMinor:10000},opening:{},text:/Importe incluido en el período.*50[,.]00.*Al renovar el plan anual.*100[,.]00/s,receipt:/ya está incluido/}
+ ];
+ for(const scenario of scenarios){
+  let resolvePrice,reads=0,saved=null;
+  const reply=(status,data)=>({ok:status<400,status,json:async()=>structuredClone(data)});
+  const win=await native('branches',true,(opt,url)=>{
+   if(opt.method==='POST'){saved=JSON.parse(opt.body);return reply(201,{id:'nueva',name:saved.name,code:saved.code});}
+   if(url.searchParams.get('opening')==='1'){
+    reads++;
+    if(reads===1)return new Promise(r=>{resolvePrice=()=>r(scenario.offer?reply(200,{business:f.business}):reply(503,{}));});
+    return reply(200,{business:f.business,branchOffer:scenario.offer,opening:scenario.opening});
+   }
+   return reply(200,{business:f.business,items:f.baseBranches,total:2,branchOffer:scheduled});
+  });
+  await settle(()=>win.document.querySelector('#addManagedBranch'));assert.equal(reads,0);
+  win.document.querySelector('#addManagedBranch').click();const form=win.document.querySelector('#adminDialogForm'),btn=form.querySelector('button[type=submit]');
+  for(const [name,value] of [['name','Local <sur>'],['code','SUR']]){form.elements[name].value=value;form.elements[name].dispatchEvent(new win.Event('input',{bubbles:true}));}
+  assert.ok(btn.disabled);assert.equal(saved,null);await settle(()=>resolvePrice);resolvePrice();
+  await settle(()=>form.querySelector('[data-branch-conflict] button'));assert.ok(btn.disabled);
+  form.querySelector('[data-branch-conflict] button').click();await settle(()=>form.querySelector('[data-branch-pricing]').textContent);
+  assert.equal(form.elements.name.value,'Local <sur>');assert.match(form.querySelector('[data-branch-pricing]').textContent,scenario.text);
+  assert.equal(form.elements.acceptBranch.required,Boolean(scenario.offer));assert.equal(form.querySelector('[data-branch-accept]').hidden,!scenario.offer);
+  if(scenario.offer){assert.ok(btn.disabled);form.elements.acceptBranch.click();}
+  assert.equal(btn.disabled,false);form.requestSubmit();await settle(()=>win.document.querySelector('[data-branch-created]'));
+  const receipt=win.document.querySelector('[data-branch-created]');assert.match(receipt.textContent,/Local <sur>/);assert.equal(receipt.querySelector('sur'),null);
+  if(scenario.receipt)assert.match(receipt.textContent,scenario.receipt);
+  assert.equal(saved.acceptedBranchQuote,scenario.offer?.hash);
+ }
+ const platformWindow=await native('branches',true);
+ await settle(()=>platformWindow.document.querySelector('#addManagedBranch'));
+ await platformWindow.LoyaltyAdministration.branches(platformWindow.document.querySelector('#content'),{path:'/api/platform/tenants/demo'});
+ platformWindow.document.querySelector('#addManagedBranch').click();
+ const platformForm=platformWindow.document.querySelector('#adminDialogForm');
+ await settle(()=>platformForm.querySelector('[data-branch-conflict]').textContent.includes('El dueño debe revisar'));
+ for(const [name,value] of [['name','Sucursal nueva'],['code','NUEVA']]){platformForm.elements[name].value=value;platformForm.elements[name].dispatchEvent(new platformWindow.Event('input',{bubbles:true}));}
+ assert.ok(platformForm.querySelector('[data-branch-accept]').hidden);assert.ok(platformForm.querySelector('button[type=submit]').disabled);
+ checks.push('Alta con prueba compartida, paquete fijo, corte pendiente o tarifa anual, con confirmación y comprobante del local');
  checks.push('Alta durante la prueba con precio antes y después, revisión caducada, reintento sin perder el borrador y cambio a plan sin recargo');
  checks.push('El dueño revisa el prorrateo de la nueva sucursal y confirma la corrección de una venta desde Actividad');
  checks.push('Six native management views embedded in Lúmina, no duplicate menu, profile/branches/reports/history, preserved filters and dirty-form guard');

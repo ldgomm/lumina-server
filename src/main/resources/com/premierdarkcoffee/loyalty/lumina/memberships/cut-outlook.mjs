@@ -2,6 +2,7 @@ import { localDay, Problem } from '../shared/domain.mjs';
 import { firstPackageStatement, nextCut, selectionStart, walletLine } from './calendar.mjs';
 import { estimatedBranchCount, needsBranchCensus, standardIds, trialChoice, visibleContracts } from './trial.mjs';
 import { contractsFor } from './billing.mjs';
+import { subscriptionStatus } from './subscription-status.mjs';
 
 const minor=value=>Number.isSafeInteger(value)&&value>=0;
 
@@ -33,6 +34,26 @@ export async function accountOutlook(db,wallets,actor,company,today=localDay(),s
     if(!(e instanceof Problem)||![404,409,502,503].includes(e.status))throw e;
     return unknown;
   }
+}
+
+// The native quote authorizes the cost of the branch. The account forecast is a separate estimate.
+export async function branchOpeningSummary(db,wallets,actor,company,offer,reviewRevision,today=localDay()) {
+  if(!offer){
+    const status=subscriptionStatus(db,company.id,{today});
+    if(status.key==='TRIAL_ACTIVE' && status.trial?.lastDay)return {trialThrough:status.trial.lastDay};
+    if(['ACTIVE','ENDING'].includes(status.key) && status.rate && !status.rate.perBranch)return {fixedPlan:status.planName};
+    return {};
+  }
+  // At the exact renewal instant this branch belongs to the regular census. A trial offer
+  // already contains the first bill for both rosters, rounded by the billing engine.
+  if(offer.inBase===true || offer.kind==='AFTER_TRIAL')return {};
+  if(offer.inBase!==false || !minor(offer.amountMinor) || offer.cut!==upcomingCut(today))return {estimatePending:true};
+  const forecast=await accountOutlook(db,wallets,actor,company,today);
+  if(!forecast.available || forecast.revision!==reviewRevision || !Number.isSafeInteger(forecast.branches) ||
+     forecast.branches<1 || forecast.branches+1!==offer.branchesAfter)return {estimatePending:true};
+  const {walletMinor:beforeMinor}=outlookAmounts(forecast);
+  if(beforeMinor===null || !minor(beforeMinor+offer.amountMinor))return {estimatePending:true};
+  return {cut:forecast.cut,beforeMinor,afterMinor:beforeMinor+offer.amountMinor};
 }
 
 export function withPeriodBranches(contracts,outlook,today=localDay(),liveCount=null) {

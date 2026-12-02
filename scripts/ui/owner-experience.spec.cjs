@@ -21,7 +21,7 @@ async function run(){
    const req=route.request(),u=new URL(req.url());assert.equal(u.origin,'https://loyalty.test');
    if(u.pathname.startsWith('/api/')){
     const body=req.postDataJSON();calls.push({path:u.pathname,method:req.method(),query:Object.fromEntries(u.searchParams),body,key:req.headers()['idempotency-key']});
-    if(u.pathname.endsWith('/branch-directory'))return route.fulfill({json:{business:staff.business,items:[],total:0,offset:0,hasMore:false,from:'2026-10-12T05:00:00Z',asOf:'2026-11-10T18:00:00Z'}});
+    if(u.pathname.endsWith('/branch-directory'))return route.fulfill({json:{business:staff.business,branchOffer:null,items:[],total:0,offset:0,hasMore:false,from:'2026-10-12T05:00:00Z',asOf:'2026-11-10T18:00:00Z'}});
     if(u.pathname==='/api/staff/access')return route.fulfill({json:{canOperate:true}});
     if(u.pathname==='/api/staff/dashboard')return route.fulfill({json:staff});
     if(u.pathname.endsWith('/account'))return route.fulfill({json:account});

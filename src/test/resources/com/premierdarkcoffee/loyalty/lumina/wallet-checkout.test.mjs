@@ -178,6 +178,9 @@ test('renovación de paquete muestra Wallet y Contenido por separado y reconoce 
  db=w.db;const bundle=await plan(w,{name:'Wallet y Contenido',VIDEO:'2',price:'30',wallet_gift:'yes'});
  const first=await selection(w,[bundle]);assert.equal((await w.client.post(first.path+'/accept',first.data)).status,303);
  const amounts=async()=>{const page=await w.client.get('/plans/wallet');assert.equal(page.status,200);return page.body.match(/<div class="wallet-closing-amounts"[\s\S]*?<\/dl>/)[0];};
+ const branchPreview=await w.client.get('/management-api/api/staff/branch-directory?opening=1');
+ assert.equal(branchPreview.status,200,branchPreview.body);
+ assert.deepEqual(JSON.parse(branchPreview.body).opening,{fixedPlan:'Wallet y Contenido'});
  const verified=await amounts();
  assert.match(verified,/Saldo pendiente hoy en Wallet<\/dt><dd>[^<]*0,00/);
  assert.match(verified,/Estimación de Wallet para el 1 de febrero de 2027<\/dt><dd>[^<]*0,00/);

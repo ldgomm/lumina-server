@@ -777,34 +777,62 @@
         root.querySelector('[data-home-refresh]').onclick = () => A.home(root, opt);
         root.querySelectorAll('[data-destination]').forEach(b => b.onclick = () => A.navigate(opt, b.dataset.destination));
     };
-    function branchPricing(offer, currency) {
-        if (!offer) return '';
-        const amount = n => esc(money(n, currency));
-        const line = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
-        const scheduled = offer.kind === 'AFTER_TRIAL';
-        const cycle = offer.months === 12 ? 'año' : 'mes';
-        const locations = n => `${esc(n)} ${n === 1 ? 'sucursal' : 'sucursales'}`;
-        const renewal = offer.renewalMinor == null ? '' : line('Tarifa del negocio por ' + cycle, amount(offer.renewalMinor) + ' · ' + locations(offer.branchesAfter));
+    function branchPricing(offer, currency, opening = {}) {
+        const amount = value => Number.isSafeInteger(value) && value >= 0 ? esc(money(value, currency)) : 'Por confirmar';
+        if (!offer) {
+            if (opening.trialThrough) return '<section class="admin-impact" aria-label="Precio de Wallet"><h3>Tu prueba cubre esta sucursal</h3><p>Wallet cuesta ' + amount(0) + ' hasta el <strong>' + esc(date(opening.trialThrough)) + '</strong> para todos los locales de tu negocio.</p></section>';
+            if (opening.fixedPlan) return '<section class="admin-impact" aria-label="Precio de Wallet"><h3>Esta sucursal está incluida</h3><p>El precio de ' + esc(opening.fixedPlan) + ' es por negocio. Esta apertura mantiene el importe del período contratado.</p></section>';
+            return '<p>Crear este local conserva la suscripción que tenga tu negocio.</p>';
+        }
+        const line = (label, value) => '<div><dt>' + label + '</dt><dd>' + value + '</dd></div>';
+        const locations = count => esc(count) + (count === 1 ? ' sucursal' : ' sucursales');
+        const renewalLabel = offer.months === 12 ? 'Al renovar el plan anual' : 'Al renovar el plan mensual';
+        const renewal = offer.renewalMinor == null ? '' : line(renewalLabel, amount(offer.renewalMinor) + ' · ' + locations(offer.branchesAfter));
         const period = esc(date(offer.from)) + ' al ' + esc(date(offer.through));
-        const details = scheduled
-            ? line('Apertura hoy', amount(0)) +
-              line('Primer cobro con ' + locations(offer.branchesBefore), amount(offer.firstBeforeMinor)) +
-              line('Primer cobro con ' + locations(offer.branchesAfter), '<strong>' + amount(offer.firstAfterMinor) + '</strong>')
-            : line(offer.inBase ? 'Importe incluido en el período' : 'Cargo de la nueva sucursal', amount(offer.amountMinor));
-        const timing = scheduled
-            ? `El mes gratis termina el ${esc(date(offer.trialThrough))}. El primer cobro de ${esc(offer.planName)} cubre del ${period}.`
-            : `Corresponde del ${period}.`;
-        return `<section class="admin-impact" aria-label="Precio de Wallet"><strong>${scheduled ? 'Primer cobro de tu plan' : 'Precio de la nueva sucursal'}</strong>
-            <p>${timing}</p><dl class="admin-review">${details}${renewal}</dl>
-            <p>El cargo se registra el ${esc(date(offer.cut))}.${offer.due ? ' Puedes pagar hasta el ' + esc(date(offer.due)) + '.' : ''}</p></section>
-            <label class="check"><input type="checkbox" name="acceptBranch" required> Acepto el importe indicado para mi negocio.</label>`;
+        const deadline = offer.due || (/^\d{4}-\d{2}-01$/.test(offer.cut) ? offer.cut.slice(0, 8) + '15' : null);
+        const timing = '<p>El cargo se registra el ' + esc(date(offer.cut)) + (deadline ? '. Puedes pagar hasta el ' + esc(date(deadline)) : '') + '.</p>';
+        let title, explanation, facts;
+        if (offer.kind === 'AFTER_TRIAL') {
+            title = 'Primer cobro de tu plan';
+            explanation = 'El mes gratis termina el ' + esc(date(offer.trialThrough)) + ' para todas tus sucursales. El primer cobro de ' + esc(offer.planName) + ' cubre del ' + period + '.';
+            facts = line('Apertura hoy', amount(0)) +
+                line('Primer cobro con ' + locations(offer.branchesBefore), amount(offer.firstBeforeMinor)) +
+                line('Primer cobro con ' + locations(offer.branchesAfter), '<strong>' + amount(offer.firstAfterMinor) + '</strong>');
+        } else {
+            title = 'Precio de la nueva sucursal';
+            explanation = 'Tu negocio ya tiene un plan de Wallet. Este local se incluye del ' + period + '.';
+            facts = line(offer.inBase ? 'Importe incluido en el período' : 'Cargo de la nueva sucursal', amount(offer.amountMinor));
+            if (!offer.inBase && opening.cut === offer.cut && Number.isSafeInteger(opening.beforeMinor) && Number.isSafeInteger(opening.afterMinor)) {
+                facts += line('Corte estimado de Wallet con los locales actuales', amount(opening.beforeMinor)) +
+                    line('Corte estimado de Wallet al añadir esta sucursal', '<strong>' + amount(opening.afterMinor) + '</strong>');
+            } else if (opening.estimatePending) facts += line('Total estimado de Wallet en este corte', 'Por confirmar');
+        }
+        return '<section class="admin-impact" aria-label="Precio de Wallet"><h3>' + title + '</h3><p>' + explanation +
+            '</p><dl class="admin-review">' + facts + renewal + '</dl>' + timing + '</section>';
     }
-    A.branches = async (root, opt, input = null) => {
+    function branchCreated(saved, offer, currency, opening) {
+        let impact = '';
+        const trialEnd = offer?.trialThrough || opening?.trialThrough;
+        if (trialEnd) impact = 'El negocio sigue en prueba hasta el ' + esc(date(trialEnd)) + '.';
+        else if (opening?.fixedPlan) impact = 'Esta sucursal está incluida en ' + esc(opening.fixedPlan) + '.';
+        else if (offer && Number.isSafeInteger(offer.amountMinor)) {
+            const cost = esc(money(offer.amountMinor, currency));
+            impact = offer.inBase ? 'El importe de ' + cost + ' ya está incluido en el período.' : 'El cargo por este local es de ' + cost + ' y se registrará el ' + esc(date(offer.cut)) + '.';
+        }
+        return '<section class="panel admin-impact" data-branch-created role="status" tabindex="-1"><h3>Sucursal creada</h3><p><strong>' +
+            esc(saved.name) + '</strong> · ' + esc(saved.code) + '</p>' + (impact ? '<p>' + impact + '</p>' : '') + '</section>';
+    }
+    A.branches = async (root, opt, input = null, receipt = '') => {
         const f = { q: '', offset: 0, ...(input || A.takeIntent('branches', opt.path)) }, valid = guard(root, 'branches');
         root.innerHTML = '<section class="panel" role="status">Cargando sucursales y su actividad…</section>'; let d;
-        try { d = await api(opt.path + '/branch-directory?' + new URLSearchParams(f)); } catch (e) { if (valid()) failure(root, e, () => A.branches(root, opt, f)); return; } if (!valid()) return;
-        root.innerHTML = `<section class="panel admin-directory-heading"><div><span class="eyebrow">RED DE SUCURSALES</span><h2>Cada local, conectado.</h2><p>Una tarjeta por negocio. Cada sucursal conserva su equipo y sus operaciones.</p></div><button type="button" id="addManagedBranch">Añadir sucursal</button></section><section class="panel"><form id="branchDirectorySearch" class="admin-search"><label>Buscar por nombre o código<input type="search" name="q" maxlength="100" value="${esc(f.q)}" placeholder="Centro, Norte, P01…"></label><button type="submit">Buscar</button><button type="button" class="quiet" data-branch-reset>Limpiar</button></form><p class="small">${d.total} sucursales con esta búsqueda. Actividad de los últimos 30 días, incluye hoy: ${esc(date(d.from,d.business.timezone))} — ${esc(date(d.asOf,d.business.timezone))}.</p></section><div class="admin-branch-grid">${d.items.map(b=>`<article class="admin-branch"><div class="admin-branch-head"><span class="admin-destination-icon">${icon('business')}</span><div><span class="eyebrow">${esc(b.code)}</span><h3>${esc(b.name)}</h3></div><button type="button" class="quiet" data-branch-edit="${esc(b.id)}">Editar</button></div><p class="admin-branch-team ${b.cashiers?'':'empty'}">${b.cashiers ? b.cashiers+(b.cashiers===1?' cajero activo asignado':' cajeros activos asignados') : 'Sin cajero asignado · los dueños pueden operar'}</p><dl class="admin-branch-metrics"><div><dt>Compras</dt><dd>${b.purchases}</dd></div><div><dt>Total pagado</dt><dd>${esc(money(b.paidMinor,d.business.currency))}</dd></div><div><dt>Premios</dt><dd>${b.rewards}</dd></div></dl><div class="admin-branch-actions"><button type="button" data-branch-team="${esc(b.id)}">Ver equipo</button><button type="button" class="quiet" data-branch-report="${esc(b.id)}">Ver operación →</button></div><small>Nombre y código actuales. Los registros mantienen la identidad de esta sucursal.</small></article>`).join('') || '<section class="panel admin-empty"><h3>No encontramos sucursales.</h3><p>Prueba otro nombre o añade el primer local del negocio.</p></section>'}</div><div class="commercial-pager"><button type="button" class="quiet" data-branch-prev ${f.offset===0?'disabled':''}>Anterior</button><span>${d.total ? f.offset+1+'–'+Math.min(f.offset+d.items.length,d.total) : '0'} de ${d.total}</span><button type="button" class="quiet" data-branch-next ${d.hasMore?'':'disabled'}>Siguiente</button></div>`;
+        try { d = await api(opt.path + '/branch-directory?' + new URLSearchParams(f)); } catch (e) {
+            if (valid()) { failure(root, e, () => A.branches(root, opt, f, receipt)); if (receipt) root.insertAdjacentHTML('afterbegin', receipt); }
+            return;
+        }
+        if (!valid()) return;
+        root.innerHTML = `${receipt}<section class="panel admin-directory-heading"><div><h2>Tus sucursales</h2><p>Los clientes pueden usar la tarjeta del negocio en todos sus locales.</p></div><button type="button" id="addManagedBranch">Añadir sucursal</button></section><section class="panel"><form id="branchDirectorySearch" class="admin-search"><label>Buscar por nombre o código<input type="search" name="q" maxlength="100" value="${esc(f.q)}" placeholder="Centro, Norte, P01…"></label><button type="submit">Buscar</button><button type="button" class="quiet" data-branch-reset>Limpiar</button></form><p class="small">${d.total} sucursales con esta búsqueda. Actividad de los últimos 30 días, incluye hoy: ${esc(date(d.from,d.business.timezone))} — ${esc(date(d.asOf,d.business.timezone))}.</p></section><div class="admin-branch-grid">${d.items.map(b=>`<article class="admin-branch"><div class="admin-branch-head"><span class="admin-destination-icon">${icon('business')}</span><div><span class="eyebrow">${esc(b.code)}</span><h3>${esc(b.name)}</h3></div><button type="button" class="quiet" data-branch-edit="${esc(b.id)}">Editar</button></div><p class="admin-branch-team ${b.cashiers?'':'empty'}">${b.cashiers ? b.cashiers+(b.cashiers===1?' cajero activo asignado':' cajeros activos asignados') : 'Sin cajero asignado · los dueños pueden operar'}</p><dl class="admin-branch-metrics"><div><dt>Compras</dt><dd>${b.purchases}</dd></div><div><dt>Total pagado</dt><dd>${esc(money(b.paidMinor,d.business.currency))}</dd></div><div><dt>Premios</dt><dd>${b.rewards}</dd></div></dl><div class="admin-branch-actions"><button type="button" data-branch-team="${esc(b.id)}">Ver equipo</button><button type="button" class="quiet" data-branch-report="${esc(b.id)}">Ver operación →</button></div><small>Nombre y código actuales. Los registros mantienen la identidad de esta sucursal.</small></article>`).join('') || '<section class="panel admin-empty"><h3>No encontramos sucursales.</h3><p>Prueba otro nombre o añade el primer local del negocio.</p></section>'}</div><div class="commercial-pager"><button type="button" class="quiet" data-branch-prev ${f.offset===0?'disabled':''}>Anterior</button><span>${d.total ? f.offset+1+'–'+Math.min(f.offset+d.items.length,d.total) : '0'} de ${d.total}</span><button type="button" class="quiet" data-branch-next ${d.hasMore?'':'disabled'}>Siguiente</button></div>`;
         A.bar(root,opt,'branches');
+        if (receipt) root.querySelector('[data-branch-created]').focus();
         let searchTimer, searchId = 0;
         const search = root.querySelector('[name=q]');
         const load = () => { clearTimeout(searchTimer); A.branches(root, opt, { q: search.value.trim(), offset: 0 }); };
@@ -816,62 +844,68 @@
         root.querySelectorAll('[data-branch-team]').forEach(b=>b.onclick=()=>A.navigate(opt,'team',{branch:b.dataset.branchTeam}));
         root.querySelectorAll('[data-branch-report]').forEach(b=>b.onclick=()=>A.navigate(opt,'operations',{branchId:b.dataset.branchReport,days:30}));
         const edit = b => {
-            let offer = b ? null : d.branchOffer;
-            let refreshNeeded = false;
+            let offer = null, opening = {}, priceReady = Boolean(b);
+            const currentDialog = () => valid() && dialog.isConnected;
             const inputs = field('name','Nombre visible del local','text',b?.name||'','required minlength="2" maxlength="120"') +
                 field('code','Código interno del local','text',b?.code||'','required maxlength="40"');
             const details = b
                 ? field('reason','Motivo de la corrección','text','','required minlength="5" maxlength="500"') +
                   '<p>La sucursal conserva sus clientes, personal e historial.</p>'
-                : `<p>Los clientes podrán usar su tarjeta actual en este local.</p><div data-branch-pricing>${branchPricing(offer,d.business.currency)}</div>`;
-            const dlog = modal(b ? 'Editar ' + b.name : 'Añadir sucursal', inputs + details + '<div data-branch-conflict role="status"></div>', valid, async (v, formNode, dialog) => {
+                : '<div data-branch-pricing></div><div data-branch-accept hidden><label class="check"><input type="checkbox" name="acceptBranch"> Acepto el importe indicado para mi negocio.</label></div>';
+            const dialog = modal(b ? 'Editar ' + b.name : 'Añadir sucursal', inputs + details + '<div data-branch-conflict role="status"></div>', valid, async (v, formNode) => {
                 const body = {name:v.name.trim(),code:v.code.trim()};
                 if (offer && v.acceptBranch) body.acceptedBranchQuote = offer.hash;
                 if (b) Object.assign(body,{expectedVersion:b.version,reason:v.reason.trim()});
                 try {
                     const saved = await api(opt.path+'/branch-directory'+(b?'/'+encodeURIComponent(b.id):''),body,b?'PUT':'POST',operationKey(formNode,body));
-                    if (!valid()) { dialog.close(); return; }
+                    if (!currentDialog()) return;
                     if (opt.path==='/api/staff' && state.data?.branches) {
                         const old=state.data.branches.find(x=>x.id===saved.id);
                         if(old) Object.assign(old,saved); else state.data.branches.push(saved);
                     }
-                    A.clearDraft(formNode); dialog.close(); await A.branches(root,opt,f);
-                    notice('Sucursal guardada. La tarjeta y el historial se conservan.');
+                    A.clearDraft(formNode); dialog.close();
+                    if (b) { await A.branches(root,opt,f); notice('Cambios de la sucursal guardados.'); }
+                    else await A.branches(root,opt,{q:saved.code,offset:0},branchCreated(saved,offer,d.business.currency,opening));
                 } catch(e) {
-                    if (!valid() || !dialog.isConnected) return;
-                    const box = dialog.querySelector('[data-branch-conflict]');
-                    if (!b && e.code === 'BRANCH_QUOTE_CHANGED') {
-                        refreshNeeded = true;
-                        offer = null;
-                        const pricing = dialog.querySelector('[data-branch-pricing]');
-                        pricing.replaceChildren();
-                        const refresh = async () => {
-                            box.textContent = 'Consultando el precio actual…';
-                            try {
-                                const directory = await api(opt.path + '/branch-directory');
-                                if (!valid() || !dialog.isConnected) return;
-                                offer = d.branchOffer = directory.branchOffer;
-                                pricing.innerHTML = branchPricing(offer,directory.business.currency);
-                                refreshNeeded = false;
-                                box.textContent = offer ? 'El precio cambió. Revisa los nuevos importes antes de crear la sucursal.' : 'El precio cambió. Esta apertura ya no requiere aceptar un cargo adicional.';
-                                formNode.dispatchEvent(new Event('change',{bubbles:true}));
-                            } catch {
-                                if (!valid() || !dialog.isConnected) return;
-                                box.innerHTML = '<p>Tus datos siguen aquí. Falta consultar el precio actual.</p><button type="button" class="quiet">Reintentar consulta</button>';
-                                box.querySelector('button').onclick = refresh;
-                            }
-                        };
-                        await refresh();
-                        return;
-                    }
-                    if (b && e.code==='BRANCH_CHANGED') {
-                        box.innerHTML='<p>La sucursal cambió mientras la editabas. Recarga su ficha para revisar la versión actual.</p><button type="button" class="quiet" data-branch-reload>Recargar lista para revisar</button>';
-                        box.querySelector('button').onclick=()=>window.loyaltyAdminLeave(()=>{dialog.close();A.branches(root,opt,f);});
+                    if (!currentDialog()) return;
+                    if (!b && e.code === 'BRANCH_QUOTE_CHANGED') { await loadPrice(true); return; }
+                    if (b && e.code === 'BRANCH_CHANGED') {
+                        status.innerHTML='<p>La sucursal cambió mientras la editabas. Recarga su ficha para revisar la versión actual.</p><button type="button" class="quiet" data-branch-reload>Recargar lista para revisar</button>';
+                        status.querySelector('button').onclick=()=>window.loyaltyAdminLeave(()=>{dialog.close();A.branches(root,opt,f);});
                     }
                     throw e;
                 }
-            }, b ? 'Guardar cambios' : 'Crear sucursal', () => !refreshNeeded);
-            A.track(dlog.querySelector('form'),()=>valid()&&dlog.isConnected);
+            }, b ? 'Guardar cambios' : 'Crear sucursal', () => priceReady);
+            const formNode = dialog.querySelector('form'), status = dialog.querySelector('[data-branch-conflict]');
+            A.track(formNode,currentDialog);
+            async function loadPrice(changed) {
+                const pricing = dialog.querySelector('[data-branch-pricing]');
+                const consent = formNode.elements.acceptBranch, accept = dialog.querySelector('[data-branch-accept]');
+                priceReady = false; offer = null;
+                consent.checked = false; consent.required = false; accept.hidden = true;
+                pricing.replaceChildren(); status.textContent = 'Consultando el precio de esta sucursal…';
+                formNode.dispatchEvent(new Event('change',{bubbles:true}));
+                try {
+                    const directory = await api(opt.path + '/branch-directory?opening=1');
+                    if (!currentDialog()) return;
+                    if (!Object.hasOwn(directory,'branchOffer') || (directory.branchOffer !== null && !directory.branchOffer?.hash)) throw Error('Precio por confirmar.');
+                    offer = directory.branchOffer;
+                    opening = directory.opening || {};
+                    pricing.innerHTML = branchPricing(offer,directory.business.currency,opening);
+                    if (offer && opt.path.startsWith('/api/platform/')) {
+                        status.textContent = 'El dueño debe revisar y confirmar este importe desde la cuenta de su negocio.';
+                        return;
+                    }
+                    consent.required = Boolean(offer); accept.hidden = !offer; priceReady = true;
+                    status.textContent = changed ? (offer ? 'El precio cambió. Revisa los nuevos importes antes de crear la sucursal.' : 'El precio cambió. Esta apertura ya no requiere aceptar un cargo adicional.') : '';
+                } catch {
+                    if (!currentDialog()) return;
+                    status.innerHTML = '<p>Tus datos siguen aquí. Falta consultar el precio actual.</p><button type="button" class="quiet">Reintentar consulta</button>';
+                    status.querySelector('button').onclick = () => loadPrice(changed);
+                }
+                formNode.dispatchEvent(new Event('change',{bubbles:true}));
+            }
+            if (!b) loadPrice(false);
         };
         root.querySelector('#addManagedBranch').onclick=()=>edit(null);root.querySelectorAll('[data-branch-edit]').forEach(b=>b.onclick=()=>edit(d.items.find(x=>x.id===b.dataset.branchEdit)));
     };
