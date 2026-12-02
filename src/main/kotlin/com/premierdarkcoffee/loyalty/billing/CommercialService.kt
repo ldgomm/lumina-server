@@ -98,7 +98,7 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
         val choice=trial?.first
         val trialEnd=trial?.second ?: WALLET_PROMOTION_END
         val withinTrial=date<trialEnd
-        val prepaidAfterConsent = linked && date>=WALLET_PROMOTION_END && c.one("""SELECT EXISTS(
+        val prepaidAfterConsent = linked && !withinTrial && date>=WALLET_PROMOTION_END && c.one("""SELECT EXISTS(
             SELECT 1 FROM wallet_catalog_schedules old WHERE old.tenant_id=? AND NOT old.replaces_legacy
             AND old.starts_on<=? AND old.ends_before>? AND EXISTS(
                 SELECT 1 FROM wallet_catalog_schedules chosen WHERE chosen.tenant_id=old.tenant_id AND chosen.consent_on<=?

@@ -46,7 +46,7 @@ export function coverageFor(db,company,today=localDay()) {
     FROM wallet_schedule_offers s JOIN plans p ON p.id=s.plan_id LEFT JOIN plan_billing b ON b.plan_id=p.id
     WHERE s.company_id=? AND (s.ends_before IS NULL OR (s.ends_before>s.starts_on AND s.ends_before>?))`,company,today);
   const current=[...records,...schedules.map(s=>({...s,schedule:true}))].map(r=>({...r,end:r.end||openEnd,items:items(r.plan_id)}));
-  const pending=db.all(`SELECT o.id AS order_id,o.company_id,o.start_when,o.wallet_not_before,l.*,coalesce(b.months,1) months,
+  const pending=db.all(`SELECT o.id AS order_id,o.company_id,o.start_when,o.wallet_not_before,o.after_trial,l.*,coalesce(b.months,1) months,
     s.plan_id AS campaign FROM package_orders o JOIN package_order_lines l ON l.order_id=o.id LEFT JOIN plan_billing b ON b.plan_id=l.plan_id
     LEFT JOIN seasonal_offers s ON s.plan_id=l.plan_id WHERE o.company_id=? AND o.trial_archive=0 AND o.status IN ('REQUESTED','QUOTED','ACCEPTED')`,company);
   for(const r of pending){
@@ -61,7 +61,7 @@ export function coverageFor(db,company,today=localDay()) {
 export function selectionConflict(db,order,lines,records=coverageFor(db,order.company_id),today=localDay()) {
   const occupied=records.filter(r=>!order.id || r.order_id!==order.id);
   for(const line of lines){
-    if(inTrial(db,order.company_id,today)&&walletOnly(line))return trialMessage;
+    if(!order.after_trial&&inTrial(db,order.company_id,today)&&walletOnly(line))return trialMessage;
     const wanted=services(line);
     if(!wanted.size)continue;
     if(wanted.has('WALLET') && line.units>1)return 'Wallet se contrata una sola vez por negocio. Elige una unidad.';
@@ -86,13 +86,13 @@ export function checkSelection(db,order,lines) {
   const message=selectionConflict(db,order,lines);
   requireThat(!message,message,409);
 }
-export function withEligibility(db,company,plans,native=null) {
+export function withEligibility(db,company,plans,native=null,{afterTrial=false}={}) {
   const records=coverageFor(db,company);
   return plans.map(p=>{
-    const line={...p,plan_id:p.id,units:1},base={company_id:company};
+    const line={...p,plan_id:p.id,units:1},base={company_id:company,after_trial:afterTrial};
     const legacy=legacySelection(native,p);
     const now=legacy.now||selectionConflict(db,{...base,start_when:'TODAY'},[line],records);
-    const next=legacy.next||selectionConflict(db,{...base,start_when:'NEXT_MONTH',wallet_not_before:legacy.until},[line],records);
+    const next=afterTrial?now:legacy.next||selectionConflict(db,{...base,start_when:'NEXT_MONTH',wallet_not_before:legacy.until},[line],records);
     return {...p,blockedNow:now,blockedNext:next};
   });
 }

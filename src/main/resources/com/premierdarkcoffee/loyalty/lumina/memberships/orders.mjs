@@ -5,10 +5,10 @@ import { requireAgency, requireOwner } from '../access/accounts.mjs';
 import { dateOnly, event, integer, isId, localDay, salePrice, priceFromInput, now, requireThat, text, uuid } from '../shared/domain.mjs';
 import { nextCut, addSchedule, applyDueServices, coveredThrough, periodEnd, queueServices, selectionStart, walletLine } from './calendar.mjs';
 import { checkSelection } from './coverage.mjs';
-import { dirtyCalendar, inTrial, standardFor, standardIds, trialMessage } from './trial.mjs';
+import { afterTrialStart, dirtyCalendar, inTrial, standardFor, standardIds, trialMessage } from './trial.mjs';
 import { getPlan, purchasePlan } from './billing.mjs';
 
-export const walletCalendarTerms='El primer mes de Wallet es gratuito desde la primera activación del negocio. Al terminar, el dueño puede confirmar un plan mensual o anual. El cargo mensual se registra el día 1 por el mes terminado. Si empiezas a mitad de mes, pagas los días usados. La tarifa anual se registra una vez, al cierre de su primer mes completo. En planes por sucursal, antes de añadir un local el dueño acepta el importe proporcional desde su apertura hasta el fin del período. Se registra el día 1 del mes siguiente. Puedes pagar hasta el día 15 inclusive. Desde el 16, un saldo vencido de Wallet pausa el servicio y las tarjetas hasta registrar el pago.';
+export const walletCalendarTerms='El primer mes de Wallet es gratuito desde la primera activación del negocio. El dueño puede confirmar un plan mensual o anual durante la prueba. El plan empieza al día siguiente del último día gratis. El cargo mensual se registra el día 1 por el mes terminado. Si empiezas a mitad de mes, pagas los días usados. La tarifa anual se registra una vez, al cierre de su primer mes completo. En planes por sucursal, antes de añadir un local el dueño acepta el importe proporcional desde su apertura hasta el fin del período. Se registra el día 1 del mes siguiente. Puedes pagar hasta el día 15 inclusive. Desde el 16, un saldo vencido de Wallet pausa el servicio y las tarjetas hasta registrar el pago.';
 const commercial = (actor,company) => {
   requireThat(actor.kind==='AGENCY'||actor.kind==='OWNER'&&actor.company_id===company.id,'Tu acceso no incluye contrataciones.',403);
 };
@@ -56,7 +56,8 @@ function renewable(db,company,id) {
 export function submitOrder(db,actor,company,data,walletNotBefore=null) {
   requireOwner(actor);commercial(actor,company);
   requireThat(isId(data.key),'Vuelve a abrir el catálogo antes de enviar.',400);
-  const startWhen=data.start_when||'TODAY';
+  const afterTrial=data.start_when==='AFTER_TRIAL';
+  const startWhen=afterTrial?'TODAY':data.start_when||'TODAY';
   requireThat(['TODAY','NEXT_MONTH'].includes(startWhen),'Elige cuándo deben empezar los servicios.');
   const notes=text(data.notes||'','indicaciones',0,2000);
   return db.transaction(()=>{
@@ -76,7 +77,7 @@ export function submitOrder(db,actor,company,data,walletNotBefore=null) {
       };
       const same=data.renewal?saved.lines.length===1 && saved.lines[0].renewal_of===data.renewal:
         requested.length===saved.lines.length && requested.every(sameOffer);
-      requireThat(same && saved.start_when===startWhen,'Esta selección ya se envió con otros servicios o fechas. Abre el catálogo para iniciar una nueva.',409);
+      requireThat(same && saved.start_when===startWhen && Boolean(saved.after_trial)===afterTrial,'Esta selección ya se envió con otros servicios o fechas. Abre el catálogo para iniciar una nueva.',409);
       return saved.id;
     }
     const phone=requestPhone(data,company);
@@ -100,16 +101,21 @@ export function submitOrder(db,actor,company,data,walletNotBefore=null) {
       }
     }
     requireThat(selections.length>0&&selections.length<=30,'Selecciona entre 1 y 30 ofertas. Puedes combinarlas libremente.');
+    if(afterTrial){
+      requireThat(inTrial(db,company.id),'La prueba ya terminó. Revisa los planes disponibles para empezar hoy.',409);
+      requireThat(!data.renewal && selections.length===1 && selections[0].units===1 && selections[0].plan.term==='MONTHLY' && walletLine(selections[0].plan),
+        'Elige un paquete mensual o anual que incluya Wallet para después de tu prueba.',409);
+    }
     const id=uuid();
-    db.run(`INSERT INTO package_orders(id,company_id,submitted_by,submission_key,status,notes,created_at,contact_phone,start_when,wallet_not_before)
-      VALUES(?,?,?,?,'REQUESTED',?,?,?,?,?)`,id,company.id,actor.id,data.key,notes,now(),phone,startWhen,walletNotBefore);
+    db.run(`INSERT INTO package_orders(id,company_id,submitted_by,submission_key,status,notes,created_at,contact_phone,start_when,wallet_not_before,after_trial)
+      VALUES(?,?,?,?,'REQUESTED',?,?,?,?,?,?)`,id,company.id,actor.id,data.key,notes,now(),phone,startWhen,walletNotBefore,Number(afterTrial));
     const storedPlans=new Set();
     for(const {plan:source,units,previous,regularRenewal} of selections) {
-      const plan=purchasePlan(db,source,company.id);
+      const plan=purchasePlan(db,source,company.id,afterTrial);
       requireThat(!storedPlans.has(plan.id),'La selección incluye la misma modalidad de Wallet más de una vez.',409);
       storedPlans.add(plan.id);
       const baseline=previous&&!regularRenewal&&source.id===plan.id?salePrice(previous.agreed_minor/previous.units):plan.price_minor;
-      const requestedDay=startWhen==='NEXT_MONTH'?nextCut(localDay()):localDay();
+      const requestedDay=afterTrial?afterTrialStart(db,company.id):startWhen==='NEXT_MONTH'?nextCut(localDay()):localDay();
       const price=decemberPackagePrice(plan,requestedDay)??baseline;
       requireThat(price===null||Number.isSafeInteger(price),'Revisa el precio unitario del acuerdo.');
       db.run(`INSERT INTO package_order_lines(id,company_id,order_id,plan_id,name,term,wallet,units,items_json,catalog_minor,unit_minor,renewal_of,quoted_other_minor,source_plan_id)
@@ -123,7 +129,7 @@ export function submitOrder(db,actor,company,data,walletNotBefore=null) {
 }
 const checkVersion = (db,order,data) => {
   requireThat(!order.trial_archive,'Esta solicitud pertenece al historial de la prueba gratuita.',409);
-  if(inTrial(db,order.company_id) && order.lines.some(walletLine))requireThat(false,trialMessage,409);
+  if(!order.after_trial && inTrial(db,order.company_id) && order.lines.some(walletLine))requireThat(false,trialMessage,409);
   return requireThat(order.revision===integer(data.revision,'versión',{min:1}),
   'La propuesta cambió. Revisa la versión actual antes de continuar.',409);
 };
@@ -137,8 +143,9 @@ export function offerOrder(db,actor,company,id,data) {
     const lines=order.lines.map(line=>{
       requireThat(!line.campaign,'Esta oferta ya está retirada. Elige un servicio del catálogo.',409);
       const previous=line.renewal_of?renewable(db,company,line.renewal_of):null;
-      const starts=previous?.ends_before||dateOnly(data['start_'+line.id],'fecha de inicio');
+      const starts=order.after_trial?selectionStart(db,order,line):previous?.ends_before||dateOnly(data['start_'+line.id],'fecha de inicio');
       requireThat(starts>=localDay() && (order.start_when!=='NEXT_MONTH'||starts>=selectionStart(db,order,line)),'Revisa la fecha de inicio solicitada por el negocio.');
+      if(order.after_trial && data['start_'+line.id])requireThat(data['start_'+line.id]===starts,'El inicio se calcula a partir de la fecha de tu prueba.',409);
       const end=line.term==='MONTHLY'?(walletLine(line)?periodEnd(starts,line.months):monthlyEnd(starts,previous?.renewal_anchor||previous?.starts_on||starts,line.months)):
         afterDay(dateOnly(data['end_'+line.id],'último día del trabajo puntual'));
       requireThat(end>starts,'El último día debe ser igual o posterior al inicio.');

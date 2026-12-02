@@ -10,7 +10,7 @@ export const lastTrialDay=end=>new Date(Date.parse(end)-86400000).toISOString().
 export const trialDate=day=>new Intl.DateTimeFormat('es-EC',{dateStyle:'long',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
 export const walletLine=line=>['INCLUDED','GIFT'].includes(line.wallet)||line.items.some(i=>i.service==='WALLET');
 export const walletOnly=line=>walletLine(line)&&line.items.every(i=>i.service==='WALLET');
-export const trialMessage='Tu primer mes de Wallet es gratis. Al terminar, puedes elegir un plan mensual o anual.';
+export const trialMessage='Tu primer mes de Wallet es gratis. Puedes confirmar un plan para que empiece al día siguiente de la prueba.';
 export const standardIds=['b32a3473-4d70-45ee-9937-9d702510a001','b32a3473-4d70-45ee-9937-9d702510a012'];
 export const standards=standardIds.map((id,i)=>({id,name:i?'Wallet anual':'Wallet mensual',term:'MONTHLY',months:i?12:1,price_minor:i?5000:500,
   wallet:'INCLUDED',description:'Tarjetas, puntos y premios para tus clientes.',published:1,items:[{service:'WALLET',quantity:1}],other_minor:null}));
@@ -27,15 +27,21 @@ export function trialOffer(plan,free){
 export function trialChoice(db,company,day=localDay()){
   const choice=db.get('SELECT * FROM wallet_choices WHERE company_id=?',company);
   const period=db.get('SELECT started_on,ends_before FROM wallet_trials WHERE company_id=?',company);
-  const priorPaid=Boolean(choice?.legacy_until || db.get(`SELECT 1 FROM wallet_schedules WHERE company_id=? AND consent_on IS NOT NULL
+  const priorPaid=Boolean(choice?.legacy_until || db.get(`SELECT 1 FROM wallet_schedules s WHERE s.company_id=? AND s.consent_on IS NOT NULL
+    AND ((s.starts_on<=? AND (s.ends_before IS NULL OR s.starts_on<s.ends_before)) OR NOT EXISTS(
+      SELECT 1 FROM contracts c JOIN package_order_lines l ON l.id=c.order_line_id JOIN package_orders o ON o.id=l.order_id WHERE c.id=s.id AND o.after_trial=1))
     UNION ALL SELECT 1 FROM package_orders o JOIN package_order_lines l ON l.order_id=o.id
-    WHERE o.company_id=? AND l.wallet<>'NONE' AND (o.rolling_wallet=1 OR date(o.accepted_at,'-5 hours')>=?) LIMIT 1`,company,company,paidFrom));
+    WHERE o.company_id=? AND o.after_trial=0 AND l.wallet<>'NONE' AND (o.rolling_wallet=1 OR date(o.accepted_at,'-5 hours')>=?) LIMIT 1`,company,day,company,paidFrom));
   const active=choice?Boolean(choice.trial_active):Boolean(db.get("SELECT 1 FROM company_services WHERE company_id=? AND service='WALLET' AND status='ACTIVE'",company));
   // A pre-upgrade activation is evidence of use even if no trial-choice row was saved.
   const endsBefore=period?.ends_before??(active || choice?.declined?paidFrom:null);
   const available=!priorPaid && (!endsBefore || day<endsBefore);
-  return {enabled:available&&active,available,used:!!endsBefore,participated:active||Boolean(choice?.trial_active)||Boolean(period),declined:Boolean(choice?.declined),
+  return {enabled:available&&active,active,available,used:!!endsBefore,participated:active||Boolean(choice?.trial_active)||Boolean(period),declined:Boolean(choice?.declined),
     startedOn:period?.started_on??null,endsBefore,lastDay:endsBefore?lastTrialDay(endsBefore):null};
+}
+export function afterTrialStart(db,company,day=localDay()){
+  const {endsBefore}=trialChoice(db,company,day);
+  return endsBefore ? (endsBefore>day?endsBefore:day) : trialEnd(day);
 }
 export const inTrial=(db,company,day)=>Boolean(company && trialChoice(db,company,day).available);
 export function setChoice(db,actor,action){
@@ -44,8 +50,11 @@ export function setChoice(db,actor,action){
   db.transaction(()=>{
     const day=localDay(),before=trialChoice(db,company,day),trial=before.available;
     requireThat(trial?['start','stop'].includes(action):action==='later',trial?trialMessage:'La prueba gratuita terminó. Elige mensual o anual para activar Wallet.',409);
+    if(trial && !before.startedOn && (enable || before.endsBefore)){
+      const first=before.endsBefore && db.get("SELECT date(activated_at,'-5 hours') AS day FROM company_services WHERE company_id=? AND service='WALLET'",company)?.day;
+      db.run('INSERT INTO wallet_trials(company_id,started_on,ends_before) VALUES(?,?,?)',company,first&&first<=day?first:day,before.endsBefore||trialEnd(day));
+    }
     if(trial?before.enabled===enable:before.declined)return;
-    if(enable)db.run('INSERT INTO wallet_trials(company_id,started_on,ends_before) VALUES(?,?,?) ON CONFLICT(company_id) DO NOTHING',company,day,before.endsBefore||trialEnd(day));
     db.run('INSERT INTO wallet_choices(company_id,trial_active,declined) VALUES(?,?,?) ON CONFLICT(company_id) DO UPDATE SET trial_active=excluded.trial_active,declined=excluded.declined',
       company,Number(trial?enable:before.used),Number(!trial));
     if(trial){

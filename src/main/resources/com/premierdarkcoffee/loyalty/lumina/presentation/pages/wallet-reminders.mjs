@@ -20,9 +20,9 @@ export function walletHomeEntry(db, company, day = localDay()) {
   const choice = trialChoice(db, company.id, day);
   if (choice.available) return {trial:choice.enabled, counterAvailable:choice.enabled, trialEnding:choice.enabled && trialEnding(day,choice.endsBefore), lastDay:choice.lastDay};
   const chosePlan = db.get(`SELECT 1 FROM wallet_choices WHERE company_id=? AND legacy_until IS NOT NULL
-    UNION ALL SELECT 1 FROM wallet_schedules WHERE company_id=? AND consent_on IS NOT NULL
+    UNION ALL SELECT 1 FROM wallet_schedules WHERE company_id=? AND consent_on IS NOT NULL AND (ends_before IS NULL OR starts_on<ends_before)
     UNION ALL SELECT 1 FROM package_orders o JOIN package_order_lines l ON l.order_id=o.id
-    WHERE o.company_id=? AND (o.rolling_wallet=1 OR date(o.accepted_at,'-5 hours')>=?) AND l.wallet<>'NONE' LIMIT 1`,
+    WHERE o.company_id=? AND o.after_trial=0 AND (o.rolling_wallet=1 OR date(o.accepted_at,'-5 hours')>=?) AND l.wallet<>'NONE' LIMIT 1`,
     company.id, company.id, company.id, paidFrom);
   return {choosePlan:choice.participated && !choice.declined && !chosePlan, counterAvailable:paidWallet(db,company.id,day),
     checkPayment:Boolean(company.loyalty_tenant && chosePlan)};
@@ -50,9 +50,9 @@ export function walletPaymentReminder(account) {
   return {type,title,description:detail.trim(),href:'/billing?view=charges#pago-wallet',action:'Revisar pago'};
 }
 
-export function walletTrialReminder(trial, day=localDay()) {
+export function walletTrialReminder(trial, day=localDay(), scheduledName=null) {
   const title=trial?.enabled && trialDeadline(day,trial);
   if (!title) return null;
   return {type:'trial', title,
-    description:'Al terminar puedes elegir un plan mensual o anual. Hoy sigues usando Wallet gratis.'};
+    description:scheduledName?'Tu plan '+scheduledName+' empieza automáticamente después de la prueba.':'Puedes elegir un plan mensual o anual desde hoy. Wallet sigue gratis hasta el último día de la prueba.'};
 }

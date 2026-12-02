@@ -41,7 +41,7 @@ export function walletCollections(actor, company, account, error, values, option
   } else if (!cut) {
     const state = account.access?.walletSubscriptionState;
     let next = 'Puedes consultar los pagos anteriores en el historial.';
-    if (state === 'TRIAL') next = 'El primer mes es gratis. Al terminar, el dueño elige si quiere continuar.';
+    if (state === 'TRIAL') next = account.nextWalletChargeOn?'La prueba sigue siendo gratuita. El primer cargo previsto es el '+billingDate(account.nextWalletChargeOn)+'.':'La prueba es gratuita. El dueño puede confirmar un plan para después.';
     else if (state === 'OVERDUE') next = 'Revisa el estado del negocio y su cuenta general antes de solicitar un pago.';
     else if (account.nextWalletChargeOn && state !== 'LEGACY') next = 'El próximo cargo de Wallet se registrará el '+billingDate(account.nextWalletChargeOn)+'.';
     else if (state === 'INACTIVE') next = 'El dueño puede elegir su plan desde Mi suscripción cuando quiera volver.';

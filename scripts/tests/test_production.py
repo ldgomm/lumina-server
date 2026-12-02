@@ -62,6 +62,8 @@ class ProductionTests(unittest.TestCase):
             with sqlite3.connect(path) as db:
                 self.assertIn('quoted_other_minor',[row[1] for row in db.execute('PRAGMA table_info(package_order_lines)')])
                 self.assertIn('source_plan_id',[row[1] for row in db.execute('PRAGMA table_info(package_order_lines)')])
+                self.assertIn('after_trial',[row[1] for row in db.execute('PRAGMA table_info(package_orders)')])
+                self.assertIn('lumina/infrastructure/extensions/wallet-after-trial.sql',p.MEMBERSHIP_SQL)
                 published='lumina/infrastructure/extensions/wallet-published-offers.sql'
                 self.assertIn(published,p.MEMBERSHIP_SQL)
                 self.assertEqual(db.execute("SELECT checksum FROM lumina_extensions WHERE name='wallet-published-offers'").fetchone(),(p.file_digest(p.SQL_ROOT/published),))

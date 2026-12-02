@@ -47,9 +47,11 @@ try {
   const facts=checkout.querySelector('.wallet-facts');
   assert.ok(facts.textContent.includes(lastDay));
   const comparison=checkout.querySelector('[aria-labelledby="after-trial"]');
-  assert.deepEqual([...comparison.querySelectorAll('dt')].map(x=>x.textContent),['Plan mensual','Plan anual']);
-  assert.deepEqual([...comparison.querySelectorAll('dd')].map(x=>x.textContent.match(/\d+,\d+/)[0]),['5,00','50,00']);
-  assert.equal(comparison.querySelector('form'),null);
+  assert.deepEqual([...comparison.querySelectorAll('article h3')].map(x=>x.textContent),['Wallet mensual','Wallet anual']);
+  assert.deepEqual([...comparison.querySelectorAll('.wallet-price')].map(x=>x.textContent.match(/\d+,\d+/)[0]),['5,00','50,00']);
+  const choices=[...comparison.querySelectorAll('form[action="/plans/request"]')];
+  assert.equal(choices.length,2);
+  for(const offer of choices)assert.equal(offer.elements.start_when.value,'AFTER_TRIAL');
   const explanation=comparison.querySelector('details');assert.equal(explanation.open,false);
   explanation.querySelector('summary').click();assert.equal(explanation.open,true);assert.match(explanation.textContent,/primer cargo sería/);
   const form=checkout.querySelector('form[action="/plans/wallet/choice"]');

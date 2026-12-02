@@ -4,7 +4,7 @@ import { serviceArea } from './catalog.mjs';
 
 export const monthStart = date => date.slice(0,7)+'-01';
 export const nextCut = date => nextMonth(monthStart(date));
-import { dirtyCalendar as dirty, paidFrom, standardIds, trialChoice, walletLine } from './trial.mjs';
+import { afterTrialStart, dirtyCalendar as dirty, paidFrom, standardIds, trialChoice, walletLine } from './trial.mjs';
 export {paidFrom,walletLine};
 export function periodEnd(start,months=1) {
   if(months!==12)return nextCut(start);
@@ -29,6 +29,7 @@ export function coveredThrough(db,company,day){
   return end;
 }
 export function selectionStart(db, order, line, today=localDay()) {
+  if(order.after_trial)return afterTrialStart(db,order.company_id,today);
   if(line.renewal_of) {
     const previous=db.get('SELECT ends_before FROM contracts WHERE id=? AND company_id=? AND cancelled_at IS NULL',line.renewal_of,order.company_id);
     if(previous)return previous.ends_before;
@@ -142,7 +143,9 @@ export function calendarSnapshot(db,company) {
     FROM contracts c JOIN plans p ON p.id=c.plan_id JOIN package_order_lines l ON l.id=c.order_line_id JOIN package_orders o ON o.id=l.order_id
     WHERE c.company_id=? AND c.schedule_id IS NULL AND l.wallet<>'NONE' AND (o.rolling_wallet=1 OR date(o.accepted_at,'-5 hours')>=?)`,company,paidFrom);
   const trial=trialChoice(db,company);
-  return {companyId:company,revision:state.revision,trialActive:trial.enabled,trialEndsBefore:trial.endsBefore,
+  // During a rolling trial the saved choice and deadline travel together. A retry of the same
+  // revision must have identical contents even if delivery crosses the last free midnight.
+  return {companyId:company,revision:state.revision,trialActive:trial.startedOn?trial.active:trial.enabled,trialEndsBefore:trial.endsBefore,
     entries:[...coverage.map(c=>({...c,billBefore:c.endsBefore,replacesLegacy:false})),...fixed.map(c=>({...c,feeMinor:0})),
       ...entries.map(({plan_id,...e})=>({...e,perBranch:standardIds.includes(plan_id)}))]};
 }

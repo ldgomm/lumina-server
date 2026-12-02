@@ -53,7 +53,7 @@ export function subscriptionStatus(db,company,{account=null,unavailable=false,to
   const business=operationState(db,company);
   const access=serviceState(db,company,'WALLET')==='ACTIVE';
   const syncing=Boolean(db.get('SELECT 1 FROM wallet_calendar_sync WHERE company_id=? AND sent<revision',company));
-  const eligible=trial.available && !saved && !plan && !upcoming && !past;
+  const eligible=trial.available && !saved && !plan && !past && (!upcoming || upcoming.start===trial.endsBefore);
   let key;
   if(business!=='ACTIVE')key='BUSINESS_BLOCKED';
   else if(dues.suspendedForDebt)key='SUSPENDED_DEBT';
@@ -71,12 +71,12 @@ export function subscriptionStatus(db,company,{account=null,unavailable=false,to
   else key='INACTIVE';
   const rate=plan && Number.isSafeInteger(plan.price) ? {minor:plan.price,months:plan.months,once:plan.term==='ONE_OFF',
     perBranch:plan.perBranch||standardIds.includes(plan.id),branches:Number.isSafeInteger(account?.branchCount)&&account.branchCount>0?account.branchCount:null}:null;
-  const trialPeriod=!plan&&!upcoming&&!past&&(eligible||key==='TRIAL_ENDED');
+  const trialPeriod=eligible || key==='TRIAL_ENDED';
   const addition=account?.nextBranchCharge;
   const branchCut=addition?.amountMinor>0&&addition.branchCount>0?addition.cutOn:null;
   const chargeOn=plan||upcoming||past ? [account?.nextWalletChargeOn,branchCut].filter(Boolean).sort()[0] : null;
   return {key,companyId:company,today,business,rate,trial:eligible?trial:null,planName:(plan||upcoming||past)?.name??null,
-    startedOn:plan?plan.start:upcoming?null:past?.start??(trialPeriod?trial.startedOn:null),
+    startedOn:plan?.start??(trialPeriod?trial.startedOn:past?.start)??null,
     lastDay:plan?.stop?lastTrialDay(plan.stop):past&&!plan&&!upcoming?lastTrialDay(past.stop):trialPeriod?trial.lastDay:null,
     renewsOn:plan?.renewal??null,scheduledOn:upcoming?.start??null,scheduledName:upcoming?.name??null,
     chargeOn:chargeOn??null,dueOn:dues.cut?.dueOn??null,

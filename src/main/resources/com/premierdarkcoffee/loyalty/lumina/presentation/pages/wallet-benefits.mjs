@@ -13,7 +13,7 @@ const competitors=[
  ['Square Loyalty','Según mercado y plan','Integrado con el ecosistema Square; no se presupone disponibilidad comercial en Ecuador.','https://squareup.com/us/en/software/loyalty'],
 ];
 export function walletComparison(actor) {
-  const decision='Tu primer mes es gratis desde que activas Wallet. Al terminar, puedes elegir un plan mensual o anual. Verás el total por tus sucursales antes de confirmar.';
+  const decision='Tu primer mes es gratis desde que activas Wallet. Puedes confirmar hoy tu plan mensual o anual. Empezará al día siguiente de tu último día gratis. Verás el total por tus sucursales antes de confirmar.';
   const action=actor?.kind==='OWNER'&&!actor.businessBlocked?localLink('/plans/wallet','Ver mi suscripción','btn'):'';
   return walletBenefits()+card('Tu suscripción','<p>'+decision+'</p>'+action)+
     '<details class="disclosure"><summary>Comparar con otros servicios</summary><div><p>Precios consultados el 13 de noviembre de 2026. Revisa las condiciones actuales y la disponibilidad en cada país.</p>'+

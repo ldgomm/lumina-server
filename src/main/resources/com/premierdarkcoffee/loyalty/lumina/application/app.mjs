@@ -35,7 +35,7 @@ import { legalProfile, saveLegalProfile } from '../billing/subscription.mjs';
 import { subscriptionPage, legalProfilePage } from '../presentation/pages/subscription-pages.mjs';
 import { openWalletOrders, walletPlanContext } from '../memberships/wallet-overview.mjs';
 import { walletCheckoutPage } from '../presentation/pages/wallet-checkout-pages.mjs';
-import { nativeConsent, confirmedBranchCount, inTrial, paidFrom, paidWallet, setChoice, standardFor, standardIds, trialChoice, trialDate } from '../memberships/trial.mjs';
+import { nativeConsent, confirmedBranchCount, inTrial, paidFrom, paidWallet, setChoice, standardFor, standardIds, trialChoice, trialDate, walletLine } from '../memberships/trial.mjs';
 import { advanceCalendar, stopSchedule, syncCalendars, expiryAlerts } from '../memberships/calendar.mjs';
 import { includesWallet, walletCheckout, validateWalletCheckout, confirmWalletCheckout } from '../memberships/wallet-checkout.mjs';
 import { canReadFidelityReport, centralPaths, managementSections, managementTitles } from '../wallet/management-policy.mjs';
@@ -573,7 +573,8 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         catch(issue){if(!(issue instanceof Problem))throw issue;return render({title:'Revisa los datos',body:legalProfilePage(actor,data,issue.message)},issue.status);}
       }
       const showWalletPlans=(context=null,selectionError='',status=200)=>{
-        if((ownerWallet?ownerWallet.trial && (ownerWallet.key.startsWith('TRIAL_')||ownerWallet.key==='SYNCING'):inTrial(db,company?.id)))return render({title:'Mi suscripción de Wallet',body:walletCheckoutPage({actor,company,status:ownerWallet,trial:ownerWallet?.trial??trialChoice(db,company.id),plans:listPlans(db,false,company.id,{previewWallet:true}),account:walletRead?.account,error:selectionError,
+        if((ownerWallet?ownerWallet.trial && (ownerWallet.key.startsWith('TRIAL_')||ownerWallet.key==='SYNCING'):inTrial(db,company?.id)))return render({title:'Mi suscripción de Wallet',body:walletCheckoutPage({actor,company,status:ownerWallet,trial:ownerWallet?.trial??trialChoice(db,company.id),plans:withEligibility(db,company.id,listPlans(db,false,company.id,{afterTrial:true}).filter(p=>p.term==='MONTHLY'&&walletLine(p)),walletRead?.account?.membership,{afterTrial:true}),
+          booked:contractsFor(db,company.id,{walletSince:localDay()}).filter(c=>c.starts_on>localDay()),orders:openWalletOrders(db,company.id),account:walletRead?.account,error:selectionError,
           pending:Boolean(db.get('SELECT 1 FROM wallet_calendar_sync WHERE company_id=? AND sent<revision',company.id))})},status);
         const {account}=context||{};
         const filter=['wallet','packages'].includes(target.searchParams.get('offers'))?target.searchParams.get('offers'):'all';
@@ -666,7 +667,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         requireThat(['/plans/wallet','/plans/wallet/state'].includes(path),'Página no encontrada.',404);
         if(ownerWallet.trial && (ownerWallet.key.startsWith('TRIAL_')||ownerWallet.key==='SYNCING')){
           const trial=ownerWallet.trial;
-          if(path==='/plans/wallet/state')return json(res,200,{subscription:walletStatusView(ownerWallet),active:ownerWallet.canOpen,kind:'TRIAL',reminder:walletTrialReminder(trial),endsBefore:trial.endsBefore,description:trial.enabled?'Prueba gratuita hasta el '+trialDate(trial.lastDay):'Primer mes de Wallet gratis'});
+          if(path==='/plans/wallet/state')return json(res,200,{subscription:walletStatusView(ownerWallet),active:ownerWallet.canOpen,kind:'TRIAL',reminder:walletTrialReminder(trial,ownerWallet.today,ownerWallet.scheduledName),endsBefore:trial.endsBefore,description:trial.enabled?'Prueba gratuita hasta el '+trialDate(trial.lastDay):'Primer mes de Wallet gratis'});
           return showWalletPlans();
         }
         const context=await walletPlanContext(db,wallets,actor,company,walletRead,{showOutlook:path==='/plans/wallet'&&!actor.businessBlocked});
@@ -1032,6 +1033,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
                     const account=await wallets.prepareActivation(actor);
                     if(latest.lines.some(line=>standardIds.includes(line.plan_id)))branches=confirmedBranchCount(account);
                     const raw=account.membership?.plan;
+                    if(latest.after_trial)requireThat(!nativeConsent(raw?.walletAgreement),'Tu negocio ya tuvo un plan de Wallet. Revisa el acuerdo vigente antes de continuar.',409);
                     const previous=raw && (raw.walletAgreement?nativeConsent(raw.walletAgreement):(raw.startedOn||paidFrom)>=paidFrom)?raw:null;
                     const coveredUntil=previous?.walletEndsOn || account.membership?.coveredUntil || account.membership?.nextChargeOn;
                     const duplicate=reviewed.lines.some(l=>legacySelection(account.membership,l).next);

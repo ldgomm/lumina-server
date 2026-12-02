@@ -133,14 +133,15 @@ class WalletSubscriptionPostgresTest {
         val trial=CatalogCalendar(f.registration.companyId,1,emptyList(),true,"2027-04-11")
         service.commercial.updateCalendar(f.tenant,trial)
         fun canOperate()=service.commercial.publicAccess(f.tenant).getValue("canOperate").jsonPrimitive.boolean
+        val monthly=CatalogSchedule(id(),"Wallet mensual","2027-04-11",null,500L,"2027-06-01",consentOn="2027-03-10",perBranch=true)
+        val scheduled=trial.copy(revision=2,entries=listOf(monthly))
+        assertFailsWith<Problem>{service.commercial.updateCalendar(f.tenant,scheduled.copy(entries=listOf(monthly.copy(startsOn="2027-04-10"))))}
+        assertFailsWith<Problem>{service.commercial.updateCalendar(f.tenant,scheduled.copy(entries=listOf(monthly.copy(consentOn="2027-03-11"))))}
+        service.commercial.updateCalendar(f.tenant,scheduled)
         time.value=Instant.parse("2027-04-11T04:59:59Z")
-        assertTrue(canOperate());assertEquals(0L,balance(f))
+        service.commercial.updateCalendar(f.tenant,scheduled)
+        assertTrue(canOperate());assertTrue(invoices(f).isEmpty())
         time.value=Instant.parse("2027-04-11T05:00:00Z")
-        assertFalse(canOperate());assertTrue(invoices(f).isEmpty())
-        val monthly=CatalogSchedule(id(),"Wallet mensual","2027-04-11",null,500L,"2027-06-01",consentOn="2027-04-11",perBranch=true)
-        val active=trial.copy(revision=2,trialActive=false,entries=listOf(monthly))
-        assertFailsWith<Problem>{service.commercial.updateCalendar(f.tenant,active.copy(entries=listOf(monthly.copy(startsOn="2027-04-10",consentOn="2027-04-10"))))}
-        service.commercial.updateCalendar(f.tenant,active)
         assertTrue(canOperate());assertEquals(0L,balance(f))
         time.value=Instant.parse("2027-05-01T05:00:00Z")
         assertEquals(333L,balance(f));assertEquals(1,invoices(f).size)
