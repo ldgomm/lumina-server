@@ -248,14 +248,18 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
         }
     }
     fun pay(tenant: String, input: RecordPayment, key: String): JsonObject = db.tx { c ->
-        lock(c, tenant); uuid(input.invoiceId); text(input.reference, 100)
+        lock(c, tenant)
+        recordPayment(c, tenant, input, key)
+    }
+    internal fun recordPayment(c: Connection, tenant: String, input: RecordPayment, key: String): JsonObject {
+        uuid(input.invoiceId); text(input.reference, 100)
         need(input.amountMinor in 1..1_000_000_000 && input.method in setOf("TRANSFER", "CASH", "CARD", "OTHER"), "INVALID_PAYMENT", "Revisa el monto y el medio de pago.")
         val date = billingDate(input.paidOn); val today = today(c, tenant)
         need(date <= today && date >= today.minusYears(10), "INVALID_DATE", "El pago no puede tener una fecha futura.")
         val normalized = input.copy(reference = input.reference.trim().uppercase(Locale.ROOT))
         val payload=json.encodeToJsonElement(normalized).jsonObject
         val fingerprint=if(input.walletCut)payload.toString() else JsonObject(payload-"walletCut").toString()
-        once(c, tenant, "payment", key, fingerprint) {
+        return once(c, tenant, "payment", key, fingerprint) {
             val invoice = c.one("SELECT amount_minor-paid_minor AS remaining,voided_at FROM billing_invoices WHERE tenant_id=? AND id=? FOR UPDATE", tenant, input.invoiceId) { it.getLong(1) to (it.getTimestamp(2) != null) }
                 ?: throw Problem(404, "NOT_FOUND", "Cargo no encontrado.")
             val allocations=if(input.walletCut) c.rows("""SELECT i.id,i.amount_minor-i.paid_minor FROM billing_invoices i JOIN billing_invoices anchor
@@ -272,6 +276,13 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
             for((invoiceId,amount) in allocations){
                 if(input.walletCut)c.exec("INSERT INTO wallet_payment_allocations VALUES(?,?,?,?)",tenant,payment,invoiceId,amount)
                 c.exec("UPDATE billing_invoices SET paid_minor=paid_minor+? WHERE tenant_id=? AND id=?",amount,tenant,invoiceId)
+            }
+            if (input.method == "TRANSFER") {
+                c.exec("""UPDATE billing_transfer_reports r SET state='CONFIRMED',payment_id=?,reviewed_at=?
+                    WHERE r.tenant_id=? AND r.reference=? AND r.amount_minor=? AND r.paid_on=? AND r.state='PENDING'
+                    AND (r.invoice_id=? OR (r.wallet_cut AND EXISTS(SELECT 1 FROM wallet_payment_allocations a
+                        WHERE a.tenant_id=r.tenant_id AND a.payment_id=? AND a.invoice_id=r.invoice_id)))""",
+                    payment,stamp(),tenant,normalized.reference,input.amountMinor,Date.valueOf(date),input.invoiceId,payment)
             }
             c.exec("UPDATE wallet_passes SET next_scan_at=least(next_scan_at,?) WHERE tenant_id=?",stamp(),tenant)
             audit(c, tenant, "BILLING_PAYMENT", payment); obj("id" to payment)
@@ -389,6 +400,7 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
                 FROM cuts
             )
             SELECT b.id,b.currency,b.today,s.invoice_id,s.invoice_count,s.due_on,s.remaining,
+                   (SELECT count(*) FROM billing_transfer_reports r WHERE r.tenant_id=b.id AND r.state='PENDING') AS transfers,
                    coalesce(s.balance,0) AS balance,coalesce(s.overdue,0) AS overdue
             FROM businesses b LEFT JOIN balances s ON s.tenant=b.id AND s.cut_rank=1
             ORDER BY b.id
@@ -397,7 +409,7 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
                 obj("invoiceId" to rs.getString("invoice_id"), "invoiceCount" to rs.getLong("invoice_count"),
                     "dueOn" to due.toString(), "remainingMinor" to rs.getLong("remaining"))
             }
-            obj("tenant" to rs.getString("id"), "today" to rs.getDate("today").toString(), "currency" to rs.getString("currency"),
+            obj("tenant" to rs.getString("id"), "today" to rs.getDate("today").toString(), "currency" to rs.getString("currency"), "pendingTransfers" to rs.getLong("transfers"),
                 "walletBilling" to obj("balanceMinor" to rs.getLong("balance"), "overdueMinor" to rs.getLong("overdue"), "nextCut" to cut))
         }
     }
@@ -423,6 +435,7 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
             obj("id" to it.getString("id"), "title" to it.getString("title"), "body" to it.getString("body"), "severity" to it.getString("severity"), "read" to (it.getTimestamp("read_at") != null), "createdAt" to it.instant("created_at"))
         }
         obj("business" to business, "today" to date.toString(), "access" to effective(c, tenant, access, date), "summary" to summary,
+            "transferActivity" to transferActivity(c,tenant),
             "walletBilling" to walletBalances(c, listOf(tenant), date).single().getValue("walletBilling"),
             "branchCount" to c.one("SELECT count(*) FROM branches WHERE tenant_id=?",tenant){it.getInt(1)},
             "nextWalletChargeOn" to nextWallet, "nextBranchCharge" to addition?.summary(),

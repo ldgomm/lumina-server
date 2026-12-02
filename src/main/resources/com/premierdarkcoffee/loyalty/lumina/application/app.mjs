@@ -9,6 +9,7 @@ import { requestProgressSql } from '../production/request-progress.mjs';
 import { operationState, operatingSql, requestBusinessSql } from '../businesses/operation-state.mjs';
 import { teamAdministrator } from '../access/team-administration.mjs';
 import { teamRoutes } from './team-routes.mjs';
+import { transferRoutes } from './transfer-routes.mjs';
 import { fileDetails, saveFile, commentPiece, trackCorrection, resolveComment } from '../content/deliverables.mjs';
 import { contractSummary } from '../presentation/pages/contract-summary.mjs';
 import { notificationFilters, notificationReturn, notifications, seeNotification, reopenNotification } from '../production/notifications.mjs';
@@ -279,7 +280,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         }
         ownerWallet=subscriptionStatus(db,own.id,walletRead);
       }
-      const serviceAllowed=()=>path==='/logout'||path.startsWith('/account')||path==='/help'||(method==='GET'&&(path==='/billing'||path.startsWith('/billing/payments/')||/^\/billing\/charges\/[\da-f-]{36}\/payments$/i.test(path)))||path==='/plans/wallet/cancel'||method==='GET'&&(path.startsWith('/plans/wallet')||path==='/home'||path==='/services'||path==='/wallet/benefits');
+      const serviceAllowed=()=>path==='/logout'||path.startsWith('/account')||path==='/help'||path==='/billing/transfers'||(method==='GET'&&(path==='/billing'||path==='/billing/transfers/new'||path.startsWith('/billing/payments/')||/^\/billing\/charges\/[\da-f-]{36}\/payments$/i.test(path)))||path==='/plans/wallet/cancel'||method==='GET'&&(path.startsWith('/plans/wallet')||path==='/home'||path==='/services'||path==='/wallet/benefits');
       const scopedCompany=actor.kind==='AGENCY'?(target.searchParams.get('company')||req.headers['x-lumina-company']):actor.company_id;
       if(scopedCompany) {
         const state=businessControl(db,scopedCompany);
@@ -490,7 +491,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const provider=legalProfile(db);
         const contact=provider ? `<div class="actions"><a class="btn" href="mailto:${esc(provider.email)}?subject=Consulta%20de%20pago">Escribir a Lúmina</a><a class="btn secondary" href="tel:${esc(provider.phone.replace(/[^+0-9]/g,''))}">Llamar a Lúmina</a></div>`
           : '<p>Comunícate con la persona de Lúmina que atiende tu negocio.</p>';
-        return render({title:'Consultar mi pago',body:card('¿Ya realizaste el pago?','<p>Indica el nombre de tu negocio, el importe, la fecha y la referencia del pago. Cuando Lúmina lo registre podrás consultar el comprobante en tu cuenta.</p>'+contact)+localLink('/billing?view=charges','Volver a mis cargos')});
+        return render({title:'Consultar mi pago',body:card('¿Ya realizaste el pago?','<p>Abre el cargo que pagaste y elige «Ya transferí». Usa la referencia del comprobante de tu banco.</p><div class="actions">'+localLink('/billing?view=charges','Elegir mi cargo','btn')+localLink('/billing/transfers','Ver mis transferencias')+'</div>')+card('Hablar con Lúmina',contact)});
       }
       if(path==='/help'&&method==='GET') {
         const provider=legalProfile(db);
@@ -502,6 +503,14 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         requireThat(Number.isSafeInteger(offset)&&offset>=0&&offset<=1_000_000&&(['overview','charges','payments'].includes(view)||view==='wallet'&&actor.kind==='AGENCY'||view==='cuts'&&path==='/billing'&&actor.kind==='OWNER'),'Página inválida.');
         return {offset:view==='overview'?0:offset,view};
       };
+      const transfers=path.match(/^\/(billing|admin\/businesses\/([0-9a-f-]{36}))\/transfers(?:\/(new|[0-9a-f-]{36}\/(?:confirm|decline)))?$/i);
+      if(transfers){
+        const agency=Boolean(transfers[2]);
+        if(agency)requireAgency(actor);else requireOwner(actor);
+        company=companyFor(db,actor,transfers[2]);
+        const scopes=[...target.searchParams.getAll('company'),req.headers['x-lumina-company']].filter(Boolean);
+        return await transferRoutes({db,wallets,actor,company,agency,tail:transfers[3]||'',method,data,query:target.searchParams,scopes,render,redirect:location=>redirect(res,location)});
+      }
       const chargeHistory=path.match(/^\/(billing|admin\/businesses\/([0-9a-f-]{36}))\/charges\/([0-9a-f-]{36})\/payments$/i);
       if(chargeHistory){
         requireThat(method==='GET','Consulta no disponible.',405);
@@ -543,7 +552,12 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           return render({title:'Cortes de Wallet',omitCourtesy:true,body:walletCutPage(period,outlook)},!outlook.available && !Array.isArray(outlook.bills)?503:200);
         }
         let account;
-        try{account=company.loyalty_tenant?await wallets.account(actor,offset):emptyAccount(company,localDay());}
+        try{
+          if(!company.loyalty_tenant)account=emptyAccount(company,localDay());
+          else if(operationState(db,company.id)!=='ACTIVE')
+            account=await wallets.billingStatement(actor,company,offset);
+          else account=await wallets.account(actor,offset);
+        }
         catch(error){if(!(error instanceof Problem))throw error;ownerWallet=subscriptionStatus(db,company.id,{unavailable:true});return render({title:'Mi cuenta y pagos',body:card('Saldo no disponible','<p>No pudimos consultar los cargos y pagos. Tus registros se conservan.</p>'+localLink('/billing','Reintentar','btn secondary'))+contractSummary(contractsFor(db,company.id),localDay())},503);}
         const contracts=view==='overview'?await pricedContracts(db,wallets,actor,company,contractsFor(db,company.id),account):[];
         ownerWallet=subscriptionStatus(db,company.id,{account});

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { portal, agency, owner, colleague, password } from './helpers.mjs';
 import { cashierHtml, loyaltyWorkspaceHtml } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/wallet-pages.mjs';
+import { fakeLoyalty } from './loyalty-fixture.mjs';
+import { randomUUID } from 'node:crypto';
 
 for(const role of ['AGENCY','OWNER','COLLABORATOR'])test('Mi cuenta concentra perfil y salida para '+role,async t=>{
  const w=await portal(t);const admin=await agency(w);const business=await owner(w,'Cuenta prueba',1);
@@ -53,4 +55,58 @@ test('Wallet y Caja enlazan la cuenta central y conservan Volver a Lúmina',()=>
 test('Mi cuenta escapa nombres y no muestra credenciales internas',async t=>{
  const w=await portal(t);const a=await owner(w,'Cuenta',1);w.db.run('UPDATE accounts SET name=? WHERE company_id=?','<script>personal</script>',a.id);
  const p=await a.client.get('/account');assert.match(p.body,/&lt;script&gt;personal/);assert.doesNotMatch(p.body,/<script>personal|password_hash|auth_cipher|session_id/);
+});
+
+test('el dueño informa desde el cargo y la agencia verifica antes de emitir el comprobante',async t=>{
+ const invoice=randomUUID(),payment=randomUUID(),key=randomUUID(),items=[],posted=[];
+ let interrupt=true;
+ const fixture=await fakeLoyalty(t,null,{transfers:async({tenant,path,url,body,key:requestKey,method})=>{
+   if(path==='/quote/'+invoice)return {body:{tenant,invoiceId:invoice,walletCut:false,description:'Wallet de enero',dueOn:'2027-02-15',today:'2027-02-04',remainingMinor:500,currency:'USD'}};
+   if(method==='GET')return {body:{tenant,rows:url.searchParams.has('focus')?items.filter(r=>r.id===url.searchParams.get('focus')):items,hasMore:false}};
+   if(!path){
+     assert.equal(requestKey,key);assert.equal(body.amountMinor,261);assert.equal(body.method,'TRANSFER');assert.equal(body.reference,'Banco <001>');
+     if(!items.length)items.push({id:key,...body,currency:'USD',description:'Wallet de enero',dueOn:'2027-02-15',state:'PENDING'});
+     if(interrupt){interrupt=false;return {status:503,body:{message:'Interrumpido'}};}
+     return {body:{id:key,tenant}};
+   }
+   assert.equal(path,'/'+key+'/confirm');assert.deepEqual(body,{confirm:true});posted.push(body);
+   items[0]={...items[0],state:'CONFIRMED',paymentId:payment};
+   return {body:{tenant,id:key,state:'CONFIRMED',paymentId:payment}};
+ }});
+ const w=await portal(t,fixture.origin,{platformToken:fixture.platformToken}),admin=await agency(w),business=await owner(w,'Tienda del Valle',321),client=business.client;
+ const base='/admin/businesses/'+business.id+'/transfers';
+ const page=await client.get('/billing/transfers/new?invoice='+invoice);assert.equal(page.status,200);assert.match(page.body,/Referencia de la transferencia/);
+ const data={invoiceId:invoice,walletCut:'no',amount:'2,61',paidOn:'2027-02-02',reference:'Banco <001>',requestKey:key};
+ const wrong=await client.post('/billing/transfers',{...data,amount:'-1'});assert.equal(wrong.status,400);assert.match(wrong.body,/Banco &lt;001&gt;/);
+ const uncertain=await client.post('/billing/transfers',data);assert.equal(uncertain.status,503);assert.match(uncertain.body,/Reenviar el mismo aviso/);assert.ok(uncertain.body.includes(key));
+ const saved=await client.post('/billing/transfers',data);assert.equal(saved.location,'/billing/transfers?sent='+key+'#transfer-'+key);
+ const history=await client.get(saved.location);assert.match(history.body,/Aviso recibido/);assert.match(history.body,/Ver todas mis transferencias/);assert.doesNotMatch((await client.get('/billing/transfers?sent='+randomUUID())).body,/Aviso recibido/);assert.match(history.body,/En revisión/);assert.match(history.body,/Banco &lt;001&gt;/);assert.doesNotMatch(history.body,/Confirmar y registrar pago/);
+ assert.equal((await admin.get(base)).status,200);assert.equal((await admin.post(base+'/'+key+'/confirm',{})).status,400);assert.equal(posted.length,0);
+ const confirmed=await admin.post(base+'/'+key+'/confirm',{confirm:'yes'});assert.equal(confirmed.location,'/admin/businesses/'+business.id+'/payments/'+payment);
+ assert.match((await client.get('/billing/transfers')).body,/Pago confirmado/);
+ assert.ok((await client.get('/billing/transfers')).body.includes('/billing/payments/'+payment));
+ assert.equal(w.db.get("SELECT count(*) n FROM audit WHERE subject='TRANSFER_REPORT' AND subject_id=?",key).n,1);
+});
+
+test('los avisos preservan al dueño y su negocio aun con la sesión o el acceso cambiados',async t=>{
+ const invoice=randomUUID();let onRead=null, reads=0;
+ const native=await fakeLoyalty(t,null,{account:business=>({business,today:'2027-02-03',offset:0,membership:null,
+   invoices:[{id:invoice,amountMinor:500,remainingMinor:500,paidMinor:0,description:'Contenido',dueOn:'2027-02-15',status:'OPEN'}],
+   payments:[],paymentCount:0,summary:{balanceMinor:500,overdueMinor:0,invoiceCount:1}}),transfers:async({tenant})=>{
+   reads++;onRead?.();return {body:{tenant,rows:[],hasMore:false}};
+ }});
+ const w=await portal(t,native.origin,{platformToken:native.platformToken}),admin=await agency(w);
+ const first=await owner(w,'Taller Uno',322),other=await owner(w,'Taller Dos',323);
+ const staff=await colleague(w,first.client,{name:'Equipo de caja',document:'1712423381','SOCIAL.VIEW':'yes'});
+ const url='/billing/transfers',adminUrl='/admin/businesses/'+first.id+'/transfers';
+ assert.equal((await staff.session.get(url)).status,403);assert.equal((await admin.get(url)).status,403);
+ assert.equal((await first.client.get(adminUrl)).status,403);
+ assert.equal((await first.client.get(url+'?company='+other.id)).status,403);
+ assert.equal((await first.client.post(url,{_csrf:'incorrecto',requestKey:invoice})).status,403);
+ assert.equal(reads,0);
+ w.db.run("INSERT INTO business_controls(company_id,state,revision,reason,updated_at) VALUES(?,'SUSPENDED',1,'Cuenta en revisión','2027-02-03') ON CONFLICT(company_id) DO UPDATE SET state='SUSPENDED'",first.id);
+ const statement=await first.client.get('/billing');assert.equal(statement.status,200);assert.match(statement.body,/Ya transferí/);
+ assert.equal((await first.client.get(url)).status,200);
+ onRead=()=>w.db.run('UPDATE accounts SET revision=revision+1 WHERE company_id=?',first.id);
+ assert.equal((await first.client.get(url)).status,403);
 });

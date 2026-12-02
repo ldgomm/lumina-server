@@ -5,7 +5,8 @@ import { contractSummary } from './contract-summary.mjs';
 import { randomUUID } from 'node:crypto';
 import { inclusiveEnd } from '../../memberships/orders.mjs';
 import { periodBranchCount, standardIds, trialDate, nativeConsent, paidFrom, walletLine } from '../../memberships/trial.mjs';
-import { isBillingDate, localDay, requireThat } from '../../shared/domain.mjs';
+import { isBillingDate, isId, localDay, requireThat } from '../../shared/domain.mjs';
+import { newTransferUrl, transferActivityCard } from './transfer-pages.mjs';
 import { badge, button, card, check, displayAmount, esc, form, hidden, input, localLink, number, select, table, textarea } from './components.mjs';
 
 export const paymentMethods = Object.freeze({ TRANSFER: 'Transferencia', CASH: 'Efectivo', CARD: 'Tarjeta', OTHER: 'Otro' });
@@ -55,9 +56,9 @@ const invoiceStatus = row => badge(invoiceStates[row.status] || row.status, row.
 const receiptPath = (base, id) => base + '/payments/' + id;
 export const walletCutUrl = day => '/billing?view=cuts' + (day ? '&month='+encodeURIComponent(day.slice(0,7)) : '');
 export function accountNavigation(base, view) {
-  const tabs=[['overview','Resumen'],['charges','Cargos'],['payments','Pagos']];
+  const tabs=[['overview','Resumen'],['charges','Cargos'],['transfers','Transferencias'],['payments','Pagos']];
   if(base==='/billing')tabs.push(['cuts','Cortes de Wallet']);
-  return `<nav class="account-tabs" aria-label="Cuenta del negocio">${tabs.map(([key, name]) => `<a href="${esc(base + '?view=' + key)}"${view === key ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</nav>`;
+  return `<nav class="account-tabs" aria-label="Cuenta del negocio">${tabs.map(([key, name]) => `<a href="${esc(key==='transfers'?base+'/transfers':base+'?view='+key)}"${view === key ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</nav>`;
 }
 function pagination(base, view, account, count) {
   const offset = account.offset || 0;
@@ -139,7 +140,8 @@ function walletPayment(account) {
   return `<section class="card owner-balance${overdue > 0 || suspended ? ' attention' : ''}" id="pago-wallet" tabindex="-1"><h2>${title}</h2>
     ${multipleOverdue ? `<p class="owner-balance-total"><span>${suspendedForDebt?'Saldo vencido para reactivar Wallet':'Saldo vencido de Wallet'}</span><strong>${money(overdue)}</strong></p>` : ''}
     ${recorded ? `<p class="${multipleOverdue?'owner-balance-cut':'owner-balance-total'}"><span>${multipleOverdue?'Del vencimiento más antiguo':'Importe para este vencimiento'}</span> <strong>${money(cut.remainingMinor)}</strong></p>` : ''}${deadline}${suspension}
-    ${localLink('/help?topic=payment', 'Consultar mi pago', 'btn secondary')}</section>`;
+    <div class="actions">${recorded && isId(cut.invoiceId) ? localLink(newTransferUrl(cut.invoiceId,cut.invoiceCount>1),'Ya transferí','btn') : ''}
+    ${localLink('/help?topic=payment', 'Consultar mi pago')}</div></section>`;
 }
 function ownerBalance(account, base, view) {
   const {balanceMinor, overdueMinor, nextDueOn} = account.summary;
@@ -159,6 +161,15 @@ function ownerBalance(account, base, view) {
     detail = `<p>${nextDueOn === account.today ? 'El primer cargo pendiente vence hoy' : 'El primer cargo pendiente vence el ' + esc(billingDate(nextDueOn))}.</p>`;
   }
   let action = view === 'overview' ? localLink(base + '?view=charges' + (suspended ? '#pago-wallet' : ''), suspended ? 'Revisar Wallet' : 'Ver mis cargos', 'btn') : '';
+  if(view==='overview' && balanceMinor>0 && !account.transferActivity?.pending) {
+    const cut=wallet.cut,open=account.invoices.filter(row=>row.remainingMinor>0 && row.status!=='VOID');
+    const only=open.length===1 && account.summary.invoiceCount<=100 ? open[0] : null;
+    const wholeCut=cut && cut.remainingMinor===balanceMinor ? cut : null;
+    const invoiceId=wholeCut?.invoiceId || only?.id;
+    if(isId(invoiceId))action='<div class="actions">'+localLink(newTransferUrl(invoiceId,Boolean(wholeCut && wholeCut.invoiceCount>1)),'Ya transferí','btn')+
+      localLink(base+'?view=charges','Ver mis cargos')+'</div>';
+    else if(open.length>1 || isId(cut?.invoiceId))action=localLink(base+'?view=charges','Elegir el cargo que pagué','btn');
+  }
   if (view === 'charges' && !wallet.cut && !wallet.suspendedForDebt && !wallet.restricted) action = localLink('/help?topic=payment', 'Consultar mi pago', 'btn secondary');
   return `<section class="card owner-balance${suspended || overdueMinor > 0 ? ' attention' : ''}"><h2>${title}</h2>${balanceMinor > 0 ? `<p class="owner-balance-total"><span>Saldo pendiente del negocio</span><strong>${money(balanceMinor)}</strong></p>` : ''}${detail}${action}</section>`;
 }
@@ -216,6 +227,7 @@ function ownerCharges(account, base) {
     const period = row.periodStart && row.periodEnd ? `<p>Período del ${esc(billingDate(row.periodStart))} al ${esc(billingDate(inclusiveEnd(row.periodEnd)))}.</p>` : '';
     return `<article class="billing-record owner-invoice"><div class="split"><div><h3>${esc(row.description)}</h3><p>${row.walletDue ? 'Wallet · ' : ''}${row.status === 'OVERDUE' ? 'Venció el ' : outstanding(row) ? 'Pagar hasta el ' : 'Fecha de vencimiento: '}${esc(billingDate(row.dueOn))}</p></div>${invoiceStatus(row)}</div>
       <p class="owner-invoice-amount">${outstanding(row) ? 'Por pagar' : 'Importe del cargo'} <strong>${money(outstanding(row) ? row.remainingMinor : row.amountMinor)}</strong></p>
+      ${outstanding(row) && isId(row.id) ? localLink(newTransferUrl(row.id),'Informar transferencia de este cargo') : ''}
       <details class="billing-action"><summary>Ver detalle del cargo</summary>${period}<dl class="billing-amounts"><div><dt>Total</dt><dd>${money(row.amountMinor)}</dd></div><div><dt>Pagado</dt><dd>${money(row.paidMinor)}</dd></div><div><dt>Pendiente</dt><dd>${money(row.remainingMinor)}</dd></div></dl>${row.status === 'VOID' ? `<p>${esc(row.voidReason || 'Cargo anulado')}</p>` : ''}${cutLink}</details></article>`;
   }).join('');
   return card('Cargos del negocio', (rows || '<p>Todavía no hay cargos en esta página.</p>') + (account.summary.invoiceCount > 100 || account.offset ? pagination(base, 'charges', account, account.summary.invoiceCount) : ''));
@@ -240,7 +252,7 @@ function ownerAccount(account, base, error, options) {
     if (account.payments.length) content += card('Últimos pagos', ownerPayments(account.payments.slice(0, 3), base) + localLink(base + '?view=payments', 'Ver todos los pagos'));
     if (contracts.length) content += contractSummary(contracts, account.today, true, {omitEmpty:true});
   }
-  return `<div class="billing-workspace owner-account">${error ? `<p role="alert" class="notice">${esc(error)}</p>` : ''}${accountNavigation(base, view)}${content}<p class="billing-footnote">Los cargos en USD se registran en tu cuenta y no se debitan de una tarjeta bancaria. Lúmina confirma los pagos recibidos.</p></div>`;
+  return `<div class="billing-workspace owner-account">${error ? `<p role="alert" class="notice">${esc(error)}</p>` : ''}${accountNavigation(base, view)}${transferActivityCard(account.transferActivity,base)}${content}<p class="billing-footnote">Los cargos se registran en tu cuenta y no se debitan de una tarjeta bancaria. Lúmina actualiza tu saldo al confirmar el pago.</p></div>`;
 }
 export function accountPage(actor, account, base = '/billing', error = '', values = {}, options = {}) {
   if (actor.kind !== 'AGENCY') return ownerAccount(account, base, error, options);

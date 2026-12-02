@@ -7,7 +7,7 @@ import { branchOpeningSummary } from '../memberships/cut-outlook.mjs';
 import { createWalletOnboarding } from './onboarding.mjs';
 import { can, requireOwner } from '../access/accounts.mjs';
 import { seal, unseal } from '../access/security.mjs';
-import { event, isId, now, Problem, requireThat, uuid } from '../shared/domain.mjs';
+import { event, isBillingDate, isId, now, Problem, requireThat, uuid } from '../shared/domain.mjs';
 import { cashierAssets } from './bridge.mjs';
 import { delegatedRouteAllowed, walletSections } from './access-policy.mjs';
 const id = '[0-9a-fA-F-]{36}';
@@ -262,7 +262,7 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     requireThat(!restricted,'Wallet tiene una restricción de acceso. Revisa Mi cuenta antes de activar otro plan.',423);
     return result;
   }
-  async function readWalletBilling(actor,company,path,{ownerCredential=false}={}) {
+  async function readWalletBilling(actor,company,path,{ownerCredential=false,request={}}={}) {
     const before=current(actor);
     requireThat(before.kind==='AGENCY'||before.kind==='OWNER'&&before.company_id===company.id,message,403);
     const tenant=db.get('SELECT loyalty_tenant FROM companies WHERE id=?',company.id)?.loyalty_tenant;
@@ -273,8 +273,8 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     const access=checkGrant?grant():null;
     if(access)requireThat(access.tenant_id===tenant && (access.status==='ACTIVE' && access.sealed_token ||
       access.status==='PENDING' && !access.sealed_token && !access.staff_id),message,403);
-    const result=access?.status==='ACTIVE' ? await remote('/api/staff'+path,{token:unseal(key,context(access),access.sealed_token)}) :
-      await remote('/api/platform/tenants/'+tenant+path,{token:configured()});
+    const result=access?.status==='ACTIVE' ? await remote('/api/staff'+path,{...request,token:unseal(key,context(access),access.sealed_token)}) :
+      await remote('/api/platform/tenants/'+tenant+path,{...request,token:configured()});
     requireThat(current(actor).revision===before.revision&&db.get('SELECT loyalty_tenant FROM companies WHERE id=?',company.id)?.loyalty_tenant===tenant,message,403);
     if(checkGrant){
       const latest=grant();
@@ -284,6 +284,31 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
   }
   function outlook(actor,company,cut=null) {
     return readWalletBilling(actor,company,'/wallet-outlook'+(cut?'?cut='+encodeURIComponent(cut):''));
+  }
+  async function transferRequest(actor,company,operation,{id,cut=false,offset=0,body,key,previous,focus}={}) {
+    const before=current(actor);
+    const agency=before.kind==='AGENCY';
+    requireThat(agency || before.kind==='OWNER' && before.company_id===company.id,message,403);
+    requireThat(operation==='list' || (agency ? ['confirm','decline'] : ['quote','submit']).includes(operation),message,403);
+    if(['quote','decline','confirm'].includes(operation))requireThat(isId(id),'Registro inválido.');
+    requireThat(Number.isSafeInteger(offset) && offset>=0 && offset<=1_000_000,'Página inválida.');
+    requireThat(!previous || isId(previous),'Aviso de corrección inválido.');
+    requireThat(!focus || isId(focus),'Aviso inválido.');
+    const quoteParams=new URLSearchParams({...(cut?{cut:'1'}:{}),...(previous?{previous}:{})});
+    const path={list:'/transfers?offset='+offset+(focus?'&focus='+encodeURIComponent(focus):''),quote:'/transfers/quote/'+id+(quoteParams.size?'?'+quoteParams:''),submit:'/transfers',
+      confirm:'/transfers/'+id+'/confirm',decline:'/transfers/'+id+'/decline'}[operation];
+    const request=['submit','confirm','decline'].includes(operation)?{method:'POST',body,key}:{};
+    const result=await readWalletBilling(actor,company,path,{ownerCredential:true,request});
+    requireThat(result?.tenant===company.loyalty_tenant,'No pudimos verificar la cuenta de la transferencia.',502);
+    const currency=value=>typeof value==='string' && /^[A-Z]{3}$/.test(value);
+    if(operation==='quote')requireThat(result.invoiceId===id && result.walletCut===cut && currency(result.currency) && isBillingDate(result.today) && isBillingDate(result.dueOn) && Number.isSafeInteger(result.remainingMinor) && result.remainingMinor>=0,'Saldo sin confirmar.',502);
+    if(operation==='list')requireThat(Array.isArray(result.rows) && result.rows.length<=20 && typeof result.hasMore==='boolean' &&
+      result.rows.every(row=>isId(row.id) && (!focus || row.id===focus) && isId(row.invoiceId) && ['PENDING','CONFIRMED','DECLINED','REVERSED'].includes(row.state) &&
+      Number.isSafeInteger(row.amountMinor) && row.amountMinor>0 && currency(row.currency) && isBillingDate(row.paidOn) &&
+      (!['CONFIRMED','REVERSED'].includes(row.state) || isId(row.paymentId))),'No pudimos consultar los avisos de transferencia.',502);
+    if(operation==='submit')requireThat(isId(result.id),'Vuelve a comprobar el aviso enviado.',502);
+    if(operation==='confirm' || operation==='decline')requireThat(result.id===id && (operation==='confirm' ? result.state==='CONFIRMED' && isId(result.paymentId) : result.state==='DECLINED'),'Vuelve a comprobar la revisión.',502);
+    return result;
   }
   async function chargePayments(actor,company,id,before) {
     requireThat(isId(id) && (before===null || isId(before)),'Elige un cargo y una página de abonos válidos.');
@@ -359,12 +384,18 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
   async function account(actor,offset=0){requireOwner(actor);const {item,fresh}=await validated(actor);const result=await remote('/api/staff/account?offset='+offset,{token:item.token});const latest=current(actor);requireThat(latest.revision===fresh.revision&&latest.loyalty_tenant===item.tenant_id,message,403);
     if(result?.business?.id)requireThat(result.business.id===item.tenant_id,'No pudimos verificar la cuenta de Wallet del negocio.',502);
     return result;}
+  async function billingStatement(actor,company,offset) {
+    requireOwner(actor);
+    const result=await readWalletBilling(actor,company,'/account?offset='+offset,{ownerCredential:true});
+    requireThat(result?.business?.id===company.loyalty_tenant,'No pudimos verificar la cuenta del negocio.',502);
+    return result;
+  }
   async function receipt(actor,id){
     const owner=current(actor);requireOwner(owner);
     requireThat(isId(id) && isId(owner.loyalty_tenant),'Pago no encontrado.',404);
     return readWalletBilling(actor,{id:owner.company_id,loyalty_tenant:owner.loyalty_tenant},'/payments/'+id,{ownerCredential:true});
   }
-  return {outlook,chargePayments,collectionBalances,firstPurchases,controlRemote,administration,teamAdministration,statusAccount,account,receipt,subscription,prepareActivation,ensureCompany,summary,proxy,asset,artwork,repair,validate:async actor=>{
+  return {outlook,chargePayments,transferRequest,collectionBalances,firstPurchases,controlRemote,administration,teamAdministration,statusAccount,account,billingStatement,receipt,subscription,prepareActivation,ensureCompany,summary,proxy,asset,artwork,repair,validate:async actor=>{
     const {data}=await validated(actor);
     requireThat(!data.walletAccess||data.walletAccess.effectiveState==='ACTIVE','Wallet está suspendida. Revisa Mi cuenta y pagos para reactivarla.',423);
     return data;

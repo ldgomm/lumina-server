@@ -116,6 +116,67 @@ class WalletSubscriptionPostgresTest {
         service.commercial.reverse(west.tenant,last.str("id"),Correction("Revisar la transferencia"),id())
         assertEquals(dueToday,ledger(balances(),west))
     }
+    @Test fun `reporting a transfer keeps the balance and confirmation creates one receipt across retries`() = testApplication {
+        val f=fixture();val other=fixture();val api=service.commercial
+        val invoice=api.charge(f.tenant,NewCharge("Video de prueba",1000,"2027-01-15"),id()).str("id")
+        val input=RecordPayment(invoice,500,"  prueba-ref  ","TRANSFER","2027-01-01")
+        val secret="platform-token-for-tests-32-characters"
+        application { loyaltyRoutes(service,secret,"http://localhost") }
+        val report=id()
+        suspend fun submit()=client.post("/api/staff/transfers"){
+            bearerAuth(f.token);header("Idempotency-Key",report);contentType(ContentType.Application.Json);setBody(json.encodeToString(input))
+        }
+        assertEquals(HttpStatusCode.OK,submit().status)
+        assertEquals(HttpStatusCode.OK,submit().status)
+        assertEquals(report,api.reportTransfer(f.tenant,input,id()).str("id"))
+        assertFailsWith<Problem>{api.reportTransfer(f.tenant,input.copy(amountMinor=100),id())}
+        assertFailsWith<Problem>{api.reportTransfer(f.tenant,input.copy(paidOn="2027-02-01"),id())}
+        assertFailsWith<Problem>{api.reportTransfer(other.tenant,input,id())}
+        fun balance()=api.account(f.tenant).getValue("summary").jsonObject.str("balanceMinor")
+        assertEquals("1000",balance())
+        assertEquals("1",api.walletCollections(listOf(f.tenant)).getValue("rows").jsonArray.single().jsonObject.str("pendingTransfers"))
+        val confirm="/api/platform/tenants/"+f.tenant+"/transfers/"+report+"/confirm"
+        assertEquals(HttpStatusCode.Unauthorized,client.post(confirm){bearerAuth(f.token)}.status)
+        assertEquals(HttpStatusCode.BadRequest,client.post(confirm){bearerAuth(secret);contentType(ContentType.Application.Json);setBody("""{"confirm":false}""")}.status)
+        val pool=Executors.newFixedThreadPool(2)
+        val receipts=try { (1..2).map { pool.submit<String> { api.reviewTransfer(f.tenant,report,null).str("paymentId") } }.map { it.get(10,TimeUnit.SECONDS) } }
+            finally { pool.shutdownNow() }
+        assertEquals(1,receipts.toSet().size);assertEquals("500",balance())
+        assertEquals(receipts.first(),api.transfers(f.tenant,0).getValue("rows").jsonArray.single().jsonObject.str("paymentId"))
+        assertEquals("0",api.walletCollections(listOf(f.tenant)).getValue("rows").jsonArray.single().jsonObject.str("pendingTransfers"))
+        api.reverse(f.tenant,receipts.first(),Correction("Revisar depósito"),id())
+        assertEquals("1000",balance())
+        assertEquals("REVERSED",api.account(f.tenant).getValue("transferActivity").jsonObject.str("state"))
+        assertEquals(receipts.first(),api.reviewTransfer(f.tenant,report,null).str("paymentId"))
+        assertEquals("1000",balance())
+    }
+    @Test fun `corrections and a manual grouped Wallet payment resolve the matching report once`() {
+        val f=fixture();val api=service.commercial
+        fun bill(amount: Long): String {
+            val invoice=api.charge(f.tenant,NewCharge("Wallet de enero",amount,"2027-01-15"),id()).str("id")
+            db.tx { it.exec("UPDATE billing_invoices SET wallet_due=TRUE WHERE tenant_id=? AND id=?",f.tenant,invoice) }
+            return invoice
+        }
+        val first=bill(500);val second=bill(161)
+        val input=RecordPayment(first,661,"BANK-0102","TRANSFER","2027-01-01",walletCut=true)
+        assertEquals("661",api.transferQuote(f.tenant,first,true).str("remainingMinor"))
+        assertFailsWith<Problem>{api.reportTransfer(f.tenant,input.copy(amountMinor=600),id())}
+        val a=api.reportTransfer(f.tenant,input,id()).str("id")
+        api.reviewTransfer(f.tenant,a,"Verifica la referencia del banco")
+        assertEquals("DECLINED",api.reviewTransfer(f.tenant,a,"Verifica la referencia del banco").str("state"))
+        assertFailsWith<Problem>{api.reviewTransfer(f.tenant,a,"Otro motivo de corrección")}
+        assertFailsWith<Problem>{api.reviewTransfer(f.tenant,a,null)}
+        assertEquals("BANK-0102",api.transferQuote(f.tenant,first,true,a).getValue("draft").jsonObject.str("reference"))
+        val b=api.reportTransfer(f.tenant,input,id()).str("id");assertNotEquals(a,b)
+        assertEquals("DECLINED",api.transfers(f.tenant,20,a).getValue("rows").jsonArray.single().jsonObject.str("state"))
+        assertTrue(api.transfers(f.tenant,0,id()).getValue("rows").jsonArray.isEmpty())
+        val receipt=api.pay(f.tenant,input.copy(invoiceId=second),id()).str("id")
+        assertEquals(receipt,api.reviewTransfer(f.tenant,b,null).str("paymentId"))
+        assertFailsWith<Problem>{api.reviewTransfer(f.tenant,b,"Solicitar corrección")}
+        val account=api.account(f.tenant)
+        assertEquals("0",account.getValue("walletBilling").jsonObject.str("balanceMinor"))
+        assertEquals("1",account.str("paymentCount"))
+    }
     @Test fun `branch opening quote and closing reconcile monthly and annual through payment and retry`() {
         for((months,unit,prorated) in listOf(Triple(1,500L,161L),Triple(12,5000L,4712L))) {
             time.value=Instant.parse("2027-01-01T15:00:00Z");val f=fixture()

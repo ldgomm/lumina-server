@@ -1,7 +1,7 @@
 import { requireAgency } from '../access/accounts.mjs';
 import { integer, isBillingDate, isId, Problem, requireThat, text } from '../shared/domain.mjs';
 
-export const collectionViews = {open:'Con saldo',overdue:'Vencidos',today:'Vencen hoy',upcoming:'Por vencer',unverified:'Por confirmar'};
+export const collectionViews = {open:'Con saldo',overdue:'Vencidos',today:'Vencen hoy',upcoming:'Por vencer',transfers:'Transferencias por revisar',unverified:'Por confirmar'};
 const amount = value => Number.isSafeInteger(value) && value>=0;
 const byName = new Intl.Collator('es-EC',{sensitivity:'base'});
 
@@ -40,16 +40,24 @@ export async function agencyCollections(db,wallets,actor,params,company='') {
       if(!(error instanceof Problem) || ![404,429,502,503,504].includes(error.status))throw error;
     }
   }
-  const rows=[],totals=new Map(),counts={open:0,overdue:0,today:0,upcoming:0,unverified:0};
+  const rows=[],totals=new Map(),counts={open:0,overdue:0,today:0,upcoming:0,transfers:0,unverified:0};
+  let missingTransfers=0;
   // Recheck the company-to-tenant association after waiting for the billing engine.
   for(const business of linked.length?candidates():businesses){
     const report=reports.get(business.id);
-    const state=report && report.tenant===business.loyalty_tenant ? collectionState(report) : 'unverified';
+    const verified=report && report.tenant===business.loyalty_tenant;
+    const state=verified ? collectionState(report) : 'unverified';
+    const pending=verified && amount(report.pendingTransfers)?report.pendingTransfers:null;
+    if(pending===null)missingTransfers++;
+    if(pending>0){
+      counts.transfers++;
+      if(view==='transfers')rows.push({id:business.id,name:business.name,state:'transfers',pending});
+    }
     if(state==='settled')continue;
     counts[state]++;
     if(state!=='unverified')counts.open++;
     if(state!==view && !(view==='open' && state!=='unverified'))continue;
-    const row={id:business.id,name:business.name,state};
+    const row={id:business.id,name:business.name,state,pending};
     if(state!=='unverified'){
       const {walletBilling:ledger,currency}=report;
       Object.assign(row,{currency,due:ledger.nextCut.dueOn,first:ledger.nextCut.remainingMinor,balance:ledger.balanceMinor,overdue:ledger.overdueMinor});
@@ -61,8 +69,8 @@ export async function agencyCollections(db,wallets,actor,params,company='') {
     }
     rows.push(row);
   }
-  const order={overdue:0,today:1,upcoming:2,unverified:3};
+  const order={overdue:0,today:1,upcoming:2,unverified:3,transfers:4};
   rows.sort((a,b)=>order[a.state]-order[b.state] || (a.due||'').localeCompare(b.due||'') || byName.compare(a.name,b.name) || a.id.localeCompare(b.id));
   const size=20,total=rows.length,page=Math.min(requested,Math.max(0,Math.ceil(total/size)-1));
-  return {q,view,company,page,size,total,counts,totals:[...totals.values()].sort((a,b)=>a.currency.localeCompare(b.currency)),rows:rows.slice(page*size,(page+1)*size)};
+  return {q,view,company,page,size,total,counts,missingTransfers,totals:[...totals.values()].sort((a,b)=>a.currency.localeCompare(b.currency)),rows:rows.slice(page*size,(page+1)*size)};
 }

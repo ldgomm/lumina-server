@@ -6,7 +6,7 @@ import { outlookDetail } from './plan-comparison.mjs';
 import { walletCutBills } from './wallet-cut-page.mjs';
 import { paging } from './workday-pages.mjs';
 
-export const agencyFollowUpLinks='<nav class="actions" aria-label="Seguimiento de negocios">'+localLink('/businesses/wallet-collections','Cobros pendientes de Wallet','btn')+localLink('/businesses/wallet-outlook','Cierre y previsión de Wallet','btn secondary')+localLink('/businesses/follow-up','Negocios que necesitan seguimiento','btn secondary')+'</nav>';
+export const agencyFollowUpLinks='<nav class="actions" aria-label="Seguimiento de negocios">'+localLink('/businesses/wallet-collections','Cobros pendientes de Wallet','btn')+localLink('/businesses/wallet-collections?view=transfers','Transferencias por revisar','btn secondary')+localLink('/businesses/wallet-outlook','Cierre y previsión de Wallet','btn secondary')+localLink('/businesses/follow-up','Negocios que necesitan seguimiento','btn secondary')+'</nav>';
 const url=(path,params)=>path+'?'+new URLSearchParams(params);
 function search(path,q,fields=''){
   return `<form class="workday-search" method="get" action="${path}">${fields}${input('q','Nombre del negocio','search','maxlength="100"',q)}${button('Buscar','secondary')}</form>`;

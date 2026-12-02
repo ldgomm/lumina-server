@@ -59,6 +59,12 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
         const tenants=new URL(req.url,'http://127.0.0.1').searchParams.getAll('tenant');
         return json(res,200,{rows:await configuration.collections(tenants)});
       }
+      const transferScope=path.match(/^\/api\/platform\/tenants\/([^/]+)\/transfers(\/.*)?$/);
+      if(transferScope && configuration.transfers){
+        let raw='';for await(const chunk of req)raw+=chunk;
+        const answer=await configuration.transfers({tenant:transferScope[1],path:transferScope[2]||'',url:new URL(req.url,'http://127.0.0.1'),method:req.method,body:raw?JSON.parse(raw):null,key:req.headers['idempotency-key']});
+        return json(res,answer.status||200,answer.body);
+      }
       if(configuration.outlook&&path.endsWith('/wallet-outlook')&&req.method==='GET')return json(res,200,configuration.outlook(path.split('/').at(-2),new URL(req.url,'http://127.0.0.1').searchParams.get('cut')));
       if(configuration.firstPurchases&&path==='/api/platform/wallet-first-purchases'&&req.method==='POST'){
         let body='';for await(const chunk of req)body+=chunk;
@@ -142,6 +148,11 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
     const p = tokens.get((req.headers.authorization || '').replace(/^Bearer /,''));
     calls.push({path,method:req.method,role:p?.role || null,actorId:p?.id || null,key:req.headers['idempotency-key']||null});
     if (!p || p.state!=='ACTIVE') return fail(res,401,'UNAUTHORIZED');
+    if(configuration.transfers && /^\/api\/staff\/transfers(?:\/|$)/.test(path) && p.role==='OWNER'){
+      let raw='';for await(const chunk of req)raw+=chunk;
+      const answer=await configuration.transfers({tenant:p.company.id,path:path.slice('/api/staff/transfers'.length),url:new URL(req.url,'http://127.0.0.1'),method:req.method,body:raw?JSON.parse(raw):null,key:req.headers['idempotency-key']});
+      return json(res,answer.status||200,answer.body);
+    }
     if(path.startsWith('/api/staff/lumina-subscription')&&configuration.subscription){
       let raw='';for await(const chunk of req)raw+=chunk;
       const answer=await configuration.subscription({path,method:req.method,payload:raw?JSON.parse(raw):null,company:p.company,staff:p,key:req.headers['idempotency-key']});

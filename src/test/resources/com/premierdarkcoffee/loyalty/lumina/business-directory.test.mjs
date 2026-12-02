@@ -64,7 +64,7 @@ test('cobros de Wallet clasifica por vencimiento y suma todo el filtro antes de 
  const read=(params={})=>agencyCollections(db,wallets,actor,query(params));
  const first=await read(),last=await read({page:'999'});
  assert.deepEqual(calls.slice(0,2).map(batch=>batch.length),[50,4]);
- assert.deepEqual(first.counts,{open:50,overdue:23,today:1,upcoming:26,unverified:4});
+ assert.deepEqual(first.counts,{open:50,overdue:23,today:1,upcoming:26,transfers:0,unverified:4});
  assert.deepEqual(first.totals,[{currency:'EUR',balance:661,overdue:0},{currency:'USD',balance:49*661,overdue:23*500}]);
  assert.equal(first.rows[0].id,ids[0]);assert.equal(first.rows.length,20);assert.equal(last.page,2);assert.equal(last.rows.length,10);
  const late=await read({view:'overdue',page:'1'});
@@ -74,6 +74,9 @@ test('cobros de Wallet clasifica por vencimiento y suma todo el filtro antes de 
  assert.deepEqual(new Set((await read({view:'unverified'})).rows.map(r=>r.id)),new Set([ids[50],ids[51],ids[53],ids[54]]));
  records.get(tenantFor.get(ids[0])).walletBilling={balanceMinor:0,overdueMinor:0,nextCut:null};
  assert.equal((await read({q:'Café Órbita'})).total,0);
+ records.get(tenantFor.get(ids[0])).pendingTransfers=2;
+ const reports=await read({view:'transfers'});assert.equal(reports.counts.transfers,1);assert.equal(reports.rows[0].pending,2);
+ assert.equal(reports.rows[0].id,ids[0]);assert.deepEqual(reports.totals,[]);
  records.get(tenantFor.get(ids[23])).currency=['USD'];
  assert.equal((await read({view:'today'})).total,0);
  assert.equal((await read({view:'unverified'})).counts.unverified,5);
