@@ -128,7 +128,7 @@ fun LoyaltyService.createPromotion(s:Staff,input:PromotionTemplate,key:String):J
     return db.tx{c->authorizeStaff(c,s); once(c,s.tenant,"promotion-template",key,json.encodeToString(input)){
         authorizeStaff(c,s); commercial.requireActive(c,s.tenant);input.branchIds.forEach{branch(c,s.tenant,it)}
         val pid=id();val rid=id();val group=input.group.trim()
-        val program=Program(input.name.trim(),Kind.STAMPS,productGroup=group,countUnits=input.countUnits,window=input.window,branchIds=input.branchIds)
+        val program=Program(input.name.trim(),Kind.STAMPS,productGroup=group,countUnits=input.countUnits,window=input.window,branchIds=input.branchIds,walletProgressMode=input.walletProgressMode)
         val benefit=Benefit(input.percentBps,group,if(input.countUnits)"ITEM" else "BASKET")
         val reward=Reward(pid,input.rewardName.trim(),input.nth-1L,benefit=benefit)
         program.validate();benefit.validate()
@@ -136,6 +136,7 @@ fun LoyaltyService.createPromotion(s:Staff,input:PromotionTemplate,key:String):J
         c.exec("INSERT INTO program_versions(tenant_id,program_id,version,config) VALUES(?,?,1,?::jsonb)",s.tenant,pid,json.encodeToString(program))
         c.exec("INSERT INTO rewards(tenant_id,id,program_id,name,cost,active,version,benefit) VALUES(?,?,?,?,?,true,1,?::jsonb)",s.tenant,rid,pid,reward.name,reward.cost,json.encodeToString(benefit))
         c.exec("INSERT INTO reward_versions(tenant_id,reward_id,version,config) VALUES(?,?,1,?::jsonb)",s.tenant,rid,json.encodeToString(reward))
+        queuePromotionCards(c,s.tenant)
         audit(c,s.tenant,s.id,"CREATE_PROMOTION_TEMPLATE",pid)
         obj("programId" to pid,"rewardId" to rid,"requiredPaidUnits" to reward.cost)
     }}

@@ -11,7 +11,7 @@ const staff={role:'OWNER',business:{id:'fiction',name:'Café de ejemplo',currenc
  try{
  w.HTMLElement.prototype.scrollIntoView=()=>{};w.scrollTo=()=>{};
  w.fetch=async(url,init)=>{assert.equal(url,'/api/staff/wallet-design');const payload=init.body?JSON.parse(init.body):null;calls.push({method:init.method,payload});if(init.method==='PUT'){if(delay)await new Promise(r=>finish=r);if(fail)return{ok:false,status:409,json:async()=>({message:'Otra persona guardó cambios.'})};design={...payload.design};version++;}return{ok:true,json:async()=>({design,version})};};
- for(const name of ['app.js','engagement.js','experience.js']){const s=w.document.createElement('script');s.textContent=fs.readFileSync(path.join(web,name),'utf8');w.document.head.append(s);}
+ for(const name of ['app.js','promotion-editor.js','engagement.js','experience.js']){const s=w.document.createElement('script');s.textContent=fs.readFileSync(path.join(web,name),'utf8');w.document.head.append(s);}
  const q=s=>w.document.querySelector(s),click=s=>q(s).click();
  const input=(id,value)=>{const e=q('#'+id);e.value=value;e.dispatchEvent(new w.Event('input',{bubbles:true}));};
  const settle=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,5));}throw Error('Timed out '+errors.join(';'));};
@@ -45,6 +45,51 @@ const staff={role:'OWNER',business:{id:'fiction',name:'Café de ejemplo',currenc
  input('featuredRewardId','a');assert.equal(q('#studioFeaturedName').textContent,evil);assert.equal(q('#studioFeaturedName img'),null);assert.equal(w.bad,undefined);
  assert.equal(w.localStorage.length,0);assert.deepEqual(errors,[]);
  checks.push('Inactive choice never appears as an active prize; its preference survives unrelated edits; names are escaped, previews issue no operations, no local storage');
+ const data=w.eval('state').data;
+ data.business.timezone='America/Guayaquil';
+ data.programs.push({id:'visits',config:{name:'Diez visitas',kind:'STAMPS',active:true}},
+                    {id:'manualbar',config:{name:'Barra elegida',kind:'STAMPS',walletProgressMode:'BAR',active:true}});
+ data.rewards.push({id:'v',programId:'visits',name:'Desayuno',cost:10,active:true},
+                   {id:'m',programId:'manualbar',name:'Merienda',cost:7,active:true},
+                   {id:'large',programId:'s',name:'Premio de 25',cost:25,active:true});
+ data.programs.forEach(p=>Object.assign(p.config,{window:{weekdays:[1,2,3,4,5,6,7]},branchIds:[],bonuses:[],unitMinor:100,pointsPerUnit:1,stampsPerPurchase:1,cashbackBps:500,minimumSpendMinor:1}));
+ design={...initial}; await w.eval('renderMerchant()'); await settle(()=>q('#sampleProgramId'));
+ const compare=id=>{q('#sampleProgramId').value=id;q('#sampleProgramId').dispatchEvent(new w.Event('change',{bubbles:true}));};
+ const art=(layout,tail)=>{for(const id of ['appleStampArtwork','googleStampArtwork']){
+    const url=new URL(q('#'+id).src);assert.ok(url.pathname.includes('/'+layout+'/'),url.pathname);assert.ok(url.pathname.endsWith(tail),url.pathname);
+ }};
+ const before=calls.length;
+ compare('s');art('STAMPBOOK','/4/5.png'); compare('visits');art('STAMPBOOK','/9/10.png');
+ compare('manualbar');art('PANORAMA','/85/100.png');compare('c');art('PANORAMA','/100.png');
+ assert.ok(q('#saveDesign').disabled);assert.equal(calls.length,before);
+ checks.push('Independent stamp and bar promotions share one card; Apple and Google previews follow the selected example without saving it');
+
+ w.eval('state.tab="programs";renderPrograms()');
+ assert.match(q('[data-reward-goals="s"]').textContent,/Libreta de sellos · 5 casillas/);
+ assert.match(q('[data-reward-goals="s"]').textContent,/Premio de 25.*Barra de progreso/);
+ assert.match(q('[data-reward-goals="manualbar"]').textContent,/Barra de progreso/);
+ assert.match(q('[data-reward-goals="visits"]').textContent,/10 casillas/);
+ click('#newPromotion');const advance=()=>q('#promotionTemplate').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+ advance();input('promoName','Cafés');input('group','Bebidas');input('rewardName','Un café');
+ input('nth','8');assert.equal(q('#promotionModeChoice').hidden,false);assert.equal(q('#promotionModel').querySelectorAll('i').length,7);
+ input('walletProgressMode','BAR');assert.ok(q('#promotionModel progress'));advance();
+ assert.match(q('#promotionReview').textContent,/Barra de progreso/);
+ const writes=[];w.fetch=async(url,init)=>{writes.push({url,payload:JSON.parse(init.body)});return{ok:true,status:200,json:async()=>({})};};
+ w.eval('merchant=async()=>{}');advance();await settle(()=>writes.length===1);
+ assert.equal(writes[0].url,'/api/staff/promotion-templates');assert.equal(writes[0].payload.walletProgressMode,'BAR');assert.equal(writes[0].payload.nth,8);
+ w.eval('renderPrograms(null,true)');advance();input('nth','22');
+ assert.ok(q('#promotionModeChoice').hidden);assert.ok(q('#promotionModel progress'));assert.match(q('#promotionModel').textContent,/21 sellos/);
+ click('#promotionBack');click('[data-promotion-method="POINTS"]');advance();input('pointCost','57');
+ assert.ok(q('#promotionModeChoice').hidden);assert.ok(q('#promotionModel progress'));assert.equal(q('#promotionModel').querySelectorAll('i').length,0);
+ assert.match(q('#promotionModel').textContent,/28 de 57 puntos/);
+ w.eval('renderPrograms(state.data.programs.find(p=>p.id==="visits"))');
+ const choice=q('#programWalletMode');choice.value='BAR';choice.dispatchEvent(new w.Event('change',{bubbles:true}));
+ assert.match(q('[data-wallet-goal="10"]').textContent,/Barra de progreso/);
+ w.eval('renderRewards()');
+ const rewardProgram=q('#rewardProgram');
+ rewardProgram.value='visits';rewardProgram.dispatchEvent(new w.Event('change',{bubbles:true}));input('cost','10');assert.equal(q('#newRewardModel .promo-stamp-example').children.length,10);
+ rewardProgram.value='p';rewardProgram.dispatchEvent(new w.Event('change',{bubbles:true}));input('cost','57');assert.ok(q('#newRewardModel progress'));
+ assert.deepEqual(errors,[]);checks.push('Wizard previews the true paid-unit goal and persists its chosen model, lists each prize, and uses continuous progress for 21 stamps and 57 points');
  console.log(JSON.stringify({status:'WALLET_FEATURED_REWARD_DOM_PASS',checks},null,2));
  }finally{w.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

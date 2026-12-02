@@ -26,6 +26,7 @@ fun element(v: Any?): JsonElement = when (v) {
 }
 
 enum class Kind { POINTS, CASHBACK, STAMPS }
+enum class WalletProgressMode { AUTOMATIC, BAR }
 @Serializable data class Window(
     val startsAt: String? = null, val endsAt: String? = null,
     val weekdays: Set<Int> = (1..7).toSet(), val localStart: String? = null, val localEnd: String? = null
@@ -61,7 +62,8 @@ enum class Kind { POINTS, CASHBACK, STAMPS }
     val branchIds: Set<String> = emptySet(), val window: Window = Window(), val bonuses: List<Bonus> = emptyList(),
     val productGroup: String = "", val countUnits: Boolean = false,
     @EncodeDefault(EncodeDefault.Mode.NEVER) val blackFridayYear: Int? = null,
-    @EncodeDefault(EncodeDefault.Mode.NEVER) val blackFridayMessage: String = ""
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val blackFridayMessage: String = "",
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val walletProgressMode: WalletProgressMode = WalletProgressMode.AUTOMATIC
 ) {
     val retiredOffer: Boolean get() = blackFridayYear != null || blackFridayMessage.isNotEmpty()
     fun validate() {

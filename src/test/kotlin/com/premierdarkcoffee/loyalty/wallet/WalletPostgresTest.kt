@@ -16,6 +16,10 @@ import com.premierdarkcoffee.loyalty.infrastructure.persistence.exec
 import com.premierdarkcoffee.loyalty.infrastructure.persistence.instant
 import com.premierdarkcoffee.loyalty.infrastructure.persistence.one
 import com.premierdarkcoffee.loyalty.fidelity.LoyaltyService
+import com.premierdarkcoffee.loyalty.marketing.PurchaseItem
+import com.premierdarkcoffee.loyalty.marketing.PromotionTemplate
+import com.premierdarkcoffee.loyalty.marketing.createPromotion
+import com.premierdarkcoffee.loyalty.shared.WalletProgressMode
 import com.premierdarkcoffee.loyalty.shared.Enrollment
 import com.premierdarkcoffee.loyalty.shared.Kind
 import com.premierdarkcoffee.loyalty.shared.NewBranch
@@ -156,6 +160,47 @@ class WalletPostgresTest {
         val first=wallet.materialize(f.member);assertEquals(1,count("SELECT attempts FROM wallet_delivery WHERE serial=? AND provider='GOOGLE'",first.serial))
         google.fail=false;val link=wallet.googleLink(f.member);assertTrue(link.str("url").contains(first.googleId!!));assertEquals(first.serial,wallet.materialize(f.member).serial)
     }
+    @Test fun `a saved pass switches models after purchases and redemption and retries a failed delivery`() {
+        val f = fixture()
+        val coffee = service.createPromotion(f.staff, PromotionTemplate("Cafés", "café", 8, rewardName="Un café"), id()).str("programId")
+        val other = service.createPromotion(f.staff, PromotionTemplate("Visitas", "almuerzo", 11, rewardName="Un almuerzo", countUnits=false, walletProgressMode=WalletProgressMode.BAR), id()).str("programId")
+        val dessert = service.saveReward(f.staff,Reward(f.program,"Postre",57)).str("id")
+        val initial = wallet.materialize(f.member,"apple")
+        register(initial)
+        val issued = wallet.materialize(f.member,"google")
+        var received: WalletPass? = null
+        google.observer = { if(it.serial == issued.serial) received=it }
+        fun synced(): WalletPass = requireNotNull(received).also {
+            assertEquals(issued.googleId,it.googleId); assertEquals(initial.serial,it.serial)
+            assertEquals(initial.snapshot["cardCode"],it.snapshot["cardCode"])
+        }
+        fun appleCopy() = wallet.authenticatedPass(apple.passType,initial.serial,initial.token)
+        fun buyPoints(amount: Long) { service.purchase(f.staff,Purchase(f.member.id,f.branch,id(),amount,"USD",programIds=setOf(f.program)),id()) }
+
+        service.purchase(f.staff,Purchase(f.member.id,f.branch,id(),600,"USD",items=listOf(PurchaseItem("Café","café",6,100)),programIds=setOf(coffee)),id())
+        buyPoints(2000)
+        wallet.sweep()
+        val six = synced()
+        assertEquals("STAMPBOOK",six.artwork().composition); assertEquals(6,six.artwork().filled); assertEquals(7,six.artwork().total)
+        assertEquals(six.artwork(),appleCopy().artwork())
+        assertEquals("BAR",six.snapshot.getValue("rewardProgress").jsonArray.map { it.jsonObject }.single { it.str("programId")==other }.str("walletProgressMode"))
+
+        google.fail=true; buyPoints(3500); wallet.sweep()
+        assertEquals(six.tag,synced().tag)
+        assertNotNull(wallet.updates(device,apple.passType,six.tag.toString()))
+        assertEquals(96,appleCopy().artwork().filled)
+        google.fail=false; time.value=time.value.plusSeconds(61); wallet.sweep()
+        assertEquals(100,synced().artwork().total); assertEquals(appleCopy().artwork(),synced().artwork())
+
+        buyPoints(200); wallet.sweep()
+        assertEquals(0L,synced().journey()!!.remaining)
+        val revision = service.card(f.member).getValue("member").jsonObject.getValue("revision").jsonPrimitive.long
+        service.redeemAtCounter(f.staff,CounterRedemption(f.member.id,f.branch,dessert,revision,1,true,true),id())
+        wallet.sweep()
+        assertEquals(six.artwork(),synced().artwork()); assertEquals(six.artwork(),appleCopy().artwork())
+        assertEquals(1L,count("SELECT count(*) FROM wallet_passes WHERE tenant_id=? AND member_id=?",f.staff.tenant,f.member.id))
+    }
+
     @Test fun `provider outage does not block purchases or another tenant`() {
         val f=fixture();val p=wallet.materialize(f.member,"google");google.fail=true
         assertFalse(wallet.deliver(p.serial,"GOOGLE",true));earn(f);val other=fixture();earn(other)
@@ -451,7 +496,8 @@ class WalletPostgresTest {
     }
     private class TestGoogle:GoogleWalletProvider {
         override val issuer="12345";@Volatile var fail=false;@Volatile var callback:(()->Unit)?=null
-        override fun sync(pass:WalletPass,origin:String){callback?.invoke();if(fail)throw WalletDeliveryFailure("GOOGLE_OBJECT_503")}
+        var observer: ((WalletPass) -> Unit)? = null
+        override fun sync(pass:WalletPass,origin:String){callback?.invoke();if(fail)throw WalletDeliveryFailure("GOOGLE_OBJECT_503");observer?.invoke(pass)}
         override fun saveLink(objectId:String,origin:String)="https://pay.google.com/gp/v/save/$objectId"
     }
     private class TestClock(@Volatile var value:Instant):Clock(){override fun getZone()=ZoneOffset.UTC;override fun withZone(zone:ZoneId)=Clock.fixed(value,zone);override fun instant()=value}

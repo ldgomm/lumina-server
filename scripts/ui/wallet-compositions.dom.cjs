@@ -19,7 +19,7 @@ const compositions=['PANORAMA','PRECISION','ATELIER','EDITORIAL','STAMPBOOK','TI
  w.eval(`state.data=${JSON.stringify(staff)};state.token='fake';state.tab='design';renderMerchant();`);await settle(()=>q('#composition'));
  assert.equal(q('#composition').value,'SIGNATURE');assert.equal(all('button[data-composition]').length,10);assert.equal(all('[data-wallet-style]').length,32);
  assert.match(q('#walletStyleResults').textContent,/paletas/);assert.match(q('#walletStylesMore').textContent,/32 paletas/);
- const thumbnails=all('button[data-composition] img').map(i=>i.getAttribute('src'));assert.equal(new Set(thumbnails).size,10);thumbnails.forEach(s=>assert.match(s,/\/GRADIENT\/5\/0b1f3a\/auto\/50\/100.png$/));
+ const thumbnails=all('button[data-composition] img').map(i=>i.getAttribute('src'));assert.equal(new Set(thumbnails).size,10);thumbnails.forEach(s=>assert.ok(s.endsWith('/GRADIENT/5/0b1f3a/auto/'+(s.includes('/STAMPBOOK/')?'4/7':'50/100')+'.png'),s));
  assert.ok(q('#saveDesign').disabled);assert.equal(q('#designChangeStatus').textContent,'Diseño guardado');
  assert.equal(all('button[data-composition]').filter(b=>!b.hidden).length,4);
  q('#compositionMore').click();assert.equal(all('button[data-composition]').filter(b=>!b.hidden).length,10);assert.equal(q('#compositionMore').getAttribute('aria-expanded'),'true');

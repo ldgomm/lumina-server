@@ -45,8 +45,10 @@ fun walletEngagement(c:Connection,member:Member,at:Instant,canOperate:Boolean=tr
     }!!
     val preferences=c.one("SELECT birthday,marketing_consent FROM member_preferences WHERE tenant_id=? AND member_id=?",member.tenant,member.id){CustomerPreferences(it.getString(1),it.getBoolean(2))}?:CustomerPreferences()
     val progress=c.rows("""
-        SELECT r.id,r.name,r.cost,r.program_id,r.benefit,p.kind,coalesce(b.available,0) AS available
+        SELECT r.id,r.name,r.cost,r.program_id,r.benefit,p.kind,coalesce(b.available,0) AS available,
+               coalesce(v.config->>'walletProgressMode','AUTOMATIC') AS wallet_progress_mode
         FROM rewards r JOIN programs p ON p.tenant_id=r.tenant_id AND p.id=r.program_id
+        JOIN program_versions v ON v.tenant_id=p.tenant_id AND v.program_id=p.id AND v.version=p.current_version
         LEFT JOIN balances b ON b.tenant_id=r.tenant_id AND b.program_id=r.program_id AND b.member_id=?
         WHERE r.tenant_id=? AND r.active AND p.id IN (SELECT id FROM customer_programs WHERE tenant_id=p.tenant_id)
         ORDER BY $rewardProgressOrder LIMIT 20
@@ -56,7 +58,8 @@ fun walletEngagement(c:Connection,member:Member,at:Instant,canOperate:Boolean=tr
             remaining == 0L -> "Ya puedes canjear: ${it.getString("name")}"
             else -> WalletJourney(available, cost, it.getString("kind"), currency).guidance
         }
-        obj("id" to it.getString("id"),"name" to it.getString("name"),"programId" to it.getString("program_id"),"goal" to cost,"available" to available,"remaining" to remaining,"kind" to it.getString("kind"),"message" to message,"benefitText" to rewardBenefitDescription(it.getString("benefit")))
+        val reward = obj("id" to it.getString("id"),"name" to it.getString("name"),"programId" to it.getString("program_id"),"goal" to cost,"available" to available,"remaining" to remaining,"kind" to it.getString("kind"),"message" to message,"benefitText" to rewardBenefitDescription(it.getString("benefit")))
+        if (it.getString("kind") == "STAMPS") JsonObject(reward + obj("walletProgressMode" to it.getString("wallet_progress_mode"))) else reward
     }
     val announcements=mutableListOf<JsonObject>()
     if(canOperate && preferences.marketingConsent){
@@ -79,7 +82,7 @@ fun WalletPass.googleBrand(origin:String):JsonObject {
 }
 fun WalletPass.progressFields():List<JsonObject> = snapshot["rewardProgress"]?.jsonArray.orEmpty().map { value ->
     val p=value.jsonObject;val goal=p.getValue("goal").jsonPrimitive.long;val amount=p.getValue("available").jsonPrimitive.long
-    val stamps=if(p.getValue("kind").jsonPrimitive.content=="STAMPS" && goal<=20) "\n"+design().stampSymbol.repeat(minOf(amount,goal).toInt())+"○".repeat(maxOf(0,goal-amount).toInt()) else ""
+    val stamps=if(p.getValue("kind").jsonPrimitive.content=="STAMPS" && p["walletProgressMode"]?.jsonPrimitive?.content!="BAR" && goal in 1L..20L) "\n"+design().stampSymbol.repeat(minOf(amount,goal).toInt())+"○".repeat(maxOf(0,goal-amount).toInt()) else ""
     val field=obj("key" to "reward_${p.getValue("id").jsonPrimitive.content}","label" to p.getValue("name"),"value" to (p.getValue("message").jsonPrimitive.content+stamps))
     // Account progress only; birthday and marketing text never use an Apple change message.
     if(snapshot["canOperate"]?.jsonPrimitive?.booleanOrNull!=false && p.getValue("remaining").jsonPrimitive.long<=1 && p.getValue("kind").jsonPrimitive.content=="STAMPS")JsonObject(field+obj("changeMessage" to "%@"))else field

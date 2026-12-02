@@ -3,6 +3,28 @@ const app = document.querySelector('#app'), exit = document.querySelector('#exit
 const state = {token:'', member:null, data:null, tab:'sales', slug:location.pathname.startsWith('/join/')?location.pathname.split('/')[2]:null};
 const esc = x => String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const kinds={POINTS:'Puntos',CASHBACK:'Cashback',STAMPS:'Sellos'};
+function walletPromotionDisplay(kind, goal, mode = 'AUTOMATIC') {
+    if (!kind || !Number.isSafeInteger(goal) || goal < 1) return {type:'empty', label:'Define una meta para ver el diseño'};
+    if (kind === 'STAMPS' && goal <= 20 && mode !== 'BAR') {
+        return {type:'stamps', label:'Libreta de sellos · ' + goal + (goal === 1 ? ' casilla' : ' casillas')};
+    }
+    return {type:'bar', label:'Barra de progreso'};
+}
+
+function walletPromotionPreview(kind, goal, mode) {
+    const model = walletPromotionDisplay(kind, goal, mode);
+    const title = '<strong>' + model.label + '</strong>';
+    if (model.type === 'empty') return title;
+    const earned = Math.floor(goal / 2);
+    const ratio = Math.floor(earned * 100 / goal);
+    const visual = model.type === 'stamps'
+        ? '<div class="promo-stamp-example" aria-hidden="true">' + Array.from({length:goal}, (_,i) => '<i' + (i < earned ? ' class="marked">✓' : '>') + '</i>').join('') + '</div>'
+        : '<progress aria-label="Ejemplo de avance" max="100" value="' + ratio + '"></progress>';
+    const unit = kind === 'CASHBACK' ? state.data.business.currency : kind === 'STAMPS' ? 'sellos' : 'puntos';
+    const value = n => kind === 'CASHBACK' ? (n/100).toFixed(2) : n;
+    return title + visual + '<small>Ejemplo · ' + value(earned) + ' de ' + value(goal) + ' ' + esc(unit) + '</small>';
+}
+
 let noticeTimer;
 function notice(message){const n=document.querySelector('#notice');n.textContent=message;n.style.display='block';clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>n.style.display='none',6500)}
 async function api(path,body,method='POST',key=null){
@@ -635,8 +657,16 @@ function renderPrograms(edit=null){const list=state.data.programs, p=edit?.confi
  if(edit){const s=document.querySelector('[name=branches]');[...s.options].forEach(o=>o.selected=(p.branchIds||[]).includes(o.value))}
  document.querySelectorAll('[data-edit]').forEach(btn=>btn.onclick=()=>{const target=list.find(x=>x.id===btn.dataset.edit);if(target.config.bonuses.length>1||target.config.bonuses.some(b=>b.branchIds.length||JSON.stringify(b.window)!==JSON.stringify({startsAt:null,endsAt:null,weekdays:[1,2,3,4,5,6,7],localStart:null,localEnd:null}))){notice('Esta regla contiene bonos avanzados. Edítala desde la API para conservarlos.');return}renderPrograms(target)});
  form('program',async(v,f)=>{const program={name:v.name,kind:p.kind||v.kind,active:v.active==='on',unitMinor:Math.round(Number(v.unitAmount)*100),pointsPerUnit:Number(v.pointsPerUnit),cashbackBps:Math.round(Number(v.cashback)*100),stampsPerPurchase:Number(v.stampsPerPurchase),minimumSpendMinor:Math.round(Number(v.minimumAmount)*100),branchIds:[...f.elements.branches.selectedOptions].map(o=>o.value),window:{startsAt:utcDateTime(v.startsAt),endsAt:utcDateTime(v.endsAt),weekdays:v.weekdays.split(',').map(Number),localStart:v.localStart||null,localEnd:v.localEnd||null},bonuses:Number(v.multiplier)>1?[{priority:1,multiplier:Number(v.multiplier)}]:[]};await api('/api/staff/programs'+(edit?'/'+edit.id:''),edit?{expectedVersion:edit.version,program}:program,edit?'PUT':'POST');notice('Promoción guardada.');await merchant()})}
-function renderRewards(edit=null){if(edit && window.LoyaltyRewardGoals){window.LoyaltyRewardGoals.open(edit,document.querySelector('[data-reward="'+edit.id+'"]'));return;}const p=edit||{};;const initialKind=state.data.programs.find(x=>x.id===(p.programId||state.data.programs[0]?.id))?.config.kind;document.querySelector('#content').innerHTML=`<div class="grid"><section class="panel"><h2>${edit?'Editar premio':'Crear premio'}</h2><p>Elige el premio y la meta de esta promoción. Cada programa conserva su propio saldo.</p><form id="reward">${field('name','Premio que entregarás','text',p.name||'','required')}<label>Programa</label><select name="programId" required ${edit?'disabled':''}>${options(state.data.programs.map(p=>({id:p.id,name:p.config.name})),p.programId)}</select>${field('cost',initialKind==='CASHBACK'?'Saldo necesario ('+esc(state.data.business.currency)+')':initialKind==='STAMPS'?'Sellos necesarios':'Puntos necesarios','number',p.cost?(initialKind==='CASHBACK'?p.cost/100:p.cost):9,initialKind==='CASHBACK'?'min="0.01" step="any" data-money required':'min="1" step="1" required')}<label class="check"><input name="active" type="checkbox" ${p.active!==false?'checked':''}>Disponible para canjear</label><button>Guardar premio</button></form></section><section class="panel"><h2>Premios disponibles</h2><div class="list">${state.data.rewards.map(r=>`<div><h3>${esc(r.name)}</h3><p>${r.cost} unidades · ${r.active?'Disponible':'Pausado'} · v${r.version}</p><button class="quiet" data-reward="${r.id}">Editar</button></div>`).join('')||'<p>Aún no hay premios.</p>'}</div></section></div>`;;
- const rewardProgram=document.querySelector('[name=programId]');rewardProgram.onchange=()=>{const kind=state.data.programs.find(x=>x.id===rewardProgram.value)?.config.kind;document.querySelector('label[for=cost]').textContent=kind==='CASHBACK'?'Saldo necesario ('+state.data.business.currency+')':kind==='STAMPS'?'Sellos necesarios':'Puntos necesarios';const cost=document.querySelector('#cost');cost.min=kind==='CASHBACK'?'0.01':'1';cost.step=kind==='CASHBACK'?'any':'1';configureMoneyInput(cost,kind==='CASHBACK')};
+function renderRewards(edit=null){if(edit && window.LoyaltyRewardGoals){window.LoyaltyRewardGoals.open(edit,document.querySelector('[data-reward="'+edit.id+'"]'));return;}const p=edit||{};;const initialKind=state.data.programs.find(x=>x.id===(p.programId||state.data.programs[0]?.id))?.config.kind;document.querySelector('#content').innerHTML=`<div class="grid"><section class="panel"><h2>${edit?'Editar premio':'Crear premio'}</h2><p>Elige el premio y la meta de esta promoción. Cada programa conserva su propio saldo.</p><form id="reward">${field('name','Premio que entregarás','text',p.name||'','required')}<label for="rewardProgram">Promoción</label><select id="rewardProgram" name="programId" required ${edit?'disabled':''}>${options(state.data.programs.map(p=>({id:p.id,name:p.config.name})),p.programId)}</select>${field('cost',initialKind==='CASHBACK'?'Saldo necesario ('+esc(state.data.business.currency)+')':initialKind==='STAMPS'?'Sellos necesarios':'Puntos necesarios','number',p.cost?(initialKind==='CASHBACK'?p.cost/100:p.cost):9,initialKind==='CASHBACK'?'min="0.01" step="any" data-money required':'min="1" step="1" required')}<label class="check"><input name="active" type="checkbox" ${p.active!==false?'checked':''}>Disponible para canjear</label><section class="promo-wallet-model"><h3>Diseño en Wallet</h3><div id="newRewardModel" aria-live="polite"></div></section><button>Guardar premio</button></form></section><section class="panel"><h2>Premios disponibles</h2><div class="list">${state.data.rewards.map(r=>`<div><h3>${esc(r.name)}</h3><p>${r.cost} unidades · ${r.active?'Disponible':'Pausado'} · v${r.version}</p><button class="quiet" data-reward="${r.id}">Editar</button></div>`).join('')||'<p>Aún no hay premios.</p>'}</div></section></div>`;;
+ const rewardProgram=document.querySelector('#rewardProgram'), rewardCost=document.querySelector('#cost');
+ function showRewardModel() {
+     const config = state.data.programs.find(p => p.id === rewardProgram.value)?.config;
+     const raw = Number(rewardCost.value), goal = config?.kind === 'CASHBACK' ? Math.round(raw * 100) : raw;
+     document.querySelector('#newRewardModel').innerHTML = walletPromotionPreview(config?.kind,goal,config?.walletProgressMode);
+ }
+ rewardCost.addEventListener('input',showRewardModel);
+ showRewardModel();
+ rewardProgram.onchange=()=>{const kind=state.data.programs.find(x=>x.id===rewardProgram.value)?.config.kind;document.querySelector('label[for=cost]').textContent=kind==='CASHBACK'?'Saldo necesario ('+state.data.business.currency+')':kind==='STAMPS'?'Sellos necesarios':'Puntos necesarios';const cost=document.querySelector('#cost');cost.min=kind==='CASHBACK'?'0.01':'1';cost.step=kind==='CASHBACK'?'any':'1';configureMoneyInput(cost,kind==='CASHBACK');showRewardModel()};
  document.querySelectorAll('[data-reward]').forEach(b=>b.onclick=()=>renderRewards(state.data.rewards.find(r=>r.id===b.dataset.reward)));
  form('reward',async v=>{const reward={programId:p.programId||v.programId,name:v.name,cost:state.data.programs.find(x=>x.id===(p.programId||v.programId))?.config.kind==='CASHBACK'?Math.round(Number(v.cost)*100):Number(v.cost),active:v.active==='on',benefit:p.benefit||null};await api('/api/staff/rewards'+(edit?'/'+edit.id:''),edit?{expectedVersion:edit.version,reward}:reward,edit?'PUT':'POST');await merchant();notice('Premio guardado.')})}
 function renderBranches(){return window.LoyaltyAdministration.branches(document.querySelector('#content'),{path:'/api/staff',business:state.data.business});}

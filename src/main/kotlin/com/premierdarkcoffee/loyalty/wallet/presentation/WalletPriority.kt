@@ -1,6 +1,7 @@
 package com.premierdarkcoffee.loyalty.wallet.presentation
 
 import com.premierdarkcoffee.loyalty.marketing.design
+import com.premierdarkcoffee.loyalty.shared.WalletProgressMode
 import com.premierdarkcoffee.loyalty.wallet.WalletPass
 import kotlinx.serialization.json.*
 import java.math.BigInteger
@@ -13,6 +14,10 @@ internal data class WalletReward(val source: JsonObject, val balance: JsonObject
     val goal = source.getValue("goal").jsonPrimitive.long
     val available = balance.getValue("available").jsonPrimitive.long.coerceAtLeast(0)
     val remaining = (goal - available).coerceAtLeast(0)
+    private val progressMode = source["walletProgressMode"]?.jsonPrimitive?.contentOrNull
+    val individualStamps = kind == "STAMPS" && goal in 1L..20L && progressMode != WalletProgressMode.BAR.name
+    // Older snapshots keep their illustration until the next materialization reads current program rules.
+    val stampBooklet = individualStamps && progressMode == WalletProgressMode.AUTOMATIC.name
 
     fun journey(currency: String) = WalletJourney(available, goal, kind, currency)
 

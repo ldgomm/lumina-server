@@ -82,6 +82,52 @@ class WalletFeaturedRewardTest {
             if(value.snapshot["canOperate"]==JsonPrimitive(false))for(fields in listOf(apple,google))assertFalse(fields.toString().contains("Saldo para"))
         }
     }
+    @Test fun `multiple booklets and bars on one card follow the best redeemable or nearest reward`() {
+        val base = pass()
+        val design = WalletDesign(composition="PANORAMA")
+        val points = "00000000-0000-0000-0000-000000000004"
+        fun sample(stamps: Long, pointsEarned: Long, stampGoal: Long = 7, mode: String = "AUTOMATIC", visits: Long = 0, cash: Long = 0): WalletPass =
+            base.copy(snapshot=JsonObject(base.snapshot + obj(
+                "design" to json.encodeToJsonElement(design),
+                "balances" to listOf(obj("programId" to program,"name" to "Cafés","kind" to "STAMPS","available" to stamps),
+                    obj("programId" to points,"name" to "Compras","kind" to "POINTS","available" to pointsEarned),
+                    obj("programId" to "visits","name" to "Visitas","kind" to "STAMPS","available" to visits),
+                    obj("programId" to "cash","name" to "Saldo","kind" to "CASHBACK","available" to cash)),
+                "rewardProgress" to listOf(obj("id" to chosen,"name" to "Un café","programId" to program,"kind" to "STAMPS","goal" to stampGoal,"walletProgressMode" to mode),
+                    obj("id" to "v","name" to "Desayuno","programId" to "visits","kind" to "STAMPS","goal" to 10,"walletProgressMode" to "AUTOMATIC"),
+                    obj("id" to "c","name" to "Bono","programId" to "cash","kind" to "CASHBACK","goal" to 500),
+                    obj("id" to points,"name" to "Postre","programId" to points,"kind" to "POINTS","goal" to 57)))))
+        fun assertArt(p: WalletPass, name: String, layout: String, filled: Int, total: Int) {
+            assertFront(p,name)
+            val art=p.artwork()
+            assertEquals(layout,art.composition);assertEquals(total,art.total);assertEquals(filled,art.filled)
+            val google=p.googleJson("123.member","123.business","https://wallet.example")
+            assertContains(google.getValue("heroImage").toString(),art.path())
+            assertEquals(base.serial,p.serial);assertEquals(base.token,p.token);assertEquals(base.googleId,p.googleId)
+        }
+
+        val coffee=sample(6,20);assertArt(coffee,"Un café","STAMPBOOK",6,7)
+        val dessert=sample(6,55);assertArt(dessert,"Postre","PANORAMA",96,100)
+        assertEquals(coffee.googleBrand("https://wallet.example"),dessert.googleBrand("https://wallet.example"))
+        assertArt(sample(7,55),"Un café","STAMPBOOK",7,7)
+        assertArt(sample(17,55),"Un café","STAMPBOOK",7,7)
+        assertEquals(17L,sample(17,55).journey()!!.available)
+        assertArt(sample(9,0,10),"Un café","STAMPBOOK",9,10)
+        assertArt(sample(19,0,20),"Un café","STAMPBOOK",19,20)
+        assertArt(sample(20,0,21),"Un café","PANORAMA",95,100)
+        assertArt(sample(6,20,mode="BAR"),"Un café","PANORAMA",85,100)
+        assertArt(sample(6,20,visits=9),"Desayuno","STAMPBOOK",9,10)
+        assertArt(sample(6,55,visits=9,cash=725),"Bono","PANORAMA",100,100)
+        assertArt(sample(6,20,visits=0,cash=225),"Un café","STAMPBOOK",6,7)
+        val allReady=sample(7,57,visits=10,cash=500)
+        assertArt(allReady,"Un café","STAMPBOOK",7,7)
+        val preferDessert=allReady.copy(snapshot=JsonObject(allReady.snapshot + obj("design" to json.encodeToJsonElement(
+            design.copy(featuredProgramId=points,featuredRewardId=points)))))
+        assertArt(preferDessert,"Postre","PANORAMA",100,100)
+        val paused=coffee.copy(snapshot=JsonObject(coffee.snapshot+obj("canOperate" to false)))
+        assertEquals("PANORAMA",paused.artwork().composition);assertEquals(0,paused.artwork().total)
+    }
+
     @Test fun `new customer sees chosen target at zero without fabricating a balance`() {
         val base=pass()
         val p=base.copy(snapshot=JsonObject(base.snapshot+obj("balances" to emptyList<JsonObject>(),

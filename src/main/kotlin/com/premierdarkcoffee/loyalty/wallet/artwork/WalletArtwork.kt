@@ -9,6 +9,7 @@ import com.premierdarkcoffee.loyalty.shared.need
 import com.premierdarkcoffee.loyalty.shared.obj
 import com.premierdarkcoffee.loyalty.shared.text
 import com.premierdarkcoffee.loyalty.wallet.WalletPass
+import com.premierdarkcoffee.loyalty.wallet.presentation.activeReward
 import com.premierdarkcoffee.loyalty.wallet.presentation.journey
 import com.premierdarkcoffee.loyalty.wallet.summary
 
@@ -17,7 +18,6 @@ import java.awt.*
 import java.awt.geom.*
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
-import java.math.BigInteger
 import javax.imageio.ImageIO
 import kotlin.math.pow
 
@@ -128,13 +128,16 @@ internal fun drawWalletStamp(g: Graphics2D, symbol: Int) {
 
 fun WalletPass.artwork(): WalletArtwork {
     val d=design()
-    val progress=journey()
-    val goal=progress?.goal?:0
-    val available=progress?.available?:0
-    val individual=progress?.kind=="STAMPS" && goal<=20
-    val total=if(goal==0L) 0 else if(individual) goal.toInt() else 100
-    val filled=when { goal==0L -> 0; individual -> minOf(available,goal).toInt(); else -> (BigInteger.valueOf(minOf(available,goal))*BigInteger.valueOf(100)/BigInteger.valueOf(goal)).toInt() }
-    return WalletArtwork(d.artworkStyle,walletStampSymbols.indexOf(d.stampSymbol).coerceAtLeast(0),d.background.drop(1),filled,total,d.composition,d.artworkAccent?.removePrefix("#"))
+    val reward = activeReward()
+    val individual = reward?.individualStamps == true
+    val total = when { reward == null -> 0; individual -> reward.goal.toInt(); else -> 100 }
+    val filled = when {
+        reward == null -> 0
+        individual -> minOf(reward.available,reward.goal).toInt()
+        else -> reward.journey(snapshot.getValue("currency").jsonPrimitive.content).percent
+    }
+    val composition = if (reward?.stampBooklet == true) "STAMPBOOK" else d.composition
+    return WalletArtwork(d.artworkStyle,walletStampSymbols.indexOf(d.stampSymbol).coerceAtLeast(0),d.background.drop(1),filled,total,composition,d.artworkAccent?.removePrefix("#"))
 }
 
 fun WalletPass.googleArtwork(origin: String): JsonObject {

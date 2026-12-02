@@ -4,6 +4,7 @@ import com.premierdarkcoffee.loyalty.application.body
 import com.premierdarkcoffee.loyalty.application.io
 import com.premierdarkcoffee.loyalty.shared.Problem
 import com.premierdarkcoffee.loyalty.shared.Window
+import com.premierdarkcoffee.loyalty.shared.WalletProgressMode
 import com.premierdarkcoffee.loyalty.shared.need
 import com.premierdarkcoffee.loyalty.shared.text
 import com.premierdarkcoffee.loyalty.shared.uuid
@@ -30,9 +31,12 @@ import kotlin.math.pow
         return base * percentBps / 10000
     }
 }
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable data class PromotionTemplate(val name: String, val group: String, val nth: Int,
     val percentBps: Int = 10000, val countUnits: Boolean = true, val rewardName: String,
-    val window: Window = Window(), val branchIds: Set<String> = emptySet()) {
+    val window: Window = Window(), val branchIds: Set<String> = emptySet(),
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val walletProgressMode: WalletProgressMode = WalletProgressMode.AUTOMATIC) {
     fun validate() { text(name); text(group,60); text(rewardName); window.validate(); branchIds.forEach(::uuid)
         need(nth in 2..101 && percentBps in 1..10000, "INVALID_PROMOTION", "Elige de la segunda a la compra 101 y un descuento válido.") }
 }

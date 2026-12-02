@@ -54,7 +54,8 @@ data class WalletJourney(val available: Long, val goal: Long, val kind: String, 
 internal fun WalletDesign.rewardPriority(programId: String?, rewardId: String?): Int =
     if (featuredProgramId != null && featuredProgramId == programId && featuredRewardId != null && featuredRewardId == rewardId) 0 else 1
 
-fun WalletPass.journey(): WalletJourney? {
-    if (snapshot["canOperate"]?.jsonPrimitive?.booleanOrNull != true) return null
-    return rewardFocus().target?.journey(snapshot.getValue("currency").jsonPrimitive.content)
-}
+internal fun WalletPass.activeReward(): WalletReward? =
+    if (snapshot["canOperate"]?.jsonPrimitive?.booleanOrNull == true) rewardFocus().target else null
+
+fun WalletPass.journey(): WalletJourney? =
+    activeReward()?.journey(snapshot.getValue("currency").jsonPrimitive.content)

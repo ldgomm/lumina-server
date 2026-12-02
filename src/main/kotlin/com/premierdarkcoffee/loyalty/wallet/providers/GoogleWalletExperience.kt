@@ -38,7 +38,7 @@ private fun googleAmount(value: Long, kind: String, currency: String): String = 
 
 private fun WalletReward.detail(currency: String, symbol: String, paused: Boolean): String {
     val status = walletRewardGuidance(available, goal, kind, currency, paused)
-    val grid = if (kind == "STAMPS" && goal <= 20) "\n" + (1..goal.toInt()).chunked(10).joinToString("\n") { row ->
+    val grid = if (individualStamps) "\n" + (1..goal.toInt()).chunked(10).joinToString("\n") { row ->
         row.joinToString(" ") { if (it.toLong() <= available) symbol else "○" }
     } else ""
     val benefit = source["benefitText"]?.jsonPrimitive?.contentOrNull?.let { "$it\n" } ?: ""

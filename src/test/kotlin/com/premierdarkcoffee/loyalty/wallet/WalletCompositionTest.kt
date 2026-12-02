@@ -135,7 +135,8 @@ class WalletCompositionTest {
     }
     @Test fun `fictitious visual evidence covers every composition provider and state`() {
         val directory=System.getenv("LOYALTY_COMPOSITION_EVIDENCE")
-        for(c in walletCompositions)for((filled,total) in listOf(0 to 0,0 to 5,2 to 5,4 to 5,5 to 5,19 to 20,50 to 100,99 to 100))for(layout in listOf("apple","google","poster")) {
+        val examples = listOf(0 to 0,0 to 5,2 to 5,4 to 5,5 to 5,19 to 20,50 to 100,99 to 100)
+        for(c in walletCompositions)for((filled,total) in (if(c=="STAMPBOOK") examples + listOf(4 to 7,6 to 7,9 to 10) else examples))for(layout in listOf("apple","google","poster")) {
             val a=WalletArtwork("GRADIENT",5,"0b1f3a",filled,total,c)
             val bytes=if(layout=="poster")a.posterPng(1) else a.png(if(layout=="apple")1 else null)
             assertTrue(bytes.isNotEmpty())
