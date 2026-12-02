@@ -1,3 +1,4 @@
+import { outlookAmounts } from '../../memberships/cut-outlook.mjs';
 import { disclosure, esc } from './components.mjs';
 import { billingDate, money } from './billing-account-pages.mjs';
 import { walletLine } from '../../memberships/trial.mjs';
@@ -26,9 +27,9 @@ export function planComparisonPanel(model) {
 }
 
 export function outlookDetail(outlook,{compact=false}={}) {
-  if(!outlook.available)return '<p>Por confirmar. Vuelve a consultar cuando Wallet termine de sincronizar.</p>';
+  const {walletMinor:wallet}=outlookAmounts(outlook);
+  if(wallet===null)return '<p>Por confirmar. Vuelve a consultar cuando Wallet termine de sincronizar.</p>';
   if(!outlook.lines.length)return '<p><strong>'+money(0)+'</strong> de Wallet. Sin períodos de pago confirmados para este corte.</p>';
-  const wallet=outlook.lines.reduce((sum,line)=>sum+line.walletMinor,0);
   const summary='<p class="billing-plan-price">'+money(wallet)+'</p>'+(outlook.due&&wallet>0?'<p>Si se emite este cargo, puedes pagarlo hasta el '+esc(billingDate(outlook.due))+'.</p>':'');
   const lines=outlook.lines.map(line=>{
     const branches=line.branchCount===null?'Importe del paquete':line.branchCount+' '+(line.branchCount===1?'sucursal':'sucursales')+' × '+money(line.unitMinor)+' por '+(line.months===12?'año':'mes');

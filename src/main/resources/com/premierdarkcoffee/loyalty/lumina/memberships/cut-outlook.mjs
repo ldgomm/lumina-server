@@ -7,6 +7,15 @@ const minor=value=>Number.isSafeInteger(value)&&value>=0;
 
 export const upcomingCut=(today=localDay())=>nextCut(today);
 
+export function outlookAmounts(outlook) {
+  function total(field){
+    if(!outlook?.available || !Array.isArray(outlook.lines) || !outlook.lines.every(line=>minor(line?.[field])))return null;
+    const sum=outlook.lines.reduce((amount,line)=>amount+line[field],0);
+    return minor(sum)?sum:null;
+  }
+  return {walletMinor:total('walletMinor'),otherMinor:total('otherMinor')};
+}
+
 export async function accountOutlook(db,wallets,actor,company,today=localDay(),selectedCut=null) {
   const cut=selectedCut||upcomingCut(today);
   const unknown={cut,lines:[],available:false};

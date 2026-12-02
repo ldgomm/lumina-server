@@ -23,6 +23,7 @@ function agreements(db, company, today) {
   const scheduled=rows.filter(row=>row.start>today).at(-1);
   const ended=rows.filter(row=>row.stop && row.stop<=today).sort((a,b)=>b.stop.localeCompare(a.stop))[0];
   if(current?.renewal) {
+    current.renewalStopped=Boolean(current.stop);
     while(current.renewal<=today) current.renewal=periodEnd(current.renewal,current.months);
     if(current.stop && current.renewal>=current.stop) current.renewal=null;
   }
@@ -34,7 +35,7 @@ function savedAgreement(account,today) {
   if(!nativeConsent(p?.walletAgreement))return null;
   return {name:p.name,start:p.walletAgreement.activationOn,stop:p.walletEndsOn??null,
     renewal:p.recurring&&!p.walletEndsOn&&account.membership.coveredUntil>today?account.membership.coveredUntil:null,
-    months:p.intervalMonths,price:p.feeMinor,perBranch:true};
+    months:p.intervalMonths,price:p.feeMinor,perBranch:true,renewalStopped:Boolean(p.walletEndsOn&&!p.recurring)};
 }
 
 export function subscriptionStatus(db,company,{account=null,unavailable=false,today=localDay()}={}) {
@@ -78,7 +79,7 @@ export function subscriptionStatus(db,company,{account=null,unavailable=false,to
   return {key,companyId:company,today,business,rate,trial:eligible?trial:null,planName:(plan||upcoming||past)?.name??null,
     startedOn:plan?.start??(trialPeriod?trial.startedOn:past?.start)??null,
     lastDay:plan?.stop?lastTrialDay(plan.stop):past&&!plan&&!upcoming?lastTrialDay(past.stop):trialPeriod?trial.lastDay:null,
-    renewsOn:plan?.renewal??null,scheduledOn:upcoming?.start??null,scheduledName:upcoming?.name??null,
+    renewsOn:plan?.renewal??null,renewalStopped:Boolean(plan?.renewalStopped),scheduledOn:upcoming?.start??null,scheduledName:upcoming?.name??null,
     chargeOn:chargeOn??null,dueOn:dues.cut?.dueOn??null,
     dueMinor:dues.hasOverdue?dues.overdueMinor:dues.cut?.remainingMinor??null,
     canOpen:access && (key==='TRIAL_ACTIVE' || ['ACTIVE','ENDING','PAYMENT_DUE','OVERDUE'].includes(key) && !dues.inactive),

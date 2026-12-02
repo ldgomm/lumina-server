@@ -14,14 +14,18 @@ function legacyDues(account,today) {
   }
   const open=[...cuts.values()].sort((a,b)=>a.dueOn.localeCompare(b.dueOn));
   const late=open.filter(cut=>cut.overdue);
-  return {cut:open[0],overdueMinor:complete?late.reduce((total,cut)=>total+cut.remainingMinor,0):null,
+  const known=Array.isArray(account?.invoices)&&complete&&rows.every(r=>r.status==='VOID' || r.remainingMinor===0 ||
+    typeof r.walletDue==='boolean' && Number.isSafeInteger(r.remainingMinor) && r.remainingMinor>=0);
+  const sum=known?rows.reduce((total,r)=>total+(r.walletDue&&r.status!=='VOID'?r.remainingMinor:0),0):null;
+  return {cut:open[0],balanceMinor:Number.isSafeInteger(sum)?sum:null,overdueMinor:complete?late.reduce((total,cut)=>total+cut.remainingMinor,0):null,
     hasOverdue:late.length>0};
 }
 
 export function walletDues(account) {
   const today=account?.today||localDay(), ledger=account?.walletBilling;
-  const {cut,overdueMinor,hasOverdue}=ledger
-    ? {cut:ledger.nextCut,overdueMinor:ledger.overdueMinor,hasOverdue:ledger.overdueMinor>0}
+  const {cut,balanceMinor,overdueMinor,hasOverdue}=ledger
+    ? {cut:ledger.nextCut,balanceMinor:Number.isSafeInteger(ledger.balanceMinor)&&ledger.balanceMinor>=0?ledger.balanceMinor:null,
+        overdueMinor:ledger.overdueMinor,hasOverdue:ledger.overdueMinor>0}
     : legacyDues(account,today);
   const access=account?.access;
   const suspendedForDebt=Boolean(access?.overdueSuspension && hasOverdue);
@@ -29,5 +33,5 @@ export function walletDues(account) {
   const inactive=access?.state==='ACTIVE' && access.effectiveState==='SUSPENDED' && access.walletSubscriptionState==='INACTIVE' && !access.overdueSuspension;
   const restricted=!suspendedForDebt && !inactive && Boolean(access?.overdueSuspension ||
     ['SUSPENDED','CLOSED'].includes(access?.state) || ['SUSPENDED','CLOSED'].includes(access?.effectiveState));
-  return {today,cut,overdueMinor,hasOverdue,suspendedForDebt,restricted,inactive};
+  return {today,cut,balanceMinor,overdueMinor,hasOverdue,suspendedForDebt,restricted,inactive};
 }

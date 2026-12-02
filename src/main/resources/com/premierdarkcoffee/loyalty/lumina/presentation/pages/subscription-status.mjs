@@ -26,9 +26,11 @@ export function walletStatusView(status) {
   }));
   if(status.rate){
     const {minor,months,perBranch,branches,once}=status.rate,period=months===12?'año':'mes';
-    const total=perBranch&&branches?minor*branches:minor;
-    const label=perBranch?(branches?'Tarifa con '+branches+(branches===1?' sucursal':' sucursales'):'Tarifa por sucursal'):'Tarifa del plan';
-    facts.push({label:once?'Pago único del plan':label,value:displayAmount(total)+(once?'':' / '+period)});
+    const price=amount=>displayAmount(amount)+(once?'':' / '+period);
+    facts.push({label:perBranch?'Tarifa por sucursal':once?'Pago único del plan':'Tarifa del plan',value:price(minor)});
+    if(perBranch && !once && status.renewsOn && branches && Number.isSafeInteger(minor*branches)){
+      facts.push({label:'Renovación estimada con '+branches+(branches===1?' sucursal':' sucursales'),value:price(minor*branches)});
+    }
   }
   let action='Mi suscripción', href='/plans/wallet', note='';
   if(k==='TRIAL_AVAILABLE'){action='Probar Wallet gratis';note='El mes gratis empieza cuando activas Wallet.';}
@@ -46,6 +48,10 @@ export function walletStatusView(status) {
   if(deadline){
     note=deadline+' '+note;
     if(!status.scheduledOn)action='Ver mi prueba y precios';
+  }
+  if(k==='ENDING' && status.renewalStopped && !status.renewsOn && !status.scheduledOn){
+    note='La renovación está desactivada. El período contratado conserva su fecha de fin.';
+    action='Gestionar mi plan';
   }
   if(k==='TRIAL_ENDED'||k==='ENDED'||k==='INACTIVE')action='Ver planes de Wallet';
   if(k==='SUSPENDED_DEBT'||k==='OVERDUE'||k==='PAYMENT_DUE'){

@@ -206,6 +206,30 @@ try {
   const after=await screen('/plans/wallet');
   assert.match(after.querySelector('.wallet-hero h2').textContent,/prueba está en pausa/);
   assert.match(after.getElementById('wallet-changes').textContent,/Aún no tienes un plan de pago programado/);
+  const returning=world.session(),returnDoc=documentFor('renewal-dom');
+  assert.equal((await returning.post('/register',{company:'Café con suscripción',name:'Dueña',category:'CAFE',document:returnDoc,
+    ruc:returnDoc+'001',phone:'0991234567',password,consent:'yes'})).status,303);
+  await returning.get('/welcome');await returning.post('/welcome',{service:'LATER'});
+  const returningId=world.db.get('SELECT id FROM companies WHERE name=?','Café con suscripción').id;
+  world.db.run('INSERT INTO wallet_trials VALUES(?,?,?)',returningId,'2020-01-01','2020-02-02');
+  const subscribe=await screen('/plans/wallet',returning);
+  const lealtad=world.db.get('SELECT id FROM plans WHERE name=?','Lealtad').id;
+  const choose=subscribe.querySelector('input[name="qty_'+lealtad+'"]').form;
+  const chosen=await returning.post(choose.getAttribute('action'),Object.fromEntries(new subscribe.defaultView.FormData(choose)));
+  assert.equal(chosen.status,303);
+  const payment=await screen(chosen.location,returning),signature=payment.querySelector('form.wallet-confirm');
+  assert.equal((await returning.post(signature.getAttribute('action'),{...Object.fromEntries(new payment.defaultView.FormData(signature)),confirm:'yes'})).status,303);
+  const activePlan=await screen('/plans/wallet',returning);
+  const stop=activePlan.querySelector('#wallet-changes form[action="/plans/wallet/stop"]'),details=stop.closest('details');
+  assert.equal(details.open,false);details.querySelector('summary').click();assert.equal(details.open,true);
+  const billingFacts=details.querySelector('.wallet-closing-amounts');
+  assert.equal(billingFacts.getAttribute('aria-label'),'Saldo y próximo corte');assert.equal(billingFacts.querySelectorAll('dt').length,2);
+  assert.equal(stop.checkValidity(),false);stop.elements.confirm.click();assert.equal(stop.checkValidity(),true);
+  assert.equal((await returning.post(stop.getAttribute('action'),Object.fromEntries(new activePlan.defaultView.FormData(stop)))).status,303);
+  const ending=await screen('/plans/wallet',returning),changes=ending.querySelector('#wallet-changes');
+  const again=changes.querySelector('form[action="/plans/request"]');
+  assert.equal(again.closest('details,[hidden]'),null);assert.equal(again.querySelector('button').textContent,'Revisar continuidad de Lealtad');
+  assert.equal(again.elements.continue_on.value,stop.elements.until.value);assert.equal(changes.querySelector('form[action="/plans/wallet/stop"]'),null);
   console.log('LUMINA_WALLET_TRIAL_DOM_PASS');
 } finally {
   for(const cleanup of cleanups.reverse())await cleanup();

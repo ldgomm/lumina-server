@@ -141,4 +141,7 @@ test('el importe para reactivar Wallet reúne solo saldos vencidos y respeta la 
  const legacy={...account,walletBilling:null,invoices:rows,summary:{invoiceCount:rows.length}};
  assert.equal(walletDues(legacy).overdueMinor,1300);assert.equal(walletDues(legacy).cut.remainingMinor,500);
  assert.equal(walletDues({...legacy,offset:100}).overdueMinor,null);
+ assert.equal(walletDues(account).balanceMinor,1600);assert.equal(walletDues(legacy).balanceMinor,1600);
+ assert.equal(walletDues({...legacy,offset:100}).balanceMinor,null);assert.equal(walletDues(null).balanceMinor,null);
+ assert.equal(walletDues({...legacy,invoices:[{remainingMinor:1400}],summary:{invoiceCount:1}}).balanceMinor,null);
 });

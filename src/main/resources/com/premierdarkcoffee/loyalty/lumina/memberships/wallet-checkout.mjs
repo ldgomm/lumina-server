@@ -28,7 +28,7 @@ export function walletCheckout(db, order, branches=order.initial_branches||1) {
   const lines = order.lines.map(line => {
     const plan = getPlan(db, line.source_plan_id||line.plan_id);
     const previous = line.renewal_of ? db.get('SELECT * FROM contracts WHERE id=? AND company_id=? AND cancelled_at IS NULL', line.renewal_of, order.company_id) : null;
-    const start = selectionStart(db,order,line);
+    const start = line.starts_on || selectionStart(db,order,line);
     const branchCount=standardIds.includes(line.plan_id)?branches:1;
     return {...line, branchCount, starts_on:start, ends_before:walletLine(line)?periodEnd(start,line.months):monthlyEnd(start, previous?.renewal_anchor || previous?.starts_on || start,line.months),
       statement:walletLine(line)?firstStatement(start,(line.unit_minor-(line.wallet==='GIFT'?line.unit_minor:line.other_minor||0))*line.units*branchCount,null,line.months):null,

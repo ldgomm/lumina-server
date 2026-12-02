@@ -68,6 +68,21 @@ function renewable(db,company,id) {
   requireThat(!db.get('SELECT id FROM contracts WHERE renewal_of=?',id),'Ya existe el siguiente período.',409);
   return contract;
 }
+function continuationStart(db,company,data,selections,walletNotBefore) {
+  const day=localDay();
+  const period=db.get(`SELECT c.ends_before,coalesce(l.source_plan_id,s.source_plan_id,c.plan_id) AS offer
+    FROM contracts c JOIN wallet_schedule_offers s ON s.id=c.schedule_id AND s.company_id=c.company_id
+    LEFT JOIN package_order_lines l ON l.id=c.order_line_id AND l.company_id=c.company_id
+    WHERE c.company_id=? AND c.id=? AND c.cancelled_at IS NULL AND c.starts_on<=? AND c.ends_before>?
+      AND s.consent_on IS NOT NULL AND s.ends_before=c.ends_before`,company.id,data.continuation_period||'',day,day);
+  const item=selections[0];
+  const message='Las condiciones para continuar cambiaron. Revisa el plan y sus fechas antes de elegir.';
+  requireThat(period && period.ends_before===data.continue_on && data.start_when==='NEXT_MONTH' && !data.renewal &&
+    selections.length===1 && item.units===1 && item.plan.id===period.offer,message,409);
+  const start=selectionStart(db,{company_id:company.id,start_when:'NEXT_MONTH',wallet_not_before:walletNotBefore},item.plan,day);
+  requireThat(start===period.ends_before,message,409);
+  return start;
+}
 export function submitOrder(db,actor,company,data,walletNotBefore=null) {
   requireOwner(actor);commercial(actor,company);
   requireThat(isId(data.key),'Vuelve a abrir el catálogo antes de enviar.',400);
@@ -116,6 +131,8 @@ export function submitOrder(db,actor,company,data,walletNotBefore=null) {
       }
     }
     requireThat(selections.length>0&&selections.length<=30,'Selecciona entre 1 y 30 ofertas. Puedes combinarlas libremente.');
+    const continueOn=data.continuation_period!==undefined || data.continue_on!==undefined
+      ? continuationStart(db,company,data,selections,walletNotBefore) : null;
     if(afterTrial){
       requireThat(inTrial(db,company.id),'La prueba ya terminó. Revisa los planes disponibles para empezar hoy.',409);
       requireThat(!data.renewal && selections.length===1 && selections[0].units===1 && selections[0].plan.term==='MONTHLY' && walletLine(selections[0].plan),
@@ -135,8 +152,8 @@ export function submitOrder(db,actor,company,data,walletNotBefore=null) {
       const requestedDay=afterTrial?afterTrialStart(db,company.id):startWhen==='NEXT_MONTH'?nextCut(localDay()):localDay();
       const price=decemberPackagePrice(plan,requestedDay)??baseline;
       requireThat(price===null||Number.isSafeInteger(price),'Revisa el precio unitario del acuerdo.');
-      db.run(`INSERT INTO package_order_lines(id,company_id,order_id,plan_id,name,term,wallet,units,items_json,catalog_minor,unit_minor,renewal_of,quoted_other_minor,source_plan_id)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,uuid(),company.id,id,plan.id,plan.name,plan.term,plan.wallet,units,JSON.stringify(plan.items),baseline,price,previous?.id||null,plan.other_minor??null,source.id);
+      db.run(`INSERT INTO package_order_lines(id,company_id,order_id,plan_id,name,term,wallet,units,items_json,catalog_minor,unit_minor,renewal_of,quoted_other_minor,source_plan_id,starts_on)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,uuid(),company.id,id,plan.id,plan.name,plan.term,plan.wallet,units,JSON.stringify(plan.items),baseline,price,previous?.id||null,plan.other_minor??null,source.id,continueOn);
     }
     const saved=getOrder(db,actor,company,id);
     checkSelection(db,saved,saved.lines);

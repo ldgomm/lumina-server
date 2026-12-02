@@ -181,6 +181,10 @@
 .wallet-trial-prices > div { padding: .7rem 1rem; background: #f0f5fa; border-radius: .65rem; }
 .wallet-trial-prices dt { font-size: .9rem; color: #415571; }
 .wallet-trial-prices dd { margin: .2rem 0 0; font-weight: 700; }
+.wallet-closing-amounts { margin-block: .8rem; padding: .85rem 1rem; border: 1px solid var(--wallet-line); border-radius: .65rem; background: #f7f9fc; }
+.wallet-closing-amounts dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap: .8rem; margin: 0; }
+.wallet-closing-amounts dt { color: #415571; font-size: .9rem; }
+.wallet-closing-amounts dd { margin: .2rem 0 0; font-weight: 700; font-size: 1.1rem; }
 .wallet-flow #wallet-changes { display: grid; gap: .75rem; scroll-margin-top: 5rem; }
 .wallet-mark { flex: 0 0 38px; background: #eaf1fa; color: #254a7e; }
 .wallet-flow .wallet-selection { padding-block: .45rem; }

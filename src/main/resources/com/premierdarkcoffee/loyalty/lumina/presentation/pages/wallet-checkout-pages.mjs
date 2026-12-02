@@ -2,6 +2,7 @@ import { periodBranchCount, standardFor, standardIds, standards, trialDate, tria
 import { serviceArea, serviceName } from '../../memberships/catalog.mjs';
 import { inclusiveEnd, scheduledOrderState } from '../../memberships/orders.mjs';
 import { firstPackageStatement, firstStatement, nextCut, paidFrom, scheduledTrialPlan, walletLine } from '../../memberships/calendar.mjs';
+import { outlookAmounts } from '../../memberships/cut-outlook.mjs';
 import { walletDues } from '../../memberships/wallet-balance.mjs';
 import { areas, localDay, uuid } from '../../shared/domain.mjs';
 import { button, check, disclosure, displayAmount, esc, form, hidden, localLink } from './components.mjs';
@@ -77,6 +78,12 @@ function trialPage(actor,company,trial,pending,status,account,plans,booked,order
     ${localLink('/wallet/benefits','Qué incluye Wallet')}</div>`;
 }
 
+function reviewOfferForm(actor,company,plan,when,title,period=null) {
+  const continuation=period?hidden('continuation_period',period.id)+hidden('continue_on',period.ends_before):'';
+  return form('/plans/request',actor,hidden('qty_'+plan.id,'1')+hidden('source','wallet')+hidden('start_when',when)+hidden('key',uuid())+
+    continuation+(company.phone?hidden('phone',company.phone):contactField(''))+button(title));
+}
+
 function offerCard(actor,company,plan,context) {
   const {current,booked,legacy,branches,annualSavings}=context;
   const matches=c=>(c.source_plan_id||c.plan_id)===plan.id;
@@ -101,8 +108,8 @@ function offerCard(actor,company,plan,context) {
   if(!unknown && !future && !recurring && !locked) {
     const when=context.afterTrial?'AFTER_TRIAL':(existing||plan.blockedNow)&&!plan.blockedNext?'NEXT_MONTH':'TODAY';
     const title=context.afterTrial?(priced?'Revisar para después de mi prueba':'Solicitar precio para después de mi prueba'):!priced?'Solicitar precio':present?'Revisar renovación':existing&&plan.months===12?'Cambiar a anual':existing?'Revisar cambio':unit?(plan.months===12?'Elegir plan anual':'Elegir plan mensual'):'Elegir este plan';
-    action=form('/plans/request',actor,hidden('qty_'+plan.id,'1')+hidden('source','wallet')+hidden('start_when',when)+hidden('key',uuid())+
-      (company.phone?hidden('phone',company.phone):contactField(''))+button(title));
+    action=present?.schedule_id && present.stop_on && priced && !booked.length && !plan.blockedNext
+      ? localLink('#wallet-changes','Gestionar mi renovación','btn secondary') : reviewOfferForm(actor,company,plan,when,title);
   } else if(locked && !future && !present)action='<p class="wallet-explain">'+esc(plan.blockedNext)+'</p>';
   const items=unit?'':'<ul>'+plan.items.map(i=>'<li>'+esc(i.service==='WALLET'?'Tarjetas de fidelización':i.quantity+' × '+serviceName(i.service))+'</li>').join('')+'</ul>';
   return `<article id="oferta-${esc(plan.id)}" class="wallet-offer${state?' wallet-offer-held':''}"><div class="wallet-offer-head"><h3>${esc(plan.name)}</h3>${state?'<strong class="wallet-state">'+esc(state)+'</strong>':''}</div>
@@ -144,6 +151,40 @@ function cancelFuture(actor,next,trial=null) {
   return disclosure('Cancelar el cambio a '+next.name,'<p>Este cambio está previsto para el '+esc(dayLabel(next.starts_on))+'.</p>'+impact+
     form('/plans/wallet/stop',actor,hidden('schedule',next.schedule_id)+hidden('intent','change')+hidden('until',next.starts_on)+
       check('confirm','Quiero cancelar este cambio programado.',false,true)+button('Cancelar cambio','secondary')));
+}
+
+function closingAmounts(account,outlook) {
+  const {balanceMinor}=walletDues(account);
+  const estimate=outlookAmounts(outlook),cut=outlook?.cut||nextCut(account?.today||localDay());
+  const amount=value=>value===null?'Por confirmar':displayAmount(value);
+  const rows=fact('Saldo pendiente hoy en Wallet',amount(balanceMinor))+
+    fact('Estimación de Wallet para el '+dayLabel(cut),amount(estimate.walletMinor))+
+    (estimate.otherMinor>0?fact('Otros servicios de los paquetes en ese corte',amount(estimate.otherMinor)):'');
+  const deadline=estimate.walletMinor>0&&outlook.due?' Si se emite el cargo estimado de Wallet, podrás pagarlo hasta el '+esc(dayLabel(outlook.due))+'.':'';
+  return '<div class="wallet-closing-amounts" role="group" aria-label="Saldo y próximo corte"><dl>'+rows+'</dl>'+
+    '<p>Detener la renovación conserva los importes del período contratado y los pagos registrados.'+deadline+'</p>'+
+    (balanceMinor>0?localLink('/billing?view=charges#pago-wallet','Ver mis cargos pendientes'):'')+'</div>';
+}
+
+function renewalManagement(actor,company,{schedule,booked,plans,ongoing,blocked,account,outlook}) {
+  const changes=[];
+  if(schedule&&!schedule.stop_on){
+    const end=dayLabel(inclusiveEnd(schedule.ends_before));
+    changes.push(disclosure('Detener la renovación','<p>El período contratado de <strong>'+esc(schedule.name)+'</strong> termina el <strong>'+esc(end)+'</strong>. Si confirmas, será el último período.</p>'+
+      closingAmounts(account,outlook)+form('/plans/wallet/stop',actor,hidden('schedule',schedule.schedule_id)+hidden('intent','renewal')+hidden('until',schedule.ends_before)+
+        check('confirm','Quiero detener la renovación de este plan.',false,true)+button('Detener renovación','secondary'))));
+  }else if(schedule?.stop_on&&!booked.length){
+    const end=dayLabel(inclusiveEnd(schedule.stop_on));
+    const offer=plans.find(p=>p.id===(schedule.source_plan_id||schedule.plan_id));
+    const canReview=!blocked && !ongoing.length && offer && !offer.blockedNext && offer.price_minor!=null && schedule.stop_on===schedule.ends_before &&
+      (!standard(offer)||Number.isSafeInteger(account?.branchCount)&&account.branchCount>0);
+    const review=canReview?'<p>Puedes revisar el precio para continuar desde el '+esc(dayLabel(schedule.stop_on))+'. Tú decides si confirmas.</p>'+
+      reviewOfferForm(actor,company,offer,'NEXT_MONTH','Revisar continuidad de '+offer.name,schedule):'';
+    changes.push('<section class="wallet-next"><div class="wallet-mark">'+icon('calendar')+'</div><div><h3>Renovación desactivada</h3><p>Tu período de <strong>'+
+      esc(schedule.name)+'</strong> termina el '+esc(end)+'.</p>'+review+disclosure('Ver saldo y próximo corte',closingAmounts(account,outlook))+'</div></section>');
+  }
+  for(const next of booked.filter(c=>c.schedule_id))changes.push(cancelFuture(actor,next));
+  return changes.length?'<section id="wallet-changes" aria-label="Cambios de renovación">'+changes.join('')+'</section>':'';
 }
 
 function subscriptionSummary(actor,{current,booked,account,active,legacy,pending,error}) {
@@ -196,7 +237,7 @@ function subscriptionSummary(actor,{current,booked,account,active,legacy,pending
   const nextCharge = !held && !restricted && !pending && !error
     ? upcomingWalletCharge(account?.nextWalletChargeOn, account?.nextBranchCharge, dayLabel) : '';
   return `<section class="wallet-hero${held?' wallet-payment':''}"><div><div class="wallet-symbol">${icon(held?'clock':'wallet')}</div><h2>${esc(title)}</h2>
-    ${text?'<p>'+esc(text)+'</p>':''}${nextCharge}${contract?.stop_on&&!booked.length?'<p>La renovación está desactivada. Mantienes el plan hasta el '+esc(dayLabel(inclusiveEnd(contract.stop_on)))+'.</p>':''}${dates}
+    ${text?'<p>'+esc(text)+'</p>':''}${nextCharge}${dates}
     <div class="actions">${action}${held&&active&&!late&&!restricted&&!pending?localLink('/wallet','Abrir Wallet','btn secondary'):''}</div></div>
     ${facts.length?'<dl class="wallet-facts">'+facts.join('')+'</dl>':''}</section>`;
 }
@@ -218,17 +259,9 @@ export function walletCheckoutPage({actor,company,plans=[],contracts=[],orders={
   sections.push(subscriptionSummary(actor,{current,booked,account,active,legacy,pending,error}));
   if(outlook)sections.push('<section class="wallet-next" aria-labelledby="wallet-outlook"><div class="wallet-mark">'+icon('calendar')+'</div><div><h3 id="wallet-outlook">Estimación de Wallet para el '+esc(dayLabel(outlook.cut))+'</h3>'+outlookDetail(outlook,{compact:true})+'</div></section>');
   if(error)sections.push('<p class="notice" role="alert">'+esc(error)+' '+localLink('/plans/wallet','Volver a consultar')+'</p>');
-  sections.push(openSelections(ongoing));
+  sections.push(openSelections(ongoing),renewalManagement(actor,company,{schedule,booked,plans,ongoing,blocked,account,outlook}));
   if(!blocked)sections.push(catalogue(actor,company,plans,filter,{current,booked,legacy,branches:account?.branchCount},existing||ongoing.length));
   if(!existing&&!ongoing.length&&!blocked)sections.push(choiceForm(actor,'later','Ahora no','secondary'));
-  const changes=[];
-  if(schedule&&!schedule.stop_on) {
-    const last=dayLabel(inclusiveEnd(schedule.ends_before));
-    changes.push(disclosure('Detener la renovación','<p>Podrás usar el plan hasta el '+esc(last)+'. Después podrás volver a activarlo.</p>'+
-      form('/plans/wallet/stop',actor,hidden('schedule',schedule.schedule_id)+hidden('intent','renewal')+hidden('until',schedule.ends_before)+check('confirm','Quiero detener la renovación de este plan.',false,true)+button('Detener renovación','secondary'))));
-  }
-  for(const next of booked.filter(c=>c.schedule_id))changes.push(cancelFuture(actor,next));
-  if(changes.length)sections.push('<section id="wallet-changes" aria-label="Cambios de renovación">'+changes.join('')+'</section>');
   const links=[];
   if(existing)links.push(localLink('/billing?view=charges','Mi cuenta y pagos'));
   if(legacy&&(active||blocked))links.push(localLink('/plans/wallet/legacy','Ver mi acuerdo anterior'));
@@ -250,6 +283,13 @@ export function walletReviewPage({actor,url,order,line,error,walletAvailable,wal
   const historical=active && (phase==='ENDED' || (future?phase!=='SCHEDULED'&&!walletScheduled:!walletAvailable||!phase&&line.ends_before<=today));
   const base='/plans/orders/'+order.id;
   const identity=hidden('revision',order.revision)+hidden('source','wallet');
+  const discard=form(url(base+'/cancel'),actor,identity+hidden('reason','El dueño decidió no contratar este plan.')+button('Descartar esta selección','secondary'),'wallet-decline');
+  if(!active && !actor.businessBlocked && (line.starts_on<today || line.available===false)){
+    const reason=line.starts_on<today?'La fecha de inicio del '+dayLabel(line.starts_on)+' ya pasó.':'Esta oferta ya se retiró del catálogo.';
+    return '<div class="wallet-flow wallet-review">'+localLink('/plans/wallet','← Mi suscripción de Wallet')+
+      '<section class="wallet-next"><div><h2>Revisa una nueva selección</h2><p><strong>'+esc(line.name)+'</strong></p><p>'+esc(reason)+
+      ' Puedes descartar esta selección y elegir una oferta con las fechas y el precio vigentes.</p>'+discard+'</div></section></div>';
+  }
   const title=historical?'Comprobante del plan':active?(future?'Tu cambio está programado':'Suscripción confirmada'):
     previouslyAccepted?'Tu plan ya está aceptado':'Confirma tu plan de Wallet';
   const rate=(annual?'Precio anual':'Precio mensual')+(perBranch&&count>1?' del negocio':'');
@@ -277,7 +317,7 @@ export function walletReviewPage({actor,url,order,line,error,walletAvailable,wal
   }else{
     action=form(url(base+'/accept'),actor,identity+(order.checkoutHash?hidden('offerHash',order.checkoutHash):'')+
       (previouslyAccepted?hidden('confirm','yes'):check('confirm','Revisé los servicios, precios, fechas y condiciones de esta propuesta.',false,true))+button(cta),'wallet-confirm')+
-      form(url(base+'/cancel'),actor,identity+hidden('reason','El dueño decidió no contratar este plan.')+button('Descartar esta selección','secondary'),'wallet-decline');
+      discard;
   }
   return '<div class="wallet-flow wallet-review">'+localLink('/plans/wallet','← Mi suscripción de Wallet')+
     (error?'<p class="notice" role="alert">'+esc(error)+'</p>':'')+

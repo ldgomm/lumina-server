@@ -180,7 +180,7 @@ function ownerWallet(account, options) {
         '<p>'+count+' '+(count===1?'sucursal':'sucursales')+' × '+money(unit)+' = <strong>'+money(unit*count)+'</strong> por '+(current.months===12?'año':'mes')+'.</p>';
     }
     if (next) service += `<p><strong>${esc(next.name)}</strong> comienza el ${esc(billingDate(next.starts_on))}.</p>`;
-    else if (current.stop_on) service += `<p>La renovación está desactivada. Puedes usar tu plan hasta el ${esc(billingDate(inclusiveEnd(current.stop_on)))}.</p>`;
+    else if (current.stop_on) service += `<p>La renovación está desactivada. El período contratado termina el ${esc(billingDate(inclusiveEnd(current.stop_on)))}.</p>`;
     return card('Mi suscripción de Wallet', service + chargeDate + action('Gestionar mi suscripción'));
   }
   const legacy = plan?.walletAgreement;
