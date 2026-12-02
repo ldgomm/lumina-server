@@ -77,6 +77,10 @@
 .wallet-cut-charges li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; padding-block: .8rem; border-top: 1px solid #dbe4ee; overflow-wrap: anywhere; }
 .wallet-cut-charges .badge { margin-inline-start: .4rem; }
 .wallet-cut-charges small { display: block; color: #50627b; }
+.wallet-cut-breakdown { max-width: 32rem; margin: .5rem 0; }
+.wallet-cut-breakdown > div { display: flex; justify-content: space-between; gap: 1rem; padding: .25rem 0; }
+.wallet-cut-breakdown dt { min-width: 0; overflow-wrap: anywhere; }
+.wallet-cut-breakdown dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (max-width: 420px) {
   .owner-account .account-tabs > a { flex-basis: 40%; }
   .wallet-cut-picker, .wallet-cut-picker label { width: 100%; }

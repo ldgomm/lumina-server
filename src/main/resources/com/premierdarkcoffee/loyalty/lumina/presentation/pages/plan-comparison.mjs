@@ -26,11 +26,55 @@ export function planComparisonPanel(model) {
     </div></section>`;
 }
 
+function periodText(from, through) {
+  if(!isBillingDate(from) || !isBillingDate(through) || through<from)return '';
+  const days=1+(Date.parse(through)-Date.parse(from))/86400000;
+  return 'Del '+billingDate(from)+' al '+billingDate(through)+' · '+days+(days===1?' día':' días');
+}
+
+function lineAmounts(line) {
+  const {from,through,coveredThrough}=line;
+  const period=periodText(from,through);
+  let billable=period,coverage='';
+  if(coveredThrough!=null){
+    if(period && isBillingDate(coveredThrough) && from<=coveredThrough && coveredThrough<=through &&
+        (coveredThrough!==through || line.walletMinor===0)){
+      coverage='<small>El acuerdo anterior cubre Wallet del '+billingDate(from)+' al '+billingDate(coveredThrough)+'.</small>';
+      billable=coveredThrough===through?'':periodText(new Date(Date.parse(coveredThrough)+86400000).toISOString().slice(0,10),through);
+    }else{
+      billable='';
+      coverage='<small>Fechas de cobertura por confirmar.</small>';
+    }
+  }else if(period && line.kind!=='PLAN' && line.kind!=='BRANCH_OPENING'){
+    // Older projections retain the plan dates, without the part covered by a previous agreement.
+    billable='';
+    coverage='<small>Período del plan · '+period+'</small>';
+  }
+  const wallet='<span>'+(billable?billable+' · ':'')+'Wallet '+money(line.walletMinor)+'</span>';
+  const other=Number.isSafeInteger(line.otherMinor) && line.otherMinor>0
+    ? '<span>Otros servicios del paquete: '+money(line.otherMinor)+(coveredThrough!=null&&period?' · '+period:'')+'</span>' : '';
+  return wallet+coverage+other;
+}
+
+function openingBreakdown(lines,total) {
+  if(!lines.every(line=>line.kind==='PLAN' || (line.kind==='BRANCH_OPENING' && line.branchCount===1)))return '';
+  const openings=lines.filter(line=>line.kind==='BRANCH_OPENING');
+  if(!openings.length)return '';
+  const branch=openings[0].branchNames;
+  const named=openings.length===1 && Array.isArray(branch) && branch.length===1 && typeof branch[0]==='string' && branch[0].trim();
+  const label=named?'Apertura de '+branch[0]:openings.length===1?'Apertura de una sucursal':'Apertura de '+openings.length+' sucursales';
+  if(openings.length===lines.length)return '<p>'+esc(label)+'</p>';
+  const extra=openings.reduce((amount,line)=>amount+line.walletMinor,0);
+  return '<dl class="wallet-cut-breakdown"><div><dt>Plan de Wallet</dt><dd>'+money(total-extra)+'</dd></div>'+
+    '<div><dt>'+esc(label)+'</dt><dd>'+money(extra)+'</dd></div></dl>';
+}
+
 export function outlookDetail(outlook,{compact=false,historical=false}={}) {
   const {walletMinor:wallet}=outlookAmounts(outlook);
   if(wallet===null||outlook.referenceAvailable===false)return '<p>Por confirmar. Vuelve a consultar cuando Wallet termine de sincronizar.</p>';
   if(!outlook.lines.length)return '<p><strong>'+money(0)+'</strong> de Wallet. Sin períodos de pago confirmados para este corte.</p>';
-  const summary='<p class="billing-plan-price">'+money(wallet)+'</p>'+(!historical&&isBillingDate(outlook.due)&&wallet>0?'<p>Si se emite este cargo, puedes pagarlo hasta el '+esc(billingDate(outlook.due))+'.</p>':'');
+  const summary='<p class="billing-plan-price">'+money(wallet)+'</p>'+openingBreakdown(outlook.lines,wallet)+
+    (!historical&&isBillingDate(outlook.due)&&wallet>0?'<p>Si se emite este cargo, el plazo de pago termina el '+esc(billingDate(outlook.due))+'.</p>':'');
   const lines=outlook.lines.map(line=>{
     let basis='';
     if(line.branchCount===null)basis='Importe del paquete';
@@ -38,11 +82,13 @@ export function outlookDetail(outlook,{compact=false,historical=false}={}) {
       basis=line.branchCount+(line.branchCount===1?' sucursal':' sucursales');
       if(Number.isSafeInteger(line.unitMinor) && line.unitMinor>=0 && [1,12].includes(line.months))basis+=' × '+money(line.unitMinor)+' por '+(line.months===12?'año':'mes');
     }
-    const validDates=isBillingDate(line.from) && isBillingDate(line.through);
-    const days=validDates ? 1+(Date.parse(line.through)-Date.parse(line.from))/86400000 : 0;
-    const period=days>0 ? 'Del '+billingDate(line.from)+' al '+billingDate(line.through)+' · '+days+(days===1?' día':' días')+' · ' : '';
-    const names=Array.isArray(line.branchNames)?line.branchNames.filter(name=>typeof name==='string').join(' · '):'';
-    return `<div class="outlook-line"><strong>${esc(line.name||'Wallet')}</strong>${basis?'<span>'+basis+'</span>':''}<span>${period}Wallet ${money(line.walletMinor)}</span>${Number.isSafeInteger(line.otherMinor)&&line.otherMinor>0?'<span>Otros servicios del paquete: '+money(line.otherMinor)+'</span>':''}${names?'<small>'+esc(names)+'</small>':''}</div>`;
+    let locations='';
+    if(Number.isSafeInteger(line.branchCount) && line.branchCount>0){
+      const names=line.branchNames;
+      locations=Array.isArray(names) && names.length===line.branchCount && names.every(name=>typeof name==='string' && name.trim())
+        ? esc(names.join(' · ')) : 'El desglose conserva solo la cantidad de sucursales.';
+    }
+    return `<div class="outlook-line"><strong>${esc(line.name||'Wallet')}</strong>${basis?'<span>'+basis+'</span>':''}${lineAmounts(line)}${locations?'<small>'+locations+'</small>':''}</div>`;
   }).join('');
   return summary+(compact?disclosure('Ver cálculo por período y sucursal',lines):lines);
 }

@@ -56,7 +56,7 @@ export async function accountOutlook(db,wallets,actor,company,today=localDay(),s
     if(forecast?.cut!==cut)return unknown;
     if(!Array.isArray(forecast.lines) || forecast.lines.some(line=>!minor(line?.walletMinor)) || !Number.isSafeInteger(forecast.revision) ||
        (cut===upcomingCut(today) && stored && stored.revision!==forecast.revision)){
-      return selectedCut ? {...unknown,bills:forecast.bills} : unknown;
+      return selectedCut ? {...unknown,today:forecast.today,bills:forecast.bills} : unknown;
     }
     const historical=selectedCut && cut<upcomingCut(today);
     if(historical && !forecast.lines.length && forecast.referenceAvailable!==true)return {...forecast,available:true,referenceAvailable:false};

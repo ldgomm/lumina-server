@@ -80,9 +80,13 @@ class WalletSubscriptionPostgresTest {
             fun close()=service.commercial.walletOutlook(f.tenant,"2027-02-01")
             fun sum(key:String,field:String)=close().getValue(key).jsonArray.sumOf{it.jsonObject.getValue(field).jsonPrimitive.long}
             assertEquals(unit+prorated,sum("lines","walletMinor"));assertEquals(0L,sum("bills","issued"))
+            val parts=close().getValue("lines").jsonArray.associate { it.jsonObject.str("kind") to it.jsonObject.getValue("walletMinor").jsonPrimitive.long }
+            assertEquals(mapOf("PLAN" to unit,"BRANCH_OPENING" to prorated),parts)
             time.value=Instant.parse("2027-02-01T05:00:00Z");repeat(2){service.commercial.sweep()}
             assertEquals(unit+prorated,sum("bills","issued"));assertEquals(unit+prorated,sum("lines","walletMinor"))
             val bill=invoices(f).first{it.jsonObject.getValue("amountMinor").jsonPrimitive.long==prorated}.jsonObject
+            assertEquals("2027-02-01",close().str("today"))
+            assertTrue(close().getValue("bills").jsonArray.all { it.jsonObject.str("dueOn")=="2027-02-15" })
             service.commercial.pay(f.tenant,RecordPayment(bill.str("id"),100,"Pago parcial","TRANSFER","2027-02-01"),id())
             assertEquals(100L,sum("bills","paid"));assertEquals(unit+prorated-100,balance(f))
         }
@@ -120,6 +124,11 @@ class WalletSubscriptionPostgresTest {
             time.value=Instant.parse("2027-01-11T05:00:00Z")
             val outlook=service.commercial.walletOutlook(f.tenant).getValue("lines").jsonArray.single().jsonObject
             assertEquals(expectedAfter,outlook.getValue("walletMinor").jsonPrimitive.long)
+            assertTrue(outlook.getValue("branchNames").jsonArray.any { it.jsonPrimitive.content=="Sucursal norte" })
+            time.value=time.instant().plusSeconds(3600)
+            seedBranch(f)
+            val roster=service.commercial.walletOutlook(f.tenant).getValue("lines").jsonArray.single().jsonObject
+            assertEquals(outlook.getValue("branchNames"),roster.getValue("branchNames"))
             assertEquals(0L,balance(f))
             time.value=Instant.parse("2027-02-01T05:00:00Z")
             repeat(2){service.commercial.sweep()}
@@ -175,6 +184,7 @@ class WalletSubscriptionPostgresTest {
             seedBranch(f)
             repeat(2){assertEquals(unit*2,amount())}
             assertEquals(2,forecast().single().jsonObject["branchCount"]!!.jsonPrimitive.int)
+            assertTrue(forecast().single().jsonObject.getValue("branchNames").jsonArray.isEmpty())
             assertEquals(0,db.tx { c->c.one("SELECT count(*) FROM billing_invoices WHERE tenant_id=?",f.tenant){it.getInt(1)} })
             time.value=Instant.parse("2027-02-01T05:00:00Z")
             assertEquals(unit*2,balance(f))
@@ -360,6 +370,38 @@ class WalletSubscriptionPostgresTest {
         assertEquals(listOf(998L),invoices(f).map{it.jsonObject.getValue("amountMinor").jsonPrimitive.long})
     }
 
+    @Test fun `covered Wallet days survive the cut while the other services keep the full period`() {
+        for ((oldEnd,expectedWallet) in listOf("2027-01-22" to 161L,"2027-02-01" to 0L)) {
+            time.value=Instant.parse("2027-01-10T16:00:00Z")
+            val f=fixture()
+            val prior=id()
+            db.tx { c ->
+                c.exec("""INSERT INTO billing_invoices(tenant_id,id,description,amount_minor,currency,due_on,period_start,period_end,wallet_due,created_at)
+                    VALUES(?,?,'Acuerdo anterior',500,'USD','2027-01-15','2026-12-15',?::date,TRUE,?)""",
+                    f.tenant,prior,oldEnd,Timestamp.from(time.instant()))
+            }
+            service.commercial.pay(f.tenant,RecordPayment(prior,500,id(),"CASH","2027-01-10"),id())
+            val plan=CatalogSchedule(id(),"Wallet y contenido","2027-01-01",null,2500,"2027-02-01",otherMinor=2000,consentOn="2027-01-01")
+            service.commercial.updateCalendar(f.tenant,CatalogCalendar(f.registration.companyId,1,listOf(plan)))
+            fun cut()=service.commercial.walletOutlook(f.tenant,"2027-02-01")
+            val line=cut().getValue("lines").jsonArray.single().jsonObject
+            assertEquals("2027-01-01",line.str("from"))
+            assertEquals("2027-01-31",line.str("through"))
+            assertEquals(LocalDate.parse(oldEnd).minusDays(1).toString(),line.str("coveredThrough"))
+            assertEquals(expectedWallet,line.getValue("walletMinor").jsonPrimitive.long)
+            assertEquals(2000L,line.getValue("otherMinor").jsonPrimitive.long)
+            assertTrue(cut().getValue("bills").jsonArray.isEmpty())
+            time.value=Instant.parse("2027-02-01T05:00:00Z")
+            repeat(2){service.commercial.sweep()}
+            val closed=cut()
+            assertEquals(line,closed.getValue("lines").jsonArray.single())
+            val charges=closed.getValue("bills").jsonArray
+            assertEquals(if(expectedWallet==0L)0 else 1,charges.size)
+            assertEquals(expectedWallet,charges.sumOf { it.jsonObject.getValue("issued").jsonPrimitive.long })
+            assertEquals(2000L+expectedWallet,balance(f))
+        }
+    }
+
     @Test fun `a late calendar handover replaces an unpaid advance and respects a recorded payment`() {
         for(alreadyPaid in listOf(false,true)){
             time.value=Instant.parse("2027-01-01T15:00:00Z");val f=fixture();accept(f)
@@ -438,6 +480,12 @@ class WalletSubscriptionPostgresTest {
     @Test fun `catch up charges use historical branches once per period`() {
         val f=fixture();seedBranch(f);accept(f)
         time.value=Instant.parse("2027-01-15T12:00:00Z");branch(f)
+        val forecast=service.commercial.walletOutlook(f.tenant).getValue("lines").jsonArray.map { it.jsonObject }
+        val signed=forecast.single { it.getValue("branchCount").jsonPrimitive.int==2 }.getValue("branchNames").jsonArray
+        assertEquals(2,signed.size)
+        assertTrue(signed.any { it.jsonPrimitive.content=="Sucursal previamente registrada" })
+        assertTrue(signed.none { it.jsonPrimitive.content=="Local adicional" })
+        assertEquals(listOf(JsonPrimitive("Local adicional")),forecast.single { it.getValue("branchCount").jsonPrimitive.int==1 }.getValue("branchNames").jsonArray.toList())
         time.value=Instant.parse("2027-03-01T12:00:00Z");service.commercial.sweep();service.commercial.sweep()
         assertEquals(3,invoices(f).size);assertEquals(2774L,balance(f)) // Two full branches in January, 17/31 of the third, then three in February.
         assertEquals(setOf(1000L,274L,1500L),invoices(f).map{it.jsonObject.getValue("amountMinor").jsonPrimitive.long}.toSet())

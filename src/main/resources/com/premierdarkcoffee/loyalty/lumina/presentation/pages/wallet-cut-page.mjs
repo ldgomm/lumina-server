@@ -3,21 +3,33 @@ import { accountNavigation, billingDate, isBillingDate, money, walletCutUrl } fr
 import { badge, button, disclosure, esc, hidden, input, localLink } from './components.mjs';
 import { outlookDetail } from './plan-comparison.mjs';
 
+export function walletCutBills(bills,today) {
+  const knownToday=isBillingDate(today);
+  const rows=bills.map(bill=>{
+    const name=esc(bill.name||'Cargo de Wallet');
+    if(bill.void){
+      const original=Number.isSafeInteger(bill.issued) && bill.issued>=0?'<div>Importe anulado '+money(bill.issued)+'</div>':'';
+      return '<li><div><strong>'+name+'</strong> '+badge('Anulado')+'</div>'+original+'</li>';
+    }
+    const remaining=bill.issued-bill.paid;
+    const due=remaining>0 && isBillingDate(bill.dueOn) ? bill.dueOn : null;
+    const past=due && knownToday && due<today, dueToday=due && due===today;
+    const status=remaining===0?'Pagado':bill.paid>0?'Pago parcial':past?'Vencido':'Pendiente';
+    const balance=remaining && bill.paid ? '<small>Pagado '+money(bill.paid)+' · Por pagar '+money(remaining)+'</small>' : '';
+    const label=past?'Venció el ':dueToday?'Vence hoy, ':knownToday?'Pagar hasta el ':'Fecha límite · ';
+    const deadline=due?'<small>'+label+'<time datetime="'+due+'">'+billingDate(due)+'</time></small>':'';
+    return '<li><div><strong>'+name+'</strong> '+badge(status,remaining===0?'success':past||dueToday?'warning':'')+deadline+'</div><div>'+money(bill.issued)+balance+'</div></li>';
+  }).join('');
+  return '<ul class="wallet-cut-charges">'+rows+'</ul>';
+}
+
 function registeredCharges(outlook, amounts, upcoming) {
   if(amounts.issued===null)return '<p role="status">Los cargos y pagos de este corte están por confirmar.</p>';
   if(!outlook.bills.length)return '<p>'+ (upcoming?'Aquí aparecerán los cargos cuando Lúmina los registre.':'Este corte no tiene cargos registrados.')+'</p>';
   const figures=[['Cargos emitidos',amounts.issued],['Pagos registrados',amounts.paid],['Por pagar',amounts.pending]];
   const totals='<dl class="closing-totals">'+figures.map(([label,value])=>'<div><dt>'+label+'</dt><dd><strong>'+money(value)+'</strong></dd></div>').join('')+'</dl>';
-  const rows=outlook.bills.map(bill=>{
-    const name=esc(bill.name||'Cargo de Wallet');
-    if(bill.void)return '<li><strong>'+name+'</strong> '+badge('Anulado')+'</li>';
-    const remaining=bill.issued-bill.paid;
-    const status=remaining===0?'Pagado':bill.paid>0?'Pago parcial':'Pendiente';
-    const balance=remaining && bill.paid ? '<small>Pagado '+money(bill.paid)+' · Por pagar '+money(remaining)+'</small>' : '';
-    return '<li><div><strong>'+name+'</strong> '+badge(status,remaining===0?'success':'')+'</div><div>'+money(bill.issued)+balance+'</div></li>';
-  }).join('');
   const due=amounts.pending>0 ? '<p>'+localLink('/billing?view=charges','Ver mis cargos y fechas de pago')+'</p>' : '';
-  return totals+'<ul class="wallet-cut-charges">'+rows+'</ul>'+due;
+  return totals+walletCutBills(outlook.bills,outlook.today)+due;
 }
 
 export function walletCutPage({cut,latest}, outlook) {

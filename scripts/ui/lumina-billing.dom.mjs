@@ -57,7 +57,7 @@ try {
   const cutWindow = dom(walletCutPage(period, {
     cut: period.cut, available: true, referenceAvailable: true, observedOn: '2027-01-22',
     lines: [{ name: 'Lealtad', branchNames: ['Local <Norte>'], branchCount: 1, walletMinor: 161, otherMinor: 0, from: '2027-01-22', through: '2027-01-31' }],
-    bills: [{ name: 'Sucursal <Norte>', issued: 161, paid: 100, void: false }]
+    today: '2027-02-15', bills: [{ name: 'Sucursal <Norte>', issued: 161, paid: 100, void: false, dueOn: '2027-02-15' }]
   }));
   const cut = cutWindow.document.querySelector('.wallet-cut');
   assert.equal(cut.querySelector('[aria-current="page"]').textContent, 'Cortes de Wallet');
@@ -73,6 +73,27 @@ try {
   assert.match(estimate.textContent, /10 días/); assert.match(estimate.textContent, /Local <Norte>/);
   assert.equal(cut.querySelector('norte, form[method="post"]'), null);
   assert.equal(cut.querySelector('.wallet-cut-records a').getAttribute('href'), '/billing?view=charges');
+  assert.equal(cut.querySelector('.wallet-cut-records time').dateTime,'2027-02-15');
+  assert.match(cut.querySelector('.wallet-cut-records time').parentElement.textContent,/Vence hoy/);
+  const regular={kind:'PLAN',name:'Lealtad',walletMinor:500,otherMinor:0,branchCount:1,branchNames:['Centro']};
+  const opening={kind:'BRANCH_OPENING',name:'Alta de local',walletMinor:161,otherMinor:0,branchCount:1,branchNames:['Local <Norte>']};
+  function forecast(lines){
+    return dom(walletCutPage({cut:period.cut,latest:period.cut},{cut:period.cut,available:true,lines,bills:[]})).document.querySelector('.wallet-cut');
+  }
+  const one=forecast([regular,opening]);
+  assert.match(one.querySelector('.billing-plan-price').textContent,/6,61/);
+  const split=one.querySelector('.wallet-cut-breakdown');
+  assert.equal(split.closest('details'),null);
+  assert.deepEqual([...split.querySelectorAll('dt')].map(dt=>dt.textContent),['Plan de Wallet','Apertura de Local <Norte>']);
+  assert.equal(split.querySelector('norte'),null);
+  const two=forecast([regular,opening,{...opening,walletMinor:81,branchNames:['Sur']}]);
+  assert.match(two.querySelector('.wallet-cut-breakdown').textContent,/Apertura de 2 sucursales.*2,42/);
+  const annual=forecast([opening]);
+  assert.match(annual.querySelector('.billing-plan-price + p').textContent,/Apertura de Local <Norte>/);
+  assert.equal(annual.querySelector('.wallet-cut-breakdown'),null);
+  const historical=forecast([regular,{...opening,kind:undefined,name:'Alta de Norte'}]);
+  assert.equal(historical.querySelector('.wallet-cut-breakdown'),null);
+  assert.match(historical.querySelector('.billing-plan-price').textContent,/6,61/);
 
   const invoice = account.invoices[0];
   const invoices = [

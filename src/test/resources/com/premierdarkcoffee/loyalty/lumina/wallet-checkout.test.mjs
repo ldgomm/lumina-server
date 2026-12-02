@@ -756,8 +756,8 @@ test('dueño y agencia ven el mismo corte, la cotización abierta y los cambios 
 test('el dueño abre el corte desde su suscripción y reconoce el prorrateo de la sucursal antes de la emisión',async t=>{
  let revision=0;const calls=[];
  const lines=[
-  {name:'Lealtad',from:'2027-01-01',through:'2027-01-31',walletMinor:500,otherMinor:0,branchCount:1,unitMinor:500,months:1,branchNames:['Centro']},
-  {name:'Alta de Norte',from:'2027-01-22',through:'2027-01-31',walletMinor:161,otherMinor:0,branchCount:1,unitMinor:500,months:1,branchNames:['Norte']}
+  {kind:'PLAN',name:'Lealtad',from:'2027-01-01',through:'2027-01-31',walletMinor:500,otherMinor:0,branchCount:1,unitMinor:500,months:1,branchNames:['Centro']},
+  {kind:'BRANCH_OPENING',name:'Alta de Norte',from:'2027-01-22',through:'2027-01-31',walletMinor:161,otherMinor:0,branchCount:1,unitMinor:500,months:1,branchNames:['Norte']}
  ];
  const w=await world(t,{outlook:(tenant,cut)=>{calls.push({tenant,cut});return {cut:cut||'2027-02-01',due:'2027-02-15',revision,branches:2,lines,referenceAvailable:true,bills:[]};}});
  const order=await selection(w,[standardIds[0]]);assert.equal((await w.client.post(order.path+'/accept',order.data)).status,303);
@@ -768,6 +768,9 @@ test('el dueño abre el corte desde su suscripción y reconoce el prorrateo de l
  for(let i=0;i<2;i++){
   const res=await w.client.get('/billing?view=cuts');assert.equal(res.status,200,res.body);
   assert.match(res.body,/Estimación del próximo corte[\s\S]*?6,61/);
+  const summary=res.body.split('Estimación del próximo corte')[1].split('<details')[0];
+  assert.match(summary,/Plan de Wallet<\/dt><dd>[^<]*5,00/);
+  assert.match(summary,/Apertura de Norte<\/dt><dd>[^<]*1,61/);
   assert.match(res.body,/Alta de Norte[\s\S]*?10 días · Wallet [^<]*1,61/);
   assert.match(res.body,/Aquí aparecerán los cargos cuando Lúmina los registre/);
   assert.doesNotMatch(res.body,/Pagos registrados<\/dt>|Corte siguiente|Registrar pago|undefined sucursales/);
@@ -797,6 +800,43 @@ test('el corte de Wallet pasa de estimado a emitido a medianoche y conserva pago
  const agency=await w.admin.get('/businesses/wallet-outlook?month=2027-02&company='+w.id);assert.equal(agency.status,200,agency.body);
  assert.match(agency.body,/Previsto [^<]*6,61 · Emitido [^<]*6,61 · Pagado [^<]*1,61 · Pendiente [^<]*5,00/);
  assert.match(agency.body,/min="2026-12" max="2027-03"/);
+});
+
+test('corte de Wallet separa días cubiertos, servicios del paquete y vencimientos reales para negocio y agencia',async t=>{
+ const line={name:'Lealtad y contenido',from:'2027-01-01',through:'2027-01-31',coveredThrough:'2027-01-21',
+   branchCount:null,unitMinor:500,months:1,walletMinor:161,otherMinor:2000};
+ const bills=[];
+ const w=await world(t,{outlook:(_tenant,cut)=>({cut,revision:0,lines:[line],bills,today:localDay(),referenceAvailable:true})},'2027-02-16T04:59:59Z');
+ w.db.run('UPDATE companies SET loyalty_tenant=? WHERE id=?',w.native.business.id,w.id);
+ const path='/billing?view=cuts&month=2027-02';
+ const read=async(session=w.client,url=path)=>{const res=await session.get(url);assert.equal(res.status,200,res.body);return res.body;};
+ bills.push({name:'Cargo de Wallet',issued:161,paid:50,dueOn:'2027-02-15'}, {name:'Pagado',issued:500,paid:500,dueOn:'2027-02-12'},
+   {name:'Anulado',issued:300,paid:0,void:true,dueOn:'2027-02-13'}, {name:'Otra sucursal',issued:100,paid:0,dueOn:'2027-02-17'});
+ const baseline=w.native.calls.length;
+ for(const page of [await read(),await read(w.admin,'/businesses/wallet-outlook?month=2027-02&company='+w.id)]){
+   assert.match(page,/Del 22[^<]*10 días · Wallet [^<]*1,61/);
+   assert.match(page,/acuerdo anterior cubre Wallet del 1[^<]* al 21/);
+   assert.match(page,/Otros servicios del paquete[^<]*20,00 · Del 1[^<]*31 días/);
+   assert.match(page,/Pago parcial/);assert.match(page,/Por pagar [^<]*1,11/);
+   assert.match(page,/Vence hoy, <time datetime="2027-02-15">/);
+   assert.match(page,/Pagar hasta el <time datetime="2027-02-17">/);
+   assert.doesNotMatch(page,/<time datetime="2027-02-1[23]">|31 días · Wallet/);
+ }
+ t.mock.timers.setTime(Date.parse('2027-02-16T05:00:00Z'));
+ assert.match(await read(),/Venció el <time datetime="2027-02-15">/);
+ Object.assign(line,{walletMinor:0,coveredThrough:line.through});
+ const covered=await read();assert.match(covered,/Wallet [^<]*0,00<\/span><small>El acuerdo anterior cubre Wallet del 1[^<]* al 31/);
+ assert.doesNotMatch(covered,/0 días|31 días · Wallet/);
+ Object.assign(line,{coveredThrough:'2027-02-30',walletMinor:161});bills[0].dueOn='2027-02-30';
+ const invalid=await read();assert.match(invalid,/Fechas de cobertura por confirmar/);
+ assert.doesNotMatch(invalid,/El acuerdo anterior cubre|<time datetime="2027-02-30">/);
+ delete line.coveredThrough;delete bills[0].dueOn;
+ Object.assign(line,{branchCount:2,branchNames:['Centro'],otherMinor:0});
+ const old=await read();assert.match(old,/2 sucursales/);assert.match(old,/solo la cantidad de sucursales/);
+ assert.match(old,/Período del plan · Del 1[^<]*31 días/);
+ assert.doesNotMatch(old,/El acuerdo anterior cubre|Fechas de cobertura por confirmar|<small>Centro|Venció el <time|31 días · Wallet/);
+ line.branchNames=['Centro','Norte <Sur>'];const named=await read();assert.match(named,/Centro · Norte &lt;Sur&gt;/);
+ assert.ok(w.native.calls.slice(baseline).every(c=>c.method==='GET' && c.path.endsWith('/wallet-outlook')));
 });
 
 test('el historial distingue falta de estimación, falta de cargos y falta de conexión sin inventar saldos',async t=>{

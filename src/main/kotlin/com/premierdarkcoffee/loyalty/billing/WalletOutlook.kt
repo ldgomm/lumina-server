@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import java.sql.Date
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 /** The first partial month of an annual subscription is followed by full years. */
@@ -18,16 +19,19 @@ private fun periodInMonth(first:LocalDate, months:Int, month:LocalDate):LocalDat
     return month.takeIf { ChronoUnit.MONTHS.between(anchor,it)%months==0L }
 }
 
-private fun outlookLine(name:String,start:LocalDate,end:LocalDate,months:Int,unit:Long,branches:Long?,wallet:Long,other:Long,branchNames:List<String>) =
-    obj("name" to name,"from" to start,"through" to end.minusDays(1),"months" to months,"unitMinor" to unit,
+private fun outlookLine(name:String,start:LocalDate,end:LocalDate,months:Int,unit:Long,branches:Long?,wallet:Long,other:Long,branchNames:List<String>,kind:String="PLAN") =
+    obj("kind" to kind,"name" to name,"from" to start,"through" to end.minusDays(1),"months" to months,"unitMinor" to unit,
         "branchCount" to branches,"branchNames" to branchNames,"walletMinor" to wallet,"otherMinor" to other)
+
+private data class OutlookBranch(val id: String, val name: String, val opened: LocalDateTime)
 
 internal fun CommercialService.forecast(c:java.sql.Connection,tenant:String,day:LocalDate):JsonObject {
     val month=day.withDayOfMonth(1)
     val cut=month.plusMonths(1)
-    val roster=c.rows("SELECT b.name,(b.created_at AT TIME ZONE t.timezone) AS opened FROM branches b JOIN tenants t ON t.id=b.tenant_id WHERE b.tenant_id=? ORDER BY b.created_at,b.id",tenant) {
-        it.getString(1) to it.getTimestamp(2).toLocalDateTime()
+    val roster=c.rows("SELECT b.id,b.name,(b.created_at AT TIME ZONE t.timezone) AS opened FROM branches b JOIN tenants t ON t.id=b.tenant_id WHERE b.tenant_id=? ORDER BY b.created_at,b.id",tenant) {
+        OutlookBranch(it.getString("id"), it.getString("name"), it.getObject("opened", LocalDateTime::class.java))
     }
+    fun atStart(start: LocalDate) = roster.filter { it.opened <= start.atStartOfDay() }
     val revision=c.one("SELECT revision FROM wallet_catalog_calendars WHERE tenant_id=?",tenant){it.getLong(1)}?:0L
     val lines=mutableListOf<JsonObject>()
     val schedules=c.rows("""SELECT * FROM wallet_catalog_schedules WHERE tenant_id=? AND starts_on<?
@@ -39,14 +43,16 @@ internal fun CommercialService.forecast(c:java.sql.Connection,tenant:String,day:
         if(start>=end || row.consentOn==null && (row.otherMinor==0L || end>billingDate(requireNotNull(row.billBefore))))continue
         val from=catalogCoveredFrom(c,tenant,row,start,end)
         val count=catalogBranchCount(c,tenant,row,start,activation)
-        val names=when {
+        val locations=when {
             !row.perBranch -> emptyList()
-            start!=activation -> roster.filter { it.second<=start.atStartOfDay() }.map { it.first }
-            roster.size.toLong()==count -> roster.map { it.first }
-            else -> emptyList() // Older acceptances recorded a count, without individual IDs.
+            start==activation && roster.size.toLong()==count -> roster
+            start!=activation || row.consentOn!=row.startsOn -> atStart(start)
+            else -> emptyList() // The signed count alone cannot identify these locations.
         }
-        lines+=outlookLine(row.name,start,end,row.months,row.feeMinor-row.otherMinor,count.takeIf{row.perBranch},
+        val names=locations.takeIf { it.size.toLong()==count }.orEmpty().map { it.name }
+        val line=outlookLine(row.name,start,end,row.months,row.feeMinor-row.otherMinor,count.takeIf{row.perBranch},
             catalogWalletFee(row,start,end,from,count),periodFee(row.otherMinor,start,end,row.months),names)
+        lines+=if(from>start) JsonObject(line + obj("coveredThrough" to from.minusDays(1))) else line
     }
     val native=linkedMapOf<LocalDate,MembershipPlan>()
     val transfer=catalogTakesOver(c,tenant)
@@ -63,15 +69,21 @@ internal fun CommercialService.forecast(c:java.sql.Connection,tenant:String,day:
         val agreement=old.walletAgreement?:continue
         if(!agreement.authorizesPayment())continue
         val branches=walletPeriodBranches(c,tenant,agreement,start)
+        val locations=if(start.toString()==agreement.paidFrom && agreement.paidFrom==agreement.activationOn) {
+            val signed=agreement.firstBranchIds.toSet()
+            roster.filter { it.id in signed }
+        } else atStart(start)
+        val names=locations.takeIf { it.size==branches }.orEmpty().map { it.name }
         val end=walletPeriodEnd(start,old.intervalMonths)
         val amount=periodFee(Math.multiplyExact(old.feeMinor,branches.toLong()),start,end,old.intervalMonths)
-        lines+=outlookLine(old.name,start,end,old.intervalMonths,old.feeMinor,branches.toLong(),amount,0,emptyList())
+        lines+=outlookLine(old.name,start,end,old.intervalMonths,old.feeMinor,branches.toLong(),amount,0,names)
     }
     lines+=c.rows("SELECT * FROM wallet_branch_additions WHERE tenant_id=? AND cut_on=? ORDER BY from_on,branch_id",tenant,Date.valueOf(cut)){
         outlookLine("Alta de "+it.getString("branch_name"),it.getDate("from_on").toLocalDate(),it.getDate("ends_before").toLocalDate(),it.getInt("months"),
-            it.getLong("unit_minor"),1L,it.getLong("amount_minor"),0,listOf(it.getString("branch_name")))
+            it.getLong("unit_minor"),1L,it.getLong("amount_minor"),0,listOf(it.getString("branch_name")),kind="BRANCH_OPENING")
     }
-    val history=roster.groupingBy { (_,opened) ->
+    val history=roster.groupingBy { branch ->
+        val opened=branch.opened
         if(opened.toLocalTime()==java.time.LocalTime.MIDNIGHT)opened.toLocalDate() else opened.toLocalDate().plusDays(1)
     }.eachCount().map { (effective,count)->obj("on" to effective,"count" to count) }
     val legacyActive=legacy!=null && legacy.first.walletAgreement?.let{it.authorizesPayment() && billingDate(it.activationOn)<=day}==true &&
@@ -117,9 +129,10 @@ fun CommercialService.walletOutlook(tenant:String, requested:String?=null):JsonO
     } else null
     val outlook=if(live)forecast(c,tenant,day) else obj("cut" to cut,"due" to cut.withDayOfMonth(15),"revision" to 0,"lines" to (prior?.first?:JsonArray(emptyList())))
     if(requested==null)return@tx outlook
-    val bills=c.rows("""SELECT id,description,amount_minor,paid_minor,voided_at FROM billing_invoices
-        WHERE tenant_id=? AND wallet_due AND due_on>=? AND due_on<? ORDER BY description,id""",tenant,Date.valueOf(cut),Date.valueOf(cut.plusMonths(1))){
-        obj("name" to it.getString("description"),"issued" to it.getLong("amount_minor"),"paid" to it.getLong("paid_minor"),"void" to (it.getTimestamp("voided_at")!=null))
+    val bills=c.rows("""SELECT description,amount_minor,paid_minor,voided_at,due_on FROM billing_invoices
+        WHERE tenant_id=? AND wallet_due AND due_on>=? AND due_on<? ORDER BY due_on,description,id""",tenant,Date.valueOf(cut),Date.valueOf(cut.plusMonths(1))){
+        obj("name" to it.getString("description"),"issued" to it.getLong("amount_minor"),"paid" to it.getLong("paid_minor"),
+            "void" to (it.getTimestamp("voided_at")!=null),"dueOn" to it.getDate("due_on").toLocalDate())
     }
-    JsonObject(outlook+obj("referenceAvailable" to (live||prior!=null),"observedOn" to (if(live)day else prior?.second),"bills" to bills))
+    JsonObject(outlook+obj("referenceAvailable" to (live||prior!=null),"observedOn" to (if(live)day else prior?.second),"today" to day,"bills" to bills))
 }

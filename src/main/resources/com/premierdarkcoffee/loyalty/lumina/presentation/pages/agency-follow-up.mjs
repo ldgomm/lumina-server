@@ -3,6 +3,7 @@ import { button, esc, hidden, input, localLink, textarea, timestamp } from './co
 import { billingDate, money } from './billing-account-pages.mjs';
 import { firstWalletCut } from '../../memberships/cut-outlook.mjs';
 import { outlookDetail } from './plan-comparison.mjs';
+import { walletCutBills } from './wallet-cut-page.mjs';
 import { paging } from './workday-pages.mjs';
 
 export const agencyFollowUpLinks='<nav class="actions" aria-label="Seguimiento de negocios">'+localLink('/businesses/follow-up','Negocios que necesitan seguimiento','btn secondary')+localLink('/businesses/wallet-outlook','Cierre y previsión de Wallet','btn secondary')+'</nav>';
@@ -26,7 +27,7 @@ export function agencyOutlookPage(data) {
       return '<section class="outlook-business"><h3>'+esc(row.name)+'</h3><p>Previsto '+figure(row.expected)+' · Emitido '+figure(row.issued)+' · Pagado '+figure(row.paid)+' · Pendiente '+figure(row.pending)+'</p>'+
         (diff?'<p class="notice">Diferencia entre lo previsto y lo emitido · '+figure(diff)+'</p>':'')+
         '<details><summary>Ver períodos, sucursales y cargos</summary>'+detail+
-        (bills.length?'<ul>'+bills.map(b=>'<li>'+esc(b.name)+' · '+figure(b.issued)+(b.void?' · Anulado':' · Pagado '+figure(b.paid))+'</li>').join('')+'</ul>':'')+'</details>'+
+        (bills.length?walletCutBills(bills,row.outlook.today):'')+'</details>'+
         localLink('/admin/businesses/'+row.id+'?view=wallet','Consultar cuenta de Wallet')+'</section>';
     }).join('')||'<p>Sin coincidencias.</p>'}
     ${paging({...data,path,url,params:{q,company:data.company,month}})}</section>`;
