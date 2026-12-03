@@ -89,7 +89,7 @@ export function subscriptionStatus(db,company,{account=null,unavailable=false,to
     startedOn:plan?.start??(trialPeriod?trial.startedOn:past?.start)??null,
     lastDay:plan?.stop?lastTrialDay(plan.stop):past&&!plan&&!upcoming?lastTrialDay(past.stop):trialPeriod?trial.lastDay:null,
     renewsOn:plan?.renewal??null,renewalStopped:Boolean(plan?.renewalStopped),scheduledOn:upcoming?.start??null,scheduledName:upcoming?.name??null,
-    chargeOn:chargeOn??null,dueOn:dues.cut?.dueOn??null,
+    chargeOn:chargeOn??null,dueOn:dues.cut?.dueOn??null,paymentReview:dues.review,
     dueMinor:dues.hasOverdue?dues.overdueMinor:dues.cut?.remainingMinor??null,
     canOpen:access && (key==='TRIAL_ACTIVE' || ['ACTIVE','ENDING','PAYMENT_DUE','OVERDUE'].includes(key) && !dues.inactive),
     attention:['SUSPENDED_DEBT','OVERDUE','PAYMENT_DUE','BUSINESS_BLOCKED','RESTRICTED','UNVERIFIED'].includes(key)};

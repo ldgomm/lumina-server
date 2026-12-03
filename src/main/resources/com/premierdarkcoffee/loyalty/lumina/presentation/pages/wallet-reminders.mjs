@@ -28,9 +28,20 @@ export function walletHomeEntry(db, company, day = localDay()) {
     checkPayment:Boolean(company.loyalty_tenant && chosePlan)};
 }
 
+export function walletTransferNotice(review) {
+  if(!review)return null;
+  const amount=displayAmount(review.pending);
+  if(review.available)return {description:amount+' en revisión. Quedan '+displayAmount(review.available)+' por informar para este vencimiento.',
+    href:'/billing?view=charges#pago-wallet',action:'Ver el saldo del vencimiento'};
+  const description='Ya informaste '+amount+' para este vencimiento. Lúmina está verificando el ingreso.';
+  if(review.coversBalance)return {title:'Transferencia de Wallet en revisión',description,href:'/billing/transfers',action:'Ver mis transferencias'};
+  if(review.otherCharges)return {description:description+' Hay otros cargos de Wallet.',href:'/billing?view=charges#mis-cargos',action:'Ver mis otros cargos'};
+  return {description,href:'/billing?view=charges#pago-wallet',action:'Consultar mis cargos'};
+}
+
 export function walletPaymentReminder(account) {
   if (!account) return null;
-  const {today,cut,overdueMinor,hasOverdue,suspendedForDebt,restricted,inactive}=walletDues(account);
+  const {today,cut,overdueMinor,hasOverdue,suspendedForDebt,restricted,inactive,review}=walletDues(account);
   if(restricted)return {type:'suspended',title:'Revisa el acceso a Wallet',
     description:'Wallet está suspendida. Consulta tu cuenta para conocer el estado del negocio.',href:'/billing',action:'Revisar mi cuenta'};
   if(!cut && !hasOverdue)return inactive?{type:'inactive',title:'Wallet está en pausa',
@@ -46,6 +57,12 @@ export function walletPaymentReminder(account) {
   }else if(when){
     if(cut.dueOn===today)title='Tu pago de Wallet vence hoy';
     detail+=(cut.dueOn===today?'Vence hoy, ':'Paga hasta el ')+when+'.';
+  }
+  const notice=walletTransferNotice(review);
+  if(notice){
+    if(hasOverdue)return {type,title,description:detail.trim()+' '+notice.description,href:notice.href,action:notice.action};
+    return {type,title:notice.title||title,description:notice.description+(when?' Vencimiento del cargo el '+when+'.':''),
+      href:notice.href,action:notice.action};
   }
   return {type,title,description:detail.trim(),href:'/billing?view=charges#pago-wallet',action:'Revisar pago'};
 }

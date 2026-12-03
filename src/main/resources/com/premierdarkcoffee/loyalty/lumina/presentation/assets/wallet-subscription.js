@@ -21,7 +21,7 @@
     description.textContent = message.description;
     slot.dataset.urgency = message.type;
     slot.replaceChildren(title, description);
-    if (['/billing?view=charges#pago-wallet','/billing','/plans/wallet'].includes(message.href)) {
+    if (['/billing?view=charges#pago-wallet','/billing?view=charges#mis-cargos','/billing/transfers','/billing','/plans/wallet'].includes(message.href)) {
       const action = document.createElement('a');
       action.href = message.href;
       action.textContent = message.action;

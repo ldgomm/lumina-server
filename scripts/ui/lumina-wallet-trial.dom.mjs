@@ -153,7 +153,12 @@ try {
   await refresh();
   assert.equal(panel.dataset.walletStatus,'PAYMENT_DUE');assert.equal(panel.querySelector('time').dateTime,'2027-03-15');
   assert.equal(action.hash,'#pago-wallet');assert.equal(screenDoc.activeElement,action);
-  assert.equal(action.pathname,'/billing');updated=null;await refresh();
+  assert.equal(action.pathname,'/billing');
+  updated={...updated,title:'Transferencia de Wallet en revisión',note:'Lúmina está verificando el ingreso.',href:'/billing/transfers',action:'Ver mis transferencias'};
+  await refresh();assert.equal(action.pathname,'/billing/transfers');assert.equal(action.textContent,'Ver mis transferencias');assert.equal(screenDoc.activeElement,action);
+  updated={...updated,href:'/billing?view=charges#mis-cargos',action:'Ver mis otros cargos'};
+  await refresh();assert.equal(action.hash,'#mis-cargos');
+  updated=null;await refresh();
   assert.match(panel.querySelector('.wallet-status-note').textContent,/última consulta/);
   updated=initial;await refresh();assert.equal(panel.dataset.walletStatus,'TRIAL_ACTIVE');assert.equal(action.pathname,'/plans/wallet');
   const published=(await catalogScreen()).getElementById(card.id).querySelector('button[form]');

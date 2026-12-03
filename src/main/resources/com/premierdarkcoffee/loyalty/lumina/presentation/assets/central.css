@@ -7,3 +7,18 @@
 .auth-logo{display:block;width:160px;height:160px;object-fit:contain;margin:0 auto 20px}
 
 .lumina-embedded dialog[open]{position:fixed;top:var(--lumina-dialog-top,16px);bottom:auto;left:0;right:0;margin:0 auto;max-height:var(--lumina-dialog-height,80vh);overflow:auto}.lumina-embedded #notice{top:var(--lumina-dialog-top,16px);bottom:auto}
+
+.management-print-receipt { display: none }
+@media print {
+  body.printing-sale-receipt {
+    display: block !important; margin: 0 !important; padding: 0 !important;
+    width: auto !important; height: auto !important; min-height: 0 !important;
+    overflow: visible !important; background: white !important;
+  }
+  body.printing-sale-receipt > :not(.management-print-receipt),
+  body.printing-sale-receipt::before, body.printing-sale-receipt::after { display: none !important }
+  body.printing-sale-receipt > .management-print-receipt {
+    display: block !important; margin: 0; padding: 0; color: black;
+    font: 11pt/1.5 Arial, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+}

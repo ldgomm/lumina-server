@@ -122,7 +122,7 @@ function agencySubscriptionSummary(account, base, scheduledPlan) {
     ${agreement ? `<p class="muted">Aceptado por ${esc(agreement.ownerName)}. Al añadir una sucursal, el dueño ve y acepta su importe proporcional. Se registra el primer día del mes siguiente.</p>` : ''}`);
 }
 function walletPayment(account) {
-  const {today,cut,overdueMinor:overdue,hasOverdue,suspendedForDebt,restricted}=walletDues(account);
+  const {today,cut,overdueMinor:overdue,hasOverdue,suspendedForDebt,restricted,review}=walletDues(account);
   const suspended=suspendedForDebt || restricted;
   if ((!cut || cut.remainingMinor <= 0) && !hasOverdue && !suspended) {
     const message = account.walletBilling?.balanceMinor === 0 ? 'Wallet no tiene pagos pendientes.' : 'Revisa los cargos registrados del negocio para consultar tu pago.';
@@ -136,7 +136,9 @@ function walletPayment(account) {
     else if (coverage?.pending && cut.invoiceCount>1) paymentAction=localLink('/billing?view=charges#mis-cargos','Elegir el cargo que pagué','btn');
     else paymentAction=localLink(newTransferUrl(cut.invoiceId,cut.invoiceCount>1),coverage?.pending?'Informar otro abono':'Ya transferí','btn');
   }
-  const title = coverage?.available===0 && recorded ? 'Pago de Wallet en revisión' : recorded || hasOverdue ? 'Pago pendiente de Wallet' : 'Revisa el acceso a Wallet';
+  const moreCharges=coverage?.available===0 && review?.otherCharges;
+  if(moreCharges)paymentAction=localLink('/billing?view=charges#mis-cargos','Ver mis otros cargos','btn')+paymentAction;
+  const title = moreCharges?'Este vencimiento de Wallet está en revisión':coverage?.available===0 && recorded ? 'Pago de Wallet en revisión' : recorded || hasOverdue ? 'Pago pendiente de Wallet' : 'Revisa el acceso a Wallet';
   const multipleOverdue=overdue>0 && (!recorded || overdue!==cut.remainingMinor);
   const deadline = recorded && cut.dueOn ? `<p>${coverage?.available===0 ? 'Fecha de vencimiento del cargo' : cut.dueOn < today ? 'Venció el' : cut.dueOn === today ? 'Vence hoy,' : 'Pagar hasta el'} <strong>${esc(billingDate(cut.dueOn))}</strong>.</p>` : '';
   let suspension = '';

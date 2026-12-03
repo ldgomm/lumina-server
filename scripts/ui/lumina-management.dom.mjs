@@ -47,7 +47,7 @@ try{
  const saleId='a1054484-a8b7-4afd-b30c-167bedee8b73';
  let corrected=false;
  async function native(section,central=false,branchResponse=null){
-  const win=dom(central?managementDocument(actor,company,section):loyaltyWorkspaceHtml(actor,section,walletSections(actor),company),central?'/management/view?section='+section+'&branchId=norte&days=7':'/wallet');
+  const win=dom(central?managementDocument(actor,company,section):loyaltyWorkspaceHtml(actor,section,walletSections(actor),company),central?'/management/view?section='+section+'&branchId=norte&days=7'+(section==='activity'?'&kind=PURCHASE&q=caja-1':''):'/wallet');
   win.fetch=async(url,opt={})=>{
    const u=new URL(String(url),win.location.href),headers=new Headers(opt.headers);calls.push({section,path:u.pathname,query:u.search,headers});assert.equal(headers.has('Authorization'),false);assert.equal(headers.get('X-Lumina-CSRF'),'fictional-csrf');assert.equal(headers.get('X-Lumina-Company'),'fictional');
    assert.ok(u.pathname.startsWith(central?'/management-api/':'/wallet-api/'));const path=u.pathname.replace(/^\/(management|wallet)-api/,'');let data;
@@ -59,7 +59,9 @@ try{
    else if(path.endsWith('/account'))data=f.account;
    else if(path.endsWith('/correction/preview')){const change=JSON.parse(opt.body);assert.equal(change.reason,'Se anotó otro importe');data={review:'revision-1',canSave:true,before:{paidMinor:500},after:{paidMinor:change.amountMinor,benefits:[]}};}
    else if(path.endsWith('/correction')){assert.equal(JSON.parse(opt.body).review,'revision-1');assert.ok(headers.get('Idempotency-Key'));corrected=true;data={version:1};}
-   else if(path.endsWith('/activity'))data={business:f.business,users:f.users,branches:f.baseBranches,total:0,hasMore:false,from:'2026-11-01T05:00:00Z',asOf:'2026-11-10T18:00:00Z',summary:{purchases:1,redemptions:0,changes:0,paidMinor:500},items:[{id:saleId,receipt:'CAJA-1',at:'2026-11-10T17:00:00Z',kind:'PURCHASE',actorName:'Dueña',customer:'Cliente de prueba',paidMinor:corrected?400:500,items:[],corrections:corrected?[{version:1,actor:'Dueña',at:'2026-11-10T18:00:00Z',before:500,after:400,reason:'Se anotó otro importe'}]:[]}]};
+   else if(path.endsWith('/activity'))data={business:f.business,users:f.users,branches:f.baseBranches,total:2,hasMore:false,from:'2026-11-01T05:00:00Z',asOf:'2026-11-10T18:00:00Z',summary:{purchases:2,redemptions:0,changes:0,paidMinor:corrected?1200:1300},items:[
+    {id:saleId,receipt:'CAJA-1',at:'2026-11-10T17:00:00Z',kind:'PURCHASE',actorName:'Dueña',customer:'Cliente de prueba',branch:'Norte',paidMinor:corrected?400:500,earnings:[{name:'Visitas',kind:'STAMPS',amount:1}],items:[],corrections:corrected?[{version:1,actor:'Dueña',at:'2026-11-10T18:00:00Z',before:500,after:400,reason:'Se anotó otro importe'}]:[]},
+    {id:'b2054484-a8b7-4afd-b30c-167bedee8b73',receipt:'CAJA-10',at:'2026-11-10T16:00:00Z',kind:'PURCHASE',actorName:'Cajera',customer:'Segunda persona',concept:'Para llevar',branch:'Norte',paidMinor:800,discountMinor:200,items:[{name:'Café <doble>',quantity:2,unitMinor:500}],earnings:[{name:'Saldo',kind:'CASHBACK',amount:40}]}]};
    else if(path.endsWith('/operations'))data={business:f.business,summary:{purchases:84,buyers:27,paidMinor:138450,discountMinor:4200,redemptions:12,detailedPurchases:60,activeDays:21},previous:{purchases:70,paidMinor:105000,redemptions:8},returningOnAnotherDay:16,days:7,fromDate:'2026-11-04',throughDate:'2026-11-10',asOf:'2026-11-10T18:00:00Z',previousFromDate:'2026-10-28',previousThroughDate:'2026-11-03',allUsers:f.users,allBranches:f.baseBranches,userCount:0,branchCount:2,users:[],branches:f.baseBranches.map(b=>({...b,buyers:20,redemptions:b.rewards})),daily:f.daily,hours:[],rewards:[]};
    else if(path.endsWith('/metrics'))data={fromDate:'2026-10-12',throughDate:'2026-11-10',previousFromDate:'2026-09-12',previousThroughDate:'2026-10-11',salesMinor:138450,purchases:84,redemptions:12,activeClients:27,repeatClients:16,totalClients:120,newClients:10,previousNewClients:8,previousSalesMinor:105000,previousPurchases:70,detailedPurchases:60,branches:[],daily:f.daily,categories:[],topRewards:[]};
    else throw Error('Unexpected endpoint '+path);
@@ -76,6 +78,25 @@ try{
   const win=await native(section,true);await settle(()=>win.document.querySelector(selector)).catch(e=>{throw Error(section+': '+e.message+'; '+win.document.querySelector('#app').textContent+'; '+win.document.querySelector('#notice').textContent);});assert.equal(win.document.querySelector('.workspace-sidebar'),null);assert.ok(win.document.querySelector('#app > #content'));assert.doesNotMatch(win.document.querySelector('#content').textContent,/undefined/);
   if(section==='operations'){const call=calls.findLast(c=>c.section===section&&c.path.endsWith('/operations'));assert.match(call.query,/branchId=norte/);assert.match(call.query,/days=7/);}
   if(section==='activity'){
+   const rows=()=>[...win.document.querySelectorAll('.management-event')];
+   const [first,second]=rows();
+   assert.ok(first.open);assert.equal(second.open,false);
+   assert.match(first.querySelector('summary').textContent,/CAJA-1\b/);
+   assert.match(second.querySelector('summary').textContent,/CAJA-10\b/);
+   const before=calls.length;
+   first.querySelector('.admin-copy').click();await settle(()=>win.getSelection().toString()==='CAJA-1');
+   first.querySelector('[data-copy-sale]').click();
+   const manual=first.querySelector('.sale-copy textarea');await settle(()=>manual.value);
+   assert.match(manual.value,/Comprobante: CAJA-1\n/);assert.match(manual.value,/Visitas: \+1 sello/);
+   assert.doesNotMatch(manual.value,/Cliente de prueba|Dueña|a10544|CAJA-10|Segunda persona/);
+   second.open=true;let printed;
+   win.print=()=>{win.dispatchEvent(new win.Event('beforeprint'));const papers=[...win.document.querySelectorAll('.sale-print-layout > .sale-print')];assert.equal(papers.length,1);printed=papers[0].textContent;win.dispatchEvent(new win.Event('afterprint'));};
+   second.querySelector('[data-print-sale]').click();
+   assert.match(printed,/Comprobante: CAJA-10\n/);assert.match(printed,/2 × Café <doble>.*10\.00 USD/);
+   assert.match(printed,/Subtotal: 10\.00 USD\nDescuento: 2\.00 USD\nTotal pagado: 8\.00 USD/);
+   assert.match(printed,/Saldo: \+0\.40 USD de cashback/);
+   assert.doesNotMatch(printed,/Dueña|Segunda persona|Cajera|CAJA-1\n|Próximo premio/);
+   assert.equal(win.document.querySelector('.sale-print-layout'),null);assert.equal(calls.length,before);
    const form=win.document.querySelector('[data-correct-sale]'),edit=(field,value)=>{form.elements[field].value=value;form.elements[field].dispatchEvent(new win.Event('input',{bubbles:true}));};
    assert.equal(form.querySelector('button').disabled,true);
    edit('reason','Se anotó otro importe');assert.equal(form.querySelector('button').disabled,true);
@@ -89,6 +110,9 @@ try{
    edit('amount','4.50');assert.equal(form.querySelector('[data-correction-result] button'),null);
    edit('amount','4');form.requestSubmit();await settle(()=>form.querySelector('[data-correction-result] button'));
    form.querySelector('[data-correction-result] button').click();await settle(()=>corrected&&win.document.querySelector('.management-event')?.textContent.includes('Historial de correcciones'));
+   const updated=rows()[0].querySelector('.sale-print').textContent;
+   assert.match(updated,/Total pagado: 4\.00 USD/);assert.match(updated,/corrección|corregido/i);
+   assert.doesNotMatch(updated,/5\.00 USD|Se anotó otro importe|Dueña/);
   }
   if(section==='branches'){
    win.document.querySelector('#addManagedBranch').click();const dialog=win.document.querySelector('#adminDialogForm'),accepted=dialog.querySelector('[name=acceptBranch]');
@@ -184,7 +208,21 @@ try{
  assert.ok(platformForm.querySelector('[data-branch-accept]').hidden);assert.ok(platformForm.querySelector('button[type=submit]').disabled);
  checks.push('Alta con prueba compartida, paquete fijo, corte pendiente o tarifa anual, con confirmación y enlace al corte correspondiente');
  checks.push('Alta durante la prueba con precio antes y después, revisión caducada, reintento sin perder el borrador y cambio a plan sin recargo');
- checks.push('El dueño revisa el prorrateo de la nueva sucursal y confirma la corrección de una venta desde Actividad');
+ const outer=dom('<main>Información interna</main><iframe data-management-frame></iframe><p data-frame-status></p>');
+ const frame=outer.document.querySelector('iframe'),inner=frame.contentDocument;
+ inner.body.innerHTML='<details class="management-event" open><div class="sale-print-layout"><pre class="sale-print"></pre></div></details><details class="management-event" open><pre class="sale-print">Otro folio</pre></details>';
+ const customerText='Comprobante: CAFÉ-7\n2 × Café <doble> · 10.00 USD';
+ inner.querySelector('pre').textContent=customerText;
+ const outerPaper=()=>outer.document.querySelector('body > .management-print-receipt');
+ let prints=0;
+ outer.print=()=>{prints++;assert.ok(outer.document.body.classList.contains('printing-sale-receipt'));assert.equal(outerPaper().textContent,customerText);assert.equal(outerPaper().childElementCount,0);};
+ load(outer,'management-frame.js');
+ const askToPrint=()=>frame.dispatchEvent(new outer.Event('lumina-print-sale',{cancelable:true}));
+ assert.equal(askToPrint(),false);assert.equal(prints,1);
+ outer.dispatchEvent(new outer.Event('afterprint'));assert.equal(outerPaper(),null);
+ inner.querySelector('details').open=false;
+ assert.equal(askToPrint(),true);assert.equal(prints,1);assert.equal(outerPaper(),null);
+ checks.push('El dueño recupera el recibo de una venta corregida y lo imprime desde Administración con solo los datos para el cliente');
  checks.push('Six native management views embedded in Lúmina, no duplicate menu, profile/branches/reports/history, preserved filters and dirty-form guard');
  assert.deepEqual(errors,[]);console.log(JSON.stringify({status:'LUMINA_MANAGEMENT_DOM_PASS',checks},null,2));
 }finally{for(const clean of cleanups.reverse())await clean();}

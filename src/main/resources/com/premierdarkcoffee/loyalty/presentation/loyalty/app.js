@@ -346,7 +346,7 @@ function purchaseMinor(value) {
 function purchaseEarnings(earned, currency) {
     return earned.filter(row => Number.isSafeInteger(row.amount) && row.amount > 0 && Object.hasOwn(kinds, row.kind))
         .map(row => ({
-            name:state.data.programs.find(p => p.id === row.programId)?.config.name || kinds[row.kind],
+            name:row.name || state.data.programs.find(p => p.id === row.programId)?.config.name || kinds[row.kind],
             value:'+' + rewardUnits(row.amount,row.kind,currency) + (row.kind === 'CASHBACK' ? ' de cashback' : '')
         }));
 }
@@ -376,7 +376,31 @@ function purchaseReference(payload, internalId, description = payload.descriptio
     const detail = description ? `<div><dt>Detalle de la venta</dt><dd>${esc(description)}</dd></div>` : '';
     const products = payload.items?.length ? `<div><dt>Productos</dt><dd><ul>${payload.items.map(item =>
         `<li>${esc(purchaseItemText(item, payload.currency))}</li>`).join('')}</ul></dd></div>` : '';
-    return `<dl class="purchase-reference">${detail}${products}<div><dt>Comprobante</dt><dd>${esc(payload.receipt)}</dd></div>${branch ? `<div><dt>Sucursal</dt><dd>${esc(branch.name)}</dd></div>` : ''}</dl>${internalId ? `<details class="purchase-id"><summary>Identificador interno</summary><code>${esc(internalId)}</code></details>` : ''}${internalId && state.data.role==='OWNER' && document.querySelector('meta[name=lumina-wallet-mode]') ? `<p><a target="_top" href="/management/activity?kind=PURCHASE&amp;q=${esc(encodeURIComponent(payload.receipt))}">Ver o corregir esta venta</a></p>` : ''}`;
+    return `<dl class="purchase-reference">${detail}${products}<div><dt>Comprobante</dt><dd>${esc(payload.receipt)}</dd></div>${branch ? `<div><dt>Sucursal</dt><dd>${esc(branch.name)}</dd></div>` : ''}</dl>${internalId ? `<details class="purchase-id"><summary>Identificador interno</summary><code>${esc(internalId)}</code></details>` : ''}${internalId && state.data.role==='OWNER' && document.querySelector('meta[name=lumina-wallet-mode]') ? `<p><a target="_top" href="/management/activity?kind=PURCHASE&amp;q=${esc(encodeURIComponent(payload.receipt))}&amp;branchId=${esc(encodeURIComponent(payload.branchId))}">Ver o corregir esta venta</a></p>` : ''}`;
+}
+
+function purchaseTotals(paid, discount, gross) {
+    const amounts = [];
+    if (discount > 0) amounts.push(['Subtotal', gross ?? paid + discount], ['Descuento', discount]);
+    amounts.push(['Total pagado', paid]);
+    return amounts;
+}
+function customerPurchaseText({business, receipt, when, branch, description, items, amounts, earnings, walletReward, corrected}) {
+    const {currency} = business;
+    const lines = ['Recibo de compra · ' + business.name, 'Comprobante: ' + receipt];
+    if (when) lines.push('Fecha: ' + when);
+    if (branch) lines.push('Sucursal: ' + branch);
+    if (description) lines.push('Detalle: ' + description);
+    for (const item of items || []) lines.push(purchaseItemText(item, currency));
+    for (const [label, minor] of amounts) lines.push(label + ': ' + purchaseMoney(minor, currency));
+    if (earnings.length) lines.push('', 'Acumulaste en esta compra', ...earnings.map(row => row.name + ': ' + row.value));
+    const reward = receiptRewardDetails(walletReward, currency);
+    if (reward) {
+        lines.push('', reward.title + ': ' + walletReward.name, reward.detail);
+        if (reward.condition) lines.push(reward.condition);
+    }
+    if (corrected) lines.push('', 'Este recibo incluye una corrección.');
+    return lines.join('\n');
 }
 
 function showSavedPurchase(form, customerName, payload, result) {
@@ -385,33 +409,18 @@ function showSavedPurchase(form, customerName, payload, result) {
     // The server trims and uppercases the reference when it records the sale.
     const recorded = {...payload, receipt:payload.receipt.trim().toUpperCase(), description:result.description ?? payload.description};
     const paid = result.amountMinor ?? payload.amountMinor;
-    const amounts = [];
-    if (result.discountMinor > 0) {
-        amounts.push(['Subtotal', result.grossMinor ?? paid + result.discountMinor], ['Descuento', result.discountMinor]);
-    }
-    amounts.push(['Total pagado', paid]);
+    const amounts = purchaseTotals(paid, result.discountMinor, result.grossMinor);
     const when = purchaseTimestamp(result.recordedAt, business.timezone);
-    const copy = ['Recibo de compra · ' + business.name, 'Comprobante: ' + recorded.receipt];
-    if (when) copy.push('Fecha: ' + when);
-    if (branch) copy.push('Sucursal: ' + branch.name);
-    if (recorded.description) copy.push('Detalle: ' + recorded.description);
-    for (const item of payload.items || []) copy.push(purchaseItemText(item, payload.currency));
-    for (const [label, minor] of amounts) copy.push(label + ': ' + purchaseMoney(minor, payload.currency));
-
     const earnings = purchaseEarnings(result.earned || [], payload.currency);
-    if (earnings.length) copy.push('', 'Acumulaste en esta compra', ...earnings.map(row => row.name + ': ' + row.value));
-    const reward = receiptRewardDetails(result.walletReward, payload.currency);
-    if (reward) {
-        copy.push('', reward.title + ': ' + result.walletReward.name, reward.detail);
-        if (reward.condition) copy.push(reward.condition);
-    }
+    const copy = customerPurchaseText({business, receipt:recorded.receipt, when, branch:branch?.name,
+        description:recorded.description, items:payload.items, amounts, earnings, walletReward:result.walletReward});
 
     const totals = amounts.map(([label,minor]) => `<div><dt>${label}</dt><dd>${esc(purchaseMoney(minor,payload.currency))}</dd></div>`).join('');
     const body = `<p>${esc(customerName)}${when ? ' · '+esc(when) : ''}</p><dl class="sale-totals">${totals}</dl>` +
         purchaseReference(recorded, result.purchaseId) + purchaseEarningsReceipt(earnings, payload.programIds) +
         (result.redemptionId ? '<p>El premio quedó canjeado en el mismo comprobante. No lo entregues otra vez.</p>' : '');
     const title = result.replayed ? 'Esta compra ya estaba registrada' : payload.items?.length ? 'Compra guardada' : 'Compra registrada';
-    form.showReceipt(title, body, result, payload.branchId, copy.join('\n'));
+    form.showReceipt(title, body, result, payload.branchId, copy);
 }
 function focusCounterReview(review) {
     const heading = review.querySelector('h3');
@@ -449,40 +458,36 @@ function receiptRewardSummary(reward, currency) {
 function clearSalePrintLayout() {
     document.querySelectorAll('.sale-print-layout').forEach(node => node.classList.remove('sale-print-layout'));
 }
-function prepareSalePrintLayout() {
+function prepareSalePrintLayout(paper = document.querySelector('.sale-print-layout > .sale-print, .counter-receipt .sale-print')) {
     clearSalePrintLayout();
-    const paper = document.querySelector('.counter-receipt .sale-print');
     for (let node = paper?.parentElement; node && node !== document.documentElement; node = node.parentElement) {
         node.classList.add('sale-print-layout');
     }
 }
-window.addEventListener('beforeprint', prepareSalePrintLayout);
+window.addEventListener('beforeprint', () => prepareSalePrintLayout());
 window.addEventListener('afterprint', clearSalePrintLayout);
 
-function counterReceipt(title, body, reward, openCard, customerCopy) {
-    const found = document.querySelector('#found'); if (!found) return;
-    const member = state.member?.member, session = state.token, merchant = state.data;
-    state.member = null; counterStep(3);
-    const area = found.parentElement; area.querySelector('.lookup-panel').hidden = true; area.querySelector('.counter-legacy').hidden = true;
-    found.innerHTML = `<section class="panel counter-receipt" tabindex="-1"><span class="receipt-check" aria-hidden="true">✓</span><div class="eyebrow">Operación registrada</div><h2>${esc(title)}</h2>${body}${receiptRewardSummary(reward, merchant.business.currency)}
-        <div class="receipt-actions"><button type="button" id="nextCustomer">Atender al siguiente cliente</button>
-        ${openCard && member?.cardCode ? '<button type="button" class="quiet" id="receiptCard">Ver tarjeta y premios</button>' : ''}</div>
-        ${customerCopy ? '<pre class="sale-print"></pre><div class="sale-copy"><div class="sale-copy-actions"><button type="button" class="quiet" data-copy-sale>Copiar recibo</button><button type="button" class="quiet" data-print-sale>Imprimir recibo</button></div><label hidden>Recibo para copiar<textarea readonly rows="6"></textarea></label><p role="status"></p></div>' : ''}
-        <p class="receipt-feedback" role="status"></p></section>`;
-    const receipt = found.firstElementChild, card = receipt.querySelector('#receiptCard');
-    const current = () => receipt.isConnected && state.token === session && state.data === merchant;
+function saleReceiptActions() {
+    return '<pre class="sale-print"></pre><div class="sale-copy"><div class="sale-copy-actions"><button type="button" class="quiet" data-copy-sale>Copiar recibo</button><button type="button" class="quiet" data-print-sale>Imprimir recibo</button></div><label hidden>Recibo para copiar<textarea readonly rows="6"></textarea></label><p role="status"></p></div>';
+}
+function bindSaleReceipt(receipt, customerCopy, current) {
     const paper = receipt.querySelector('.sale-print');
-    if (paper) {
-        paper.textContent = customerCopy;
-        receipt.querySelector('[data-print-sale]').addEventListener('click', () => {
-            if (!current()) return;
-            prepareSalePrintLayout();
-            window.print();
-        });
-    }
+    paper.textContent = customerCopy;
+    receipt.querySelector('[data-print-sale]').addEventListener('click', () => {
+        if (!current()) return;
+        prepareSalePrintLayout(paper);
+        if (window.parent !== window && document.querySelector('meta[name=lumina-management]')) {
+            const frame = window.frameElement;
+            const handled = frame && !frame.dispatchEvent(new Event('lumina-print-sale', {cancelable:true}));
+            clearSalePrintLayout();
+            if (!handled) receipt.querySelector('.sale-copy [role=status]').textContent = 'No se pudo abrir la impresión. Puedes copiar este recibo.';
+            return;
+        }
+        window.print();
+    });
     const copy = receipt.querySelector('[data-copy-sale]');
-    copy?.addEventListener('click', async () => {
-        if (copy.disabled) return;
+    copy.addEventListener('click', async () => {
+        if (copy.disabled || !current()) return;
         const tools = copy.closest('.sale-copy'), feedback = tools.querySelector('[role=status]'), manual = tools.querySelector('label');
         copy.disabled = true;
         try {
@@ -497,6 +502,21 @@ function counterReceipt(title, body, reward, openCard, customerCopy) {
             }
         } finally { copy.disabled = false; }
     });
+}
+
+function counterReceipt(title, body, reward, openCard, customerCopy) {
+    const found = document.querySelector('#found'); if (!found) return;
+    const member = state.member?.member, session = state.token, merchant = state.data;
+    state.member = null; counterStep(3);
+    const area = found.parentElement; area.querySelector('.lookup-panel').hidden = true; area.querySelector('.counter-legacy').hidden = true;
+    found.innerHTML = `<section class="panel counter-receipt" tabindex="-1"><span class="receipt-check" aria-hidden="true">✓</span><div class="eyebrow">Operación registrada</div><h2>${esc(title)}</h2>${body}${receiptRewardSummary(reward, merchant.business.currency)}
+        <div class="receipt-actions"><button type="button" id="nextCustomer">Atender al siguiente cliente</button>
+        ${openCard && member?.cardCode ? '<button type="button" class="quiet" id="receiptCard">Ver tarjeta y premios</button>' : ''}</div>
+        ${customerCopy ? saleReceiptActions() : ''}
+        <p class="receipt-feedback" role="status"></p></section>`;
+    const receipt = found.firstElementChild, card = receipt.querySelector('#receiptCard');
+    const current = () => receipt.isConnected && state.token === session && state.data === merchant;
+    if (customerCopy) bindSaleReceipt(receipt, customerCopy, current);
     card?.addEventListener('click', async () => {
         if (card.disabled) return;
         const feedback = receipt.querySelector('.receipt-feedback');

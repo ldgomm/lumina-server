@@ -1,7 +1,7 @@
 import { trialDate } from '../../memberships/trial.mjs';
 import { displayAmount, esc, localLink } from './components.mjs';
 import { icon } from './icons.mjs';
-import { trialDeadline } from './wallet-reminders.mjs';
+import { trialDeadline, walletTransferNotice } from './wallet-reminders.mjs';
 
 const titles = {
   TRIAL_AVAILABLE:'Tu primer mes de Wallet es gratis', TRIAL_ACTIVE:'Prueba gratuita activa', TRIAL_PAUSED:'Tu prueba de Wallet está en pausa',
@@ -48,7 +48,7 @@ export function walletStatusView(status) {
     }
   }
   if(status.scheduledOn && status.scheduledRate)facts.push(scheduledTariff(status.scheduledRate));
-  let action=changing?'Ver cambio de plan':'Mi suscripción', href='/plans/wallet', note='';
+  let action=changing?'Ver cambio de plan':'Mi suscripción', href='/plans/wallet', note='', title=titles[k];
   if(k==='TRIAL_AVAILABLE'){action='Probar Wallet gratis';note='El mes gratis empieza cuando activas Wallet.';}
   if(k==='TRIAL_PAUSED'){
     action='Ver mi prueba';
@@ -72,13 +72,22 @@ export function walletStatusView(status) {
   if(k==='TRIAL_ENDED'||k==='ENDED'||k==='INACTIVE')action='Ver planes de Wallet';
   if(k==='SUSPENDED_DEBT'||k==='OVERDUE'||k==='PAYMENT_DUE'){
     action='Ver pago de Wallet';href='/billing?view=charges#pago-wallet';
-    if(status.dueMinor!=null)facts.unshift({label:k==='PAYMENT_DUE'?'Por pagar':'Saldo vencido',value:displayAmount(status.dueMinor)});
+    const review=walletTransferNotice(status.paymentReview);
+    const label=k!=='PAYMENT_DUE'?'Saldo vencido':review?'Saldo del vencimiento':'Por pagar';
+    if(status.dueMinor!=null)facts.unshift({label,value:displayAmount(status.dueMinor)});
     if(k==='PAYMENT_DUE' && status.dueOn===status.today)note='Tu pago de Wallet vence hoy.';
+    if(review){
+      href=review.href;action=review.action;note=review.description;
+      if(k==='PAYMENT_DUE' && review.title)title=review.title;
+      if(k==='PAYMENT_DUE' && status.dueOn===status.today)note+=' El cargo vence hoy.';
+      if(k==='SUSPENDED_DEBT')note+=' Las tarjetas se reactivan cuando Lúmina registre los pagos vencidos.';
+    }
   }
   if(k==='UNVERIFIED')note='No pudimos consultar el estado actual. Puedes volver a intentarlo.';
   if(k==='BUSINESS_BLOCKED')note='Consulta el estado de tu negocio en Mi cuenta y pagos.';
   if(k==='BUSINESS_BLOCKED'||k==='RESTRICTED'){action='Mi cuenta y pagos';href='/billing';}
-  const title=changing?'Cambio de plan programado':k==='ACCESS_PAUSED'&&isTrial?titles.TRIAL_PAUSED:titles[k];
+  if(changing)title='Cambio de plan programado';
+  if(k==='ACCESS_PAUSED' && isTrial)title=titles.TRIAL_PAUSED;
   return {key:k,companyId:status.companyId,title,plan:status.planName||'',facts,note,action,href,attention:status.attention||Boolean(deadline),canOpen:status.canOpen};
 }
 export function walletStatusPanel(status,{admin=false,detail=false,trialCard=false,workspace=false}={}) {

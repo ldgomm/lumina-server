@@ -10,7 +10,7 @@ import { contactField } from './contact.mjs';
 import { icon } from './icons.mjs';
 import { firstChargePreview, upcomingWalletCharge, walletCutUrl } from './billing-account-pages.mjs';
 import { outlookDetail } from './plan-comparison.mjs';
-import { trialDeadline } from './wallet-reminders.mjs';
+import { trialDeadline, walletTransferNotice } from './wallet-reminders.mjs';
 import { walletDates } from '../../memberships/wallet-dates.mjs';
 import { walletStatusPanel } from './subscription-status.mjs';
 
@@ -191,7 +191,7 @@ function renewalManagement(actor,company,{schedule,booked,plans,ongoing,blocked,
 
 function subscriptionSummary(actor,{current,booked,account,active,legacy,pending,error}) {
   const contract=current[0];
-  const {today,cut:open,overdueMinor,hasOverdue:overdue,suspendedForDebt:late,restricted}=walletDues(account);
+  const {today,cut:open,overdueMinor,hasOverdue:overdue,suspendedForDebt:late,restricted,review}=walletDues(account);
   const held=Boolean(open||overdue);
   if(!contract&&!booked.length&&!legacy&&!active&&!held&&!restricted&&!pending&&!account?.nextBranchCharge)return '';
   const dates=booked.map(c=>'<p><strong>'+esc(c.name)+'</strong> comienza el '+esc(dayLabel(c.starts_on))+'.</p>').join('');
@@ -203,9 +203,11 @@ function subscriptionSummary(actor,{current,booked,account,active,legacy,pending
     text='Consulta el estado de tu cuenta y el detalle de los movimientos.';
     action=localLink('/billing','Ver mi cuenta','btn');
   }else if(held){
-    title=late?'Wallet suspendida por pago pendiente':overdue?'Tienes un pago vencido de Wallet':'Tienes un pago de Wallet pendiente';
-    text=late?'Para reactivar las tarjetas de tus clientes, Lúmina debe registrar el pago del saldo vencido.':'Consulta el cargo y su fecha límite en tu cuenta.';
-    action=localLink('/billing?view=charges#pago-wallet','Ver pago pendiente','btn');
+    const notice=walletTransferNotice(review);
+    title=late?'Wallet suspendida por pago pendiente':overdue?'Tienes un pago vencido de Wallet':notice?.title||'Tienes un pago de Wallet pendiente';
+    text=notice?.description||'Consulta el cargo y su fecha límite en tu cuenta.';
+    if(late)text=(notice?text+' ':'')+'Para reactivar las tarjetas de tus clientes, Lúmina debe registrar el pago del saldo vencido.';
+    action=localLink(notice?.href||'/billing?view=charges#pago-wallet',notice?.action||'Ver pago pendiente','btn');
   }else if(error){
     text=contract?'Wallet está incluida en tu plan.':'';
   }else if(pending){
@@ -225,7 +227,7 @@ function subscriptionSummary(actor,{current,booked,account,active,legacy,pending
   if(held){
     if(overdueMinor>0)facts.push(fact(late?'Saldo vencido para reactivar Wallet':'Saldo vencido de Wallet',displayAmount(overdueMinor)));
     if(open){
-      if(!overdueMinor || overdueMinor!==open.remainingMinor)facts.push(fact('Por pagar en este vencimiento',displayAmount(open.remainingMinor)));
+      if(!overdueMinor || overdueMinor!==open.remainingMinor)facts.push(fact(review?'Saldo del vencimiento':'Por pagar en este vencimiento',displayAmount(open.remainingMinor)));
       facts.push(fact(open.dueOn<today?'Venció el':open.dueOn===today?'Vence hoy':'Pagar hasta',dayLabel(open.dueOn)));
     }
   }else if(contract) {

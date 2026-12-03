@@ -5,7 +5,7 @@
   if(!action)return;
   const title=panel.querySelector('[data-wallet-title]'),plan=panel.querySelector('.wallet-status-plan'),
     dates=panel.querySelector('dl'),note=panel.querySelector('.wallet-status-note');
-  const urls=['/plans/wallet','/billing','/billing?view=charges#pago-wallet'];
+  const urls=['/plans/wallet','/billing','/billing?view=charges#pago-wallet','/billing?view=charges#mis-cargos','/billing/transfers'];
   const trialCard=panel.classList.contains('trial-invitation');
   let pending=false,lastCheck=Date.now(),lastResult='';
   function field(tag,value) {

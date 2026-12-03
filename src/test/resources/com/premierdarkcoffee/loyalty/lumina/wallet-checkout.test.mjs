@@ -1183,6 +1183,52 @@ test('estado compartido: negocio y agencia ven solo la deuda de Wallet, el plazo
  assert.equal(count(w,'wallet_schedules'),1);
 });
 
+test('el negocio ve cuánto informó de Wallet y sigue la revisión sin contar dos veces el mismo pago',async t=>{
+ const invoiceId=randomUUID();
+ let bill={balanceMinor:0,overdueMinor:0,nextCut:null},suspended=false;
+ const w=await world(t,{account:business=>({business,branchCount:1,membership:null,today:localDay(),invoices:[],payments:[],paymentCount:0,
+   summary:{balanceMinor:bill.balanceMinor+3000,overdueMinor:bill.overdueMinor,pendingMinor:3000,invoiceCount:0},walletBilling:bill,
+   access:{state:'ACTIVE',effectiveState:suspended?'SUSPENDED':'ACTIVE',walletSubscriptionState:suspended?'OVERDUE':'ACTIVE',overdueSuspension:suspended}})});
+ await w.client.post('/services/activate',{service:'WEB'});
+ const offer=await selection(w,[standardIds[0]]);
+ assert.equal((await w.client.post(offer.path+'/accept',offer.data)).status,303);
+ t.mock.timers.setTime(Date.parse('2027-02-14T17:00:00Z'));await signIn(w);
+ const cut={invoiceId,invoiceCount:1,dueOn:'2027-02-15',remainingMinor:500,pendingMinor:300};
+ bill={balanceMinor:500,overdueMinor:0,nextCut:cut};
+ let status=await membershipState(w);
+ assert.equal(status.key,'PAYMENT_DUE');assert.equal(status.canOpen,true);
+ assert.match(status.note,/3,00 en revisión.*2,00 por informar/);
+ assert.equal(status.href,'/billing?view=charges#pago-wallet');
+ assert.doesNotMatch(status.note,/30,00/);
+ cut.pendingMinor=500;
+ status=await membershipState(w);
+ assert.equal(status.title,'Transferencia de Wallet en revisión');
+ assert.equal(status.href,'/billing/transfers');assert.equal(status.canOpen,true);
+ assert.equal(status.facts.find(f=>f.label==='Fecha límite de pago').day,'2027-02-15');
+ assert.match(await statusOn(w.client,'/services/web','PAYMENT_DUE'),/Transferencia de Wallet en revisión/);
+ const page=await w.client.get('/plans/wallet');
+ assert.match(page.body,/href="\/billing\/transfers"/);
+ assert.doesNotMatch(page.body,/Ver pago pendiente|Tienes un pago de Wallet pendiente/);
+ const reminder=async()=>JSON.parse((await w.client.get('/plans/wallet/state')).body).reminder;
+ assert.equal((await reminder()).href,'/billing/transfers');
+ bill.balanceMinor=1200;
+ status=await membershipState(w);
+ assert.match(status.note,/este vencimiento/);assert.match(status.note,/otros cargos/);
+ assert.equal(status.href,'/billing?view=charges#mis-cargos');
+ t.mock.timers.setTime(Date.parse('2027-02-16T17:00:00Z'));await signIn(w);
+ bill.overdueMinor=1200;suspended=true;
+ status=await membershipState(w);
+ assert.equal(status.key,'SUSPENDED_DEBT');assert.equal(status.canOpen,false);
+ assert.match(status.facts.find(f=>f.label==='Saldo vencido').value,/12,00/);
+ assert.match((await reminder()).description,/registre los pagos vencidos/);
+ delete cut.pendingMinor;
+ status=await membershipState(w);
+ assert.equal(status.href,'/billing?view=charges#pago-wallet');assert.doesNotMatch(status.note,/en revisión/);
+ bill={balanceMinor:0,overdueMinor:0,nextCut:null};suspended=false;
+ status=await membershipState(w);assert.equal(status.key,'ACTIVE');assert.equal(await reminder(),null);
+ assert.equal(count(w,'wallet_schedules'),1);
+});
+
 test('estado compartido: una caída o una respuesta de otro negocio permite abrir Web y conserva solo fechas propias',async t=>{
  let mode='normal';const foreign=randomUUID();
  const w=await world(t,{account:business=>({business:mode==='foreign'?{id:foreign}:business,branchCount:1,
