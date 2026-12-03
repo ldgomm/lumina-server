@@ -1,6 +1,7 @@
 import { requireOperating } from '../businesses/control.mjs';
 import { requireAgency, requireBusinessActor } from '../access/accounts.mjs';
 import { requestAccessSql } from '../access/content-policy.mjs';
+import { calendarText, calendarDate, calendarDocument } from '../shared/ical.mjs';
 import { isId, requireThat } from '../shared/domain.mjs';
 
 // A private snapshot, never a public feed or an invitation to another person.
@@ -19,35 +20,15 @@ export function calendarVisit(db,actor,companyId,id) {
   return row;
 }
 
-function calendarText(value) {
-  return String(value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/gu,'')
-    .replace(/\\/g,'\\\\').replace(/\r\n|\r|\n/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,');
-}
-function calendarDate(value) {
-  const date=new Date(value);
-  requireThat(Number.isFinite(date.getTime()),'Revisa la fecha de la grabación.',409);
-  return date.toISOString().slice(0,19).replace(/[-:]/g,'')+'Z';
-}
-function folded(line) {
-  const lines=[];let current='',bytes=0;
-  // RFC5545: at most75 octets per physical line, without splitting a UTF-8 code point.
-  for(const character of line) {
-    const length=Buffer.byteLength(character);
-    if(bytes+length>75){lines.push(current);current=' ';bytes=1;}
-    current+=character;bytes+=length;
-  }
-  lines.push(current);return lines.join('\r\n');
-}
 export function visitCalendar(row,generatedAt=new Date()) {
   requireThat(isId(row.id),'Grabación no encontrada.',404);
   const revision=Number(row.revision);
   requireThat(Number.isSafeInteger(revision)&&revision>=0,'Revisa la grabación.',409);
-  return [
-    'BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Lumina Digital//Recording Agenda//ES','CALSCALE:GREGORIAN',
+  return calendarDocument('Recording Agenda', [
     'BEGIN:VEVENT','UID:'+row.id+'@lumina','DTSTAMP:'+calendarDate(generatedAt),
     'SEQUENCE:'+revision,'DTSTART:'+calendarDate(row.starts_at),
     'SUMMARY:'+calendarText('Grabación · '+row.title),'LOCATION:'+calendarText(row.place),
     'DESCRIPTION:'+calendarText(row.company_name+'\nHora de Ecuador continental. Consulta Lúmina para ver cambios. Esta copia no se actualiza automáticamente.'),
-    'STATUS:CONFIRMED','CLASS:PRIVATE','TRANSP:TRANSPARENT','END:VEVENT','END:VCALENDAR',
-  ].map(folded).join('\r\n')+'\r\n';
+    'STATUS:CONFIRMED','CLASS:PRIVATE','TRANSP:TRANSPARENT','END:VEVENT',
+  ]);
 }

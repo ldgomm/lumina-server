@@ -20,6 +20,7 @@ import { canonicalTarget, legacyRedirectAllowed } from '../shared/routes.mjs';
 import { serviceState, requireService, serviceCatalog, beginService, completeWalletActivation, finishWelcome, routeService } from '../businesses/services.mjs';
 import { serviceStatus } from '../businesses/service-status.mjs';
 import { businessStatusPage, collaboratorServicesPage } from '../presentation/pages/service-status-pages.mjs';
+import { walletCalendar } from '../memberships/wallet-dates.mjs';
 import { subscriptionStatus } from '../memberships/subscription-status.mjs';
 import { walletStatusPanel, walletStatusView } from '../presentation/pages/subscription-status.mjs';
 import { walletHomeEntry, walletPaymentReminder, walletTrialReminder } from '../presentation/pages/wallet-reminders.mjs';
@@ -48,6 +49,8 @@ import { offerEditor } from '../presentation/pages/offer-editor.mjs';
 import { agendaData } from '../production/agenda.mjs';
 import { agencyProductionData } from '../production/agency-work.mjs';
 import { attentionPage, workdayAgenda } from '../presentation/pages/workday-pages.mjs';
+import { workspaceTasks, setTaskPin } from '../production/workspace-tasks.mjs';
+import { taskDirectory, taskFilters, taskUrl } from '../presentation/pages/task-directory.mjs';
 import { businessOverview, attentionData } from '../production/overview.mjs';
 import { requestAccessSql } from '../access/content-policy.mjs';
 import { walletSections } from '../wallet/access-policy.mjs';
@@ -92,6 +95,9 @@ const assets = {
   '/assets/portada.css':['portada.css','text/css; charset=utf-8'],
   '/assets/studio.webp':['studio.webp','image/webp'],
   '/assets/studio-small.webp':['studio-small.webp','image/webp'],
+  '/assets/workspace-4.css':['workspace-4.css','text/css; charset=utf-8'],
+  '/assets/workspace-tasks.mjs':['workspace-tasks.mjs','text/javascript; charset=utf-8'],
+  '/assets/task-search.mjs':['task-search.mjs','text/javascript; charset=utf-8'],
   '/assets/lumina-2.css':['lumina-2.css','text/css; charset=utf-8'],
   '/assets/access.css':['access.css','text/css; charset=utf-8'],
   '/assets/homepage.js':['homepage.js','text/javascript; charset=utf-8'],
@@ -190,7 +196,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const state=courtesyState(db,viewer.company_id,viewer.id);
         view={...view,body:courtesyNotice(viewer,state,req.url)+view.body};
       }
-      if(ownerWallet && viewer?.kind==='OWNER' && ![401,403,404].includes(status) && view.layout!=='access' && path!=='/plans/wallet') {
+      if(ownerWallet && viewer?.kind==='OWNER' && ![401,403,404].includes(status) && view.layout!=='access' && path!=='/plans/wallet' && path!=='/actions') {
         const firstLook=['/home','/services','/plans'].includes(path);
         view={...view,body:walletStatusPanel(ownerWallet,{trialCard:firstLook})+view.body};
       }
@@ -267,9 +273,9 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       }
       // Only private owner screens need account information. Assets, public pages,
       // form submissions and employee sessions never trigger a subscription read.
-      const ownerScreen=/^\/(?:home|content|services|wallet|plans|management|maps|calendar|attention|requests|account|team|cashier|help|metrics|reports|december-videos)(?:\/|$)/.test(path)
-        && !/^\/(?:wallet\/(?:art|brand)|management\/view)(?:\/|$)/.test(path) && !/^\/requests\/[^/]+\/files\//.test(path) && !path.endsWith('.ics') && path!=='/plans/wallet/terms';
-      if(method==='GET' && actor.kind==='OWNER' && ownerScreen) {
+      const ownerScreen=/^\/(?:home|actions|content|services|wallet|plans|management|maps|calendar|attention|requests|account|team|cashier|help|metrics|reports|december-videos)(?:\/|$)/.test(path)
+        && !/^\/(?:wallet\/(?:art|brand)|management\/view)(?:\/|$)/.test(path) && !/^\/requests\/[^/]+\/files\//.test(path) && (!path.endsWith('.ics')||path==='/plans/wallet/calendar.ics') && path!=='/plans/wallet/terms';
+      const readOwnerWallet=async()=>{
         const own=companyFor(db,actor);
         walletRead={account:null,unavailable:false};
         if(own.loyalty_tenant && operationState(db,own.id)==='ACTIVE'){
@@ -279,8 +285,9 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           requireThat(fresh?.kind==='OWNER'&&fresh.company_id===own.id&&fresh.revision===actor.revision,'Tu sesión cambió. Ingresa nuevamente.',403);
         }
         ownerWallet=subscriptionStatus(db,own.id,walletRead);
-      }
-      const serviceAllowed=()=>path==='/logout'||path.startsWith('/account')||path==='/help'||path==='/billing/transfers'||(method==='GET'&&(path==='/billing'||path==='/billing/transfers/new'||path.startsWith('/billing/payments/')||/^\/billing\/charges\/[\da-f-]{36}\/payments$/i.test(path)))||path==='/plans/wallet/cancel'||method==='GET'&&(path.startsWith('/plans/wallet')||path==='/home'||path==='/services'||path==='/wallet/benefits');
+      };
+      if(method==='GET' && actor.kind==='OWNER' && ownerScreen)await readOwnerWallet();
+      const serviceAllowed=()=>method==='GET'&&path==='/actions'||path==='/logout'||path.startsWith('/account')||path==='/help'||path==='/billing/transfers'||(method==='GET'&&(path==='/billing'||path==='/billing/transfers/new'||path.startsWith('/billing/payments/')||/^\/billing\/charges\/[\da-f-]{36}\/payments$/i.test(path)))||path==='/plans/wallet/cancel'||method==='GET'&&(path.startsWith('/plans/wallet')||path==='/home'||path==='/services'||path==='/wallet/benefits');
       const scopedCompany=actor.kind==='AGENCY'?(target.searchParams.get('company')||req.headers['x-lumina-company']):actor.company_id;
       if(scopedCompany) {
         const state=businessControl(db,scopedCompany);
@@ -311,8 +318,8 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         }
       }
 
-      if (actor.kind === 'COLLABORATOR') cash = db.get(
-        "SELECT branch_name,purchases,rewards FROM cash_grants WHERE account_id=? AND company_id=? AND status='ACTIVE'",actor.id,actor.company_id);
+      const cashGrant=viewer=>db.get("SELECT branch_name,purchases,rewards FROM cash_grants WHERE account_id=? AND company_id=? AND status='ACTIVE'",viewer.id,viewer.company_id);
+      if(actor.kind==='COLLABORATOR')cash=cashGrant(actor);
       if (path.startsWith('/wallet-api/')||path.startsWith('/management-api/')) {
         const management=path.startsWith('/management-api/');
         const body=method==='GET'?undefined:await readJson(req);
@@ -430,6 +437,29 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       }
       if(method==='POST'&&actor.kind==='AGENCY'&&target.searchParams.get('company')&&!agencyWork&&!['/logout','/account/password'].includes(path)) {
         throw new Problem('La ficha del negocio es de solo lectura para la agencia.',403);
+      }
+      const tasksFor=(viewer,grant=cash)=>workspaceTasks(db,viewer,{cash:grant,wallet:ownerWallet});
+      if(path==='/actions'||path==='/actions/pins') {
+        const mutation=path==='/actions/pins';
+        requireThat(method===(mutation?'POST':'GET'),'Acción no disponible.',405);
+        requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre tus tareas desde tu propio inicio.',403);
+        if(actor.kind!=='AGENCY')company=companyFor(db,actor);
+        if(mutation) {
+          if(actor.kind==='OWNER')await readOwnerWallet();
+          const filter=taskFilters(new URLSearchParams(data));
+          db.transaction(()=>{
+            const fresh=getSession(db,cookie);
+            requireThat(fresh && fresh.id===actor.id && fresh.company_id===actor.company_id && equal(fresh.csrf,data._csrf),'Tu sesión cambió. Vuelve a abrir las tareas.',403);
+            if(fresh.company_id)requireOperating(db,fresh.company_id);
+            const grant=fresh.kind==='COLLABORATOR'?cashGrant(fresh):null;
+            setTaskPin(db,fresh,tasksFor(fresh,grant),data.key,data.intent);
+          });
+          const dest=new URL(taskUrl(filter),origin);
+          dest.searchParams.set('pin',data.intent==='pin'?'added':'removed');
+          dest.searchParams.set('task',data.key);
+          return redirect(res,dest.pathname+dest.search);
+        }
+        return render({title:'Buscar tareas',omitCourtesy:true,body:taskDirectory(actor,tasksFor(actor),target.searchParams,ownerWallet)});
       }
       if (path==='/logout' && method==='POST') {
         wallets.forget(actor);
@@ -727,6 +757,12 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           }
           return render({title:'Tu acuerdo Wallet',body:subscriptionPage(actor,status,null,'',serviceState(db,company.id,'WALLET')==='ACTIVE')});
         }
+        if(path==='/plans/wallet/calendar.ics'){
+          requireThat(!target.searchParams.has('company')||target.searchParams.get('company')===company.id,'Este calendario pertenece al dueño del negocio.',403);
+          const file=walletCalendar(ownerWallet,company.name);
+          res.setHeader('Content-Disposition','attachment; filename="lumina-wallet.ics"');
+          return send(res,200,file,'text/calendar; charset=utf-8');
+        }
         if(path==='/plans/wallet/status')return json(res,200,walletStatusView(ownerWallet));
         requireThat(['/plans/wallet','/plans/wallet/state'].includes(path),'Página no encontrada.',404);
         if(ownerWallet.trial && (ownerWallet.key.startsWith('TRIAL_')||ownerWallet.key==='SYNCING')){
@@ -784,7 +820,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           (SELECT count(*) FROM visits v JOIN requests r ON r.id=v.request_id AND r.company_id=v.company_id WHERE ${operatingSql()} AND v.status='SCHEDULED' AND r.status<>'CANCELLED' AND v.starts_at<?) AS missed,
           (SELECT count(*) FROM visits v JOIN requests r ON r.id=v.request_id AND r.company_id=v.company_id WHERE ${operatingSql()} AND v.status='SCHEDULED' AND r.status<>'CANCELLED' AND v.starts_at>=?) AS visits`,instant,instant);
         const pipeline=db.all(`SELECT status,count(*) AS count FROM requests r WHERE ${operatingSql()} GROUP BY status`);
-        return render({title:'Jornada de la agencia',body:agencyOverview({counts,pipeline,visits,recent})});
+        return render({title:'Jornada de la agencia',body:agencyOverview({counts,pipeline,visits,recent,pinned:tasksFor(actor).pinned})});
       }
       if(method==='GET' && path.startsWith('/channels/')) {
         const channel=path.slice('/channels/'.length).toUpperCase();requireThat(Object.hasOwn(channels,channel),'Área no encontrada.',404);
@@ -924,9 +960,11 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           UNION ALL SELECT 0 AS quantity,1 AS delivered FROM courtesy_deliveries WHERE company_id=? AND request_id IS NULL AND ?<>'COLLABORATOR'`,company.id,...policy.params,company.id,actor.kind);
         const upcoming=db.get(`SELECT count(*) AS count FROM visits v JOIN requests r ON r.company_id=v.company_id AND r.id=v.request_id
           WHERE v.company_id=? AND ${policy.sql} AND v.status='SCHEDULED' AND r.status<>'CANCELLED' AND v.starts_at>=?`,company.id,...policy.params,now()).count;
+        const catalog=actor.kind==='AGENCY'?null:tasksFor(actor);
+        const counterAvailable=catalog?.tasks.some(task=>task.key==='counter')??false;
         return render({title:actor.kind==='AGENCY'?'Información del negocio':'Mi jornada',
-          body:homePage({actor,company,url,groups,upcoming,cash,walletEntry:actor.kind==='OWNER'?{...walletHomeEntry(db,company),...(ownerWallet?{counterAvailable:ownerWallet.canOpen,hasStatus:true,statusKey:ownerWallet.key}: {})}:null,overview:actor.kind!=='AGENCY'?businessOverview(db,actor,company.id):null,
-            transfers:homeTransferNotices(db,actor,walletRead?.account),
+          body:homePage({actor,company,url,groups,upcoming,cash:counterAvailable?cash:null,walletEntry:actor.kind==='OWNER'?{...walletHomeEntry(db,company),counterAvailable,...(ownerWallet?{hasStatus:true,statusKey:ownerWallet.key}: {})}:null,overview:actor.kind!=='AGENCY'?businessOverview(db,actor,company.id):null,
+            transfers:homeTransferNotices(db,actor,walletRead?.account),pinned:catalog?.pinned,
             videoRequested:videos.reduce((sum,row)=>sum+row.quantity,0),videoDelivered:videos.reduce((sum,row)=>sum+row.delivered,0)})});
       }
       if (path==='/businesses/verify' && method==='POST') {

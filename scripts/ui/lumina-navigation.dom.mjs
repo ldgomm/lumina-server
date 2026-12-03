@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
+import {initWorkspaceTasks} from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/assets/workspace-tasks.mjs';
 import {portal,owner} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
 const {JSDOM,VirtualConsole}=createRequire(import.meta.url)(process.env.LOYALTY_TEST_JSDOM||'jsdom');
 const cleanup=[],errors=[],t={after:f=>cleanup.push(f)};
@@ -25,5 +26,25 @@ try{
  nd.addEventListener('click',event=>{const link=event.target.closest('a');if(link){chosen=link.getAttribute('href');event.preventDefault();}});
  input.value='equipos';input.dispatchEvent(new nav.Event('input'));input.dispatchEvent(new nav.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));assert.equal(nd.activeElement.getAttribute('href'),'/team');input.focus();input.dispatchEvent(new nav.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));assert.equal(chosen,'/team');
  chosen=null;input.value='inexistente';input.dispatchEvent(new nav.Event('input'));input.dispatchEvent(new nav.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));assert.equal(chosen,null);input.dispatchEvent(new nav.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));assert.equal(input.value,'');assert.equal(nd.activeElement,input);
+ const directory=render((await a.client.get('/actions?q=revisar')).body),doc=directory.document,query=doc.querySelector('#task-query');
+ initWorkspaceTasks(directory);
+ const visibleKeys=()=>[...doc.querySelectorAll('[data-task]:not([hidden])')].map(row=>row.dataset.task);
+ const type=value=>{query.value=value;query.dispatchEvent(new directory.Event('input',{bubbles:true}));};
+ type('revisar un vídeo');assert.deepEqual(visibleKeys(),['review']);assert.match(directory.location.search,/q=revisar/);
+ const pinFields=doc.querySelector('#task-review form').elements;assert.equal(pinFields.q.value,'revisar un vídeo');
+ doc.querySelector('[data-task-filter=account]').click();assert.deepEqual(visibleKeys(),[]);assert.equal(doc.querySelector('[data-task-empty]').hidden,false);
+ type('');assert.ok(visibleKeys().includes('payments'));assert.equal(pinFields.group.value,'account');
+ doc.querySelector('[data-task-filter=pinned]').click();assert.match(doc.querySelector('[data-task-empty] h2').textContent,/atajos/);
+ doc.querySelector('[data-task-filter=""]').click();
+ const shortcut=new directory.KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true,cancelable:true});
+ doc.body.dispatchEvent(shortcut);assert.equal(doc.activeElement,query);assert.equal(shortcut.defaultPrevented,true);
+ const editing=new directory.KeyboardEvent('keydown',{key:'k',metaKey:true,bubbles:true,cancelable:true});
+ query.dispatchEvent(editing);assert.equal(editing.defaultPrevented,false);
+ type('mi cuenta');assert.equal(visibleKeys()[0],'profile');assert.equal(doc.querySelector('[data-task-count]').textContent.includes('tarea'),true);
+ let destination='';
+ doc.addEventListener('click',event=>{const link=event.target.closest('.task-destination');if(link){event.preventDefault();destination=link.getAttribute('href');}});
+ type('revisar un vídeo');query.dispatchEvent(new directory.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+ assert.equal(doc.activeElement.getAttribute('href'),'/content?view=reviews');query.focus();
+ query.dispatchEvent(new directory.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));assert.equal(destination,'/content?view=reviews');
  assert.deepEqual(errors,[]);console.log('LUMINA_NAVIGATION_DOM_PASS');
 }finally{for(const close of cleanup.reverse())await close();}

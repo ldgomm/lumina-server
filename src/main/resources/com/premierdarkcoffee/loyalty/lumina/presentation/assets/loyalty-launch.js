@@ -1,7 +1,7 @@
 'use strict';
 (async()=>{
  const back=document.querySelector('meta[name="lumina-wallet-back"]')?.content||'/home';
- document.addEventListener('click',event=>{const link=event.target.closest('[data-lumina-account],[data-lumina-back],.wallet-subscription-note a,.wallet-status-action,.loyalty-breadcrumb a');if(link){event.preventDefault();leave(link.getAttribute('href'));}},true);
+ document.addEventListener('click',event=>{const link=event.target.closest('[data-task-entry],[data-lumina-account],[data-lumina-back],.wallet-subscription-note a,.wallet-status-action,.loyalty-breadcrumb a');if(link?.hasAttribute('data-task-entry') && (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey))return;if(link){event.preventDefault();leave(link.getAttribute('href'));}},true);
  const central={administration:'/management',business:'/management/business',branches:'/management/branches',team:'/team',activity:'/management/activity',operations:'/management/operations',account:'/plans?view=agreements',reports:'/management/reports'};
  const leave=path=>{if(document.querySelector('form[aria-busy=true]')){notice('Espera a que termine el guardado.');return;}const go=()=>location.assign(path),design=()=>window.loyaltyDesignLeave?window.loyaltyDesignLeave(go):go(),operation=()=>window.loyaltyOperationLeave?window.loyaltyOperationLeave(design):design();window.loyaltyAdminLeave?window.loyaltyAdminLeave(operation):operation();};
  try{

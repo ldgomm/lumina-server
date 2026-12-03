@@ -11,6 +11,7 @@ import { icon } from './icons.mjs';
 import { firstChargePreview, upcomingWalletCharge, walletCutUrl } from './billing-account-pages.mjs';
 import { outlookDetail } from './plan-comparison.mjs';
 import { trialDeadline } from './wallet-reminders.mjs';
+import { walletDates } from '../../memberships/wallet-dates.mjs';
 import { walletStatusPanel } from './subscription-status.mjs';
 
 const dateFormat = new Intl.DateTimeFormat('es-EC', { dateStyle:'long', timeZone:'UTC' });
@@ -75,6 +76,7 @@ function trialPage(actor,company,trial,pending,status,account,plans,booked,order
       `<p>${trial.used?'Aún no tienes un plan de pago programado. ':''}Puedes confirmar tu paquete hoy por ${money(0)}. ${trial.used?'':'Al confirmar también activas tu mes gratis. '}El plan empezará automáticamente el <strong>${esc(dayLabel(until))}</strong>. Si termina tu prueba sin un plan, Wallet quedará en pausa.</p>`+pause+choices}
     ${!next?disclosure('¿Cuándo se paga el primer mes?','<h3>'+esc(branches?'Precios para '+branchesLabel(branches):'Precios por sucursal')+'</h3><p>Si tu plan mensual empieza el '+esc(dayLabel(until))+', usarías '+first.days+' de los '+first.monthDays+' días de ese mes. El primer cargo sería de <strong>'+money(first.amount)+'</strong> '+scope+'. Se registraría el '+esc(dayLabel(first.cut))+' y podrías pagarlo hasta el '+esc(dayLabel(first.due))+'.</p>'+
       '<p>Si el plan anual empieza ese mismo día, el primer cargo sería de <strong>'+money(annual.amount)+'</strong> '+scope+'. '+annualExample+'</p>'):''}</section>
+    ${dateCalendar(status)}
     <nav class="wallet-links" aria-label="Más opciones">${trial.enabled&&company.loyalty_tenant?localLink('/management/branches','Gestionar mis sucursales'):''}${localLink('/wallet/benefits','Qué incluye Wallet')}</nav></div>`;
 }
 
@@ -242,6 +244,14 @@ function subscriptionSummary(actor,{current,booked,account,active,legacy,pending
     ${facts.length?'<dl class="wallet-facts">'+facts.join('')+'</dl>':''}</section>`;
 }
 
+function dateCalendar(status) {
+  const dates=walletDates(status);
+  if(!dates.length)return '';
+  return `<details class="wallet-date-list"><summary>${icon('calendar')} Fechas de mi Wallet</summary><ol>${dates.map(({day,title})=>`<li><time datetime="${esc(day)}">${esc(trialDate(day))}</time><span>${esc(title)}</span></li>`).join('')}</ol>
+    <p>Guarda una copia en tu calendario. Si cambias de plan, consulta aquí las fechas vigentes.</p>
+    <a href="/plans/wallet/calendar.ics" download="lumina-wallet.ics" class="btn secondary">Añadir a mi calendario</a></details>`;
+}
+
 export function walletCheckoutPage({actor,company,plans=[],contracts=[],orders={rows:[]},active,legacy=false,error='',selectionError='',filter='all',booked=[],account=null,pending=false,trial=null,status=null,outlook=null,pauseRevision=0}) {
   if(actor.businessBlocked)return walletStatusPanel(status,{detail:true})+'<div class="wallet-flow"><section class="wallet-next"><div class="wallet-mark">'+icon('wallet')+'</div><div><h2>Wallet en pausa</h2><p>El negocio tiene el acceso restringido. Puedes consultar sus cargos y pagos registrados.</p>'+localLink('/billing?view=charges','Ver cuenta y pagos','btn secondary')+'</div></section></div>';
   if(trial)return (error?'<p class="notice" role="alert">'+esc(error)+'</p>':'')+trialPage(actor,company,trial,pending,status,account,plans,booked,orders,pauseRevision);
@@ -250,7 +260,7 @@ export function walletCheckoutPage({actor,company,plans=[],contracts=[],orders={
   const existing=Boolean(current.length||booked.length||legacy);
   const {restricted,suspendedForDebt}=walletDues(account);
   const blocked=Boolean(pending || restricted || suspendedForDebt || error);
-  const sections=[walletStatusPanel(status,{detail:true})];
+  const sections=[walletStatusPanel(status,{detail:true}),dateCalendar(status)];
   if(error&&pending&&status?.trial?.used&&!status.trial.enabled){
     const continuation=status.scheduledOn?esc(status.scheduledName||'Tu plan')+' sigue programado para el '+esc(dayLabel(status.scheduledOn))+'.':'Al terminar la prueba, Wallet seguirá en pausa.';
     sections.push('<p class="notice" role="status">Tu decisión está guardada. Estamos enviando la pausa a las tarjetas. '+continuation+'</p>');

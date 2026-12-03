@@ -1293,6 +1293,7 @@ test('after-trial Lealtad starts a new free month at consent and switches once a
  const w=await world(t,{},'2026-12-10T16:00:00Z',false),lealtad=await plan(w,{name:'Lealtad',price:'5'});
  const order=await selection(w,[lealtad],{start_when:'AFTER_TRIAL'});
  assert.equal(count(w,'wallet_trials'),0);assert.equal(count(w,'wallet_schedules'),0);
+ assert.equal((await w.client.get('/plans/wallet/calendar.ics')).status,409);
  assert.match(order.body,/Al confirmar hoy pagas.{0,12}0,00/);assert.match(order.body,/10 de enero de 2027/);
  assert.match(order.body,/11 de enero de 2027/);assert.match(order.body,/3,39/);assert.match(order.body,/1 de febrero de 2027/);
  assert.equal((await w.client.post(order.path+'/accept',{...order.data,confirm:'no'})).status,400);
@@ -1301,6 +1302,10 @@ test('after-trial Lealtad starts a new free month at consent and switches once a
  const row=w.db.get('SELECT name,consent_on,starts_on FROM wallet_schedule_offers');
  assert.deepEqual({...row},{name:'Lealtad',consent_on:'2026-12-10',starts_on:'2027-01-11'});
  assert.equal(count(w,'contracts'),1);assert.equal(count(w,'wallet_trials'),1);
+ const calendar=await w.client.get('/plans/wallet/calendar.ics');assert.equal(calendar.status,200);
+ assert.match(calendar.body,/DTSTART;VALUE=DATE:20270110\r?\nSUMMARY:Último día gratis de Wallet/);
+ assert.match(calendar.body,/DTSTART;VALUE=DATE:20270111\r?\nSUMMARY:Inicio del plan confirmado/);
+ assert.doesNotMatch(calendar.body,/Fecha límite de pago de Wallet/);
  assert.equal((await w.client.post('/plans/request',{key:randomUUID(),['qty_'+lealtad]:1,start_when:'AFTER_TRIAL'})).status,409);
  assert.equal(trialChoice(w.db,w.id).enabled,true);
  const status=JSON.parse((await w.client.get('/plans/wallet/status')).body);

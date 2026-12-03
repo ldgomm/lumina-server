@@ -20,8 +20,8 @@ export function requestForm(actor,url,courtesy = false,selected='',onlySocial=fa
   if(onlySocial)return composer(actor,url,{area:'SOCIAL',onlySocial:true,values});
   return Object.hasOwn(areas,selected)?composer(actor,url,{area:selected,values}):serviceChoices(actor,url);
 }
-export function homePage({actor,company,url,groups,videoRequested,videoDelivered,upcoming,cash,overview,walletEntry,transfers}) {
-  if(actor.kind!=='AGENCY')return businessHome({actor,url,groups,videoRequested,videoDelivered,upcoming,cash,overview,walletEntry,transfers});
+export function homePage({actor,company,url,groups,videoRequested,videoDelivered,upcoming,cash,overview,walletEntry,transfers,pinned}) {
+  if(actor.kind!=='AGENCY')return businessHome({actor,url,groups,videoRequested,videoDelivered,upcoming,cash,overview,walletEntry,transfers,pinned});
   const hasScopes = Object.keys(channels).some(channel=>can(actor,channel));
   const open = groups.filter(row=>!['CANCELLED','DELIVERED'].includes(row.status)).reduce((sum,row)=>sum+row.count,0);
   const approval = actor.kind === 'AGENCY' && !actor.readOnlyCompany && !company.approved ? card('Verifica el registro del negocio',

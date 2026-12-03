@@ -1,3 +1,4 @@
+import { personalShortcuts } from './task-directory.mjs';
 import { taskPanel } from './task-panel.mjs';
 import { paging } from './workday-pages.mjs';
 import { visitTime } from './visit-time.mjs';
@@ -8,7 +9,7 @@ import { badge, workBadge, card, esc, hidden, select, button, localLink, number,
 import { icon } from './icons.mjs';
 
 const stat=(name,value,note,mark)=>`<article class="metric-card"><div>${icon(mark)}<span>${esc(name)}</span></div><strong>${number(value)}</strong><p>${esc(note)}</p></article>`;
-export function agencyOverview({counts,pipeline,visits,recent}) {
+export function agencyOverview({counts,pipeline,visits,recent,pinned=[]}) {
   const total=counts.open;
   const agenda=visits[0];
   const time=agenda && visitTime(agenda.starts_at);
@@ -28,7 +29,7 @@ export function agencyOverview({counts,pipeline,visits,recent}) {
   ].filter(Boolean);
   const first=queue.shift() || {label:'Producción',mark:'social',title:counts.open?'Trabajos en curso':'La jornada del estudio',description:counts.open?'Consulta el avance de los trabajos del estudio.':'Consulta tu cartera de clientes y sus proyectos.',action:counts.open?'Ver producción':'Gestionar clientes',href:counts.open?'/production':'/businesses'};
   return `<div class="daybook">${taskPanel({area:'work',...first})}${queue.length?`<nav class="daybook-tools" aria-label="También por atender">${queue.map(item=>`<a href="${esc(item.href)}">${icon(item.mark)}<span>${esc(item.title)}</span>${icon('arrow')}</a>`).join('')}</nav>`:''}</div>
-    <div class="workspace-tools">${localLink('/businesses','Clientes','btn secondary')}${localLink('/production','Producción','btn secondary')}${localLink('/teams','Equipos y roles','btn secondary')}${localLink('/wallet','Centro de Wallet','btn secondary')}</div>
+    ${personalShortcuts(pinned)}<div class="workspace-tools">${localLink('/businesses','Clientes','btn secondary')}${localLink('/production','Producción','btn secondary')}${localLink('/teams','Equipos y roles','btn secondary')}${localLink('/wallet','Centro de Wallet','btn secondary')}</div>
     <section class="metric-grid" aria-label="Resumen de la agencia">${stat('Negocios en operación',counts.companies,counts.pending+' pendientes de verificación','clients')}${stat('Solicitudes abiertas',counts.open,'Contenido, servicios y cotizaciones','content')}${stat('Piezas entregadas',counts.delivered,'Entregas registradas en el historial','check')}${stat('Visitas programadas',counts.visits,'Próximas grabaciones por realizar','calendar')}</section>
     ${counts.blocked?`<p class="notice">${counts.blocked} solicitudes detenidas por el estado del negocio. ${localLink('/production?scope=blocked','Consultar registros →')}</p>`:''}<div class="overview-columns"><section class="card"><div class="section-heading"><div><p class="eyebrow">PRODUCCIÓN</p><h2>Del pedido a la entrega</h2></div>${localLink('/production','Ver todas →')}</div>
       <div class="pipeline">${Object.entries(statusName).filter(([key])=>!['CANCELLED','DELIVERED'].includes(key)).map(([key,name])=>{const n=pipeline.find(x=>x.status===key)?.count||0;return `<a class="pipeline-stage" href="/production?state=${key}"><div><span>${name}</span><strong>${number(n)}</strong></div><svg viewBox="0 0 240 5" preserveAspectRatio="none" aria-hidden="true"><rect width="240" height="5" rx="2" fill="#edf0f4"/><rect width="${total?Math.round(n/total*240):0}" height="5" rx="2" fill="#213f67"/></svg></a>`;}).join('')}</div>

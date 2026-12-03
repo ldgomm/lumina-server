@@ -1,0 +1,96 @@
+/* Workspace-wide actions also work as ordinary links and forms. */
+.task-entry, .task-entry:visited {
+  display:inline-flex; align-items:center; justify-content:center; gap:.55rem; flex:none;
+  min-height:42px; padding:.45rem .8rem; background:#f2f5fc; color:#16365c; border:1px solid #cbd8ec;
+  line-height:1.2; font-family:inherit; font-size:.84rem; font-weight:650;
+  border-radius:10px; text-decoration:none; white-space:nowrap;
+}
+.task-entry .icon {width:19px;height:19px;flex:none}
+.task-entry kbd {border:1px solid #ccd6e7;border-bottom-width:2px;border-radius:5px;padding:.12rem .3rem;color:#48617c;background:white;font:550 .68rem/1.1 system-ui}
+.task-entry:hover {background:#e5eefb;color:#0a2a5a}
+.signed-in .workspace-topbar .task-entry {margin-left:auto}
+.content-header .task-entry,.lumina-loyalty>header .task-entry {background:#f2f6ff;color:#13325b}
+.lumina-loyalty>header .task-entry {margin-left:auto}
+.lumina-loyalty>header .task-entry+.wallet-account {margin-left:0}
+.task-directory,.personal-tasks {--task-ink:#142740;--task-muted:#465c73;color:var(--task-ink)}
+.task-directory {display:grid;gap:16px;max-width:1080px}
+.task-directory [hidden],.task-entry [hidden] {display:none!important}
+.signed-in .task-finder {
+  margin:0;display:grid;gap:16px;padding:clamp(19px,3vw,36px);border:1px solid #243e64;border-radius:20px;
+  background:linear-gradient(110deg,#102948 6%,#173d5b 70%,#1f5157);color:white;
+}
+.signed-in .task-finder>label {color:white;font-size:clamp(1.25rem,2.8vw,2.1rem);line-height:1.1;font-weight:700;letter-spacing:-.035em}
+.task-input {display:flex;align-items:center;gap:12px;max-width:740px;background:white;border-radius:12px;padding:5px 5px 5px 15px;color:#356178}
+.task-input>.icon {flex:none}
+.signed-in .task-finder input[type=search] {min-width:0;flex:1;width:0;border:0;border-radius:4px;box-shadow:none;background:transparent;color:#142740;padding:10px 0;font-size:1rem}
+.task-input:focus-within {outline:3px solid #9cdbce;outline-offset:3px}
+.signed-in .task-finder input[type=search]:focus-visible {outline:none}
+.signed-in .task-finder button {width:auto;flex:none;min-height:42px;border:0;border-radius:8px;background:#163b5e;color:#fff;padding:8px 17px}
+.task-filters {display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.task-filters a,.personal-edit,.task-reset {display:inline-flex;align-items:center;gap:6px;min-height:42px;text-decoration:none;color:#294b6c;font-weight:650}
+.task-filters a {padding:7px 13px;background:#fff;border:1px solid #c9d5e3;border-radius:24px;line-height:1.15;font-size:.85rem}
+.task-filters a[aria-current] {color:white;background:#183654;border-color:#183654}
+.task-filters .icon {width:15px;height:15px}
+.task-count {color:var(--task-muted);font-weight:600;margin:0;font-size:.85rem}
+.directory-list,.personal-links {list-style:none;display:grid;gap:10px;padding:0;margin:0}
+.directory-list {grid-template-columns: repeat(auto-fit,minmax(min(100%,345px),1fr))}
+.directory-row {min-width:0;display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #d5dfea;border-radius:14px;padding:8px;scroll-margin-top:85px}
+.directory-row:focus-within,.directory-row:hover {border-color:#99afc7}
+.task-destination,.personal-links a {display:flex;align-items:center;gap:12px;border-radius:9px;min-width:0;text-decoration:none;color:var(--task-ink)}
+.task-destination {align-self:stretch;padding:7px;flex:1}
+.task-destination>.icon:last-child,.personal-links a>.icon:last-child {margin-left:auto;width:16px;height:16px;color:#4b6581;flex:none}
+.task-text {display:grid;gap:3px;overflow-wrap:anywhere}
+.task-text small {font-size:.71rem;font-weight:650;color:#536b80}
+.task-text strong {font-size:1rem;line-height:1.2;color:var(--task-ink)}
+.task-text>span {font-size:.84rem;line-height:1.4;color:var(--task-muted)}
+.task-mark {width:38px;height:38px;display:inline-grid;place-items:center;flex:none;background:#edf1f8;border-radius:10px;color:#34537f}
+[data-group=wallet] .task-mark {color:#125747;background:#dff2ea}
+[data-group=studio] .task-mark {color:#73427c;background:#f6eafa}
+[data-group=account] .task-mark {color:#78501b;background:#fcf0d5}
+[data-group=agency] .task-mark {color:#234e8a;background:#e6edff}
+.directory-row .task-pin-form {margin:0;display:block;flex:none}
+.signed-in .directory-row .task-pin {display:grid;place-items:center;gap:2px;min-width:52px;min-height:46px;padding:4px;background:#f4f6f9;color:#425971;border:1px solid #e2e7ee;border-radius:8px;line-height:1.2}
+.task-pin .icon {width:15px;height:15px}.task-pin span{font-size:.68rem}
+.signed-in .directory-row[data-pinned=true] .task-pin {background:#e2f3eb;border-color:#a6d4bf;color:#145b41}
+.task-empty,.personal-tasks {background:white;border:1px solid #d5dfea;border-radius:16px;padding:clamp(16px,2.5vw,25px)}
+.task-empty h2,.personal-tasks h2 {font-size:1.13rem;line-height:1.35;margin:0;color:var(--task-ink)}
+.task-empty p,.personal-tasks p {color:var(--task-muted);margin:4px 0;line-height:1.45}
+.personal-tasks {margin-block:18px}
+.personal-tasks-head {display:flex;gap:14px;justify-content:space-between;align-items:center}
+.personal-tasks h2 {display:flex;gap:8px;align-items:center}.personal-tasks h2 .icon {color:#1d665e}
+.personal-edit,.task-reset {font-size:.87rem;text-decoration:underline;text-underline-offset:.18em}
+.personal-links {grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));margin-top:10px}
+.personal-links a {border:1px solid #dae3ed;font-size:.9rem;font-weight:650;padding:10px}
+.task-notice {display:flex;flex-wrap:wrap;align-items:center;gap:7px;background:#e6f5ed;border-left:3px solid #397758;padding:12px 14px;margin:0;color:#18442e}
+.task-notice a {color:inherit;text-decoration:underline}
+.home-activity a {display:grid;align-content:start;gap:5px;text-decoration:none;color:inherit;border-radius:6px}.home-activity a:hover span {text-decoration:underline}
+@media(max-width:900px) {
+  .signed-in .workspace-topbar {justify-content:space-between}
+  .signed-in .workspace-topbar .task-entry {margin-left:0}
+  .task-entry kbd {display:none}
+}
+@media(max-width:680px) {
+  .directory-list {grid-template-columns:1fr}
+  .content-header .task-entry span,.lumina-loyalty>header .task-entry span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .content-header .task-entry,.lumina-loyalty>header .task-entry {min-width:42px;padding:8px}
+  .signed-in .workspace-topbar {gap:8px;flex-wrap:wrap}
+  .directory-row {padding:6px;gap:3px}
+  .task-input {padding-left:10px;gap:6px}
+  .task-destination {gap:9px}
+  .task-destination>.icon:last-child {display:none}
+}
+
+.wallet-date-list {background:#fff;border:1px solid #d5dfea;border-radius:14px;padding:0 18px}
+.wallet-date-list summary {cursor:pointer;padding:16px 0;font-weight:700;color:#193b56}
+.wallet-date-list summary .icon {vertical-align:middle;margin:0 4px 0 2px}
+.wallet-date-list ol {margin:0;padding:0;list-style:none}
+.wallet-date-list li {display:flex;gap:8px 18px;flex-wrap:wrap;align-items:baseline;padding:9px 0;border-top:1px solid #e3e9ef}
+.wallet-date-list time {font-weight:650;color:#214f58}
+.wallet-date-list p {font-size:.9rem;color:#435b71;margin:10px 0}
+.wallet-date-list .btn {margin-bottom:16px}
+
+#task-query {scroll-margin-top:115px}
+@media(max-width:480px) {
+  .lumina-loyalty>header {flex-wrap:wrap;gap:8px}
+  .lumina-loyalty>header:has([data-lumina-back]) #exit {display:none}
+}

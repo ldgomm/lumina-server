@@ -1,3 +1,4 @@
+import { personalShortcuts } from './task-directory.mjs';
 import { taskPanel } from './task-panel.mjs';
 import { attentionRows, attentionKinds, attentionDestination } from '../../production/overview.mjs';
 import { can } from '../../access/accounts.mjs';
@@ -9,7 +10,7 @@ import { visitTime } from './visit-time.mjs';
 import { ownerTransferCard } from './transfer-pages.mjs';
 
 
-export function businessHome({actor,url,groups,upcoming,videoRequested,videoDelivered,cash,overview,walletEntry,transfers=[]}) {
+export function businessHome({actor,url,groups,upcoming,videoRequested,videoDelivered,cash,overview,walletEntry,transfers=[],pinned=[]}) {
   const requestable=Object.keys(areas).filter(scope=>can(actor,scope,'REQUEST'));
   const accessible=Object.keys(areas).some(scope=>can(actor,scope));
   const open=groups.filter(g=>!['CANCELLED','DELIVERED'].includes(g.status)).reduce((n,g)=>n+g.count,0);
@@ -60,15 +61,15 @@ export function businessHome({actor,url,groups,upcoming,videoRequested,videoDeli
     ...(actor.kind==='OWNER' && (can(actor,'WALLET')||walletEntry?.checkPayment) && !walletEntry?.choosePlan?[['/plans/wallet','Mi suscripción Wallet','plans','']]:[]),
     ...(newRequest && focus?.href!==newRequest?[[newRequest,'Solicitar un servicio','content','']]:[]),
     ...(actor.kind==='OWNER'?[['/team','Equipos y roles','clients','']]:[]),
-  ];
+  ].filter(([href])=>!pinned.some(task=>task.href===href));
   const update=actor.kind==='OWNER' && transfers[0];
   const payment=update?ownerTransferCard(update,{actor,total:transfers.length}):'';
   return `${walletEntry?.checkPayment&&!walletEntry?.hasStatus?'<aside class="card notice" data-wallet-reminder="home" role="status" aria-label="Pago de Wallet" hidden></aside><script defer src="/assets/wallet-subscription.js"></script>':''}
     ${update?.priority===0?payment:''}
     <div class="daybook">${focus?taskPanel(focus):''}${shortcuts.length?`<nav class="daybook-tools" aria-label="Acciones frecuentes">${shortcuts.map(([href,title,mark,attr])=>`<a ${attr} href="${esc(href)}">${icon(mark)}<span>${esc(title)}</span>${icon('arrow')}</a>`).join('')}</nav>`:''}</div>
-    ${update?.priority===0?'':payment}${pending||schedule?`<div class="home-overview">${pending}${schedule}</div>`:''}
+    ${update?.priority===0?'':payment}${personalShortcuts(pinned)}${pending||schedule?`<div class="home-overview">${pending}${schedule}</div>`:''}
     ${modules.length?`<section class="service-launcher" aria-label="Accesos a tus servicios"><div class="launcher-heading"><h2>Tu espacio de trabajo</h2>${actor.kind==='OWNER'?localLink('/services','Gestionar servicios →'):''}</div><div class="home-modules">${modules.map(([mark,title,hint,path])=>`<a class="home-module" data-area="${mark}" aria-label="Abrir ${esc(title)}" href="${esc(url(path))}"><span class="service-symbol">${icon(mark)}</span><div><h3>${esc(title)}</h3><p>${esc(hint)}</p></div>${icon('arrow')}</a>`).join('')}</div></section>`:''}
-    ${accessible?`<section class="home-activity" aria-label="Resumen de actividad">${[['Solicitudes abiertas',open],...(can(actor,'SOCIAL')?[['Videos solicitados',videoRequested],['Videos entregados',videoDelivered],['Próximas visitas',upcoming]]:[])].map(([label,n])=>`<div><strong>${n}</strong><span>${label}</span></div>`).join('')}</section>`:''}
+    ${accessible?`<section class="home-activity" aria-label="Resumen de actividad">${[['Solicitudes abiertas',open,url('/requests',{view:'open'})],...(can(actor,'SOCIAL')?[['Videos solicitados',videoRequested],['Videos entregados',videoDelivered],['Próximas visitas',upcoming,url('/calendar',{view:'upcoming'})]]:[])].map(([label,n,href])=>`<div>${href?`<a href="${esc(href)}">`:''}<strong>${n}</strong><span>${label}</span>${href?'</a>':''}</div>`).join('')}</section>`:''}
     ${accessible?`<section class="card"><div class="split"><h2>Solicitudes recientes</h2>${localLink(url('/requests'),'Ver todas →')}</div>${requestCards(overview.recent,url,{actor})}</section>`:''}
     ${!accessible&&!cash?card(actor.kind==='OWNER'?'¿Con qué quieres empezar?':'Acceso pendiente',actor.kind==='OWNER'?'<p>Elige un servicio para comenzar.</p>'+localLink('/services','Elegir mis servicios','btn'):'<p>El dueño debe asignarte una tarea en un servicio activo.</p>'):''}`;
 }
