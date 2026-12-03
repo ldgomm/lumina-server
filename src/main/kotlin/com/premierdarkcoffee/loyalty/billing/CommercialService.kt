@@ -419,8 +419,8 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
         need(tenants.size in 1..50, "INVALID_PAGE", "Revisa el grupo de negocios.")
         obj("rows" to walletBalances(c, tenants.map(::uuid).distinct()))
     }
-    fun ownerAccount(s: Staff, offset: Int = 0): JsonObject { s.owner(); return account(s.tenant, s.id, offset) }
-    fun account(tenant: String, staffId: String? = null, offset: Int = 0): JsonObject = db.tx { c ->
+    fun ownerAccount(s: Staff, offset: Int = 0, includeTransfers: Boolean = false): JsonObject { s.owner(); return account(s.tenant, s.id, offset, includeTransfers) }
+    fun account(tenant: String, staffId: String? = null, offset: Int = 0, includeTransfers: Boolean = false): JsonObject = db.tx { c ->
         need(offset in 0..1_000_000, "INVALID_PAGE", "Página inválida.")
         val access = lock(c, tenant); val date = today(c, tenant); sync(c, tenant, date)
         val p = plan(c, tenant)
@@ -436,6 +436,7 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
         }
         obj("business" to business, "today" to date.toString(), "access" to effective(c, tenant, access, date), "summary" to summary,
             "transferActivity" to transferActivity(c,tenant),
+            "transferUpdates" to if(includeTransfers) transferUpdates(c,tenant,clock.instant()) else null,
             "walletBilling" to walletBalances(c, listOf(tenant), date).single().getValue("walletBilling"),
             "branchCount" to c.one("SELECT count(*) FROM branches WHERE tenant_id=?",tenant){it.getInt(1)},
             "nextWalletChargeOn" to nextWallet, "nextBranchCharge" to addition?.summary(),

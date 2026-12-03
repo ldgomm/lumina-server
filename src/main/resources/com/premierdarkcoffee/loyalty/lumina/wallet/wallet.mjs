@@ -295,7 +295,7 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     requireThat(!previous || isId(previous),'Aviso de corrección inválido.');
     requireThat(!focus || isId(focus),'Aviso inválido.');
     const quoteParams=new URLSearchParams({...(cut?{cut:'1'}:{}),...(previous?{previous}:{})});
-    const path={list:'/transfers?offset='+offset+(focus?'&focus='+encodeURIComponent(focus):''),quote:'/transfers/quote/'+id+(quoteParams.size?'?'+quoteParams:''),submit:'/transfers',
+    const path={list:'/transfers?offset='+offset+(focus?'&focus='+encodeURIComponent(focus):''),quote:'/transfers/quote/'+id+(quoteParams.size?'?'+quoteParams:''),submit:'/transfers'+(previous?'?previous='+previous:''),
       confirm:'/transfers/'+id+'/confirm',decline:'/transfers/'+id+'/decline'}[operation];
     const request=['submit','confirm','decline'].includes(operation)?{method:'POST',body,key}:{};
     const result=await readWalletBilling(actor,company,path,{ownerCredential:true,request});
@@ -339,7 +339,8 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     const suffix=action==='receipt'?'/payments/'+options.id:action==='reverse'?'/payments/'+options.id+'/reverse':action==='void'?'/charges/'+options.id+'/void':'/'+action;
     if(['receipt','reverse','void'].includes(action))requireThat(isId(options.id),'Registro inválido.');
     const offset=options.offset??0;requireThat(Number.isSafeInteger(offset)&&offset>=0&&offset<=1_000_000,'Página inválida.');
-    return remote('/api/platform/tenants/'+tenant+suffix+(action==='account'?'?offset='+offset:''),{...options,token:configured()});
+    const query=action==='account'?'?offset='+offset+(options.transferUpdates?'&transferUpdates=1':''):'';
+    return remote('/api/platform/tenants/'+tenant+suffix+query,{...options,token:configured()});
   }
   async function administration(actor,companyId,action,options={}) {
     const fresh=current(actor);requireThat(fresh.kind==='AGENCY','Acceso exclusivo de administración.',403);
@@ -372,21 +373,21 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     return result;
   }
   // Status displays must never provision a business or issue staff credentials.
-  async function statusAccount(actor) {
+  async function statusAccount(actor,{transferUpdates=false}={}) {
     const owner=current(actor);requireOwner(owner);
     if(!owner.loyalty_tenant)return null;
-    const result=await controlRemote(owner.loyalty_tenant,'account',{timeout:2500});
+    const result=await controlRemote(owner.loyalty_tenant,'account',{timeout:2500,transferUpdates});
     const latest=current(actor);
     requireThat(latest.revision===owner.revision&&latest.loyalty_tenant===owner.loyalty_tenant,message,403);
     requireThat(result?.business?.id===owner.loyalty_tenant,'No pudimos verificar la cuenta de Wallet del negocio.',502);
     return result;
   }
-  async function account(actor,offset=0){requireOwner(actor);const {item,fresh}=await validated(actor);const result=await remote('/api/staff/account?offset='+offset,{token:item.token});const latest=current(actor);requireThat(latest.revision===fresh.revision&&latest.loyalty_tenant===item.tenant_id,message,403);
-    if(result?.business?.id)requireThat(result.business.id===item.tenant_id,'No pudimos verificar la cuenta de Wallet del negocio.',502);
+  async function account(actor,offset=0,{transferUpdates=false}={}){requireOwner(actor);const {item,fresh}=await validated(actor);const result=await remote('/api/staff/account?offset='+offset+(transferUpdates?'&transferUpdates=1':''),{token:item.token});const latest=current(actor);requireThat(latest.revision===fresh.revision&&latest.loyalty_tenant===item.tenant_id,message,403);
+    if(result?.business?.id || result?.transferUpdates!=null)requireThat(result?.business?.id===item.tenant_id,'No pudimos verificar la cuenta de Wallet del negocio.',502);
     return result;}
   async function billingStatement(actor,company,offset) {
     requireOwner(actor);
-    const result=await readWalletBilling(actor,company,'/account?offset='+offset,{ownerCredential:true});
+    const result=await readWalletBilling(actor,company,'/account?offset='+offset+'&transferUpdates=1',{ownerCredential:true});
     requireThat(result?.business?.id===company.loyalty_tenant,'No pudimos verificar la cuenta del negocio.',502);
     return result;
   }

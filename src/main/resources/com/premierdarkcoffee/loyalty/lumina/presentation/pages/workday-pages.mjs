@@ -18,16 +18,21 @@ function search(url,path,q,view,caption,filters={}) {
 }
 export function attentionPage({actor,data,url}) {
   const {view,q,rows,counts,total,page,state='all',newCount=0,billingUnavailable=false}=data;
-  const searchForm=search(url,'/attention',q,view,'Buscar por solicitud o lugar',{state});
+  const owner=actor?.kind==='OWNER';
+  const categories=Object.fromEntries(Object.entries(attentionKinds).filter(([key])=>owner || !['payments','transfers'].includes(key)));
+  const searchForm=search(url,'/attention',q,view,owner?'Buscar por solicitud, lugar o referencia bancaria':'Buscar por solicitud o lugar',{state});
   const context=hidden('view',view)+hidden('state',state)+hidden('q',q)+hidden('page',page);
-  const empty=q?'Sin coincidencias':state==='seen'?'Sin avisos vistos':state==='new'?'Sin avisos nuevos':view!=='all'?'Sin pendientes en esta categoría':'Todo al día';
+  const unavailable=billingUnavailable && ['all','payments','transfers'].includes(view);
+  const emptyPlace=unavailable?'Avisos de pago sin confirmar':view==='transfers'?'Sin novedades de transferencias':view!=='all'?'Sin pendientes en esta categoría':'Todo al día';
+  const empty=q?'Sin coincidencias':state==='seen'?'Sin avisos vistos':state==='new'?'Sin avisos nuevos':emptyPlace;
   const filtered=Boolean(q||state!=='all'||view!=='all');
   return `<div class="workday-heading"><p><strong>${newCount}</strong> ${newCount===1?'aviso nuevo':'avisos nuevos'}<span class="workday-hint">Marcar como visto no resuelve la tarea.</span></p><nav class="actions" aria-label="Estado del aviso">${[['all','Todos'],['new','Nuevos'],['seen','Vistos']].map(([key,name])=>`<a class="btn${key===state?'':' secondary'}" href="${esc(url('/attention',{view,q,state:key}))}"${key===state?' aria-current="page"':''}>${name}</a>`).join('')}</nav></div>`+
-    tabs(url,'/attention',{all:'Todo',...attentionKinds},view,counts,{q,state})+
+    tabs(url,'/attention',{all:'Todo',...categories},view,counts,{q,state})+
+    (owner && view==='transfers'?'<p class="workday-transfer-history">Avisos en revisión, correcciones y pagos recientes. '+localLink('/billing/transfers','Ver historial completo')+'</p>':'')+
     (billingUnavailable?'<p class="notice">Los avisos de pago no están disponibles ahora. <a href="/billing">Consultar cuenta</a></p>':'')+
     card('Necesita tu atención',searchForm+
-    (rows.length?`<div class="notification-list">${rows.map(row=>`<article class="notification-card${row.seen?' is-seen':''}"><div><small>${esc(attentionKinds[row.kind])} · ${row.seen?'Visto':'Nuevo'}</small><h3>${esc(row.title)}</h3>${row.amount?`<strong>${esc(displayAmount(row.amount))}</strong>`:''}<p>${esc(timestamp(row.created_at))}${row.detail?' · '+esc(row.detail):''}</p></div><div class="actions">${localLink(url(row.path),row.kind==='visits'?'Ver grabación':row.kind==='payments'?'Ver cuenta':'Revisar','btn')}${actor?form(url(row.seen?'/attention/new':'/attention/seen'),actor,hidden('key',row.key)+hidden('fingerprint',row.fingerprint)+context+button(row.seen?'Marcar como nuevo':'Marcar como visto','secondary')):''}</div></article>`).join('')}</div>`:
-      `<div class="workday-empty">${icon(q?'content':'check')}<h3>${empty}</h3><p>${q?'Prueba con otro nombre o lugar.':state==='seen'?'Aquí aparecerán los avisos que marques como vistos.':'No hay pendientes en esta vista.'}</p>${filtered?localLink(url('/attention'),'Ver todos los pendientes','btn secondary'):''}</div>`)+paging({url,path:'/attention',params:{view,q,state},page,total}));
+    (rows.length?`<div class="notification-list">${rows.map(row=>`<article class="notification-card${row.seen?' is-seen':''}"><div><small>${esc(attentionKinds[row.kind])} · ${row.seen?'Visto':'Nuevo'}</small><h3>${esc(row.title)}</h3>${row.amount?`<strong>${esc(displayAmount(row.amount,row.currency))}</strong>`:''}${row.reference?'<p>Referencia <bdi>'+esc(row.reference)+'</bdi></p>':''}<p>${row.detail?esc(row.detail)+' · ':''}<time datetime="${esc(row.created_at)}">${esc(timestamp(row.created_at))}</time></p></div><div class="actions">${localLink(url(row.path),row.action || (row.kind==='visits'?'Ver grabación':row.kind==='payments'?'Ver cuenta':'Revisar'),'btn')}${actor?form(url(row.seen?'/attention/new':'/attention/seen'),actor,hidden('key',row.key)+hidden('fingerprint',row.fingerprint)+context+button(row.seen?'Marcar como nuevo':'Marcar como visto','secondary')):''}</div></article>`).join('')}</div>`:
+      `<div class="workday-empty">${icon(q?'content':'check')}<h3>${empty}</h3><p>${q?(owner?'Prueba con otro nombre, lugar o referencia.':'Prueba con otro nombre o lugar.'):state==='seen'?'Aquí aparecerán los avisos que marques como vistos.':'No hay pendientes en esta vista.'}</p>${filtered?localLink(url('/attention'),'Ver todos los pendientes','btn secondary'):''}</div>`)+paging({url,path:'/attention',params:{view,q,state},page,total}));
 }
 export function workdayAgenda({actor,data,url,global=false}) {
   const {view,q,rows,counts,page,total}=data,path=global?'/agency-calendar':'/calendar';

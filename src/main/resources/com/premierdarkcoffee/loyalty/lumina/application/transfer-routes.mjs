@@ -23,27 +23,27 @@ export async function transferRoutes({db,wallets,actor,company,agency,tail,metho
   if(!agency && method==='GET' && tail==='new'){
     const quote=await request('quote',{id:query.get('invoice'),cut:query.get('cut')==='1',previous:query.get('previous')});
     const draft=quote.draft?{reference:quote.draft.reference,paidOn:quote.draft.paidOn,...(quote.walletCut?{}:{amount:(quote.draft.amountMinor/100).toFixed(2)})}:{};
-    return render({title:'Informar una transferencia',omitCourtesy:true,body:reportForm(actor,quote,draft)});
+    return render({title:quote.draft?'Corregir mi transferencia':'Informar una transferencia',omitCourtesy:true,body:reportForm(actor,quote,{...draft,previous:query.get('previous')})});
   }
   requireThat(method==='POST','Acción no disponible.',405);
   if(!agency && !tail){
-    requireThat(isId(data.invoiceId) && isId(data.requestKey) && ['yes','no'].includes(data.walletCut),'Vuelve a abrir el cargo.');
+    requireThat(isId(data.invoiceId) && isId(data.requestKey) && (!data.previous || isId(data.previous)) && ['yes','no'].includes(data.walletCut),'Vuelve a abrir el cargo.');
     const cut=data.walletCut==='yes';
     try {
       const amountMinor=money(data.amount);
       requireThat(amountMinor>0 && amountMinor<=maximumPaymentMinor,'Revisa el importe transferido.');
       const body={invoiceId:data.invoiceId,walletCut:cut,amountMinor,method:'TRANSFER',paidOn:dateOnly(data.paidOn,'la fecha de la transferencia'),reference:text(data.reference,'referencia bancaria',1,100)};
-      const saved=await request('submit',{body,key:data.requestKey});
+      const saved=await request('submit',{body,key:data.requestKey,previous:data.previous});
       return redirect(path+'?sent='+saved.id+'#transfer-'+saved.id);
     } catch(error) {
       if(!(error instanceof Problem) || ![400,409,422,429,502,503,504].includes(error.status))throw error;
       if(error.status>=500 || error.status===429){
-        const fields=['invoiceId','walletCut','requestKey','amount','reference','paidOn'].map(name=>hidden(name,data[name]||'')).join('');
+        const fields=['invoiceId','walletCut','requestKey','amount','reference','paidOn','previous'].map(name=>hidden(name,data[name]||'')).join('');
         return render({title:'Comprobar el aviso',omitCourtesy:true,body:card('Falta confirmar la recepción',
           '<p role="alert">Puedes consultar tus transferencias o reenviar el mismo aviso.</p>'+localLink(path,'Ver mis transferencias','btn secondary')+
           form(path,actor,fields+button('Reenviar el mismo aviso'),'billing-form'))},error.status);
       }
-      const quote=await request('quote',{id:data.invoiceId,cut});
+      const quote=await request('quote',{id:data.invoiceId,cut,previous:data.previous});
       return render({title:'Revisa los datos de la transferencia',omitCourtesy:true,body:reportForm(actor,quote,data,error.message)},error.status);
     }
   }

@@ -179,6 +179,23 @@ try {
   assert.equal(new URL(ownerNotices.querySelector('.transfer-item a').href).searchParams.get('previous'),row.id);
   assert.match(ownerNotices.querySelector('.transfer-workspace [role=status]').textContent,/Aviso recibido/);
   assert.doesNotMatch(transferActivityCard({...row,pending:2},'/billing'),/5,00/);
+  const changedAt='2027-02-05T16:00:00Z', correctionNotice={...declined,changedAt}, pending={...row,id:randomUUID(),changedAt:'2027-02-06T16:00:00Z'};
+  const updates=dom(transferActivityCard({...row,pending:2},'/billing',{transferUpdates:[pending,correctionNotice]})).document;
+  assert.equal(updates.querySelector('h2').textContent,'Lúmina pidió una corrección');
+  assert.equal(new URL(updates.querySelector('.transfer-update a').href).searchParams.get('previous'),correctionNotice.id);
+  assert.match(updates.querySelector('.transfer-update').textContent,/Referencia/);
+  const correction=dom(reportForm(owner,{...quote,draft:{reason:'Verifica el dígito <final>'}},{previous:correctionNotice.id,amount:'1.61',reference:'012-Ä',paidOn:quote.today})).document;
+  assert.equal(correction.querySelector('.transfer-feedback p').textContent,'Verifica el dígito <final>');
+  assert.equal(correction.querySelector('[name=previous]').value,correctionNotice.id);
+  assert.equal(correction.querySelector('.transfer-form button').textContent,'Enviar corrección');
+  const old=dom(transferHistory(owner,'/billing',{rows:[{...correctionNotice,replacementId:pending.id}],hasMore:false})).document;
+  assert.equal(old.querySelector('.transfer-state').textContent,'Corrección enviada');
+  assert.equal(old.querySelector('.transfer-item a').hash,'#transfer-'+pending.id);
+  const uncertain=dom(transferHistory(owner,'/billing',{rows:[{...correctionNotice,laterReportId:pending.id}],hasMore:false})).document;
+  assert.match(uncertain.querySelector('.transfer-item').textContent,/aviso posterior/);
+  assert.ok(uncertain.querySelector('.transfer-item a[href*="/new?"]'));
+  const paid=dom(transferHistory(owner,'/billing',{rows:[{...correctionNotice,chargeOpen:false}],hasMore:false})).document;
+  assert.equal(paid.querySelector('.transfer-item a[href*="/new?"]'),null);
   assert.deepEqual(errors, []);
   console.log('LUMINA_BILLING_DOM_PASS: state consequences, native validation, retained retry, explicit print, owner statement navigation and invoice detail');
 } finally { for (const window of windows) window.close(); }

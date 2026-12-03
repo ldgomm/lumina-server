@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { isId } from '../../shared/domain.mjs';
 import { maximumPaymentMinor } from '../../billing/payment-input.mjs';
-import { button, check, displayAmount, esc, form, hidden, input, localLink, textarea } from './components.mjs';
+import { newTransferUrl, transferUrl, transferUpdates } from '../../billing/transfer-updates.mjs';
+import { button, card, check, displayAmount, esc, form, hidden, input, localLink, textarea } from './components.mjs';
+import { icon } from './icons.mjs';
 import { accountNavigation, billingDate } from './billing-account-pages.mjs';
 
 const states={
@@ -14,9 +16,23 @@ const pill=state=>{
 };
 const amount=(minor,currency)=>esc(displayAmount(minor,currency));
 const due=row=>row.walletCut?'Vencimiento de Wallet del '+billingDate(row.dueOn):row.description;
-export const newTransferUrl=(invoice,cut=false,previous)=>'/billing/transfers/new?'+new URLSearchParams({invoice,...(cut?{cut:'1'}:{}),...(previous?{previous}:{})});
+export function ownerTransferCard(row,{actor,total=1}={}) {
+  const seen=actor?form('/attention/seen',actor,hidden('key',row.key)+hidden('fingerprint',row.fingerprint)+hidden('from','home')+button('Marcar como visto','transfer-seen')):'';
+  const inbox=total>1?localLink('/attention?view=transfers&state=new','Ver los '+total+' avisos'):'';
+  const mark={PENDING:'clock',DECLINED:'content',CONFIRMED:'check',REVERSED:'wallet'}[row.state];
+  return `<section class="transfer-update" data-state="${esc(row.state)}" aria-label="Estado de la transferencia">
+    <div class="transfer-update-main"><span class="transfer-update-icon" aria-hidden="true">${icon(mark)}</span><div>
+      <h2>${esc(row.title)}</h2><p><strong>${amount(row.amount,row.currency)}</strong> · Referencia <bdi>${esc(row.reference)}</bdi></p>
+      ${row.detail?'<p class="transfer-update-message">'+esc(row.detail)+'</p>':''}</div></div>
+    <div class="transfer-update-actions">${localLink(row.path,row.action,'btn')}${inbox}${seen}</div></section>`;
+}
 
-export function transferActivityCard(activity,base) {
+export function transferActivityCard(activity,base,account) {
+  if(base==='/billing' && Array.isArray(account?.transferUpdates)) {
+    const [first]=transferUpdates(account);
+    if(first && (first.priority<2 || first.state!=='PENDING' || !(activity?.pending>1)))return ownerTransferCard(first);
+    if(!first && activity?.state==='DECLINED')return '';
+  }
   if(!activity || !Object.hasOwn(states,activity.state) || !isId(activity.id))return '';
   const {state,pending,paymentId}=activity;
   const owner=base==='/billing',history=base+'/transfers';
@@ -26,7 +42,7 @@ export function transferActivityCard(activity,base) {
     state==='DECLINED'?activity.reason:'Referencia '+activity.reference;
   const link=(state==='CONFIRMED' || state==='REVERSED') && isId(paymentId) ? localLink(base+'/payments/'+paymentId,'Ver comprobante') :
     pending>1 ? localLink(history,owner?'Ver mis transferencias':'Revisar transferencias') :
-    localLink(history+'?focus='+activity.id+'#transfer-'+activity.id,owner?'Ver mi aviso':'Revisar transferencia');
+    localLink(transferUrl(activity.id,base),owner?'Ver mi aviso':'Revisar transferencia');
   return `<section class="transfer-activity" aria-label="Estado de la transferencia"><div><h2>${esc(label)}</h2>
     <p>${pending>1?'':('<strong>'+amount(activity.amountMinor,activity.currency)+'</strong> · ')}${esc(detail)}</p></div>${link}</section>`;
 }
@@ -36,11 +52,15 @@ export function reportForm(actor,quote,values={},error='') {
   const from=localLink('/billing?view=charges','← Volver a mis cargos');
   const history=localLink('/billing/transfers','Mis transferencias');
   const alert=error?'<p class="notice" role="alert">'+esc(error)+'</p>':'';
+  if(isId(quote.draft?.replacementId))return from+card('Ya enviaste una corrección',
+    '<p>El nuevo aviso tiene su propio estado.</p>'+localLink(transferUrl(quote.draft.replacementId),'Ver aviso corregido','btn'));
   if(!quote.remainingMinor || (grouped && quote.remainingMinor>maximumPaymentMinor))return from+
     `<section class="card"><h2>${quote.remainingMinor?'Elige un cargo individual':'Este cargo ya no tiene saldo pendiente'}</h2>
     ${alert}<div class="actions">${quote.remainingMinor?localLink('/billing?view=charges','Ver mis cargos','btn secondary'):localLink('/billing?view=payments','Ver pagos registrados','btn secondary')}${history}</div></section>`;
   const suggested=(cap/100).toFixed(2);
-  const fields=hidden('invoiceId',quote.invoiceId)+hidden('walletCut',grouped?'yes':'no')+
+  const correcting=isId(values.previous) && Boolean(quote.draft);
+  const reason=correcting?'<aside class="transfer-feedback"><h3>Lo que debes revisar</h3><p>'+esc(quote.draft.reason)+'</p></aside>':'';
+  const fields=hidden('invoiceId',quote.invoiceId)+hidden('walletCut',grouped?'yes':'no')+(correcting?hidden('previous',values.previous):'')+
     hidden('requestKey',isId(values.requestKey)?values.requestKey:randomUUID())+
     input('reference','Referencia de la transferencia','text','required maxlength="100" autocomplete="off" aria-describedby="reference-help"',values.reference||'')+
     '<p id="reference-help" class="field-help">Es el número o código que aparece en el comprobante de tu banco.</p>'+
@@ -49,11 +69,11 @@ export function reportForm(actor,quote,values={},error='') {
     input('paidOn','Fecha de la transferencia','date','required max="'+esc(quote.today)+'"',values.paidOn??quote.today)+'</div>'+
     '<p id="amount-help" class="field-help" aria-live="polite" data-transfer-amount-help>'+
       (grouped?'El aviso cubre el vencimiento completo.':'Si hiciste un abono, escribe el importe que transferiste.')+'</p>'+
-    '<p class="transfer-note">Lúmina verificará el ingreso y actualizará tu saldo al confirmar el pago.</p>'+button('Enviar aviso de transferencia');
+    '<p class="transfer-note">Lúmina verificará el ingreso y actualizará tu saldo al confirmar el pago.</p>'+button(correcting?'Enviar corrección':'Enviar aviso de transferencia');
   return `<div class="transfer-workspace">${from}<section class="card transfer-form-card"><div class="transfer-amount">
     <div><span>${grouped?'Total del vencimiento':'Saldo del cargo'}</span><strong>${amount(quote.remainingMinor,quote.currency)}</strong></div>
     <div><b>${esc(due(quote))}</b>${grouped?'':'<small>Vence el '+esc(billingDate(quote.dueOn))+'</small>'}</div></div>
-    ${alert}
+    ${reason}${alert}
     ${form('/billing/transfers',actor,fields,'billing-form transfer-form')}</section>${history}</div>`;
 }
 
@@ -67,17 +87,27 @@ export function transferHistory(actor,base,result,{offset=0,sent='',focus='',err
       const decline=textarea('reason','¿Qué debe revisar el negocio?','required minlength="5" maxlength="350" rows="2"',target===row.id?values.reason||'':'')+button('Enviar motivo','secondary');
       actions='<div class="transfer-review">'+form(path+'/'+row.id+'/confirm',actor,confirm,'billing-form')+
         '<details'+(target===row.id && values.reason!=null?' open':'')+'><summary>Solicitar corrección</summary>'+form(path+'/'+row.id+'/decline',actor,decline,'billing-form')+'</details></div>';
-    } else if(!agency && row.state==='DECLINED')actions=localLink(newTransferUrl(row.invoiceId,row.walletCut,row.id),'Corregir y volver a informar');
+    } else if(isId(row.replacementId))actions=localLink(transferUrl(row.replacementId,base),'Ver aviso corregido');
+    else if(!agency && row.state==='DECLINED'){
+      if(row.chargeOpen===false)actions='<p>Este cargo ya no tiene saldo pendiente.</p>';
+      else {
+        const later=isId(row.laterReportId)?'<p>Hay otro aviso posterior para este cargo. '+localLink(transferUrl(row.laterReportId),'Ver el aviso posterior')+'</p>':'';
+        actions=later+localLink(newTransferUrl(row.invoiceId,row.walletCut,row.id),'Corregir y volver a informar');
+      }
+    }
     else if(isId(row.paymentId))actions=localLink(base+'/payments/'+row.paymentId,'Ver comprobante');
-    return `<li class="transfer-item" id="transfer-${esc(row.id)}"><div class="transfer-item-head"><strong>${amount(row.amountMinor,row.currency)}</strong>${pill(row.state)}</div>
+    if(isId(row.previousId))actions+='<p>'+localLink(transferUrl(row.previousId,base),'Ver aviso original')+'</p>';
+    const status=isId(row.replacementId)?'<span class="transfer-state confirmed">Corrección enviada</span>':pill(row.state);
+    return `<li class="transfer-item" id="transfer-${esc(row.id)}"><div class="transfer-item-head"><strong>${amount(row.amountMinor,row.currency)}</strong>${status}</div>
       <h3>${esc(due(row))}</h3><dl class="transfer-meta"><div><dt>Referencia bancaria</dt><dd>${esc(row.reference)}</dd></div>
       <div><dt>Fecha de transferencia</dt><dd>${esc(billingDate(row.paidOn))}</dd></div></dl>${reason}${actions}</li>`;
   }).join('');
+  const delivered=isId(sent) && result.rows.find(row=>row.id===sent);
   const pages=(offset || result.hasMore)?'<nav class="account-pagination" aria-label="Páginas de transferencias">'+
     (offset?localLink(path+'?offset='+Math.max(0,offset-20),'← Anterior'):'')+
     (result.hasMore?localLink(path+'?offset='+(offset+20),'Siguiente →'):'')+'</nav>':'';
   return `<div class="billing-workspace transfer-workspace">${agency?localLink('/businesses/wallet-collections?view=transfers','← Negocios con transferencias por revisar'):''}
-    ${accountNavigation(base,'transfers')}${isId(sent) && result.rows.some(row=>row.id===sent)?'<p class="notice" role="status">Aviso recibido. Puedes seguir su estado aquí.</p>':''}
+    ${accountNavigation(base,'transfers')}${delivered?'<p class="notice" role="status">'+(isId(delivered.previousId)?'Corrección recibida.':'Aviso recibido.')+' Puedes seguir su estado aquí.</p>':''}
     ${error?'<p class="notice" role="alert">'+esc(error)+'</p>':''}<section class="card transfer-history">
     ${focus?localLink(path,agency?'Ver todas las transferencias del negocio':'Ver todas mis transferencias'):''}
     ${rows?'<ul>'+rows+'</ul>':focus?'<p>No encontramos ese aviso en esta cuenta.</p>':'<h2>'+ (agency?'Este negocio aún no ha informado transferencias':'Aún no has informado transferencias')+'</h2><p>'+

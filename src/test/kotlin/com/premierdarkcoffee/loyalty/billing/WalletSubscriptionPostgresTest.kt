@@ -147,6 +147,10 @@ class WalletSubscriptionPostgresTest {
         api.reverse(f.tenant,receipts.first(),Correction("Revisar depósito"),id())
         assertEquals("1000",balance())
         assertEquals("REVERSED",api.account(f.tenant).getValue("transferActivity").jsonObject.str("state"))
+        val update=api.account(f.tenant,includeTransfers=true).getValue("transferUpdates").jsonArray.single().jsonObject
+        assertEquals("REVERSED",update.str("state"));assertEquals("Revisar depósito",update.str("reason"))
+        assertEquals(receipts.first(),update.str("paymentId"))
+        assertTrue(api.account(other.tenant,includeTransfers=true).getValue("transferUpdates").jsonArray.isEmpty())
         assertEquals(receipts.first(),api.reviewTransfer(f.tenant,report,null).str("paymentId"))
         assertEquals("1000",balance())
     }
@@ -167,8 +171,19 @@ class WalletSubscriptionPostgresTest {
         assertFailsWith<Problem>{api.reviewTransfer(f.tenant,a,"Otro motivo de corrección")}
         assertFailsWith<Problem>{api.reviewTransfer(f.tenant,a,null)}
         assertEquals("BANK-0102",api.transferQuote(f.tenant,first,true,a).getValue("draft").jsonObject.str("reference"))
-        val b=api.reportTransfer(f.tenant,input,id()).str("id");assertNotEquals(a,b)
-        assertEquals("DECLINED",api.transfers(f.tenant,20,a).getValue("rows").jsonArray.single().jsonObject.str("state"))
+        fun updates()=api.account(f.tenant,includeTransfers=true).getValue("transferUpdates").jsonArray
+        assertEquals(a,updates().single().jsonObject.str("id"))
+        assertFailsWith<Problem>{api.reportTransfer(f.tenant,input.copy(invoiceId=second),id(),a)}
+        assertFailsWith<Problem>{api.reportTransfer(f.tenant,input.copy(walletCut=false),id(),a)}
+        val key=id()
+        val b=api.reportTransfer(f.tenant,input,key,a).str("id");assertNotEquals(a,b)
+        assertEquals(b,api.reportTransfer(f.tenant,input,key,a).str("id"))
+        assertEquals(b,api.reportTransfer(f.tenant,input,id(),a).str("id"))
+        assertFailsWith<Problem>{api.reportTransfer(f.tenant,input.copy(reference="OTRA"),id(),a)}
+        assertEquals(b,updates().single().jsonObject.str("id"))
+        assertEquals(b,api.transferQuote(f.tenant,first,true,a).getValue("draft").jsonObject.str("replacementId"))
+        val original=api.transfers(f.tenant,20,a).getValue("rows").jsonArray.single().jsonObject
+        assertEquals("DECLINED",original.str("state"));assertEquals(b,original.str("replacementId"))
         assertTrue(api.transfers(f.tenant,0,id()).getValue("rows").jsonArray.isEmpty())
         val receipt=api.pay(f.tenant,input.copy(invoiceId=second),id()).str("id")
         assertEquals(receipt,api.reviewTransfer(f.tenant,b,null).str("paymentId"))

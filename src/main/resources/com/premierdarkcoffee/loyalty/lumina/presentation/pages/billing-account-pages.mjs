@@ -6,7 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { inclusiveEnd } from '../../memberships/orders.mjs';
 import { periodBranchCount, standardIds, trialDate, nativeConsent, paidFrom, walletLine } from '../../memberships/trial.mjs';
 import { isBillingDate, isId, localDay, requireThat } from '../../shared/domain.mjs';
-import { newTransferUrl, transferActivityCard } from './transfer-pages.mjs';
+import { newTransferUrl } from '../../billing/transfer-updates.mjs';
+import { transferActivityCard } from './transfer-pages.mjs';
 import { badge, button, card, check, displayAmount, esc, form, hidden, input, localLink, number, select, table, textarea } from './components.mjs';
 
 export const paymentMethods = Object.freeze({ TRANSFER: 'Transferencia', CASH: 'Efectivo', CARD: 'Tarjeta', OTHER: 'Otro' });
@@ -252,7 +253,7 @@ function ownerAccount(account, base, error, options) {
     if (account.payments.length) content += card('Últimos pagos', ownerPayments(account.payments.slice(0, 3), base) + localLink(base + '?view=payments', 'Ver todos los pagos'));
     if (contracts.length) content += contractSummary(contracts, account.today, true, {omitEmpty:true});
   }
-  return `<div class="billing-workspace owner-account">${error ? `<p role="alert" class="notice">${esc(error)}</p>` : ''}${accountNavigation(base, view)}${transferActivityCard(account.transferActivity,base)}${content}<p class="billing-footnote">Los cargos se registran en tu cuenta y no se debitan de una tarjeta bancaria. Lúmina actualiza tu saldo al confirmar el pago.</p></div>`;
+  return `<div class="billing-workspace owner-account">${error ? `<p role="alert" class="notice">${esc(error)}</p>` : ''}${accountNavigation(base, view)}${transferActivityCard(account.transferActivity,base,account)}${content}<p class="billing-footnote">Los cargos se registran en tu cuenta y no se debitan de una tarjeta bancaria. Lúmina actualiza tu saldo al confirmar el pago.</p></div>`;
 }
 export function accountPage(actor, account, base = '/billing', error = '', values = {}, options = {}) {
   if (actor.kind !== 'AGENCY') return ownerAccount(account, base, error, options);

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fakeLoyalty } from './loyalty-fixture.mjs';
 import { agency, colleague, documentFor, owner, portal } from './helpers.mjs';
 import { notificationRows, notifications, seeNotification } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/production/notifications.mjs';
 import { uuid } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/shared/domain.mjs';
@@ -60,4 +61,56 @@ test('revoking approval removes a delivery notice immediately',async t=>{
  let page=await person.session.get('/attention');assert.match(page.body,/Plato de temporada/);
  await w.client.post('/team/'+person.id+'/permissions',{revision:String(w.db.get('SELECT revision FROM accounts WHERE id=?',person.id).revision),'SOCIAL.VIEW':'yes'});
  page=await person.session.get('/attention');assert.doesNotMatch(page.body,/<h3>Plato de temporada/);
+});
+
+test('el dueño encuentra su revisión en inicio, puede buscar por referencia y cada decisión vuelve a ser nueva',async t=>{
+  const updates=new Map(),reads=[];
+  const native=await fakeLoyalty(t,null,{account:(business,url)=>{
+    const opted=url.searchParams.get('transferUpdates')==='1';
+    reads.push({id:business.id,opted});
+    return {business,summary:{balanceMinor:0,overdueMinor:0,invoiceCount:0},invoices:[],payments:[],paymentCount:0,
+      transferUpdates:opted?updates.get(business.id)||[]:null};
+  }});
+  const w=await portal(t,native.origin,{platformToken:native.platformToken});
+  const one=await owner(w,'Caja Norte',401),two=await owner(w,'Caja Sur',402);
+  const colleagueSession=(await colleague(w,one.client,{name:'Caja',document:documentFor('caja-401'),'WALLET.VIEW':'yes'})).session;
+  const tenant=w.db.get('SELECT loyalty_tenant FROM companies WHERE id=?',one.id).loyalty_tenant;
+  const invoice=uuid(),payment=uuid(),id=uuid(),pendingId=uuid();
+  const declined={id,invoiceId:invoice,state:'DECLINED',walletCut:true,reference:'BANCO-Ñ-114',amountMinor:161,currency:'USD',
+    reason:'Confirma los dígitos <finales>.',changedAt:'2027-02-03T10:00:00Z'};
+  const pending={...declined,id:pendingId,state:'PENDING',reason:null,reference:'OTRA-224',changedAt:'2027-02-04T10:00:00Z'};
+  updates.set(tenant,[pending,declined]);
+  reads.length=0;
+  const home=await one.client.get('/home');
+  assert.equal(home.status,200);assert.match(home.body,/Ver los 2 avisos/);assert.match(home.body,/Confirma los dígitos &lt;finales&gt;/);
+  assert.ok(home.body.indexOf('Corregir mi aviso')<home.body.indexOf('class="daybook"'));
+  assert.ok(home.body.includes('/billing/transfers/new?invoice='+invoice+'&amp;cut=1&amp;previous='+id));
+  assert.deepEqual(reads,[{id:tenant,opted:true}]);
+  const inbox=await one.client.get('/attention?view=transfers&q=banco-n');
+  assert.equal(inbox.status,200);assert.match(inbox.body,/BANCO-Ñ-114/);assert.doesNotMatch(inbox.body,/OTRA-224/);
+  assert.equal(reads.length,2);assert.equal(w.db.get('SELECT count(*) n FROM attention_seen').n,0);
+  const actor={...w.db.get("SELECT * FROM accounts WHERE company_id=? AND kind='OWNER'",one.id),grants:[]};
+  const [notice]=notificationRows(w.db,actor,one.id,{transferUpdates:[declined]});
+  const seen={key:notice.key,fingerprint:notice.fingerprint,from:'home'};
+  assert.equal((await one.client.post('/attention/seen',seen)).location,'/home');
+  const remaining=await one.client.get('/home');
+  assert.doesNotMatch(remaining.body,/BANCO-Ñ-114/);assert.match(remaining.body,/OTRA-224/);
+  assert.match((await one.client.get('/attention?view=transfers&state=seen')).body,/BANCO-Ñ-114/);
+  const confirmed={...declined,state:'CONFIRMED',paymentId:payment,reason:null,changedAt:'2027-02-05T10:00:00Z'};
+  updates.set(tenant,[pending,confirmed]);
+  const receipt=await one.client.get('/home');
+  assert.match(receipt.body,/Transferencia confirmada/);assert.ok(receipt.body.includes('/billing/payments/'+payment));
+  assert.equal((await one.client.post('/attention/seen',seen)).status,409);
+  updates.set(tenant,[{...confirmed,state:'REVERSED',reason:'Depósito devuelto por el banco'}]);
+  const reversal=await one.client.get('/attention?view=transfers&state=new');
+  assert.match(reversal.body,/Pago revertido/);assert.match(reversal.body,/Depósito devuelto/);assert.ok(reversal.body.includes('/billing/payments/'+payment));
+  for(const session of [two.client,colleagueSession]){
+    assert.doesNotMatch((await session.get('/home')).body,/BANCO-Ñ-114/);
+    assert.doesNotMatch((await session.get('/attention')).body,/BANCO-Ñ-114/);
+    assert.equal((await session.post('/attention/seen',seen)).status,409);
+  }
+  native.unavailable(true);
+  const outage=await one.client.get('/attention?view=transfers');
+  assert.match(outage.body,/avisos de pago no están disponibles/);assert.doesNotMatch(outage.body,/BANCO-Ñ-114/);
+  assert.equal((await one.client.post('/attention/seen',seen)).status,503);
 });

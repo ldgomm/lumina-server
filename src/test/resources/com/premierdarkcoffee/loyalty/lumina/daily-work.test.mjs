@@ -53,7 +53,8 @@ test('notice changes require current version, valid filters, CSRF and an authori
 });
 test('account lookup cannot render or update notices after a concurrent suspension',async t=>{
  const native=await fakeLoyalty(t),w=await setup(t,native);review(w,await request(w));const row=notice(w);
- native.beforeRequest(({path})=>{if(path==='/api/staff/account')w.db.run("INSERT INTO business_controls(company_id,state,reason,revision,updated_at) VALUES(?,'SUSPENDED','Pausa de prueba',1,?) ON CONFLICT(company_id) DO UPDATE SET state='SUSPENDED'",w.id,now());});
+ const accountPath='/api/platform/tenants/'+w.db.get('SELECT loyalty_tenant FROM companies WHERE id=?',w.id).loyalty_tenant+'/account';
+ native.beforeRequest(({path})=>{if(path===accountPath)w.db.run("INSERT INTO business_controls(company_id,state,reason,revision,updated_at) VALUES(?,'SUSPENDED','Pausa de prueba',1,?) ON CONFLICT(company_id) DO UPDATE SET state='SUSPENDED'",w.id,now());});
  const response=await w.client.post('/attention/seen',row);assert.equal(response.status,423);assert.equal(w.db.get('SELECT count(*) n FROM attention_seen').n,0);assert.doesNotMatch(response.body,/<h3>Fotografía de temporada/);
  w.db.run("UPDATE business_controls SET state='ACTIVE' WHERE company_id=?",w.id);
  assert.equal((await w.client.get('/attention')).status,423);
@@ -122,7 +123,8 @@ test('calendar identifiers remain stable across downloads and updated visits',as
 
 test('session revoked during account lookup cannot reveal the notice list',async t=>{
  const native=await fakeLoyalty(t),w=await setup(t,native);review(w,await request(w));
- native.beforeRequest(({path})=>{if(path==='/api/staff/account')w.db.run('DELETE FROM sessions WHERE account_id=?',actor(w).id);});
+ const accountPath='/api/platform/tenants/'+w.db.get('SELECT loyalty_tenant FROM companies WHERE id=?',w.id).loyalty_tenant+'/account';
+ native.beforeRequest(({path})=>{if(path===accountPath)w.db.run('DELETE FROM sessions WHERE account_id=?',actor(w).id);});
  const response=await w.client.get('/attention');assert.equal(response.status,403);assert.doesNotMatch(response.body,/<h3>Fotografía de temporada/);
 });
 test('removing approval immediately blocks reopening a previously seen delivery',async t=>{

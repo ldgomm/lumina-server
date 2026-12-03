@@ -93,12 +93,12 @@ fun Route.commercialRoutes(service: LoyaltyService, platformToken: String) {
             get("/wallet-charges/{id}/payments") { call.respond(io {
                 commercial.walletChargePayments(call.parameters["tenant"]!!,call.parameters["id"]!!,call.request.queryParameters["before"])
             }) }
-            get("/account") { call.respond(io { commercial.account(call.parameters["tenant"]!!, offset = call.offset()) }) }
+            get("/account") { call.respond(io { commercial.account(call.parameters["tenant"]!!, offset = call.offset(), includeTransfers = call.request.queryParameters["transferUpdates"]=="1") }) }
             get("/transfers") { call.respond(io { commercial.transfers(call.parameters["tenant"]!!,call.offset(),call.request.queryParameters["focus"]) }) }
             get("/transfers/quote/{invoice}") { call.respond(io { commercial.transferQuote(call.parameters["tenant"]!!,call.parameters["invoice"]!!,call.request.queryParameters["cut"]=="1",call.request.queryParameters["previous"]) }) }
             post("/transfers") {
                 val input=call.body<RecordPayment>()
-                call.respond(io { commercial.reportTransfer(call.parameters["tenant"]!!,input,call.key()) })
+                call.respond(io { commercial.reportTransfer(call.parameters["tenant"]!!,input,call.key(),call.request.queryParameters["previous"]) })
             }
             post("/transfers/{id}/confirm") {
                 val input=call.body<ConfirmTransfer>()
@@ -130,7 +130,7 @@ fun Route.commercialRoutes(service: LoyaltyService, platformToken: String) {
     post("/api/staff/lumina-subscription/offer") { val s=io {service.staff(call.bearer())};val input=call.body<WalletOfferInput>();call.respond(io {service.walletSubscriptionOffer(s,input)}) }
     post("/api/staff/lumina-subscription/accept") { val s=io {service.staff(call.bearer())};val input=call.body<WalletAcceptInput>();call.respond(io {service.acceptWalletSubscription(s,input,call.key())}) }
     post("/api/staff/lumina-subscription/cancel") { val s=io {service.staff(call.bearer())};val input=call.body<WalletCancelInput>();call.respond(io {service.cancelWalletSubscription(s,input,call.key())}) }
-    get("/api/staff/account") { val s = io { service.staff(call.bearer()) }; call.respond(io { commercial.ownerAccount(s, call.offset()) }) }
+    get("/api/staff/account") { val s = io { service.staff(call.bearer()) }; call.respond(io { commercial.ownerAccount(s, call.offset(),call.request.queryParameters["transferUpdates"]=="1") }) }
     get("/api/staff/transfers") {
         val s=io { service.staff(call.bearer()).also { it.owner() } }
         call.respond(io { commercial.transfers(s.tenant,call.offset(),call.request.queryParameters["focus"]) })
@@ -142,7 +142,7 @@ fun Route.commercialRoutes(service: LoyaltyService, platformToken: String) {
     post("/api/staff/transfers") {
         val s=io { service.staff(call.bearer()).also { it.owner() } }
         val input=call.body<RecordPayment>()
-        call.respond(io { commercial.reportTransfer(s.tenant,input,call.key()) })
+        call.respond(io { commercial.reportTransfer(s.tenant,input,call.key(),call.request.queryParameters["previous"]) })
     }
     get("/api/staff/wallet-charges/{id}/payments") { val s=io { service.staff(call.bearer()) }; call.respond(io {
         commercial.walletChargePayments(s.tenant,call.parameters["id"]!!,call.request.queryParameters["before"],s)

@@ -12,7 +12,7 @@ import { teamRoutes } from './team-routes.mjs';
 import { transferRoutes } from './transfer-routes.mjs';
 import { fileDetails, saveFile, commentPiece, trackCorrection, resolveComment } from '../content/deliverables.mjs';
 import { contractSummary } from '../presentation/pages/contract-summary.mjs';
-import { notificationFilters, notificationReturn, notifications, seeNotification, reopenNotification } from '../production/notifications.mjs';
+import { homeTransferNotices, notificationFilters, notificationReturn, notifications, seeNotification, reopenNotification } from '../production/notifications.mjs';
 import { calendarVisit, visitCalendar } from '../production/calendar-file.mjs';
 import { accessShell } from '../presentation/pages/public-shell.mjs';
 import { homepage } from '../presentation/pages/homepage.mjs';
@@ -273,7 +273,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const own=companyFor(db,actor);
         walletRead={account:null,unavailable:false};
         if(own.loyalty_tenant && operationState(db,own.id)==='ACTIVE'){
-          try {walletRead.account=await wallets.statusAccount(actor);}
+          try {walletRead.account=await wallets.statusAccount(actor,{transferUpdates:path==='/home'||path==='/attention'});}
           catch(error){if(!(error instanceof Problem))throw error;walletRead.unavailable=true;}
           const fresh=getSession(db,cookie);
           requireThat(fresh?.kind==='OWNER'&&fresh.company_id===own.id&&fresh.revision===actor.revision,'Tu sesión cambió. Ingresa nuevamente.',403);
@@ -556,7 +556,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           if(!company.loyalty_tenant)account=emptyAccount(company,localDay());
           else if(operationState(db,company.id)!=='ACTIVE')
             account=await wallets.billingStatement(actor,company,offset);
-          else account=await wallets.account(actor,offset);
+          else account=await wallets.account(actor,offset,{transferUpdates:true});
         }
         catch(error){if(!(error instanceof Problem))throw error;ownerWallet=subscriptionStatus(db,company.id,{unavailable:true});return render({title:'Mi cuenta y pagos',body:card('Saldo no disponible','<p>No pudimos consultar los cargos y pagos. Tus registros se conservan.</p>'+localLink('/billing','Reintentar','btn secondary'))+contractSummary(contractsFor(db,company.id),localDay())},503);}
         const contracts=view==='overview'?await pricedContracts(db,wallets,actor,company,contractsFor(db,company.id),account):[];
@@ -895,14 +895,19 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         requireThat(method===(mutation?'POST':'GET'),'Acción no disponible.',405);
         const params=mutation?new URLSearchParams(data):target.searchParams;
         const filters=notificationFilters(params);
-        let account=null,billingUnavailable=false;
-        if(actor.kind==='OWNER'&&company.loyalty_tenant)try{account=await wallets.account(actor);}catch{billingUnavailable=true;}
+        let account=walletRead?.account,billingUnavailable=walletRead?.unavailable||false;
+        if(mutation && actor.kind==='OWNER' && company.loyalty_tenant) {
+          try{account=await wallets.statusAccount(actor,{transferUpdates:true});}
+          catch(error){if(!(error instanceof Problem) || error.status===403)throw error;billingUnavailable=true;}
+        }
         actor=getSession(db,cookie);
         requireThat(actor&&actor.kind!=='AGENCY'&&actor.company_id===company.id,'Tu sesión cambió. Ingresa nuevamente.',403);
         requireOperating(db,company.id);
         if(mutation){
           requireThat(equal(actor.csrf,data._csrf),'Tu sesión cambió. Ingresa nuevamente.',403);
+          if(billingUnavailable && (data.key==='payments:balance' || data.key?.startsWith('transfers:')))throw new Problem('No pudimos consultar tu cuenta. Vuelve a intentar en unos minutos.',503);
           (path==='/attention/seen'?seeNotification:reopenNotification)(db,actor,company.id,data,account);
+          if(data.from==='home' && data.key.startsWith('transfers:'))return redirect(res,'/home');
           const result=notifications(db,actor,company.id,params,account);
           return redirect(res,notificationReturn({...filters,page:result.page}));
         }
@@ -921,6 +926,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           WHERE v.company_id=? AND ${policy.sql} AND v.status='SCHEDULED' AND r.status<>'CANCELLED' AND v.starts_at>=?`,company.id,...policy.params,now()).count;
         return render({title:actor.kind==='AGENCY'?'Información del negocio':'Mi jornada',
           body:homePage({actor,company,url,groups,upcoming,cash,walletEntry:actor.kind==='OWNER'?{...walletHomeEntry(db,company),...(ownerWallet?{counterAvailable:ownerWallet.canOpen,hasStatus:true,statusKey:ownerWallet.key}: {})}:null,overview:actor.kind!=='AGENCY'?businessOverview(db,actor,company.id):null,
+            transfers:homeTransferNotices(db,actor,walletRead?.account),
             videoRequested:videos.reduce((sum,row)=>sum+row.quantity,0),videoDelivered:videos.reduce((sum,row)=>sum+row.delivered,0)})});
       }
       if (path==='/businesses/verify' && method==='POST') {

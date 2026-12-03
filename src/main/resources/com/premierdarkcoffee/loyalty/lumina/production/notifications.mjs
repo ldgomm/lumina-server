@@ -4,10 +4,23 @@ import { requireBusinessActor } from '../access/accounts.mjs';
 import { businessOverview, attentionDestination, attentionRows } from './overview.mjs';
 import { expiryAlerts } from '../memberships/calendar.mjs';
 import { inclusiveEnd } from '../memberships/orders.mjs';
+import { transferUpdates } from '../billing/transfer-updates.mjs';
 import { integer, now, requireThat, text } from '../shared/domain.mjs';
 
-export const notificationKinds={deliveries:'Entregas por revisar',quotes:'Cotizaciones',proposals:'Propuestas',visits:'Grabaciones próximas',payments:'Pagos pendientes'};
+export const notificationKinds={deliveries:'Entregas por revisar',quotes:'Cotizaciones',proposals:'Propuestas',visits:'Grabaciones próximas',payments:'Pagos pendientes',transfers:'Mis transferencias'};
 const fingerprint=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+function withReadState(db,actor,rows) {
+  if(!rows.length)return [];
+  const seen=new Map(db.all('SELECT notification_key,fingerprint FROM attention_seen WHERE account_id=?',actor.id).map(r=>[r.notification_key,r.fingerprint]));
+  return rows.map(row=>({...row,seen:seen.get(row.key)===row.fingerprint}));
+}
+function transferNotices(actor,account) {
+  if(actor.kind!=='OWNER')return [];
+  return transferUpdates(account).map(row=>({...row,fingerprint:fingerprint([row.key,row.state,row.created_at])}));
+}
+export function homeTransferNotices(db,actor,account) {
+  return withReadState(db,actor,transferNotices(actor,account)).filter(row=>!row.seen);
+}
 export function notificationRows(db,actor,companyId,account=null) {
   requireBusinessActor(actor,{id:companyId});
   const result=attentionRows(businessOverview(db,actor,companyId)).map(row=>{
@@ -33,8 +46,10 @@ export function notificationRows(db,actor,companyId,account=null) {
     detail:'Vigente hasta el '+inclusiveEnd(row.ends_before)+'. Por favor, realiza el pago para renovar.',
     created_at:row.ends_before+'T00:00:00-05:00',path:'/plans?view=agreements',fingerprint:fingerprint([row.id,row.ends_before])
   });
-  const seen=new Map(db.all('SELECT notification_key,fingerprint FROM attention_seen WHERE account_id=?',actor.id).map(r=>[r.notification_key,r.fingerprint]));
-  return result.map(row=>({...row,seen:seen.get(row.key)===row.fingerprint})).sort((a,b)=>Number(a.seen)-Number(b.seen)||a.created_at.localeCompare(b.created_at)||a.key.localeCompare(b.key));
+  result.push(...transferNotices(actor,account));
+  const order=row=>row.kind==='transfers'?(row.priority===0?0:row.priority+1):1;
+  return withReadState(db,actor,result).sort((a,b)=>Number(a.seen)-Number(b.seen)||
+    order(a)-order(b)||(a.kind==='transfers'?-1:1)*a.created_at.localeCompare(b.created_at)||a.key.localeCompare(b.key));
 }
 export function notificationFilters(params=new URLSearchParams()) {
   const view=params.get('view')||'all',state=params.get('state')||'all',q=text(params.get('q')||'','búsqueda',0,100);
@@ -53,7 +68,7 @@ export function notificationReturn(filters) {
 export function notifications(db,actor,companyId,params=new URLSearchParams(),account=null) {
   const {view,state,q,page:requested}=notificationFilters(params),all=notificationRows(db,actor,companyId,account);
   const fold=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-  const matching=all.filter(r=>(state==='all'||r.seen===(state==='seen'))&&fold(r.title+' '+(r.detail||'')).includes(fold(q)));
+  const matching=all.filter(r=>(state==='all'||r.seen===(state==='seen'))&&fold([r.title,r.detail,r.reference].filter(Boolean).join(' ')).includes(fold(q)));
   const counts={all:matching.length,...Object.fromEntries(Object.keys(notificationKinds).map(k=>[k,matching.filter(r=>r.kind===k).length]))};
   const filtered=matching.filter(r=>view==='all'||r.kind===view);
   const total=filtered.length,page=Math.min(requested,Math.max(0,Math.ceil(total/20)-1));

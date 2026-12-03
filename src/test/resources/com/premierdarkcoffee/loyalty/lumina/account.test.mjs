@@ -110,3 +110,28 @@ test('los avisos preservan al dueño y su negocio aun con la sesión o el acceso
  onRead=()=>w.db.run('UPDATE accounts SET revision=revision+1 WHERE company_id=?',first.id);
  assert.equal((await first.client.get(url)).status,403);
 });
+
+test('corregir conserva el motivo y los datos después de un error y abre el aviso que lo reemplazó',async t=>{
+  const invoice=randomUUID(),previous=randomUUID(),next=randomUUID();
+  let submitted=false;
+  const native=await fakeLoyalty(t,null,{transfers:({tenant,path,url,method,body})=>{
+    assert.equal(url.searchParams.get('previous'),previous);
+    if(method==='GET'){
+      assert.equal(path,'/quote/'+invoice);
+      return {body:{tenant,invoiceId:invoice,walletCut:false,description:'Video de diciembre',currency:'USD',dueOn:'2027-01-15',
+        today:'2027-01-03',remainingMinor:500,draft:{reference:'TR-ANTERIOR',amountMinor:161,paidOn:'2027-01-02',reason:'Revisa el código <bancario>.',replacementId:submitted?next:null}}};
+    }
+    assert.equal(body.reference,'TR-CORREGIDA');submitted=true;return {body:{tenant,id:next}};
+  }});
+  const w=await portal(t,native.origin,{platformToken:native.platformToken}),{client}=await owner(w,'Pagos del Sur',403);
+  const path='/billing/transfers/new?invoice='+invoice+'&previous='+previous;
+  const form=await client.get(path);assert.equal(form.status,200);assert.match(form.body,/Revisa el código &lt;bancario&gt;/);
+  assert.match(form.body,/value="1.61"/);assert.match(form.body,/value="TR-ANTERIOR"/);assert.match(form.body,/Enviar corrección/);
+  assert.ok(form.body.includes('name="previous" value="'+previous+'"'));
+  const values={invoiceId:invoice,previous,walletCut:'no',requestKey:randomUUID(),amount:'0',reference:'TR-CORREGIDA',paidOn:'2027-01-02'};
+  const invalid=await client.post('/billing/transfers',values);assert.equal(invalid.status,400);
+  assert.match(invalid.body,/Revisa el código &lt;bancario&gt;/);assert.match(invalid.body,/value="TR-CORREGIDA"/);
+  const res=await client.post('/billing/transfers',{...values,amount:'1,61'});assert.equal(res.location,'/billing/transfers?sent='+next+'#transfer-'+next);
+  const replay=await client.get(path);assert.match(replay.body,/Ya enviaste una corrección/);
+  assert.ok(replay.body.includes('/billing/transfers?focus='+next+'#transfer-'+next));assert.doesNotMatch(replay.body,/class="billing-form transfer-form"/);
+});
