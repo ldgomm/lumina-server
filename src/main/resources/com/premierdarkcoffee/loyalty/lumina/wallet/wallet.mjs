@@ -1,3 +1,4 @@
+import { transferCoverage } from '../billing/transfer-updates.mjs';
 import { requireLiveTeamManager } from '../access/team-administration.mjs';
 import { requireOperating } from '../businesses/control.mjs';
 import { isManagementPath, managementRouteAllowed } from './management-policy.mjs';
@@ -301,7 +302,7 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     const result=await readWalletBilling(actor,company,path,{ownerCredential:true,request});
     requireThat(result?.tenant===company.loyalty_tenant,'No pudimos verificar la cuenta de la transferencia.',502);
     const currency=value=>typeof value==='string' && /^[A-Z]{3}$/.test(value);
-    if(operation==='quote')requireThat(result.invoiceId===id && result.walletCut===cut && currency(result.currency) && isBillingDate(result.today) && isBillingDate(result.dueOn) && Number.isSafeInteger(result.remainingMinor) && result.remainingMinor>=0,'Saldo sin confirmar.',502);
+    if(operation==='quote')requireThat(result.invoiceId===id && result.walletCut===cut && currency(result.currency) && isBillingDate(result.today) && isBillingDate(result.dueOn) && Number.isSafeInteger(result.remainingMinor) && result.remainingMinor>=0 && (result.pendingMinor===undefined || transferCoverage(result.remainingMinor,result.pendingMinor)!==null),'Saldo sin confirmar.',502);
     if(operation==='list')requireThat(Array.isArray(result.rows) && result.rows.length<=20 && typeof result.hasMore==='boolean' &&
       result.rows.every(row=>isId(row.id) && (!focus || row.id===focus) && isId(row.invoiceId) && ['PENDING','CONFIRMED','DECLINED','REVERSED'].includes(row.state) &&
       Number.isSafeInteger(row.amountMinor) && row.amountMinor>0 && currency(row.currency) && isBillingDate(row.paidOn) &&

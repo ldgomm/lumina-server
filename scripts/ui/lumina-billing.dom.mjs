@@ -153,7 +153,14 @@ try {
   type(form.elements.reference,'001-CAFÉ'); type(form.elements.amount,'1,25'); assert.equal(form.querySelector('button').disabled,false);
   type(form.elements.amount,'5,01'); assert.equal(form.querySelector('button').disabled,true);
   const hint=report.document.getElementById(form.elements.amount.getAttribute('aria-describedby'));
-  assert.match(hint.textContent,/hasta el saldo/);assert.equal(form.elements.amount.getAttribute('aria-invalid'),'true');
+  assert.match(hint.textContent,/hasta .*5,00/);assert.equal(form.elements.amount.getAttribute('aria-invalid'),'true');
+  const partial=dom(reportForm(owner,{...quote,pendingMinor:200}));
+  run(partial);
+  const remaining=partial.document.querySelector('.transfer-form').elements.amount;
+  assert.equal(remaining.value,'3.00');
+  remaining.value='3,01';remaining.dispatchEvent(new partial.Event('input',{bubbles:true}));
+  assert.equal(remaining.getAttribute('aria-invalid'),'true');
+  assert.match(partial.document.getElementById('amount-help').textContent,/hasta .*3,00/);
   type(form.elements.amount,'0');assert.equal(form.querySelector('button').disabled,true);
   type(form.elements.amount,'5.00'); assert.match(hint.textContent,/abono/);
   assert.equal(form.elements.amount.hasAttribute('aria-invalid'),false);
@@ -172,6 +179,9 @@ try {
   assert.equal(fix.open,true);const why=fix.querySelector('textarea');why.value='Solo  ';why.dispatchEvent(new review.Event('input',{bubbles:true}));assert.equal(fix.querySelector('button').disabled,true);
   why.value='Falta un dígito';why.dispatchEvent(new review.Event('input',{bubbles:true}));assert.equal(fix.querySelector('button').disabled,false);
   const declined={...row,state:'DECLINED',reason:'Revisa <referencia>'};
+  const waiting=dom(transferHistory(owner,'/billing',{rows:[{...declined,chargeOpen:true,waitsForReview:true}],hasMore:false})).document;
+  assert.match(waiting.querySelector('.transfer-item').textContent,/Hay otra transferencia en revisión/);
+  assert.doesNotMatch(waiting.querySelector('.transfer-item').textContent,/Corregir y volver a informar/);
   const ownerNotices=dom(transferHistory(owner,'/billing',{rows:[declined],hasMore:false},{sent:row.id})).document;
   assert.equal(ownerNotices.querySelector('.transfer-workspace [aria-current=page]').textContent,'Transferencias');
   assert.equal(ownerNotices.querySelector('.transfer-reason').textContent,'Motivo Revisa <referencia>');

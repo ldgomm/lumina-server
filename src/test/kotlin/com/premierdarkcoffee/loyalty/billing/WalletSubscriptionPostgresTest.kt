@@ -134,6 +134,10 @@ class WalletSubscriptionPostgresTest {
         assertFailsWith<Problem>{api.reportTransfer(other.tenant,input,id())}
         fun balance()=api.account(f.tenant).getValue("summary").jsonObject.str("balanceMinor")
         assertEquals("1000",balance())
+        assertEquals("500",api.transferQuote(f.tenant,invoice,false).str("pendingMinor"))
+        assertEquals("500",api.account(f.tenant).getValue("summary").jsonObject.str("pendingMinor"))
+        assertEquals("TRANSFER_IN_REVIEW",assertFailsWith<Problem>{api.reportTransfer(f.tenant,input.copy(amountMinor=501,reference="Otro banco"),id())}.code)
+        assertEquals("TRANSFER_REFERENCE_MISMATCH",assertFailsWith<Problem>{api.pay(f.tenant,input.copy(amountMinor=499),id())}.code)
         assertEquals("1",api.walletCollections(listOf(f.tenant)).getValue("rows").jsonArray.single().jsonObject.str("pendingTransfers"))
         val confirm="/api/platform/tenants/"+f.tenant+"/transfers/"+report+"/confirm"
         assertEquals(HttpStatusCode.Unauthorized,client.post(confirm){bearerAuth(f.token)}.status)
@@ -153,6 +157,28 @@ class WalletSubscriptionPostgresTest {
         assertTrue(api.account(other.tenant,includeTransfers=true).getValue("transferUpdates").jsonArray.isEmpty())
         assertEquals(receipts.first(),api.reviewTransfer(f.tenant,report,null).str("paymentId"))
         assertEquals("1000",balance())
+        assertEquals("0",api.transferQuote(f.tenant,invoice,false).str("pendingMinor"))
+        val workers=Executors.newFixedThreadPool(2)
+        val ready=java.util.concurrent.CyclicBarrier(2)
+        val accepted=try {
+            (1..2).map { n -> workers.submit<String?> {
+                ready.await(10,TimeUnit.SECONDS)
+                try { api.reportTransfer(f.tenant,input.copy(reference="BANCO-$n",amountMinor=700),id()).str("id") }
+                catch (e: Problem) { assertEquals("TRANSFER_IN_REVIEW",e.code); null }
+            } }.mapNotNull { it.get(10,TimeUnit.SECONDS) }
+        } finally { workers.shutdownNow() }
+        assertEquals(1,accepted.size)
+        val remainder=api.reportTransfer(f.tenant,input.copy(reference="SALDO",amountMinor=300),id()).str("id")
+        assertEquals("1000",api.transferQuote(f.tenant,invoice,false).str("pendingMinor"))
+        api.reviewTransfer(f.tenant,accepted.single(),"Revisar la referencia bancaria")
+        assertEquals("300",api.transferQuote(f.tenant,invoice,false).str("pendingMinor"))
+        api.reviewTransfer(f.tenant,remainder,null)
+        assertEquals("700",balance())
+        assertEquals("0",api.transferQuote(f.tenant,invoice,false).str("pendingMinor"))
+        api.reportTransfer(f.tenant,input.copy(reference="NUEVO-ABONO",amountMinor=700),id())
+        val waiting=api.transfers(f.tenant,0,accepted.single()).getValue("rows").jsonArray.single().jsonObject
+        assertEquals("true",waiting.str("waitsForReview"))
+        assertTrue(api.account(f.tenant,includeTransfers=true).getValue("transferUpdates").jsonArray.none { it.jsonObject.str("id")==accepted.single() })
     }
     @Test fun `corrections and a manual grouped Wallet payment resolve the matching report once`() {
         val f=fixture();val api=service.commercial
@@ -185,12 +211,24 @@ class WalletSubscriptionPostgresTest {
         val original=api.transfers(f.tenant,20,a).getValue("rows").jsonArray.single().jsonObject
         assertEquals("DECLINED",original.str("state"));assertEquals(b,original.str("replacementId"))
         assertTrue(api.transfers(f.tenant,0,id()).getValue("rows").jsonArray.isEmpty())
+        assertEquals("500",api.transferQuote(f.tenant,first,false).str("pendingMinor"))
+        assertEquals("161",api.transferQuote(f.tenant,second,false).str("pendingMinor"))
+        assertFailsWith<Problem>{api.reportTransfer(f.tenant,input.copy(invoiceId=second,walletCut=false,amountMinor=100,reference="DOS"),id())}
+        val added=bill(300)
+        assertEquals("0",api.transferQuote(f.tenant,added,false).str("pendingMinor"))
+        val cut=api.transferQuote(f.tenant,added,true)
+        assertEquals("961",cut.str("remainingMinor"));assertEquals("661",cut.str("pendingMinor"))
+        assertFailsWith<Problem>{api.reportTransfer(f.tenant,input.copy(invoiceId=added,amountMinor=961,reference="OTRO-CORTE"),id())}
+        val extra=api.reportTransfer(f.tenant,input.copy(invoiceId=added,walletCut=false,amountMinor=50,reference="NUEVA"),id()).str("id")
         val receipt=api.pay(f.tenant,input.copy(invoiceId=second),id()).str("id")
         assertEquals(receipt,api.reviewTransfer(f.tenant,b,null).str("paymentId"))
         assertFailsWith<Problem>{api.reviewTransfer(f.tenant,b,"Solicitar corrección")}
         val account=api.account(f.tenant)
-        assertEquals("0",account.getValue("walletBilling").jsonObject.str("balanceMinor"))
+        assertEquals("300",account.getValue("walletBilling").jsonObject.str("balanceMinor"))
+        assertEquals("50",account.getValue("summary").jsonObject.str("pendingMinor"))
         assertEquals("1",account.str("paymentCount"))
+        api.reviewTransfer(f.tenant,extra,null)
+        assertEquals("250",api.transferQuote(f.tenant,added,false).str("remainingMinor"))
     }
     @Test fun `branch opening quote and closing reconcile monthly and annual through payment and retry`() {
         for((months,unit,prorated) in listOf(Triple(1,500L,161L),Triple(12,5000L,4712L))) {

@@ -9,7 +9,10 @@
       if (field) {
         const match = /^(\d{1,8})(?:[.,](\d{1,2}))?$/.exec(field.value);
         const cents = match ? Number(match[1])*100 + Number((match[2]||'').padEnd(2,'0')) : 0;
-        const error = field.value && (!cents || cents>Number(field.dataset.transferMaximum)) ? 'Escribe un importe mayor que cero y hasta el saldo del cargo.' : '';
+        const limit = field.dataset.transferLimitLabel;
+        let error = '';
+        if (field.value && !cents) error = 'Escribe un importe mayor que cero.';
+        else if (cents>Number(field.dataset.transferMaximum)) error = limit ? 'Puedes informar hasta '+limit+'.' : 'El importe supera el saldo disponible.';
         field.setCustomValidity(error);
         if (help && help.textContent !== (error || hint)) help.textContent = error || hint;
         if (error) field.setAttribute('aria-invalid','true');

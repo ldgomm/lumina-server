@@ -135,3 +135,67 @@ test('corregir conserva el motivo y los datos después de un error y abre el avi
   const replay=await client.get(path);assert.match(replay.body,/Ya enviaste una corrección/);
   assert.ok(replay.body.includes('/billing/transfers?focus='+next+'#transfer-'+next));assert.doesNotMatch(replay.body,/class="billing-form transfer-form"/);
 });
+
+test('un abono en revisión muestra el importe por informar en cuenta, formulario y pendientes', async t => {
+  const invoice=randomUUID(), day='2027-02-04';
+  let pending=400;
+  const native=await fakeLoyalty(t,null,{
+    account:business=>({business,today:day,offset:0,invoices:[{id:invoice,description:'Contenido',dueOn:'2027-02-15',
+      amountMinor:1000,remainingMinor:1000,pendingMinor:pending,paidMinor:0,walletDue:false,status:'OPEN'}],
+      summary:{balanceMinor:1000,pendingMinor:pending,overdueMinor:0,nextDueOn:'2027-02-15',invoiceCount:1},
+      payments:[],paymentCount:0}),
+    transfers:({tenant})=>({body:{tenant,invoiceId:invoice,description:'Contenido',walletCut:false,currency:'USD',
+      dueOn:'2027-02-15',today:day,remainingMinor:1000,pendingMinor:pending}})
+  });
+  const w=await portal(t,native.origin,{platformToken:native.platformToken}), {client}=await owner(w,'Taller del Valle',621);
+  const path='/billing/transfers/new?invoice='+invoice;
+  let page=await client.get('/billing');
+  assert.equal(page.status,200); assert.match(page.body,/Transferencias en revisión<\/dt><dd>[^<]*4,00/);
+  assert.match(page.body,/Por informar<\/dt><dd>[^<]*6,00/); assert.match(page.body,/Informar otro abono/);
+  let form=await client.get(path);
+  assert.equal(form.status,200); assert.match(form.body,/data-transfer-maximum="600"/); assert.match(form.body,/value="6.00"/);
+  let inbox=await client.get('/attention?view=payments');
+  assert.equal(inbox.status,200); assert.match(inbox.body,/Saldo pendiente de informar/);
+  pending=1000;
+  page=await client.get('/billing?view=charges'); assert.equal(page.status,200);
+  assert.doesNotMatch(page.body,/Informar otro abono|Informar transferencia de este cargo|Ya transferí/);
+  assert.match(page.body,/Ver mis transferencias/);
+  form=await client.get(path); assert.match(form.body,/La transferencia está en revisión/); assert.doesNotMatch(form.body,/name="amount"/);
+  inbox=await client.get('/attention?view=payments'); assert.doesNotMatch(inbox.body,/Saldo pendiente de informar|Tienes un saldo pendiente/);
+});
+
+test('un corte con varios cargos permite informar solo los abonos que faltan', async t => {
+  const first=randomUUID(), second=randomUUID(), due='2027-02-15', today='2027-02-04';
+  const native=await fakeLoyalty(t,null,{
+    account:business=>({business,today,offset:0,payments:[],paymentCount:0,
+      summary:{balanceMinor:1000,pendingMinor:500,overdueMinor:0,invoiceCount:2,nextDueOn:due},
+      walletBilling:{balanceMinor:1000,overdueMinor:0,nextCut:{invoiceId:first,dueOn:due,remainingMinor:1000,pendingMinor:500,invoiceCount:2}},
+      invoices:[first,second].map((id,i)=>({id,amountMinor:500,remainingMinor:500,paidMinor:0,pendingMinor:i?0:500,
+        description:i?'Segunda sucursal':'Matriz',walletDue:true,status:'OPEN',dueOn:due}))}),
+    transfers:({tenant})=>({body:{tenant,invoiceId:first,walletCut:true,remainingMinor:1000,pendingMinor:500,currency:'USD',today,dueOn:due,description:'Wallet'}})
+  });
+  const w=await portal(t,native.origin,{platformToken:native.platformToken}), {client}=await owner(w,'Dos sucursales',622);
+  for(const url of ['/billing','/billing?view=charges']) {
+    const page=await client.get(url); assert.equal(page.status,200);
+    assert.ok(page.body.includes('invoice='+second)); assert.ok(!page.body.includes('invoice='+first));
+  }
+  const grouped=await client.get('/billing/transfers/new?invoice='+first+'&cut=1');
+  assert.equal(grouped.status,200); assert.match(grouped.body,/Ya informaste parte de este vencimiento/);
+  assert.match(grouped.body,/href="\/billing\?view=charges#mis-cargos"/); assert.doesNotMatch(grouped.body,/name="amount"/);
+});
+
+test('un formulario abierto antes de otro aviso refresca el saldo ante un conflicto', async t => {
+  const invoice=randomUUID(); let pending=0;
+  const native=await fakeLoyalty(t,null,{transfers:({tenant,method})=>{
+    if(method==='POST'){pending=1000;return {status:409,body:{message:'Ya hay un aviso en revisión.'}};}
+    return {body:{tenant,invoiceId:invoice,walletCut:false,currency:'USD',description:'Contenido',today:'2027-02-05',
+      dueOn:'2027-02-15',remainingMinor:1000,pendingMinor:pending}};
+  }});
+  const w=await portal(t,native.origin,{platformToken:native.platformToken}), {client}=await owner(w,'Galería',623);
+  const path='/billing/transfers/new?invoice='+invoice;
+  assert.match((await client.get(path)).body,/data-transfer-maximum="1000"/);
+  const response=await client.post('/billing/transfers',{invoiceId:invoice,walletCut:'no',reference:'EC-200',requestKey:randomUUID(),amount:'10',paidOn:'2027-02-05'});
+  assert.equal(response.status,409); assert.match(response.body,/La transferencia está en revisión/); assert.doesNotMatch(response.body,/name="amount"/);
+  pending=1001;
+  const inconsistent=await client.get(path); assert.equal(inconsistent.status,502); assert.doesNotMatch(inconsistent.body,/name="amount"/);
+});

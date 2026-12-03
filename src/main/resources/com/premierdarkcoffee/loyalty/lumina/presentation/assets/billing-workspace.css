@@ -177,3 +177,12 @@
 .plan-rates{margin-block:1.1rem}.plan-rates ul{display:flex;flex-wrap:wrap;gap:.4rem 1.5rem;list-style:none;margin:.3rem 0;padding:0}.plan-rates li{font-weight:650}
 
 .closing-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.75rem;margin:1.5rem 0}.closing-totals>div{display:grid;gap:.4rem;padding:1rem;border:1px solid #ccd6e2;border-radius:.75rem}.closing-totals strong{font-size:1.5rem}.follow-up-row details{margin:.75rem 0}.follow-up-row form{max-width:35rem}
+
+.transfer-breakdown {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(min(10rem,100%),1fr));
+  gap: .8rem 1.4rem; margin: .8rem 0 1rem; padding: .85rem 1rem;
+  border-inline-start: 3px solid #457566; border-radius: .45rem; background: #eff5f3;
+}
+.transfer-breakdown dt { color: #405a50; font-size: .85rem; }
+.transfer-breakdown dd { margin: .2rem 0 0; color: #193c31; font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+#mis-cargos { scroll-margin-top: 5rem; }

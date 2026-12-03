@@ -262,15 +262,20 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
         return once(c, tenant, "payment", key, fingerprint) {
             val invoice = c.one("SELECT amount_minor-paid_minor AS remaining,voided_at FROM billing_invoices WHERE tenant_id=? AND id=? FOR UPDATE", tenant, input.invoiceId) { it.getLong(1) to (it.getTimestamp(2) != null) }
                 ?: throw Problem(404, "NOT_FOUND", "Cargo no encontrado.")
-            val allocations=if(input.walletCut) c.rows("""SELECT i.id,i.amount_minor-i.paid_minor FROM billing_invoices i JOIN billing_invoices anchor
-                ON i.tenant_id=anchor.tenant_id AND i.due_on=anchor.due_on WHERE anchor.tenant_id=? AND anchor.id=? AND anchor.wallet_due
-                AND i.wallet_due AND i.voided_at IS NULL AND i.amount_minor>i.paid_minor ORDER BY i.id FOR UPDATE OF i""",tenant,input.invoiceId) {
-                it.getString(1) to it.getLong(2)
+            val allocations = if (input.walletCut) {
+                reportedCutAllocations(c,tenant,normalized,date).ifEmpty {
+                    c.rows("""SELECT i.id,i.amount_minor-i.paid_minor FROM billing_invoices i JOIN billing_invoices anchor
+                        ON i.tenant_id=anchor.tenant_id AND i.due_on=anchor.due_on WHERE anchor.tenant_id=? AND anchor.id=? AND anchor.wallet_due
+                        AND i.wallet_due AND i.voided_at IS NULL AND i.amount_minor>i.paid_minor ORDER BY i.id FOR UPDATE OF i""",tenant,input.invoiceId) {
+                        it.getString(1) to it.getLong(2)
+                    }
+                }
             } else listOf(input.invoiceId to input.amountMinor)
             need(!input.walletCut || allocations.sumOf{it.second}==input.amountMinor && allocations.any{it.first==input.invoiceId},
                 "CUT_CHANGED","El saldo de este corte cambió. Revisa el total antes de registrar el pago.",409)
             need(!invoice.second && (input.walletCut || input.amountMinor <= invoice.first), "PAYMENT_EXCEEDS_BALANCE", "El cargo está anulado o el pago supera su saldo pendiente.", 409)
             need(c.one("SELECT id FROM billing_payments WHERE tenant_id=? AND reference=?", tenant, normalized.reference) { it.getString(1) } == null, "DUPLICATE_PAYMENT", "La referencia de pago ya está registrada; revisa el historial.", 409)
+            verifyTransferReference(c,tenant,normalized,date,allocations)
             val payment = id()
             c.exec("INSERT INTO billing_payments(tenant_id,id,invoice_id,amount_minor,reference,method,paid_on,created_at) VALUES(?,?,?,?,?,?,?,?)", tenant, payment, input.invoiceId, input.amountMinor, normalized.reference, input.method, Date.valueOf(date), stamp())
             for((invoiceId,amount) in allocations){
@@ -389,8 +394,9 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
                 FROM tenants t WHERE t.id IN ($placeholders)
             ), cuts AS (
                 SELECT b.id AS tenant, b.today, i.due_on, min(i.id) AS invoice_id,
-                       count(*) AS invoice_count, sum(i.amount_minor-i.paid_minor) AS remaining
+                       count(*) AS invoice_count, sum(i.amount_minor-i.paid_minor) AS remaining, coalesce(sum(p.covered),0) AS pending
                 FROM businesses b JOIN billing_invoices i ON i.tenant_id=b.id
+                LEFT JOIN billing_invoice_transfer_coverage p ON (p.tenant_id,p.invoice_id)=(i.tenant_id,i.id)
                 WHERE i.wallet_due AND i.voided_at IS NULL AND i.amount_minor>i.paid_minor
                 GROUP BY b.id,b.today,i.due_on
             ), balances AS (
@@ -399,7 +405,7 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
                        row_number() OVER (PARTITION BY tenant ORDER BY due_on) AS cut_rank
                 FROM cuts
             )
-            SELECT b.id,b.currency,b.today,s.invoice_id,s.invoice_count,s.due_on,s.remaining,
+            SELECT b.id,b.currency,b.today,s.invoice_id,s.invoice_count,s.due_on,s.remaining,s.pending,
                    (SELECT count(*) FROM billing_transfer_reports r WHERE r.tenant_id=b.id AND r.state='PENDING') AS transfers,
                    coalesce(s.balance,0) AS balance,coalesce(s.overdue,0) AS overdue
             FROM businesses b LEFT JOIN balances s ON s.tenant=b.id AND s.cut_rank=1
@@ -407,7 +413,7 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
         """, day?.toString(), clock.instant().toString(), *tenants.toTypedArray()) { rs ->
             val cut = rs.getDate("due_on")?.let { due ->
                 obj("invoiceId" to rs.getString("invoice_id"), "invoiceCount" to rs.getLong("invoice_count"),
-                    "dueOn" to due.toString(), "remainingMinor" to rs.getLong("remaining"))
+                    "dueOn" to due.toString(), "remainingMinor" to rs.getLong("remaining"), "pendingMinor" to rs.getLong("pending"))
             }
             obj("tenant" to rs.getString("id"), "today" to rs.getDate("today").toString(), "currency" to rs.getString("currency"), "pendingTransfers" to rs.getLong("transfers"),
                 "walletBilling" to obj("balanceMinor" to rs.getLong("balance"), "overdueMinor" to rs.getLong("overdue"), "nextCut" to cut))
@@ -428,8 +434,14 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
         val nextWallet = nextWalletCharge(c, tenant, p, addition)
         val usesCalendar = p != null && calendarPlan(c, tenant, p.first)
         val business = c.one("SELECT * FROM tenants WHERE id=?", tenant) { obj("id" to tenant, "name" to it.getString("name"), "slug" to it.getString("slug"), "currency" to it.getString("currency"), "timezone" to it.getString("timezone"), "joinedAt" to it.instant("created_at"), "tenureDays" to maxOf(0, ChronoUnit.DAYS.between(it.instant("created_at").atZone(ZoneId.of(it.getString("timezone"))).toLocalDate(), date))) }!!
-        val summary = c.one("SELECT coalesce(sum(amount_minor-paid_minor) FILTER(WHERE voided_at IS NULL),0) AS balance, coalesce(sum(amount_minor-paid_minor) FILTER(WHERE voided_at IS NULL AND due_on<?),0) AS overdue, min(due_on) FILTER(WHERE voided_at IS NULL AND amount_minor>paid_minor) AS next_due,count(*) AS total FROM billing_invoices WHERE tenant_id=?", Date.valueOf(date), tenant) {
-            obj("balanceMinor" to it.getLong("balance"), "overdueMinor" to it.getLong("overdue"), "nextDueOn" to it.getDate("next_due")?.toString(), "invoiceCount" to it.getLong("total"))
+        val summary = c.one("""SELECT coalesce(sum(amount_minor-paid_minor) FILTER (WHERE voided_at IS NULL),0) AS balance,
+            coalesce(sum(amount_minor-paid_minor) FILTER (WHERE voided_at IS NULL AND due_on<?),0) AS overdue,
+            min(due_on) FILTER (WHERE voided_at IS NULL AND amount_minor>paid_minor) AS next_due,
+            count(*) AS total,coalesce(sum(p.covered),0) AS pending
+            FROM billing_invoices i LEFT JOIN billing_invoice_transfer_coverage p ON (p.tenant_id,p.invoice_id)=(i.tenant_id,i.id)
+            WHERE i.tenant_id=?""", Date.valueOf(date), tenant) {
+            obj("balanceMinor" to it.getLong("balance"), "overdueMinor" to it.getLong("overdue"), "nextDueOn" to it.getDate("next_due")?.toString(),
+                "invoiceCount" to it.getLong("total"), "pendingMinor" to it.getLong("pending"))
         }!!
         val notices = c.rows("SELECT n.*,r.read_at FROM business_notices n LEFT JOIN business_notice_reads r ON r.tenant_id=n.tenant_id AND r.notice_id=n.id AND r.staff_id=? WHERE n.tenant_id=? AND (expires_on IS NULL OR expires_on>=?) ORDER BY created_at DESC,id DESC LIMIT 100", staffId, tenant, Date.valueOf(date)) {
             obj("id" to it.getString("id"), "title" to it.getString("title"), "body" to it.getString("body"), "severity" to it.getString("severity"), "read" to (it.getTimestamp("read_at") != null), "createdAt" to it.instant("created_at"))
@@ -442,8 +454,10 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
             "nextWalletChargeOn" to nextWallet, "nextBranchCharge" to addition?.summary(),
             "membership" to p?.let { obj("version" to it.second, "plan" to json.encodeToJsonElement(it.first), "coveredUntil" to coveredUntil(it,date), "nextChargeOn" to (if(usesCalendar) nextWallet else it.third), "nextDueOn" to (if(usesCalendar) nextWallet?.withDayOfMonth(15) else it.third.plusDays(it.first.dueDays.toLong())), "branchMonthlyMinor" to if(it.first.walletAgreement!=null)Math.multiplyExact(it.first.feeMinor,c.one("SELECT count(*) FROM branches WHERE tenant_id=?",tenant){r->r.getLong(1)}!!)else null) },
             "invoices" to c.rows("""SELECT i.*,sum(CASE WHEN wallet_due AND voided_at IS NULL THEN amount_minor-paid_minor ELSE 0 END)
-                OVER(PARTITION BY due_on) AS wallet_cut FROM billing_invoices i WHERE tenant_id=? ORDER BY created_at DESC,id DESC LIMIT 100 OFFSET ?""",tenant,offset){
-                JsonObject(invoice(it,date)+("walletCutMinor" to JsonPrimitive(it.getLong("wallet_cut"))))
+                OVER(PARTITION BY due_on) AS wallet_cut, coalesce(p.covered,0) AS pending
+                FROM billing_invoices i LEFT JOIN billing_invoice_transfer_coverage p ON (p.tenant_id,p.invoice_id)=(i.tenant_id,i.id)
+                WHERE i.tenant_id=? ORDER BY created_at DESC,id DESC LIMIT 100 OFFSET ?""",tenant,offset){
+                JsonObject(invoice(it,date)+mapOf("walletCutMinor" to JsonPrimitive(it.getLong("wallet_cut")), "pendingMinor" to JsonPrimitive(it.getLong("pending"))))
             },
             "payments" to c.rows("SELECT p.*,i.description AS invoice_description,r.reason AS reversal_reason,r.created_at AS reversed_at FROM billing_payments p JOIN billing_invoices i ON i.tenant_id=p.tenant_id AND i.id=p.invoice_id LEFT JOIN billing_reversals r ON r.tenant_id=p.tenant_id AND r.payment_id=p.id WHERE p.tenant_id=? ORDER BY p.created_at DESC,p.id DESC LIMIT 100 OFFSET ?", tenant, offset) {
                 obj("id" to it.getString("id"), "invoiceId" to it.getString("invoice_id"), "invoiceDescription" to it.getString("invoice_description"), "amountMinor" to it.getLong("amount_minor"), "reference" to it.getString("reference"), "method" to it.getString("method"), "paidOn" to it.getDate("paid_on").toString(), "reversed" to (it.getTimestamp("reversed_at") != null), "reversalReason" to it.getString("reversal_reason")) },

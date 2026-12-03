@@ -6,13 +6,13 @@ import { randomUUID } from 'node:crypto';
 import { inclusiveEnd } from '../../memberships/orders.mjs';
 import { periodBranchCount, standardIds, trialDate, nativeConsent, paidFrom, walletLine } from '../../memberships/trial.mjs';
 import { isBillingDate, isId, localDay, requireThat } from '../../shared/domain.mjs';
-import { newTransferUrl } from '../../billing/transfer-updates.mjs';
-import { transferActivityCard } from './transfer-pages.mjs';
+import { newTransferUrl, transferCoverage } from '../../billing/transfer-updates.mjs';
+import { transferActivityCard, transferBreakdown } from './transfer-pages.mjs';
 import { badge, button, card, check, displayAmount, esc, form, hidden, input, localLink, number, select, table, textarea } from './components.mjs';
 
 export const paymentMethods = Object.freeze({ TRANSFER: 'Transferencia', CASH: 'Efectivo', CARD: 'Tarjeta', OTHER: 'Otro' });
 export const invoiceStates = Object.freeze({ OPEN: 'Pendiente', PARTIAL: 'Pago parcial', PAID: 'Pagado', OVERDUE: 'Vencido', VOID: 'Anulado' });
-export const money = value => esc(displayAmount(value));
+export const money = (value,currency) => esc(displayAmount(value,currency));
 const dateFormat=new Intl.DateTimeFormat('es-EC',{dateStyle:'medium',timeZone:'UTC'});
 export { isBillingDate };
 export const billingDate = value => isBillingDate(value) ? dateFormat.format(new Date(value)) : '—';
@@ -129,9 +129,16 @@ function walletPayment(account) {
     return `<section class="card owner-wallet-paid" id="pago-wallet" tabindex="-1"><h2>Pagos de Wallet</h2><p>${message}</p></section>`;
   }
   const recorded = cut?.remainingMinor > 0;
-  const title = recorded || hasOverdue ? 'Pago pendiente de Wallet' : 'Revisa el acceso a Wallet';
+  const coverage=transferCoverage(cut?.remainingMinor,cut?.pendingMinor);
+  let paymentAction='';
+  if (recorded && isId(cut.invoiceId)) {
+    if (coverage?.available===0) paymentAction=localLink('/billing/transfers','Ver mis transferencias','btn secondary');
+    else if (coverage?.pending && cut.invoiceCount>1) paymentAction=localLink('/billing?view=charges#mis-cargos','Elegir el cargo que pagué','btn');
+    else paymentAction=localLink(newTransferUrl(cut.invoiceId,cut.invoiceCount>1),coverage?.pending?'Informar otro abono':'Ya transferí','btn');
+  }
+  const title = coverage?.available===0 && recorded ? 'Pago de Wallet en revisión' : recorded || hasOverdue ? 'Pago pendiente de Wallet' : 'Revisa el acceso a Wallet';
   const multipleOverdue=overdue>0 && (!recorded || overdue!==cut.remainingMinor);
-  const deadline = recorded && cut.dueOn ? `<p>${cut.dueOn < today ? 'Venció el' : cut.dueOn === today ? 'Vence hoy,' : 'Pagar hasta el'} <strong>${esc(billingDate(cut.dueOn))}</strong>.</p>` : '';
+  const deadline = recorded && cut.dueOn ? `<p>${coverage?.available===0 ? 'Fecha de vencimiento del cargo' : cut.dueOn < today ? 'Venció el' : cut.dueOn === today ? 'Vence hoy,' : 'Pagar hasta el'} <strong>${esc(billingDate(cut.dueOn))}</strong>.</p>` : '';
   let suspension = '';
   if (suspended) {
     suspension = suspendedForDebt
@@ -139,14 +146,15 @@ function walletPayment(account) {
       : '<p>El acceso a Wallet está suspendido. Consulta con Lúmina qué registro necesita revisión.</p>';
   }
   return `<section class="card owner-balance${overdue > 0 || suspended ? ' attention' : ''}" id="pago-wallet" tabindex="-1"><h2>${title}</h2>
-    ${multipleOverdue ? `<p class="owner-balance-total"><span>${suspendedForDebt?'Saldo vencido para reactivar Wallet':'Saldo vencido de Wallet'}</span><strong>${money(overdue)}</strong></p>` : ''}
-    ${recorded ? `<p class="${multipleOverdue?'owner-balance-cut':'owner-balance-total'}"><span>${multipleOverdue?'Del vencimiento más antiguo':'Importe para este vencimiento'}</span> <strong>${money(cut.remainingMinor)}</strong></p>` : ''}${deadline}${suspension}
-    <div class="actions">${recorded && isId(cut.invoiceId) ? localLink(newTransferUrl(cut.invoiceId,cut.invoiceCount>1),'Ya transferí','btn') : ''}
+    ${multipleOverdue ? `<p class="owner-balance-total"><span>${suspendedForDebt?'Saldo vencido para reactivar Wallet':'Saldo vencido de Wallet'}</span><strong>${money(overdue,account.business?.currency)}</strong></p>` : ''}
+    ${recorded ? `<p class="${multipleOverdue?'owner-balance-cut':'owner-balance-total'}"><span>${multipleOverdue?'Del vencimiento más antiguo':'Importe para este vencimiento'}</span> <strong>${money(cut.remainingMinor,account.business?.currency)}</strong></p>` : ''}${transferBreakdown(coverage,account.business?.currency)}${deadline}${suspension}
+    <div class="actions">${paymentAction}
     ${localLink('/help?topic=payment', 'Consultar mi pago')}</div></section>`;
 }
 function ownerBalance(account, base, view) {
   const {balanceMinor, overdueMinor, nextDueOn} = account.summary;
   const wallet=walletDues(account);
+  const coverage=transferCoverage(balanceMinor,account.summary.pendingMinor);
   const suspended = view === 'overview' && (wallet.suspendedForDebt || wallet.restricted);
   const walletOverdue = wallet.overdueMinor;
   if (!balanceMinor && !suspended) {
@@ -155,24 +163,28 @@ function ownerBalance(account, base, view) {
   let title = overdueMinor > 0 ? 'Tienes un saldo vencido' : 'Tienes un pago pendiente', detail = '';
   if (suspended) {
     title = wallet.suspendedForDebt ? 'Wallet suspendida por pago pendiente' : 'Revisa el acceso a Wallet';
-    detail = wallet.suspendedForDebt && walletOverdue > 0 ? `<p>Saldo vencido de Wallet: <strong>${money(walletOverdue)}</strong>.</p>` : '<p>El acceso a Wallet está suspendido. Consulta el detalle o contacta a Lúmina.</p>';
+    detail = wallet.suspendedForDebt && walletOverdue > 0 ? `<p>Saldo vencido de Wallet: <strong>${money(walletOverdue,account.business?.currency)}</strong>.</p>` : '<p>El acceso a Wallet está suspendido. Consulta el detalle o contacta a Lúmina.</p>';
   } else if (overdueMinor > 0) {
-    detail = `<p>El importe vencido es <strong>${money(overdueMinor)}</strong>.</p>`;
+    detail = `<p>El importe vencido es <strong>${money(overdueMinor,account.business?.currency)}</strong>.</p>`;
   } else if (nextDueOn) {
     detail = `<p>${nextDueOn === account.today ? 'El primer cargo pendiente vence hoy' : 'El primer cargo pendiente vence el ' + esc(billingDate(nextDueOn))}.</p>`;
   }
   let action = view === 'overview' ? localLink(base + '?view=charges' + (suspended ? '#pago-wallet' : ''), suspended ? 'Revisar Wallet' : 'Ver mis cargos', 'btn') : '';
-  if(view==='overview' && balanceMinor>0 && !account.transferActivity?.pending) {
-    const cut=wallet.cut,open=account.invoices.filter(row=>row.remainingMinor>0 && row.status!=='VOID');
-    const only=open.length===1 && account.summary.invoiceCount<=100 ? open[0] : null;
-    const wholeCut=cut && cut.remainingMinor===balanceMinor ? cut : null;
+  if (coverage?.pending && coverage.available===0) {
+    if (!suspended) title='Tu transferencia está en revisión';
+    action=localLink(base+'/transfers','Ver mis transferencias','btn secondary');
+  } else if(view==='overview' && balanceMinor>0 && (coverage || !account.transferActivity?.pending)) {
+    const cut=wallet.cut, open=account.invoices.filter(row=>row.remainingMinor>0 && row.status!=='VOID' &&
+      transferCoverage(row.remainingMinor,row.pendingMinor)?.available!==0);
+    const only=open.length===1 && !account.offset && account.summary.invoiceCount<=100 ? open[0] : null;
+    const wholeCut=cut && cut.remainingMinor===balanceMinor && !(cut.invoiceCount>1 && cut.pendingMinor>0) ? cut : null;
     const invoiceId=wholeCut?.invoiceId || only?.id;
-    if(isId(invoiceId))action='<div class="actions">'+localLink(newTransferUrl(invoiceId,Boolean(wholeCut && wholeCut.invoiceCount>1)),'Ya transferí','btn')+
+    if(isId(invoiceId))action='<div class="actions">'+localLink(newTransferUrl(invoiceId,Boolean(wholeCut && wholeCut.invoiceCount>1)),coverage?.pending?'Informar otro abono':'Ya transferí','btn')+
       localLink(base+'?view=charges','Ver mis cargos')+'</div>';
-    else if(open.length>1 || isId(cut?.invoiceId))action=localLink(base+'?view=charges','Elegir el cargo que pagué','btn');
+    else if(open.length>1 || isId(cut?.invoiceId) || coverage?.pending)action=localLink(base+'?view=charges#mis-cargos','Elegir el cargo que pagué','btn');
   }
-  if (view === 'charges' && !wallet.cut && !wallet.suspendedForDebt && !wallet.restricted) action = localLink('/help?topic=payment', 'Consultar mi pago', 'btn secondary');
-  return `<section class="card owner-balance${suspended || overdueMinor > 0 ? ' attention' : ''}"><h2>${title}</h2>${balanceMinor > 0 ? `<p class="owner-balance-total"><span>Saldo pendiente del negocio</span><strong>${money(balanceMinor)}</strong></p>` : ''}${detail}${action}</section>`;
+  if (view === 'charges' && !coverage?.pending && !wallet.cut && !wallet.suspendedForDebt && !wallet.restricted) action = localLink('/help?topic=payment', 'Consultar mi pago', 'btn secondary');
+  return `<section class="card owner-balance${suspended || overdueMinor > 0 ? ' attention' : ''}"><h2>${title}</h2>${balanceMinor > 0 ? `<p class="owner-balance-total"><span>Saldo pendiente del negocio</span><strong>${money(balanceMinor,account.business?.currency)}</strong></p>` : ''}${transferBreakdown(coverage,account.business?.currency)}${detail}${action}</section>`;
 }
 function ownerWallet(account, options) {
   const today = account.today, membership = account.membership, plan = membership?.plan;
@@ -223,15 +235,17 @@ function ownerCharges(account, base) {
     Number(outstanding(b)) - Number(outstanding(a)) || (outstanding(a) ? a.dueOn.localeCompare(b.dueOn) : 0));
   const latest=upcomingCut(account.today||localDay());
   const rows = invoices.map(row => {
+    const coverage=transferCoverage(row.remainingMinor,row.pendingMinor);
     const cut=row.walletDue && isBillingDate(row.dueOn) ? row.dueOn.slice(0,7)+'-01' : null;
     const cutLink=cut && cut>=firstWalletCut && cut<=latest ? '<p>'+localLink(walletCutUrl(cut),'Ver el corte de Wallet de este cargo')+'</p>' : '';
     const period = row.periodStart && row.periodEnd ? `<p>Período del ${esc(billingDate(row.periodStart))} al ${esc(billingDate(inclusiveEnd(row.periodEnd)))}.</p>` : '';
-    return `<article class="billing-record owner-invoice"><div class="split"><div><h3>${esc(row.description)}</h3><p>${row.walletDue ? 'Wallet · ' : ''}${row.status === 'OVERDUE' ? 'Venció el ' : outstanding(row) ? 'Pagar hasta el ' : 'Fecha de vencimiento: '}${esc(billingDate(row.dueOn))}</p></div>${invoiceStatus(row)}</div>
-      <p class="owner-invoice-amount">${outstanding(row) ? 'Por pagar' : 'Importe del cargo'} <strong>${money(outstanding(row) ? row.remainingMinor : row.amountMinor)}</strong></p>
-      ${outstanding(row) && isId(row.id) ? localLink(newTransferUrl(row.id),'Informar transferencia de este cargo') : ''}
-      <details class="billing-action"><summary>Ver detalle del cargo</summary>${period}<dl class="billing-amounts"><div><dt>Total</dt><dd>${money(row.amountMinor)}</dd></div><div><dt>Pagado</dt><dd>${money(row.paidMinor)}</dd></div><div><dt>Pendiente</dt><dd>${money(row.remainingMinor)}</dd></div></dl>${row.status === 'VOID' ? `<p>${esc(row.voidReason || 'Cargo anulado')}</p>` : ''}${cutLink}</details></article>`;
+    return `<article class="billing-record owner-invoice"><div class="split"><div><h3>${esc(row.description)}</h3><p>${row.walletDue ? 'Wallet · ' : ''}${row.status === 'OVERDUE' ? 'Venció el ' : coverage?.available===0 ? 'Vencimiento del cargo el ' : outstanding(row) ? 'Pagar hasta el ' : 'Fecha de vencimiento: '}${esc(billingDate(row.dueOn))}</p></div>${invoiceStatus(row)}</div>
+      <p class="owner-invoice-amount">${outstanding(row) ? coverage?.pending?'Saldo del cargo':'Por pagar' : 'Importe del cargo'} <strong>${money(outstanding(row) ? row.remainingMinor : row.amountMinor,row.currency||account.business?.currency)}</strong></p>
+      ${transferBreakdown(coverage,row.currency||account.business?.currency)}
+      ${outstanding(row) && isId(row.id) ? coverage?.available===0 ? localLink('/billing/transfers','Ver mis transferencias') : localLink(newTransferUrl(row.id),coverage?.pending?'Informar otro abono':'Informar transferencia de este cargo') : ''}
+      <details class="billing-action"><summary>Ver detalle del cargo</summary>${period}<dl class="billing-amounts"><div><dt>Total</dt><dd>${money(row.amountMinor,row.currency||account.business?.currency)}</dd></div><div><dt>Pagado</dt><dd>${money(row.paidMinor,row.currency||account.business?.currency)}</dd></div><div><dt>Pendiente</dt><dd>${money(row.remainingMinor,row.currency||account.business?.currency)}</dd></div></dl>${row.status === 'VOID' ? `<p>${esc(row.voidReason || 'Cargo anulado')}</p>` : ''}${cutLink}</details></article>`;
   }).join('');
-  return card('Cargos del negocio', (rows || '<p>Todavía no hay cargos en esta página.</p>') + (account.summary.invoiceCount > 100 || account.offset ? pagination(base, 'charges', account, account.summary.invoiceCount) : ''));
+  return '<div id="mis-cargos" tabindex="-1">'+card('Cargos del negocio', (rows || '<p>Todavía no hay cargos en esta página.</p>') + (account.summary.invoiceCount > 100 || account.offset ? pagination(base, 'charges', account, account.summary.invoiceCount) : ''))+'</div>';
 }
 function ownerPayments(payments, base) {
   return `<div class="billing-recent owner-payments">${payments.map(row =>

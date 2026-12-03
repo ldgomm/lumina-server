@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isId } from '../../shared/domain.mjs';
 import { maximumPaymentMinor } from '../../billing/payment-input.mjs';
-import { newTransferUrl, transferUrl, transferUpdates } from '../../billing/transfer-updates.mjs';
+import { newTransferUrl, transferUrl, transferUpdates, transferCoverage } from '../../billing/transfer-updates.mjs';
 import { button, card, check, displayAmount, esc, form, hidden, input, localLink, textarea } from './components.mjs';
 import { icon } from './icons.mjs';
 import { accountNavigation, billingDate } from './billing-account-pages.mjs';
@@ -47,8 +47,15 @@ export function transferActivityCard(activity,base,account) {
     <p>${pending>1?'':('<strong>'+amount(activity.amountMinor,activity.currency)+'</strong> · ')}${esc(detail)}</p></div>${link}</section>`;
 }
 
+export function transferBreakdown(coverage,currency) {
+  if (!coverage?.pending) return '';
+  return `<dl class="transfer-breakdown"><div><dt>Transferencias en revisión</dt><dd>${amount(coverage.pending,currency)}</dd></div>
+    <div><dt>Por informar</dt><dd>${amount(coverage.available,currency)}</dd></div></dl>`;
+}
+
 export function reportForm(actor,quote,values={},error='') {
-  const grouped=quote.walletCut, cap=Math.min(quote.remainingMinor,maximumPaymentMinor);
+  const coverage=transferCoverage(quote.remainingMinor,quote.pendingMinor);
+  const grouped=quote.walletCut, cap=Math.min(coverage?.available ?? quote.remainingMinor,maximumPaymentMinor);
   const from=localLink('/billing?view=charges','← Volver a mis cargos');
   const history=localLink('/billing/transfers','Mis transferencias');
   const alert=error?'<p class="notice" role="alert">'+esc(error)+'</p>':'';
@@ -57,6 +64,12 @@ export function reportForm(actor,quote,values={},error='') {
   if(!quote.remainingMinor || (grouped && quote.remainingMinor>maximumPaymentMinor))return from+
     `<section class="card"><h2>${quote.remainingMinor?'Elige un cargo individual':'Este cargo ya no tiene saldo pendiente'}</h2>
     ${alert}<div class="actions">${quote.remainingMinor?localLink('/billing?view=charges','Ver mis cargos','btn secondary'):localLink('/billing?view=payments','Ver pagos registrados','btn secondary')}${history}</div></section>`;
+  if(coverage?.pending && (grouped || !coverage.available)) {
+    const title=coverage.available?'Ya informaste parte de este vencimiento':'La transferencia está en revisión';
+    const next=coverage.available?localLink('/billing?view=charges#mis-cargos','Elegir un cargo para otro abono','btn'):'';
+    return from+card(title,alert+transferBreakdown(coverage,quote.currency)+
+      '<p>Lúmina actualizará tu saldo cuando confirme el ingreso.</p><div class="actions">'+next+history+'</div>');
+  }
   const suggested=(cap/100).toFixed(2);
   const correcting=isId(values.previous) && Boolean(quote.draft);
   const reason=correcting?'<aside class="transfer-feedback"><h3>Lo que debes revisar</h3><p>'+esc(quote.draft.reason)+'</p></aside>':'';
@@ -65,7 +78,7 @@ export function reportForm(actor,quote,values={},error='') {
     input('reference','Referencia de la transferencia','text','required maxlength="100" autocomplete="off" aria-describedby="reference-help"',values.reference||'')+
     '<p id="reference-help" class="field-help">Es el número o código que aparece en el comprobante de tu banco.</p>'+
     '<div class="fields two">'+input('amount','Importe transferido ('+quote.currency+')','text',
-      (grouped?'readonly ':'')+'required inputmode="decimal" maxlength="11" aria-describedby="amount-help" pattern="[0-9]{1,8}([.,][0-9]{1,2})?" data-transfer-maximum="'+cap+'"',values.amount??suggested)+
+      (grouped?'readonly ':'')+'required inputmode="decimal" maxlength="11" aria-describedby="amount-help" pattern="[0-9]{1,8}([.,][0-9]{1,2})?" data-transfer-maximum="'+cap+'" data-transfer-limit-label="'+amount(cap,quote.currency)+'"',values.amount??suggested)+
     input('paidOn','Fecha de la transferencia','date','required max="'+esc(quote.today)+'"',values.paidOn??quote.today)+'</div>'+
     '<p id="amount-help" class="field-help" aria-live="polite" data-transfer-amount-help>'+
       (grouped?'El aviso cubre el vencimiento completo.':'Si hiciste un abono, escribe el importe que transferiste.')+'</p>'+
@@ -73,7 +86,7 @@ export function reportForm(actor,quote,values={},error='') {
   return `<div class="transfer-workspace">${from}<section class="card transfer-form-card"><div class="transfer-amount">
     <div><span>${grouped?'Total del vencimiento':'Saldo del cargo'}</span><strong>${amount(quote.remainingMinor,quote.currency)}</strong></div>
     <div><b>${esc(due(quote))}</b>${grouped?'':'<small>Vence el '+esc(billingDate(quote.dueOn))+'</small>'}</div></div>
-    ${reason}${alert}
+    ${transferBreakdown(coverage,quote.currency)}${reason}${alert}
     ${form('/billing/transfers',actor,fields,'billing-form transfer-form')}</section>${history}</div>`;
 }
 
@@ -90,6 +103,8 @@ export function transferHistory(actor,base,result,{offset=0,sent='',focus='',err
     } else if(isId(row.replacementId))actions=localLink(transferUrl(row.replacementId,base),'Ver aviso corregido');
     else if(!agency && row.state==='DECLINED'){
       if(row.chargeOpen===false)actions='<p>Este cargo ya no tiene saldo pendiente.</p>';
+      else if(row.waitsForReview)actions='<p>Hay otra transferencia en revisión para este cargo.</p>'+
+        (isId(row.laterReportId)?localLink(transferUrl(row.laterReportId),'Ver el aviso posterior'):localLink('/billing?view=charges#mis-cargos','Ver mis cargos'));
       else {
         const later=isId(row.laterReportId)?'<p>Hay otro aviso posterior para este cargo. '+localLink(transferUrl(row.laterReportId),'Ver el aviso posterior')+'</p>':'';
         actions=later+localLink(newTransferUrl(row.invoiceId,row.walletCut,row.id),'Corregir y volver a informar');

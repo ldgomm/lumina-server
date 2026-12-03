@@ -4,7 +4,7 @@ import { requireBusinessActor } from '../access/accounts.mjs';
 import { businessOverview, attentionDestination, attentionRows } from './overview.mjs';
 import { expiryAlerts } from '../memberships/calendar.mjs';
 import { inclusiveEnd } from '../memberships/orders.mjs';
-import { transferUpdates } from '../billing/transfer-updates.mjs';
+import { transferCoverage, transferUpdates } from '../billing/transfer-updates.mjs';
 import { integer, now, requireThat, text } from '../shared/domain.mjs';
 
 export const notificationKinds={deliveries:'Entregas por revisar',quotes:'Cotizaciones',proposals:'Propuestas',visits:'Grabaciones próximas',payments:'Pagos pendientes',transfers:'Mis transferencias'};
@@ -38,8 +38,11 @@ export function notificationRows(db,actor,companyId,account=null) {
     AND r.status<>'CANCELLED' AND ${policy.sql} ORDER BY v.starts_at,v.id`,companyId,start,end,...policy.params);
   for(const v of visits)result.push({key:'visits:'+v.id,kind:'visits',title:v.title,detail:v.place,created_at:v.starts_at,
     path:'/requests/'+v.request_id+'#visits',fingerprint:fingerprint([v.revision,v.starts_at,v.place])});
-  if(actor.kind==='OWNER'&&account?.summary?.balanceMinor>0)result.push({key:'payments:balance',kind:'payments',title:'Tienes un saldo pendiente',
-    amount:account.summary.balanceMinor,created_at:account.summary.nextDueOn?account.summary.nextDueOn+'T12:00:00-05:00':start,path:'/billing?view=charges',
+  const balance=account?.summary?.balanceMinor, coverage=transferCoverage(balance,account?.summary?.pendingMinor);
+  const available=coverage?.available ?? balance;
+  if(actor.kind==='OWNER' && available>0)result.push({key:'payments:balance',kind:'payments',
+    title:coverage?.pending?'Saldo pendiente de informar':'Tienes un saldo pendiente',
+    amount:available,created_at:account.summary.nextDueOn?account.summary.nextDueOn+'T12:00:00-05:00':start,path:'/billing?view=charges',
     fingerprint:fingerprint([account.summary,...(account.invoices||[]).map(i=>[i.id,i.status,i.remainingMinor])])});
   if(actor.kind==='OWNER')for(const row of expiryAlerts(db,companyId))result.push({
     key:'payments:renew:'+row.id,kind:'payments',title:row.name+' está por vencer',

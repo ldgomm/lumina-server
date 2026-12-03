@@ -3,6 +3,12 @@ import { isId } from '../shared/domain.mjs';
 export const newTransferUrl=(invoice,cut=false,previous)=>'/billing/transfers/new?'+new URLSearchParams({invoice,...(cut?{cut:'1'}:{}),...(previous?{previous}:{})});
 export const transferUrl=(id,base='/billing')=>base+'/transfers?focus='+id+'#transfer-'+id;
 
+// A notice covers part of the ledger until the agency verifies it. Older ledgers omit pendingMinor.
+export function transferCoverage(total, pending) {
+  if (!Number.isSafeInteger(total) || !Number.isSafeInteger(pending) || pending < 0 || pending > total) return null;
+  return {pending, available: total - pending};
+}
+
 // Keep each update attached to the report or receipt that produced it.
 export function transferUpdates(account) {
   const rows=[];
