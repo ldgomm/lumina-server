@@ -173,3 +173,56 @@ test('el comentario abre el segundo exacto de su versión y conserva el momento 
  assert.equal((await w.client.post(w.path+'/comment',legacy)).status,303);
  assert.equal((await w.admin.post(resolve,{comment_id:prior.id,file:second.id})).status,303);
 });
+
+test('producción encuentra cada corrección y el negocio revisa el momento indicado en la versión corregida',async t=>{
+ const w=await setup(t),video=Buffer.concat([Buffer.from([0,0,0,24]),Buffer.from('ftypisom'),Buffer.alloc(20)]);
+ const addVideo=async asset=>assert.equal((await w.upload({name:'producto.mp4',bytes:video,values:{asset}})).status,303);
+ await addVideo('');const first=files(w)[0];
+ await w.admin.post(selected(w.path+'/edit',w.id),{revision:w.revision(),status:'REVIEW'});
+ const correction={file:first.id,request_key:uuid(),correction:'yes',comment:'Cambiar el precio del cierre.',seconds:'12'};
+ const posted=await w.client.post(w.path+'/comment',correction);
+ const {id}=w.db.get('SELECT id FROM piece_comments WHERE request_key=?',correction.request_key);
+ const jump=path=>{const url=new URL(path,'http://localhost');url.searchParams.set('comment',id);url.searchParams.sort();return url.pathname+url.search+'#comment-'+id;};
+ assert.equal(posted.status,303);assert.equal(posted.location,jump(w.requestPath));
+ assert.equal((await w.client.post(w.path+'/comment',correction)).location,posted.location);
+ const editor=selected(w.requestPath,w.id);
+ const next=html=>html.match(/<section class="delivery-next">([\s\S]*?)<\/section>/)?.[1]||'';
+ const pending=(await w.admin.get(editor)).body;
+ assert.match(next(pending),/corrección pendiente/);assert.ok(next(pending).includes('href="#comment-'+id+'"'));
+ assert.ok(pending.includes('id="comment-'+id+'"'));assert.match(next((await w.client.get(w.requestPath)).body),/Ver seguimiento/);
+ await addVideo(first.asset_id);const fixed=files(w).find(f=>f.version===2);
+ await addVideo(first.asset_id);const latest=files(w).find(f=>f.version===3);
+ const resolve=selected(w.path+'/resolve',w.id),choice={comment_id:id,file:fixed.id,moment:'00:09'};
+ const invalid=await w.admin.post(resolve,{...choice,moment:'0:67'});assert.equal(invalid.status,400);
+ assert.match(invalid.body,/value="0:67"/);assert.ok(invalid.body.includes('value="'+fixed.id+'" selected'));
+ assert.equal(w.db.get('SELECT resolved_file FROM piece_corrections WHERE comment_id=?',id).resolved_file,null);
+ assert.equal((await w.client.post(w.path+'/resolve',choice)).status,403);
+ for(const moment of ['00:09','9']){const result=await w.admin.post(resolve,{...choice,moment});assert.equal(result.status,303);assert.equal(result.location,jump(editor));}
+ assert.equal((await w.admin.post(resolve,{...choice,moment:'11'})).status,409);
+ assert.equal((await w.admin.post(resolve,{...choice,file:latest.id})).status,409);
+ const ownerPage=(await w.client.get(w.requestPath)).body;
+ assert.match(next(ownerPage),/Revisar entrega/);
+ assert.ok(ownerPage.includes(filePath(w,first)+'#t=12'));assert.ok(ownerPage.includes(filePath(w,fixed)+'#t=9'));
+ assert.ok(!ownerPage.includes(filePath(w,latest)+'#t=9'));assert.ok(!ownerPage.includes('name="moment"'));
+ assert.match(ownerPage,/Ver corrección en 00:09/);assert.doesNotMatch(next((await w.admin.get(editor)).body),/corrección pendiente/);
+ const secondKey=uuid();await w.client.post(w.path+'/comment',{...correction,request_key:secondKey,seconds:'0'});
+ const secondComment=w.db.get('SELECT id FROM piece_comments WHERE request_key=?',secondKey).id;
+ const photo=await w.upload({values:{asset:first.asset_id}});assert.equal(photo.status,303);
+ const image=files(w).find(f=>f.version===4);
+ assert.equal((await w.admin.post(resolve,{comment_id:secondComment,file:image.id,moment:'00:00'})).status,400);
+ assert.equal((await w.admin.post(resolve,{comment_id:secondComment,file:latest.id,moment:'0'})).status,303);
+ assert.ok((await w.client.get(w.requestPath)).body.includes(filePath(w,latest)+'#t=0'));
+ w.db.transaction(()=>{
+   const reference=w.db.get('SELECT * FROM piece_comments WHERE id=?',id);
+   for(let i=0;i<101;i++)w.db.run('INSERT INTO piece_comments VALUES(?,?,?,?,?,?,?,?,?)',
+     uuid(),w.id,w.piece.id,null,reference.actor_id,reference.actor_name,'Nota posterior',uuid(),'2050-01-01T00:00:00Z');
+ });
+ assert.ok(!(await w.client.get(w.requestPath)).body.includes('id="comment-'+id+'"'));
+ assert.ok((await w.client.get(posted.location)).body.includes('id="comment-'+id+'"'));
+ const other=await w.client.post('/requests',{type:'CONTENT',channel:'SOCIAL',service:'VIDEO',quantity:'1',title:'Otro video del negocio'});
+ await w.admin.post(selected(other.location+'/state',w.id),{status:'APPROVED'});
+ await w.admin.post(selected(other.location+'/pieces',w.id),{title:'Otro entregable'});
+ assert.ok(!(await w.client.get(other.location+'?comment='+id)).body.includes('id="comment-'+id+'"'));
+ const outsider=await owner(w,'Segundo negocio','otro-video');
+ assert.equal((await outsider.client.get(posted.location)).status,404);
+});

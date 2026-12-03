@@ -1,6 +1,7 @@
 import { canComment } from '../../content/deliverables.mjs';
 import { uuid } from '../../shared/domain.mjs';
 import { button, esc, hidden, input, localLink, select, textarea, timestamp } from './components.mjs';
+import { formState, operationForm } from './request-feedback.mjs';
 
 const momentLabel=seconds=>String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
 
@@ -9,10 +10,11 @@ export function deliveryFiles({actor,request,piece,route,base,editable,feedback}
   const files=piece.files||[],groups=new Map();
   for(const file of files){const group=groups.get(file.asset_id)||[];group.push(file);groups.set(file.asset_id,group);}
   const fileUrl=file=>base('/files/'+file.id);
+  const momentLink=(id,seconds,caption)=>`<a class="video-time-link" href="${esc(fileUrl({id}))}#t=${seconds}" data-jump-file="${esc(id)}" data-seconds="${seconds}">${esc(caption)}</a>`;
   // base() may already include the agency company selector; preserve it on download.
   const download=file=>{const link=new URL(fileUrl(file),'http://localhost');link.searchParams.set('download','1');return localLink(link.pathname+link.search,'Descargar','btn secondary');};
   const allowComment=canComment(actor,request)&&request.status!=='CANCELLED'&&piece.status!=='CANCELLED';
-  const preview=(file,previous=false)=>file.media_type.startsWith('video/')?`<div class="delivery-player"><video controls playsinline preload="${previous?'none':'metadata'}" id="video-${esc(file.id)}" src="${esc(fileUrl(file))}" aria-label="${esc(file.label)} · versión ${file.version}"></video>${allowComment?`<button type="button" class="btn secondary" data-capture-moment="${esc(file.id)}" hidden>Comentar este momento</button>`:''}</div>`:
+  const preview=(file,previous=false)=>file.media_type.startsWith('video/')?`<div class="delivery-player"><video controls playsinline preload="${previous?'none':'metadata'}" id="video-${esc(file.id)}" src="${esc(fileUrl(file))}" aria-label="${esc(file.label)} · versión ${file.version}"></video>${allowComment?`<button type="button" class="btn secondary" data-capture-moment="${esc(file.id)}" hidden>Comentar este momento</button>`:''}<div class="video-review-nav" hidden>${actor.agencyWork&&!actor.readOnlyCompany?'<button type="button" data-use-fix hidden>Usar este momento</button>':''}<a data-return-comment>Volver al comentario</a><span role="status"></span></div></div>`:
     file.media_type.startsWith('image/')?`<img loading="lazy" src="${esc(fileUrl(file))}" alt="${esc(file.label)}">`:'';
   const cards=[...groups.values()].map(versions=>{
     versions.sort((a,b)=>b.version-a.version);const current=versions[0];
@@ -32,13 +34,26 @@ export function deliveryFiles({actor,request,piece,route,base,editable,feedback}
     ${textarea('comment','Comentario','required maxlength="2000" rows="3" placeholder="Escribe una observación sobre esta entrega…"',commentDraft.comment||'')}${request.status==='PRODUCTION'&&piece.status!=='DELIVERED'?`<label class="check"><input type="checkbox" name="correction" value="yes" ${commentDraft.correction==='yes'?'checked':''}> Solicitar una corrección</label>`:''}${button('Comentar')}</form>`:'';
   function correctionState(c) {
     if(!c.correction)return editable?`<form method="post" action="${esc(route('/track'))}">${hidden('_csrf',actor.csrf)+hidden('comment_id',c.id)}${button('Dar seguimiento como corrección','secondary')}</form>`:'';
-    if(c.resolved_file)return '<p><strong>Resuelta</strong> · '+localLink(fileUrl({id:c.resolved_file}),'Ver '+c.resolved_label+' · versión '+c.resolved_version)+' · '+esc(c.resolved_name)+' · '+esc(timestamp(c.resolved_at))+'</p>';
+    if(c.resolved_file){
+      const version=c.resolved_label+' · versión '+c.resolved_version;
+      const link=Number.isSafeInteger(c.resolved_seconds)
+        ? momentLink(c.resolved_file,c.resolved_seconds,'Ver corrección en '+momentLabel(c.resolved_seconds)+' · '+version)
+        : localLink(fileUrl({id:c.resolved_file}),'Ver '+version);
+      return '<p><strong>Resuelta</strong> · '+link+' · '+esc(c.resolved_name)+' · '+esc(timestamp(c.resolved_at))+'</p>';
+    }
     const versions=files.filter(f=>c.file_id?f.asset_id===c.asset_id&&f.version>c.file_version:f.created_at>=c.created_at);
     if(actor.kind!=='AGENCY'||!actor.agencyWork||actor.readOnlyCompany||!['PRODUCTION','DELIVERED'].includes(request.status)||piece.status==='CANCELLED'||!versions.length)return '<p class="badge">Corrección pendiente</p>';
-    return `<form method="post" action="${esc(route('/resolve'))}">${hidden('_csrf',actor.csrf)+hidden('comment_id',c.id)}${select('file','Versión que corrige esta observación',versions.map(f=>[f.id,f.label+' · versión '+f.version]))}${button('Marcar como resuelta','secondary')}</form>`;
+    const state=formState(feedback,'/pieces/'+piece.id+'/resolve',{comment_id:c.id});
+    const time=state.value('moment');
+    const timing=versions.some(f=>f.media_type.startsWith('video/'))?`<details class="correction-timing" ${time?'open':''}><summary>Indicar el momento corregido (opcional)</summary>
+      ${input('moment','Minuto y segundo del video corregido','text','maxlength="16" placeholder="00:09" autocomplete="off"',time)}
+      <button type="button" class="secondary" data-choose-fix hidden>Elegir momento en el video</button><span role="status"></span></details>`:'';
+    return operationForm(actor,route('/resolve'),hidden('comment_id',c.id)+
+      select('file','Versión que corrige esta observación',versions.map(f=>[f.id,f.label+' · versión '+f.version]),state.value('file',versions[0].id))+
+      timing+button('Marcar como resuelta','secondary'),state,base('')+'#comment-'+c.id,'correction-form');
   }
   const pending=comments.filter(c=>c.correction&&!c.resolved_file).length;
   const thread=comments.length||commentForm?`<details class="disclosure delivery-comments"${comments.length||commentDraft.comment?' open':''}><summary>Comentarios${pending?' · '+pending+(pending===1?' corrección pendiente':' correcciones pendientes'):''}${comments.length?' · '+comments.length:''}</summary>
-    ${commentForm}<ol>${comments.map(c=>`<li><div class="split"><strong>${esc(c.actor_name)}</strong><time datetime="${esc(c.created_at)}">${esc(timestamp(c.created_at))}</time></div>${c.file_label?`<small>${esc(c.file_label)} · versión ${c.file_version}</small>`:''}${Number.isSafeInteger(c.seconds)&&c.file_id?`<a class="video-time-link" href="${esc(fileUrl({id:c.file_id}))}#t=${c.seconds}" data-jump-file="${esc(c.file_id)}" data-seconds="${c.seconds}">Ver ${momentLabel(c.seconds)}</a>`:''}<p class="prewrap">${esc(c.body)}</p>${correctionState(c)}</li>`).join('')}</ol>${comments.length===100?'<p class="muted">Se muestran los comentarios recientes y las correcciones pendientes.</p>':''}</details>`:'';
+    ${commentForm}<ol>${comments.map(c=>`<li id="comment-${esc(c.id)}"><div class="split"><strong>${esc(c.actor_name)}</strong><time datetime="${esc(c.created_at)}">${esc(timestamp(c.created_at))}</time></div>${c.file_label?`<small>${esc(c.file_label)} · versión ${c.file_version}</small>`:''}${Number.isSafeInteger(c.seconds)&&c.file_id?momentLink(c.file_id,c.seconds,'Ver '+momentLabel(c.seconds)):''}<p class="prewrap">${esc(c.body)}</p>${correctionState(c)}</li>`).join('')}</ol>${comments.length>=100?'<p class="muted">Se muestran los comentarios recientes y las correcciones pendientes.</p>':''}</details>`:'';
   return `<div data-delivery-review><div class="delivery-assets">${cards}</div>${upload}${thread}</div>`;
 }

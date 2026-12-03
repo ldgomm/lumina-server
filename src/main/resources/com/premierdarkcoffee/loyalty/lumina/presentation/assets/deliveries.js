@@ -79,23 +79,97 @@ for (const panel of document.querySelectorAll('[data-delivery-review]')) {
       });
     }
   }
-  for(const link of panel.querySelectorAll('[data-jump-file]'))link.addEventListener('click',event=>{
-    if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-    const player=document.getElementById('video-'+link.dataset.jumpFile);
-    if(!player||!panel.contains(player))return;
-    event.preventDefault();
+  const videos=[...panel.querySelectorAll('.delivery-player video')];
+  const videoFor=id=>videos.find(video=>video.id==='video-'+id);
+  const clock=seconds=>String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+  let activeNav,choice,cancelMetadata=()=>{};
+  const pauseOthers=player=>{for(const other of videos)if(other!==player&&!other.paused)other.pause();};
+  panel.addEventListener('play',event=>{if(videos.includes(event.target))pauseOthers(event.target);},true);
+
+  function showPlayer(player,comment,whenReady){
+    cancelMetadata();choice=null;
+    if(activeNav)activeNav.hidden=true;
     for(let parent=player.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
-    player.pause();
-    const seconds=Number(link.dataset.seconds);
-    if(player.readyState>=1)player.currentTime=seconds;
+    pauseOthers(player);player.pause();
+    const nav=player.closest('.delivery-player').querySelector('.video-review-nav');
+    activeNav=nav;nav.hidden=false;nav.querySelector('[role=status]').textContent='';
+    const use=nav.querySelector('[data-use-fix]');
+    if(use)use.hidden=true;
+    nav.querySelector('[data-return-comment]').href='#'+comment.id;
+    if(player.readyState>=1)whenReady(nav);
     else{
-      // An older video may have preload=none. The last selected moment wins
-      // even when several comments are opened while its metadata loads.
-      player.onloadedmetadata=()=>{player.onloadedmetadata=null;player.currentTime=seconds;};
+      const ready=()=>{cancelMetadata();whenReady(nav);};
+      const failed=()=>{cancelMetadata();nav.querySelector('[role=status]').textContent='No se pudo cargar esta versión del video.';};
+      cancelMetadata=()=>{
+        player.removeEventListener('loadedmetadata',ready);
+        player.removeEventListener('error',failed);
+        cancelMetadata=()=>{};
+      };
+      player.addEventListener('loadedmetadata',ready);
+      player.addEventListener('error',failed);
       player.preload='metadata';
       if(player.networkState===0||player.networkState===3)player.load();
     }
-    player.focus();
-    player.scrollIntoView({block:'center'});
+    player.focus();player.scrollIntoView({block:'center'});
+  }
+
+  for(const link of panel.querySelectorAll('[data-jump-file]'))link.addEventListener('click',event=>{
+    if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    const player=videoFor(link.dataset.jumpFile);
+    if(!player)return;
+    event.preventDefault();
+    showPlayer(player,link.closest('li'),nav=>{
+      const seconds=Number(link.dataset.seconds);
+      player.currentTime=Number.isFinite(player.duration)?Math.min(seconds,player.duration):seconds;
+      if(seconds>player.duration)nav.querySelector('[role=status]').textContent='Este video dura '+clock(Math.floor(player.duration))+'. Se muestra el final.';
+    });
+  });
+
+  for(const resolution of panel.querySelectorAll('.correction-form')){
+    const field=resolution.elements.moment;
+    if(!field)continue;
+    const timing=field.closest('details'),select=resolution.elements.file,choose=timing.querySelector('[data-choose-fix]');
+    const target=()=>videoFor(select.value);
+    const sync=()=>{field.disabled=!target();timing.hidden=field.disabled;choose.hidden=field.disabled;};
+    const validate=()=>{
+      field.setCustomValidity('');
+      const time=field.value.trim(),player=target();
+      if(!time||!player)return;
+      const parts=/^(\d+)(?::([0-5]\d))?$/.exec(time);
+      if(!parts){field.setCustomValidity('Escribe el momento como 00:09 o en segundos.');return;}
+      const seconds=parts[2]===undefined?Number(parts[1]):Number(parts[1])*60+Number(parts[2]);
+      if(Number.isFinite(player.duration)&&seconds>player.duration)field.setCustomValidity('Esta versión dura '+clock(Math.floor(player.duration))+'. Elige un momento dentro del video.');
+    };
+    sync();validate();
+    field.addEventListener('input',validate);
+    panel.addEventListener('loadedmetadata',event=>{if(event.target===target())validate();},true);
+    select.addEventListener('change',()=>{
+      if(choice===resolution){choice=null;cancelMetadata();activeNav.hidden=true;}
+      field.value='';timing.querySelector('[role=status]').textContent='';sync();validate();
+    });
+    choose.addEventListener('click',()=>{
+      const player=target();
+      if(!player)return;
+      showPlayer(player,resolution.closest('li'),nav=>{nav.querySelector('[data-use-fix]').disabled=false;});
+      choice=resolution;
+      const use=activeNav.querySelector('[data-use-fix]');
+      use.hidden=false;use.disabled=player.readyState<1;
+      activeNav.querySelector('[role=status]').textContent='Busca el fotograma y pulsa «Usar este momento».';
+    });
+  }
+  for(const use of panel.querySelectorAll('[data-use-fix]'))use.addEventListener('click',()=>{
+    const player=use.closest('.delivery-player').querySelector('video');
+    if(!choice||videoFor(choice.elements.file.value)!==player||!Number.isFinite(player.currentTime))return;
+    player.pause();
+    const field=choice.elements.moment;
+    field.value=clock(Math.floor(player.currentTime));
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+    field.closest('details').querySelector('[role=status]').textContent='Momento seleccionado.';
+    choice=null;activeNav.hidden=true;field.focus();field.scrollIntoView({block:'center'});
+  });
+  for(const back of panel.querySelectorAll('[data-return-comment]'))back.addEventListener('click',event=>{
+    if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    back.closest('.delivery-player').querySelector('video').pause();
+    cancelMetadata();choice=null;activeNav.hidden=true;
   });
 }

@@ -101,11 +101,11 @@ for(const form of document.querySelectorAll('form.wallet-trial-pause')){
 
 // Drafts stay in the current page only; never persist customer details in storage.
 const draftForms = new Map();
-const draftSignature = form => JSON.stringify([...new FormData(form)].filter(([name]) =>
-  name !== '_csrf' && !name.startsWith('catalog_')));
+const draftSignature = form => JSON.stringify([...new FormData(form)].filter(([name,value]) =>
+  name !== '_csrf' && !name.startsWith('catalog_') && !(name === 'moment' && value === '')));
 for (const form of document.querySelectorAll('form[method="post"]')) {
   if (form.matches('[data-team-form]') || form.querySelector('input[type="password"]')) continue;
-  if (!form.querySelector('textarea,[data-request-composer],[data-package-quantity]')) continue;
+  if (!form.matches('.correction-form') && !form.querySelector('textarea,[data-request-composer],[data-package-quantity]')) continue;
   const original = draftSignature(form);
   const mark = () => {
     if (draftSignature(form) !== original) draftForms.set(form, original);

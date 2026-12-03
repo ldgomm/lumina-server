@@ -86,6 +86,11 @@ class ProductionTests(unittest.TestCase):
                 self.assertNotIn('video-comment-moments',p.pg_calendar_script())
                 self.assertEqual(db.execute("SELECT checksum FROM lumina_extensions WHERE name='video-comment-moments'").fetchone(),(p.file_digest(p.SQL_ROOT/moments),))
                 self.assertEqual(db.execute('SELECT count(*) FROM video_comment_moments').fetchone(),(0,))
+                resolved='lumina/infrastructure/extensions/correction-moments.sql'
+                self.assertIn(resolved,p.MEMBERSHIP_SQL)
+                self.assertNotIn('correction-moments',p.pg_calendar_script())
+                self.assertEqual(db.execute("SELECT checksum FROM lumina_extensions WHERE name='correction-moments'").fetchone(),(p.file_digest(p.SQL_ROOT/resolved),))
+                db.execute('SELECT resolved_seconds FROM piece_corrections LIMIT 1').fetchall()
 
     def test_config_requires_explicit_private_data_and_origins(self):
         # Model the installed source separately from the fictional production data.

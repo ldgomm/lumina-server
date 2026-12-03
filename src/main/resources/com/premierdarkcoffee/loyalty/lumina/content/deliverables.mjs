@@ -5,15 +5,15 @@ import { checkRevision } from '../shared/revision.mjs';
 import { event, isId, now, requireThat, text, uuid } from '../shared/domain.mjs';
 import { getPiece, getRequest } from '../production/production.mjs';
 
-export function fileDetails(db,company,piece) {
+export function fileDetails(db,company,piece,focusedComment=null) {
   const files=db.all('SELECT * FROM content_files WHERE company_id=? AND piece_id=? ORDER BY created_at DESC,version DESC,id',company,piece);
-  const comments=db.all(`SELECT c.*,m.seconds,f.label AS file_label,f.version AS file_version, f.asset_id, x.comment_id AS correction, x.resolved_file, x.resolved_name, x.resolved_at, fixed.version AS resolved_version, fixed.label AS resolved_label FROM piece_comments c
+  const comments=db.all(`SELECT c.*,m.seconds,f.label AS file_label,f.version AS file_version, f.asset_id, x.comment_id AS correction, x.resolved_file, x.resolved_seconds, x.resolved_name, x.resolved_at, fixed.version AS resolved_version, fixed.label AS resolved_label FROM piece_comments c
     LEFT JOIN piece_corrections x ON x.comment_id=c.id
-    LEFT JOIN content_files fixed ON fixed.id=x.resolved_file
+    LEFT JOIN content_files fixed ON fixed.id=x.resolved_file AND fixed.company_id=c.company_id AND fixed.piece_id=c.piece_id
     LEFT JOIN video_comment_moments m ON m.comment_id=c.id
     LEFT JOIN content_files f ON f.id=c.file_id AND f.company_id=c.company_id AND f.piece_id=c.piece_id
-    WHERE c.company_id=? AND c.piece_id=? AND ((x.comment_id IS NOT NULL AND x.resolved_file IS NULL) OR c.id IN (SELECT id FROM piece_comments WHERE company_id=c.company_id AND piece_id=c.piece_id ORDER BY created_at DESC,id DESC LIMIT 100))
-    ORDER BY (x.comment_id IS NOT NULL AND x.resolved_file IS NULL) DESC,c.created_at DESC,c.id DESC`,company,piece);
+    WHERE c.company_id=? AND c.piece_id=? AND (c.id=? OR (x.comment_id IS NOT NULL AND x.resolved_file IS NULL) OR c.id IN (SELECT id FROM piece_comments WHERE company_id=c.company_id AND piece_id=c.piece_id ORDER BY created_at DESC,id DESC LIMIT 100))
+    ORDER BY (x.comment_id IS NOT NULL AND x.resolved_file IS NULL) DESC,c.created_at DESC,c.id DESC`,company,piece,focusedComment);
   const reviews=db.all(`SELECT revision,decision,note,actor_name,reviewed_at FROM piece_reviews
     WHERE company_id=? AND piece_id=? ORDER BY revision DESC`,company,piece);
   return {files,comments,reviews};
@@ -58,7 +58,7 @@ export function commentPiece(db,actor,company,request,piece,data) {
   requireThat(isId(data.request_key),'Abre de nuevo el formulario de comentarios.');
   return db.transaction(()=>{
     const prior=db.get('SELECT c.*,m.seconds,x.requested AS originally_requested FROM piece_comments c LEFT JOIN piece_corrections x ON x.comment_id=c.id LEFT JOIN video_comment_moments m ON m.comment_id=c.id WHERE c.request_key=?',data.request_key);
-    if(prior){requireThat(prior.company_id===company.id&&prior.piece_id===piece.id&&prior.actor_id===actor.id&&prior.body===body&&prior.file_id===fileId&&prior.seconds===seconds&&Boolean(prior.originally_requested)===(data.correction==='yes'),'Este comentario ya se envió con otros datos.',409);return;}
+    if(prior){requireThat(prior.company_id===company.id&&prior.piece_id===piece.id&&prior.actor_id===actor.id&&prior.body===body&&prior.file_id===fileId&&prior.seconds===seconds&&Boolean(prior.originally_requested)===(data.correction==='yes'),'Este comentario ya se envió con otros datos.',409);return prior.id;}
     const file=fileId&&db.get('SELECT media_type FROM content_files WHERE id=? AND piece_id=? AND company_id=?',fileId,piece.id,company.id);
     requireThat(!fileId||file,'Archivo no encontrado.',404);
     requireThat(seconds===null||file.media_type.startsWith('video/'),'Ese momento debe pertenecer a un video.');
@@ -69,37 +69,54 @@ export function commentPiece(db,actor,company,request,piece,data) {
     if(data.correction==='yes')db.run('INSERT INTO piece_corrections(comment_id) VALUES(?)',id);
     if(seconds!==null)db.run('INSERT INTO video_comment_moments(comment_id,seconds) VALUES(?,?)',id,seconds);
     event(db,actor,company.id,'REQUEST',request.id,'COMENTARIO_ENTREGA',piece.title,request.channel);
+    return id;
   });
 }
 
 export function trackCorrection(db,actor,company,request,piece,data) {
   requireThat(actor.kind==='AGENCY'&&actor.agencyWork&&!actor.readOnlyCompany,'Solo el equipo de producción puede dar seguimiento a una observación.',403);
   requireThat(isId(data.comment_id),'Abre el comentario que deseas seguir.');
-  db.transaction(()=>{
+  return db.transaction(()=>{
     requireOperating(db,company.id);
     const comment=db.get('SELECT id FROM piece_comments WHERE id=? AND company_id=? AND piece_id=?',data.comment_id,company.id,piece.id);
     requireThat(comment,'Comentario no encontrado.',404);
-    if(db.get('SELECT 1 FROM piece_corrections WHERE comment_id=?',comment.id))return;
+    if(db.get('SELECT 1 FROM piece_corrections WHERE comment_id=?',comment.id))return comment.id;
     requireThat(request.status==='PRODUCTION'&&!['DELIVERED','CANCELLED'].includes(piece.status),'La entrega ya salió de producción.',409);
     db.run('INSERT INTO piece_corrections(comment_id,requested) VALUES(?,0)',comment.id);
     event(db,actor,company.id,'REQUEST',request.id,'CORRECCION_SOLICITADA',piece.title,request.channel);
+    return comment.id;
   });
+}
+
+function correctionSeconds(value) {
+  const time=String(value??'').trim();
+  if(!time)return null;
+  const parts=/^(\d+)(?::([0-5]\d))?$/.exec(time);
+  const seconds=parts && (parts[2]===undefined?Number(parts[1]):Number(parts[1])*60+Number(parts[2]));
+  requireThat(Number.isSafeInteger(seconds),'Escribe el momento en minutos y segundos (00:09) o en segundos.');
+  return seconds;
 }
 
 export function resolveComment(db,actor,company,request,piece,data) {
   requireThat(actor.kind==='AGENCY'&&actor.agencyWork&&!actor.readOnlyCompany,'Solo el equipo de producción puede resolver una corrección.',403);
   requireThat(isId(data.comment_id)&&isId(data.file),'Elige la versión corregida.');
-  db.transaction(()=>{
+  return db.transaction(()=>{
     requireOperating(db,company.id);
-    const comment=db.get(`SELECT c.*,x.resolved_file,f.asset_id,f.version FROM piece_comments c
+    const comment=db.get(`SELECT c.*,x.resolved_file,x.resolved_seconds,f.asset_id,f.version FROM piece_comments c
       JOIN piece_corrections x ON x.comment_id=c.id LEFT JOIN content_files f ON f.id=c.file_id
       WHERE c.id=? AND c.company_id=? AND c.piece_id=?`,data.comment_id,company.id,piece.id);
     requireThat(comment,'Corrección no encontrada.',404);
-    if(comment.resolved_file){requireThat(comment.resolved_file===data.file,'Esta corrección ya se vinculó a otra versión.',409);return;}
+    const seconds=correctionSeconds(data.moment);
+    if(comment.resolved_file){
+      requireThat(comment.resolved_file===data.file && comment.resolved_seconds===seconds,'Esta corrección ya se resolvió con otra versión o momento.',409);
+      return comment.id;
+    }
     requireThat(piece.status!=='CANCELLED'&&['PRODUCTION','DELIVERED'].includes(request.status),'Esta entrega ya no admite seguimiento.',409);
     const fixed=db.get('SELECT * FROM content_files WHERE id=? AND company_id=? AND piece_id=?',data.file,company.id,piece.id);
     requireThat(fixed&&(comment.file_id?fixed.asset_id===comment.asset_id&&fixed.version>comment.version:fixed.created_at>=comment.created_at),'Selecciona una versión posterior de esta entrega.');
-    db.run('UPDATE piece_corrections SET resolved_file=?,resolved_by=?,resolved_name=?,resolved_at=? WHERE comment_id=?',fixed.id,actor.id,actor.name,now(),comment.id);
+    requireThat(seconds===null||fixed.media_type.startsWith('video/'),'Solo los videos admiten un momento de corrección.');
+    db.run('UPDATE piece_corrections SET resolved_file=?,resolved_seconds=?,resolved_by=?,resolved_name=?,resolved_at=? WHERE comment_id=?',fixed.id,seconds,actor.id,actor.name,now(),comment.id);
     event(db,actor,company.id,'REQUEST',request.id,'CORRECCION_RESUELTA',fixed.label+' · versión '+fixed.version,request.channel);
+    return comment.id;
   });
 }

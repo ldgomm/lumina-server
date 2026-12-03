@@ -149,9 +149,9 @@ const operations = {
 const pieceOperations = {
   edit:editPiece, review:reviewPiece, evidence:addEvidence, publication:addPublication, measure:addSocialMetric, comment:commentPiece, track:trackCorrection, resolve:resolveComment,
 };
-function getRequestPage(db,actor,company,url,request,feedback=null) {
+function getRequestPage(db,actor,company,url,request,feedback=null,focusedComment=null) {
   const pieces = db.all('SELECT * FROM pieces WHERE company_id=? AND request_id=? ORDER BY created_at,id',company.id,request.id)
-    .map(piece=>({...fileDetails(db,company.id,piece.id),
+    .map(piece=>({...fileDetails(db,company.id,piece.id,focusedComment),
       ...piece,
       promotion:db.get("SELECT produced_on,unit_minor FROM december_video_deliveries WHERE piece_id=?",piece.id),
       evidence:db.all('SELECT * FROM evidence WHERE company_id=? AND piece_id=? ORDER BY created_at,id',company.id,piece.id),
@@ -1023,7 +1023,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if (requestMatch && isId(requestMatch[1])) {
         const [,requestId,rest] = requestMatch;
         const request = getRequest(db,actor,company.id,requestId);
-        if (method==='GET' && !rest) return render(getRequestPage(db,actor,company,url,request));
+        if (method==='GET' && !rest) return render(getRequestPage(db,actor,company,url,request,null,target.searchParams.get('comment')));
         const fileMatch=rest.match(/^\/files\/([^/]+)$/);
         if(method==='GET'&&fileMatch&&isId(fileMatch[1])) {
           const file=db.get('SELECT f.* FROM content_files f JOIN pieces p ON p.id=f.piece_id AND p.company_id=f.company_id WHERE f.id=? AND f.company_id=? AND p.request_id=?',fileMatch[1],company.id,request.id);
@@ -1032,11 +1032,13 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         }
         if (method==='POST') {
           const pieceMatch = rest.match(/^\/pieces\/([^/]+)\/(edit|review|evidence|publication|measure|comment|track|resolve)$/);
+          let commentId;
           try {
             if (Object.hasOwn(operations,rest)) operations[rest](db,actor,company,request,data);
             else if (pieceMatch && isId(pieceMatch[1])) {
               const piece = getPiece(db,company.id,request.id,pieceMatch[1]);
-              pieceOperations[pieceMatch[2]](db,actor,company,request,piece,data);
+              const action=pieceMatch[2], result=pieceOperations[action](db,actor,company,request,piece,data);
+              if(['comment','track','resolve'].includes(action))commentId=result;
             } else throw new Problem('Acción no encontrada.',404);
           } catch(issue) {
             // Access failures keep the generic response; only an authorized form
@@ -1045,6 +1047,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
             const latest=getRequest(db,actor,company.id,request.id);
             return render(getRequestPage(db,actor,company,url,latest,{action:rest,values:data,error:issue.message}),issue.status);
           }
+          if(commentId)return redirect(res,url('/requests/'+request.id,{comment:commentId})+'#comment-'+commentId);
           const anchor=pieceMatch?'#piece-'+pieceMatch[1]:rest.startsWith('/visits')?'#visits':rest==='/quote'||rest==='/accept'?'#quote':rest==='/pieces'?'#deliverables':'#details';
           return redirect(res,url('/requests/'+request.id)+anchor);
         }

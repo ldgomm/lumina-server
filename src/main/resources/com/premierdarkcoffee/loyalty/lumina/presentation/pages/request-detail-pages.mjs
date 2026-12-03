@@ -75,12 +75,16 @@ function reviewRecord(piece,nextReview) {
     ${current&&nextReview?localLink('#piece-'+nextReview.id,'Revisar siguiente entrega','btn secondary'):''}</section>`;
 }
 
+function openCorrections(piece) {
+  return (piece.comments||[]).filter(comment=>comment.correction&&!comment.resolved_file);
+}
 function pieceView({actor,base,request,piece,feedback,nextReview}) {
   const prefix='/pieces/'+piece.id,route=suffix=>base(prefix+suffix),currentUrl=base('')+'#piece-'+piece.id;
   const edit=formState(feedback,prefix+'/edit'),attach=formState(feedback,prefix+'/evidence'),publish=formState(feedback,prefix+'/publication');
   const approve=formState(feedback,prefix+'/review',{status:'APPROVED'}),changes=formState(feedback,prefix+'/review',{status:'PRODUCTION'});
   const active=!['CANCELLED','DELIVERED'].includes(request.status),editable=agency(actor)&&active&&!['CANCELLED','DELIVERED'].includes(piece.status);
   const review=actor.kind!=='AGENCY'&&request.status==='PRODUCTION'&&piece.status==='REVIEW'&&canRequest(actor,request,'APPROVE');
+  const outstanding=review?openCorrections(piece):[];
   const editOptions=piece.status==='APPROVED'?['APPROVED','DELIVERED','CANCELLED']:['PRODUCTION','REVIEW','CANCELLED'];
   const files=piece.evidence.length?`<ul class="delivery-files">${piece.evidence.map(item=>`<li><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${icon('content')}<span><strong>${esc(item.label)}</strong><small>Abrir archivo o enlace ↗</small></span></a></li>`).join('')}</ul>`:
     piece.files?.length?'':`<p class="muted">Los archivos aparecerán aquí.</p>`;
@@ -94,6 +98,7 @@ function pieceView({actor,base,request,piece,feedback,nextReview}) {
     <div class="split"><h3 id="title-${piece.id}">${esc(piece.title)}</h3>${workHold(request)?`<span class="work-last-state">Última etapa: ${esc(label(piece.status))}</span>`:badge(piece.status)}</div>
     ${piece.promotion&&actor.kind!=='COLLABORATOR'?'<p>Promoción de diciembre · '+esc(displayAmount(piece.promotion.unit_minor))+(piece.contract_id?' · Incluido en el cupo de tu plan.':' por este video.')+'</p>':''}${reviewRecord(piece,nextReview)}${piece.recorded_at?`<p class="muted">Grabado: ${esc(timestamp(piece.recorded_at))}</p>`:''}${piece.observations?`<p class="prewrap">${esc(piece.observations)}</p>`:''}${files}${deliveryFiles({actor,request,piece,route,base,editable,feedback})}
     ${review?`<section class="delivery-decision" aria-label="Revisar entregable"><h4>¿Está listo para entregar?</h4>
+      ${outstanding.length?`<p>Esta entrega tiene ${outstanding.length===1?'una corrección pendiente':outstanding.length+' correcciones pendientes'}. ${localLink('#comment-'+outstanding[0].id,'Ver observación')}</p>`:''}
       ${operationForm(actor,route('/review'),hidden('status','APPROVED')+revisionField(approve,piece.revision)+button('Aprobar entrega'),approve,currentUrl,'approve-delivery')}
       ${operationPanel('Pedir cambios',operationForm(actor,route('/review'),hidden('status','PRODUCTION')+revisionField(changes,piece.revision)+
         field(changes,'notes','¿Qué necesitas que cambiemos?','required minlength="5" maxlength="1000" rows="4" placeholder="Ejemplo: cambiar el texto del cierre…"')+button('Enviar cambios'),changes,currentUrl),changes,'changes-'+piece.id)}</section>`:''}
@@ -110,20 +115,29 @@ function nextStep({actor,company,request,pieces,visits,addPiece}) {
   if(request.status==='CANCELLED')return ['Solicitud cancelada','Los archivos y el historial siguen disponibles.','#history','Ver historial'];
   if(request.status==='DELIVERED'&&request.type==='COURTESY')return ['Video de cortesía entregado','Lúmina registró la entrega de tu video.','#deliverables','Consultar entrega'];
   if(request.status==='DELIVERED')return request.type==='VISIT'?['Visita realizada','Consulta la fecha real y las observaciones de la visita.','#visits','Ver visita']:['Trabajo entregado','Tus archivos están listos para consultar.','#deliverables','Ver entregas'];
+  const corrections=pieces.filter(piece=>piece.status!=='CANCELLED').flatMap(openCorrections);
   if(actor.kind==='AGENCY') {
     if(!agency(actor))return ['Consulta del negocio','Consulta los avances y las entregas de esta solicitud.','#deliverables','Ver entregables'];
     if(!company.approved)return ['Verifica el negocio','Confirma el registro antes de iniciar la producción.','#details','Ver solicitud'];
     if(request.status==='QUOTED')return ['Esperando al negocio','La cotización está pendiente de aceptación.','#quote','Ver cotización'];
     if(['NEW','REVIEW'].includes(request.status))return request.type==='COURTESY'?['Video de cortesía','Revisa la idea y aprueba el inicio del trabajo.','#request-state','Revisar estado']:['Solicitud recibida','Revisa la idea y prepara la cotización.','#quote','Preparar cotización'];
+    if(request.status==='PRODUCTION' && corrections.length)return [
+      corrections.length===1?'Hay una corrección pendiente':`Hay ${corrections.length} correcciones pendientes`,
+      'Revisa la observación y elige la versión que la corrige.','#comment-'+corrections[0].id,'Revisar corrección'];
     if(approved)return ['Una entrega ya está aprobada','Puedes registrar su entrega al negocio.','#edit-'+approved.id,'Completar entrega'];
-    if(addPiece)return ['Producción por iniciar','Crea los entregables y adjunta sus archivos.','#create-deliverable','Crear entregable'];
     if(pending.length)return ['Esperando revisión','El negocio tiene entregables pendientes de aprobación.','#piece-'+pending[0].id,'Ver entregable'];
+    if(addPiece)return [pieces.length?'Faltan entregables por preparar':'Producción por iniciar','Crea los entregables y adjunta sus archivos.','#create-deliverable','Crear entregable'];
     return ['Trabajo en curso','Consulta los entregables y registra el siguiente avance.','#deliverables','Ver producción'];
   }
   if(request.status==='QUOTED')return actor.kind==='OWNER'?['Tu cotización está lista','Revisa el precio y lo que incluye antes de aceptar.','#quote','Revisar cotización']:['Trabajo en coordinación','El dueño está revisando la cotización.','#details','Ver solicitud'];
-  if(pending.length&&request.status==='PRODUCTION')return canRequest(actor,request,'APPROVE')?
-    [pending.length===1?'Tienes una entrega por revisar':`Tienes ${pending.length} entregas por revisar`,'Abre los archivos y aprueba la entrega o pide cambios.','#piece-'+pending[0].id,'Revisar entrega']:
-    ['Entregables en revisión','El responsable del negocio puede aprobarlos o pedir cambios.','#deliverables','Ver archivos'];
+  if(request.status==='PRODUCTION'){
+    const ready=pending.filter(piece=>!openCorrections(piece).length);
+    if(ready.length)return canRequest(actor,request,'APPROVE')?
+      [ready.length===1?'Tienes una entrega por revisar':`Tienes ${ready.length} entregas por revisar`,'Abre los archivos y aprueba la entrega o pide cambios.','#piece-'+ready[0].id,'Revisar entrega']:
+      ['Entregables en revisión','El responsable del negocio puede aprobarlos o pedir cambios.','#deliverables','Ver archivos'];
+    if(corrections.length)return [corrections.length===1?'Hay una corrección pendiente':`Hay ${corrections.length} correcciones pendientes`,
+      'Lúmina tiene la observación. Aquí podrás revisar la versión corregida.','#comment-'+corrections[0].id,'Ver seguimiento'];
+  }
   if(visits.some(v=>v.status==='SCHEDULED'))return ['Tu visita está programada','Consulta la fecha, el lugar y las indicaciones.','#visits','Ver visita'];
   return request.status==='PRODUCTION'?['Estamos preparando tu trabajo','Aquí encontrarás los archivos y los próximos avances.','#deliverables','Ver avances']:
     ['Recibimos tu solicitud','Lúmina te contactará para coordinar el trabajo.','#details','Ver solicitud'];
@@ -153,7 +167,7 @@ export function requestDetail({actor,company,url,request,quote,pieces,visits,aud
   const timeline=hold||step===undefined||!work?'':`<ol class="request-timeline" aria-label="Avance de la solicitud">${['Recibida','Coordinación','Producción','Entrega'].map((name,i)=>`<li${i===step?' aria-current="step"':''}><span>${i<step?'✓':i+1}</span>${name}</li>`).join('')}</ol>`;
   const rank=actor.kind==='AGENCY'?{APPROVED:0,PRODUCTION:1,REVIEW:2,DELIVERED:3,CANCELLED:4}:{REVIEW:0,DELIVERED:1,APPROVED:2,PRODUCTION:3,CANCELLED:4};
   const nextReview=!hold&&actor.kind!=='AGENCY'&&request.status==='PRODUCTION'&&canRequest(actor,request,'APPROVE')
-    ? pieces.find(piece=>piece.status==='REVIEW') : null;
+    ? pieces.find(piece=>piece.status==='REVIEW'&&!openCorrections(piece).length) : null;
   const allPieces=[...pieces].sort((a,b)=>rank[a.status]-rank[b.status]).map(piece=>pieceView({...context,piece,nextReview})).join('');
   const deliverables=work?part('deliverables','Entregables',`<p class="detail-count">${hold?'Registro conservado · ':''}${pieces.filter(p=>p.status==='DELIVERED').length} de ${request.quantity} entregados${!hold&&pieces.some(p=>p.status==='REVIEW')?' · '+pieces.filter(p=>p.status==='REVIEW').length+' en revisión':''}</p>${allPieces||message('El trabajo aún no tiene archivos para entregar.')}
     ${addPiece?operationPanel('Crear entregable',operationForm(actor,base('/pieces'),revisionField(create,request.revision)+

@@ -37,8 +37,10 @@ try{
  for(const doc of [d,fd,sd])assert.equal(doc.querySelectorAll('.delivery-card form input[name=channel]').length,0);assert.deepEqual(errors,[]);checks.push('Every shortcut has a destination and reviewing content never asks for a social network');
  const file={asset_id:'reel',label:'Reel para redes',media_type:'video/webm',byte_size:3500,created_at:'2027-01-08T16:00:00Z'};
  const earlier={...file,id:'sample-v1',version:1},latest={...file,id:'sample-v2',version:2};
- const timed={actor_name:'Dueña',body:'Corrige este título.',created_at:file.created_at,file_id:earlier.id,file_label:file.label,file_version:1,seconds:12};
- const media=render(deliveryFiles({actor:{kind:'AGENCY',csrf:'test'},request:{status:'PRODUCTION'},piece:{id:'muestra',files:[earlier,latest],comments:[timed]},base:p=>p,route:p=>p}),path);
+ const photo={...file,id:'sample-cover',version:3,media_type:'image/png'};
+ const timed={id:'change-1',actor_name:'Dueña',body:'Corrige este título.',created_at:file.created_at,file_id:earlier.id,file_label:file.label,file_version:1,asset_id:file.asset_id,seconds:12,correction:'change-1'};
+ const done={...timed,id:'change-2',resolved_file:latest.id,resolved_version:2,resolved_label:latest.label,resolved_seconds:9,resolved_name:'Editora',resolved_at:file.created_at};
+ const media=render('<div data-request-detail>'+deliveryFiles({actor:{kind:'AGENCY',agencyWork:true,csrf:'test'},request:{status:'PRODUCTION'},piece:{id:'muestra',title:'Reel',files:[earlier,latest,photo],comments:[timed,done]},base:p=>p,route:p=>p})+'</div>',path);
  const panel=media.document.querySelector('[data-delivery-review]'),form=panel.querySelector('[data-moment-form]'),older=panel.querySelector('#video-sample-v1'),newer=panel.querySelector('#video-sample-v2');
  for(const player of [older,newer]){player.pause=()=>{};player.load=()=>{};player.scrollIntoView=()=>{};}
  const capture=panel.querySelector('[data-capture-moment="sample-v2"]');
@@ -50,5 +52,35 @@ try{
  older.closest('details').open=false;panel.querySelector('[data-jump-file]').click();assert.equal(older.closest('details').open,true);assert.equal(older.preload,'metadata');
  older.dispatchEvent(new media.Event('loadedmetadata'));assert.equal(older.currentTime,12);assert.equal(newer.currentTime,0);assert.deepEqual(errors,[]);
  checks.push('Timed comments select their exact video version, retain second zero, clear on a file change, and seek after the old video loads');
+ const resolution=panel.querySelector('.correction-form'),moment=resolution.elements.moment,choose=resolution.querySelector('[data-choose-fix]');
+ const source=resolution.elements.file,initialFile=source.value,changeFile=id=>{source.value=id;source.dispatchEvent(new media.Event('change',{bubbles:true}));};
+ const draftWarning=()=>{const leaving=new media.Event('beforeunload',{cancelable:true});media.dispatchEvent(leaving);return leaving.defaultPrevented;};
+ assert.equal(draftWarning(),false);
+ changeFile(photo.id);assert.equal(moment.disabled,true);assert.equal(moment.closest('details').hidden,true);
+ changeFile(latest.id);assert.equal(moment.disabled,false);moment.closest('details').open=true;
+ choose.click();const nav=newer.closest('.delivery-player').querySelector('.video-review-nav'),use=nav.querySelector('[data-use-fix]');
+ assert.equal(nav.hidden,false);assert.equal(use.disabled,true);
+ newer.dispatchEvent(new media.Event('loadedmetadata'));assert.equal(use.disabled,false);
+ newer.currentTime=9.8;moment.scrollIntoView=()=>{};use.click();
+ assert.equal(moment.value,'00:09');assert.equal(media.document.activeElement,moment);assert.equal(nav.hidden,true);
+ assert.equal(draftWarning(),true);
+ changeFile(photo.id);assert.equal(moment.value,'');assert.equal(new media.FormData(resolution).has('moment'),false);
+ changeFile(latest.id);choose.click();newer.dispatchEvent(new media.Event('loadedmetadata'));newer.currentTime=0;use.click();assert.equal(moment.value,'00:00');
+ const correctedLink=panel.querySelector('#comment-change-2 [data-jump-file="sample-v2"]');
+ const original=panel.querySelector('#comment-change-2 [data-jump-file="sample-v1"]');
+ let paused=0;Object.defineProperty(older,'paused',{get:()=>false,configurable:true});older.pause=()=>{paused++;};
+ newer.currentTime=5;correctedLink.click();original.click();newer.dispatchEvent(new media.Event('loadedmetadata'));
+ assert.equal(newer.currentTime,5);assert.ok(paused>0);
+ const manual=time=>{moment.value=time;moment.dispatchEvent(new media.Event('input',{bubbles:true}));};
+ manual('00:15');assert.equal(moment.checkValidity(),true);
+ Object.defineProperty(newer,'duration',{get:()=>6,configurable:true});
+ correctedLink.click();newer.dispatchEvent(new media.Event('loadedmetadata'));
+ assert.equal(newer.currentTime,6);assert.match(nav.querySelector('[role=status]').textContent,/00:06/);
+ assert.equal(moment.checkValidity(),false);assert.match(moment.validationMessage,/00:06/);
+ manual('00:04');assert.equal(moment.checkValidity(),true);manual('xx');assert.equal(moment.checkValidity(),false);
+ const back=nav.querySelector('[data-return-comment]');assert.equal(back.hash,'#comment-change-2');
+ back.click();assert.equal(nav.hidden,true);assert.equal(media.document.activeElement.id,'comment-change-2');
+ changeFile(initialFile);assert.equal(moment.value,'');assert.equal(resolution.checkValidity(),true);assert.equal(draftWarning(),false);
+ assert.deepEqual(errors,[]);checks.push('La editora marca el fotograma de la versión corregida y el negocio vuelve al comentario exacto, también con archivos recortados y cargas lentas');
  console.log(JSON.stringify({status:'LUMINA_DELIVERIES_DOM_PASS',checks},null,2));
 }finally{for(const close of cleanup.reverse())await close();}
