@@ -349,12 +349,55 @@ function purchaseEarningsReceipt(earned, selected) {
     return `<div class="purchase-earning-receipt"><h3>${earned.length ? 'Promociones aplicadas' : 'Compra sin acumulación'}</h3>${earned.length ? `<ul>${rows}</ul>` : `<p>${selected.length ? 'Las promociones elegidas no generaron saldo: revisa sus condiciones. Una promoción canjeada no vuelve a acumular en esa misma compra.' : 'No seleccionaste promociones. No se añadieron puntos, sellos ni cashback.'}</p>`}<p>El comprobante figura una sola vez en el historial y los informes.</p></div>`;
 }
 
+function purchaseMoney(minor, currency) {
+    return (minor / 100).toFixed(2) + ' ' + currency;
+}
+function purchaseItemText(item, currency) {
+    return item.quantity + ' × ' + item.name + ' · ' + purchaseMoney(item.unitMinor, currency) +
+        ' c/u · ' + purchaseMoney(item.quantity * item.unitMinor, currency);
+}
+function purchaseTimestamp(recordedAt, zone) {
+    const time = Date.parse(recordedAt);
+    if (!Number.isFinite(time)) return '';
+    try {
+        return new Intl.DateTimeFormat('es-EC', {dateStyle:'medium', timeStyle:zone?'short':'long', timeZone:zone || 'UTC'}).format(time);
+    } catch {
+        return new Date(time).toISOString().slice(0,16).replace('T',' ') + ' UTC';
+    }
+}
 function purchaseReference(payload, internalId, description = payload.description) {
     const branch = state.data.branches.find(item => item.id === payload.branchId);
     const detail = description ? `<div><dt>Detalle de la venta</dt><dd>${esc(description)}</dd></div>` : '';
     const products = payload.items?.length ? `<div><dt>Productos</dt><dd><ul>${payload.items.map(item =>
-        `<li>${esc(item.quantity)} × ${esc(item.name)}</li>`).join('')}</ul></dd></div>` : '';
+        `<li>${esc(purchaseItemText(item, payload.currency))}</li>`).join('')}</ul></dd></div>` : '';
     return `<dl class="purchase-reference">${detail}${products}<div><dt>Comprobante</dt><dd>${esc(payload.receipt)}</dd></div>${branch ? `<div><dt>Sucursal</dt><dd>${esc(branch.name)}</dd></div>` : ''}</dl>${internalId ? `<details class="purchase-id"><summary>Identificador interno</summary><code>${esc(internalId)}</code></details>` : ''}${internalId && state.data.role==='OWNER' && document.querySelector('meta[name=lumina-wallet-mode]') ? `<p><a target="_top" href="/management/activity?kind=PURCHASE&amp;q=${esc(encodeURIComponent(payload.receipt))}">Ver o corregir esta venta</a></p>` : ''}`;
+}
+
+function showSavedPurchase(form, customerName, payload, result) {
+    const business = state.data.business;
+    const branch = state.data.branches.find(item => item.id === payload.branchId);
+    // The server trims and uppercases the reference when it records the sale.
+    const recorded = {...payload, receipt:payload.receipt.trim().toUpperCase(), description:result.description ?? payload.description};
+    const paid = result.amountMinor ?? payload.amountMinor;
+    const amounts = [];
+    if (result.discountMinor > 0) {
+        amounts.push(['Subtotal', result.grossMinor ?? paid + result.discountMinor], ['Descuento', result.discountMinor]);
+    }
+    amounts.push(['Total pagado', paid]);
+    const when = purchaseTimestamp(result.recordedAt, business.timezone);
+    const copy = ['Recibo de compra · ' + business.name, 'Comprobante: ' + recorded.receipt];
+    if (when) copy.push('Fecha: ' + when);
+    if (branch) copy.push('Sucursal: ' + branch.name);
+    if (recorded.description) copy.push('Detalle: ' + recorded.description);
+    for (const item of payload.items || []) copy.push(purchaseItemText(item, payload.currency));
+    for (const [label, minor] of amounts) copy.push(label + ': ' + purchaseMoney(minor, payload.currency));
+
+    const totals = amounts.map(([label,minor]) => `<div><dt>${label}</dt><dd>${esc(purchaseMoney(minor,payload.currency))}</dd></div>`).join('');
+    const body = `<p>${esc(customerName)}${when ? ' · '+esc(when) : ''}</p><dl class="sale-totals">${totals}</dl>` +
+        purchaseReference(recorded, result.purchaseId) + purchaseEarningsReceipt(result.earned || [], payload.programIds) +
+        (result.redemptionId ? '<p>El premio quedó canjeado en el mismo comprobante. No lo entregues otra vez.</p>' : '');
+    const title = result.replayed ? 'Esta compra ya estaba registrada' : payload.items?.length ? 'Compra guardada' : 'Compra registrada';
+    form.showReceipt(title, body, result, payload.branchId, copy.join('\n'));
 }
 function focusCounterReview(review) {
     const heading = review.querySelector('h3');
@@ -382,7 +425,7 @@ function receiptRewardSummary(reward, currency) {
         ${walletProgressGraphic(model.type, ready ? reward.goal : Number(available), reward.goal, reward.name)}
         <p>${esc(detail)}</p>${ready && reward.requiresPurchase ? '<p>Se aplica a una compra con productos elegibles.</p>' : ''}</section>`;
 }
-function counterReceipt(title, body, reward, openCard) {
+function counterReceipt(title, body, reward, openCard, customerCopy) {
     const found = document.querySelector('#found'); if (!found) return;
     const member = state.member?.member, session = state.token, merchant = state.data;
     state.member = null; counterStep(3);
@@ -390,11 +433,29 @@ function counterReceipt(title, body, reward, openCard) {
     found.innerHTML = `<section class="panel counter-receipt" tabindex="-1"><span class="receipt-check" aria-hidden="true">✓</span><div class="eyebrow">Operación registrada</div><h2>${esc(title)}</h2>${body}${receiptRewardSummary(reward, merchant.business.currency)}
         <div class="receipt-actions"><button type="button" id="nextCustomer">Atender al siguiente cliente</button>
         ${openCard && member?.cardCode ? '<button type="button" class="quiet" id="receiptCard">Ver tarjeta y premios</button>' : ''}</div>
+        ${customerCopy ? '<div class="sale-copy"><button type="button" class="quiet" data-copy-sale>Copiar recibo</button><label hidden>Recibo para copiar<textarea readonly rows="6"></textarea></label><p role="status"></p></div>' : ''}
         <p class="receipt-feedback" role="status"></p></section>`;
     const receipt = found.firstElementChild, card = receipt.querySelector('#receiptCard');
+    const current = () => receipt.isConnected && state.token === session && state.data === merchant;
+    const copy = receipt.querySelector('[data-copy-sale]');
+    copy?.addEventListener('click', async () => {
+        if (copy.disabled) return;
+        const tools = copy.parentElement, feedback = tools.querySelector('[role=status]'), manual = tools.querySelector('label');
+        copy.disabled = true;
+        try {
+            await navigator.clipboard.writeText(customerCopy);
+            if (current()) { manual.hidden = true; feedback.textContent = 'Recibo copiado.'; }
+        } catch {
+            if (current()) {
+                manual.hidden = false;
+                const text = manual.querySelector('textarea');
+                text.value = customerCopy; text.focus(); text.select();
+                feedback.textContent = 'Usa la opción Copiar de tu dispositivo.';
+            }
+        } finally { copy.disabled = false; }
+    });
     card?.addEventListener('click', async () => {
         if (card.disabled) return;
-        const current = () => receipt.isConnected && state.token === session && state.data === merchant;
         const feedback = receipt.querySelector('.receipt-feedback');
         card.disabled = true; feedback.textContent = 'Consultando el saldo actual…';
         try {
@@ -618,12 +679,12 @@ function renderSales() {
             if(!allowedPurchase||!allowedReward){const note=document.createElement('p');note.className='commercial-note';note.textContent=allowedPurchase?'Tu acceso permite registrar compras. Los premios y descuentos requieren otro usuario autorizado.':'Tu acceso permite entregar premios directos. Registrar compras o aplicar un descuento en una compra requiere otro usuario autorizado.';found.querySelector('.counter-modes').before(note);}
         }
         const purchaseForm = found.querySelector('#purchase');
-        purchaseForm.showReceipt = (title, body, result, branchId) =>
+        purchaseForm.showReceipt = (title, body, result, branchId, customerCopy) =>
             counterReceipt(title, body, result.walletReward, fresh => {
                 showCustomer(fresh, lookupForm, undefined, branchId);
                 const heading = found.querySelector('#counterWalletReward') || found.querySelector('.counter-customer-heading h2');
                 heading.tabIndex = -1; heading.focus();
-            });
+            }, customerCopy);
         purchaseForm.refreshCustomer = async (source, restore) => {
             if (!source.isConnected || state.member !== m) return;
             const session = state.token;
@@ -652,7 +713,7 @@ function renderSales() {
                 if (ticket !== purchaseRevision || !f.isConnected) throw new Error('La compra cambió. Revisa el total otra vez.');
                 const r = await saveReviewedPurchase(f, payload);
                 if (!f.isConnected || state.member !== m) return;
-                purchaseForm.showReceipt(r.replayed ? 'Esta compra ya estaba registrada' : 'Compra registrada', `<p>${esc(m.member.name)} · ${(payload.amountMinor / 100).toFixed(2)} ${esc(d.business.currency)}</p>${purchaseReference(payload, r.purchaseId, r.description)}${purchaseEarningsReceipt(r.earned, payload.programIds)}`, r, payload.branchId);
+                showSavedPurchase(purchaseForm, m.member.name, payload, r);
                 notice('Compra registrada una sola vez.');
             });
         });

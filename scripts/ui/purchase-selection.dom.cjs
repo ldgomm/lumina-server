@@ -85,6 +85,21 @@ async function runEnv(detailed=false){
   assert.match(bar,/<progress /);assert.match(bar,/Falta 1 sello/);
   assert.deepEqual(e.all('.counter-receipt .purchase-reference dd').map(n=>n.textContent),[detail,'TICKET-123','Centro']);
   assert.equal(e.q('.purchase-id').open,false);assert.equal(e.q('.purchase-id code').textContent,'receipt');
+  const paymentsBeforeCopy=e.calls.length;
+  e.q('[data-copy-sale]').click();
+  await e.settle(()=>!e.q('.sale-copy label').hidden);
+  const manual=e.q('.sale-copy textarea'),publicCopy=manual.value;
+  assert.equal(e.w.document.activeElement,manual);
+  assert.equal(manual.selectionEnd,publicCopy.length);
+  assert.ok(publicCopy.includes(detail));
+  assert.match(publicCopy,/Comprobante: TICKET-123/);assert.match(publicCopy,/Total pagado: 123\.50 USD/);
+  assert.doesNotMatch(publicCopy,/FAKE-QR|Cliente de prueba|Identificador|\/management|Clave/);
+  let copied;
+  Object.defineProperty(e.w.navigator,'clipboard',{value:{writeText:async value=>{copied=value;}}});
+  e.q('[data-copy-sale]').click();await e.settle(()=>e.q('.sale-copy [role=status]').textContent==='Recibo copiado.');
+  assert.equal(copied,publicCopy);assert.equal(e.q('.sale-copy label').hidden,true);
+  assert.equal(e.calls.length,paymentsBeforeCopy);
+  checks.push('A recovered sale copies the same receipt with a manual fallback and makes no network request');
   const saves=e.calls.filter(c=>c.url==='/api/staff/purchases');assert.equal(saves.length,2);assert.ok(saves[0].key);assert.equal(saves[0].key,saves[1].key);assert.deepEqual(saves[0].payload,saves[1].payload);
   assert.match(e.q('.purchase-earning-receipt').textContent,/Cashback del 5%/);assert.doesNotMatch(e.q('.purchase-earning-receipt').textContent,/Visitas y premio/);
   checks.push('One or several promotions; review invalidation; immutable in-flight request and idempotent retry');
@@ -104,8 +119,26 @@ async function runEnv(detailed=false){
   assert.equal(d.all('[name=program]:checked').length,0);assert.equal(d.q('.purchase-promotions').closest('details'),null);
   assert.deepEqual(d.all('[data-group-choice] option').map(n=>n.value),['cafe','Sin categoría','__custom']);
   d.input('[data-group-choice]','__custom','change');assert.equal(d.q('[data-custom-group]').hidden,false);d.input('[data-group]','Otra prueba');
-  d.input('#description','Pedido de la tarde');d.input('#receipt','PRODUCTS-1');d.input('[data-name]','Café');d.input('[data-group-choice]','cafe','change');d.input('[data-price]','5,75');d.input('[name=program][value=visits]',true,'change');
-  d.q('#addProduct').click();assert.equal(d.all('[name=program]:checked').length,1);d.q('[data-remove="1"]').click();assert.equal(d.all('[name=program]:checked').length,1);
+  d.input('#description','Pedido de la tarde');d.input('#receipt',' products-1 ');d.input('[data-name]','Café');d.input('[data-group-choice]','cafe','change');d.input('[data-price]','5,75');d.input('[name=program][value=visits]',true,'change');
+  const reviewButton=()=>d.q('#productPurchase button:not([type])');
+  d.input('[data-quantity]','2');d.input('[data-price]','5000000,01');
+  assert.equal(reviewButton().disabled,true);assert.match(d.q('#checkoutSubtotal').textContent,/subtotal máximo/);
+  d.submit('#productPurchase');assert.ok(!d.calls.some(c=>c.url.includes('purchases/quote')));
+  d.input('[data-price]','5000000');assert.equal(reviewButton().disabled,false);
+  d.input('[data-price]','5,75');d.input('[data-quantity]','100');
+  for(let i=1;i<=5;i++){
+   d.q('#addProduct').click();const line=d.all('[data-line]')[i];
+   assert.equal(d.w.document.activeElement,line.querySelector('[data-name]'));
+   for(const [field,value] of [['name','Pan'],['price','1'],['quantity',i===5?'1':'100']]){
+    const node=line.querySelector('[data-'+field+']');node.value=value;node.dispatchEvent(new d.w.Event('input',{bubbles:true}));
+   }
+  }
+  assert.equal(reviewButton().disabled,true);assert.match(d.q('#checkoutSubtotal').textContent,/500 unidades\. Hay 501/);
+  d.submit('#productPurchase');assert.ok(!d.calls.some(c=>c.url.includes('purchases/quote')));
+  d.input('[data-quantity]','99');assert.equal(reviewButton().disabled,false);
+  for(let i=5;i>=1;i--)d.q('[data-remove="'+i+'"]').click();
+  assert.equal(d.w.document.activeElement,d.q('[data-name]'));assert.equal(d.all('[name=program]:checked').length,1);
+  d.input('[data-quantity]','2');
   d.input('[name=program][value=points]',true,'change');d.submit('#productPurchase');await d.settle(()=>d.q('#finishPurchase'));
   assert.deepEqual(d.calls.at(-1).payload.programIds,['points','visits']);
   assert.equal(d.calls.at(-1).payload.description,'Pedido de la tarde');
@@ -116,8 +149,10 @@ async function runEnv(detailed=false){
   d.submit('#productPurchase');await d.settle(()=>d.q('#finishPurchase'));
   assert.deepEqual(d.calls.at(-1).payload.programIds,[]);assert.match(d.q('#receiptReview').textContent,/Solo registrar compra/);assert.equal(d.q('#finishPurchase button').textContent,'Guardar compra');
   d.submit('#finishPurchase');await d.settle(()=>d.q('.counter-receipt'));assert.deepEqual(d.calls.at(-1).payload.programIds,[]);
-  assert.equal(d.calls.at(-1).payload.amountMinor,575);assert.equal(d.calls.at(-1).payload.description,'Pedido para Ana');
-  assert.deepEqual(d.all('.counter-receipt .purchase-reference dd').map(n=>n.textContent),['Pedido para Ana','1 × Café','PRODUCTS-1','Norte']);
+  assert.equal(d.calls.at(-1).payload.amountMinor,1150);assert.equal(d.calls.at(-1).payload.description,'Pedido para Ana');
+  assert.deepEqual(d.all('.counter-receipt .purchase-reference dd').map(n=>n.textContent),['Pedido para Ana','2 × Café · 5.75 USD c/u · 11.50 USD','PRODUCTS-1','Norte']);
+  d.q('[data-copy-sale]').click();await d.settle(()=>!d.q('.sale-copy label').hidden);
+  assert.match(d.q('.sale-copy textarea').value,/2 × Café · 5\.75 USD c\/u · 11\.50 USD\nTotal pagado: 11\.50 USD/);
   d.q('#receiptCard').click();await d.settle(()=>d.q('#productPurchase'));
   assert.equal(d.q('#checkoutBranch').value,'b');assert.equal(d.q('#counterBranch').value,'b');
   assert.equal(d.q('#receipt').value,'');assert.equal(d.q('#description').value,'');
@@ -128,6 +163,14 @@ async function runEnv(detailed=false){
   assert.deepEqual(d.calls.at(-1).payload.programIds,['visits']);assert.match(d.q('.purchase-earning-receipt').textContent,/\+1 sello/);assert.doesNotMatch(d.q('.purchase-earning-receipt').textContent,/1 sellos|Cashback del 5%/);
   assert.equal(d.all('.receipt-reward .marked').length,6);assert.match(d.q('.receipt-reward').textContent,/Falta 1 sello/);
   checks.push('Selected visit promotion produces a named single-stamp receipt without other promotions');
+  let totals,copy;
+  const payload={receipt:' ticket-0 ',currency:'USD',description:'Combo',amountMinor:0,items:[{name:'Café',unitMinor:375,quantity:2}],branchId:'a',programIds:[]};
+  const saved={amountMinor:0,grossMinor:750,discountMinor:750,recordedAt:'2027-02-10T00:30:00Z',earned:[],redemptionId:'internal-id'};
+  d.w.showSavedPurchase({showReceipt:(title,body,r,branch,publicText)=>{totals=body;copy=publicText;}},'Cliente',payload,saved);
+  assert.match(copy,/Subtotal: 7\.50 USD\nDescuento: 7\.50 USD\nTotal pagado: 0\.00 USD/);
+  assert.match(copy,/9 feb/i);assert.doesNotMatch(copy,/internal-id|Cliente/);
+  assert.match(totals,/Total pagado<\/dt><dd>0\.00 USD/);
+  checks.push('Itemized receipt preserves unit prices, line totals, local date, normalized folio and zero net after a full discount');
   assert.deepEqual(d.errors,[]);
  }finally{d.dom.window.close();}
  const result={status:'PURCHASE_SELECTION_DOM_PASS',checks,browserRendering:'PENDING',serverAndDatabase:'NOT_RUN_IN_THIS_DOM_TEST'};if(process.env.LOYALTY_UI_EVIDENCE){fs.mkdirSync(process.env.LOYALTY_UI_EVIDENCE,{recursive:true});fs.writeFileSync(path.join(process.env.LOYALTY_UI_EVIDENCE,'purchase-selection.json'),JSON.stringify(result,null,2));}console.log(JSON.stringify(result,null,2));

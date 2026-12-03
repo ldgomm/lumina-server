@@ -18,9 +18,10 @@ const dateFields = [
 export function walletStatusView(status) {
   const k=status.key;
   const isTrial=k.startsWith('TRIAL_')||!!status.trial?.used;
+  const lastDayLabel=isTrial?'Último día gratis':['PAYMENT_DUE','OVERDUE','SUSPENDED_DEBT','ACCESS_PAUSED'].includes(k)?'Último día contratado':'Último día de acceso';
   const deadline=(k==='TRIAL_ACTIVE' || k==='TRIAL_PAUSED') && trialDeadline(status.today,status.trial);
   const facts=dateFields.filter(([key])=>status[key]).map(([key,label])=>({
-    label:key==='lastDay'&&isTrial?'Último día gratis':key==='scheduledOn'&&status.scheduledName?'Inicio de '+status.scheduledName:
+    label:key==='lastDay'?lastDayLabel:key==='scheduledOn'&&status.scheduledName?'Inicio de '+status.scheduledName:
       key==='dueOn' && ['OVERDUE','SUSPENDED_DEBT'].includes(k) && status.dueOn<status.today?'Vencimiento pendiente más antiguo':label,
     value:trialDate(status[key]),day:status[key],
   }));

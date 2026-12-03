@@ -9,7 +9,7 @@ export function walletDates(status) {
     events.push({key,day,title});
   }
   if(status.trial?.used)add('trial',status.trial.lastDay,'Último día gratis de Wallet');
-  else if(status.key==='ENDING')add('end',status.lastDay,'Último día del plan de Wallet');
+  else add('end',status.lastDay,'Último día del plan de Wallet');
   add('start',status.scheduledOn,'Inicio del plan confirmado');
   add('renew',status.renewsOn,'Renovación de Wallet');
   add('cut',status.chargeOn,'Corte previsto de Wallet');

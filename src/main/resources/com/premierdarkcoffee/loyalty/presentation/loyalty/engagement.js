@@ -178,6 +178,14 @@
         };
         let common = draft?.common || {branchId: previousBranch || state.data.branches[0]?.id || '', receipt: previousReceipt || '', description: old.elements.description?.value || '', reward: '', programs: selectedPurchasePrograms(old)};
         const readRows = f => [...f.querySelectorAll('[data-line]')].map(line => ({name: line.querySelector('[data-name]').value.trim(), group: line.querySelector('[data-group]').value.trim(), quantity: Number(line.querySelector('[data-quantity]').value), unitMinor: line.querySelector('[data-price]').value ? purchaseMinor(line.querySelector('[data-price]').value) : 0}));
+        const gross = items => {
+            const units = items.reduce((n, item) => n + item.quantity, 0);
+            if (units > 500) throw new Error('El comprobante admite hasta 500 unidades. Hay ' + units + '.');
+            const total = items.reduce((n, item) => n + item.quantity * item.unitMinor, 0);
+            if (!Number.isSafeInteger(total) || total < 0 || total > 1000000000)
+                throw new Error('El subtotal máximo por comprobante es ' + money(1000000000) + '.');
+            return total;
+        };
         const keep = f => { rows = [...f.querySelectorAll('[data-line]')].map(line => ({name: line.querySelector('[data-name]').value, group: line.querySelector('[data-group]').value, quantity: line.querySelector('[data-quantity]').value, priceInput: line.querySelector('[data-price]').value})); common = {branchId: f.elements.branchId.value, receipt: f.elements.receipt.value, description: f.elements.description.value, reward: f.elements.reward.value, programs: [...f.querySelectorAll('[name=program]:checked')].map(x => x.value)}; };
         async function withUpdatedDiscount(request, node, allowEdit = false) {
             try { return await request; }
@@ -192,8 +200,8 @@
                 throw issue;
             }
         }
-        const draw = () => {
-            panel.innerHTML = `<form id="productPurchase" data-require-valid><label for="checkoutBranch">Sucursal</label><select id="checkoutBranch" name="branchId" required>${options(state.data.branches, common.branchId)}</select>${purchaseDescriptionField(common.description)}${field('receipt', 'N.º de comprobante', 'text', common.receipt, 'required maxlength="100"')}${previousAmount ? '<p class="small">El monto escrito pasó al primer producto. Puedes ajustar su precio antes de confirmar.</p>' : ''}<datalist id="productGroups">${categories.map(g => `<option value="${esc(g)}">`).join('')}</datalist>${rows.map((r, i) => `<fieldset data-line><legend>Producto ${i + 1}</legend><label>Producto o servicio<input data-name required maxlength="100" value="${esc(r.name)}"></label>${groupControl(r,i)}<div class="row"><label>Cantidad<input data-quantity type="number" min="1" max="100" required value="${r.quantity}"></label>${purchaseAmountField('linePrice' + i, 'Precio por unidad', r.priceInput ?? (r.unitMinor ? r.unitMinor / 100 : ''), 'data-price')}</div>${rows.length > 1 ? `<button type="button" class="quiet" data-remove="${i}">Quitar producto</button>` : ''}</fieldset>`).join('')}<button type="button" class="quiet" id="addProduct" ${rows.length >= 30 ? 'disabled' : ''}>Añadir producto</button>${purchasePromotionSelection(common.programs)}${select('reward', 'Premio para aplicar en esta compra', [['', 'Sin canje'], ...rewards.map(r => [r.id, r.name])], common.reward)}<p id="purchaseRewardDetails" class="counter-selected-benefit" hidden></p><div id="purchaseConsent"><label class="check"><input name="verified" type="checkbox">Verifiqué al titular.</label><label class="check"><input name="confirmed" type="checkbox">El cliente pidió este premio y acepta usar el saldo de esta promoción.</label></div><div class="checkout-subtotal"><span>Subtotal</span><strong id="checkoutSubtotal"></strong><small>El descuento se calcula al revisar la compra.</small></div><button>Revisar total y descuento</button></form><div id="receiptReview"></div>`;
+        const draw = focusIndex => {
+            panel.innerHTML = `<form id="productPurchase" data-require-valid><label for="checkoutBranch">Sucursal</label><select id="checkoutBranch" name="branchId" required>${options(state.data.branches, common.branchId)}</select>${purchaseDescriptionField(common.description)}${field('receipt', 'N.º de comprobante', 'text', common.receipt, 'required maxlength="100"')}${previousAmount ? '<p class="small">El monto escrito pasó al primer producto. Puedes ajustar su precio antes de confirmar.</p>' : ''}<datalist id="productGroups">${categories.map(g => `<option value="${esc(g)}">`).join('')}</datalist>${rows.map((r, i) => `<fieldset data-line><legend>Producto ${i + 1}</legend><label>Producto o servicio<input data-name required maxlength="100" value="${esc(r.name)}"></label>${groupControl(r,i)}<div class="row"><label>Cantidad<input data-quantity type="number" min="1" max="100" required value="${r.quantity}"></label>${purchaseAmountField('linePrice' + i, 'Precio por unidad', r.priceInput ?? (r.unitMinor ? r.unitMinor / 100 : ''), 'data-price')}</div>${rows.length > 1 ? `<button type="button" class="quiet" data-remove="${i}">Quitar producto</button>` : ''}</fieldset>`).join('')}<button type="button" class="quiet" id="addProduct" ${rows.length >= 30 ? 'disabled' : ''}>Añadir producto</button>${purchasePromotionSelection(common.programs)}${select('reward', 'Premio para aplicar en esta compra', [['', 'Sin canje'], ...rewards.map(r => [r.id, r.name])], common.reward)}<p id="purchaseRewardDetails" class="counter-selected-benefit" hidden></p><div id="purchaseConsent"><label class="check"><input name="verified" type="checkbox">Verifiqué al titular.</label><label class="check"><input name="confirmed" type="checkbox">El cliente pidió este premio y acepta usar el saldo de esta promoción.</label></div><div class="checkout-subtotal"><span>Subtotal</span><strong id="checkoutSubtotal" role="status" aria-atomic="true"></strong><small>El descuento se calcula al revisar la compra.</small></div><button>Revisar total y descuento</button></form><div id="receiptReview"></div>`;
             const f = panel.querySelector('form'); let revision = 0;
             bindPurchasePromotionSelection(f);
             f.querySelectorAll('[data-group-choice]').forEach(select=>select.onchange=()=>{
@@ -208,16 +216,23 @@
                 const detail = panel.querySelector('#purchaseRewardDetails'); detail.hidden = !enabled;
                 detail.textContent = reward?.benefitText || (enabled ? 'Revisa los productos elegibles antes de confirmar el descuento.' : '');
             };
-            const subtotal = () => { try { const total = readRows(f).reduce((sum, x) => sum + x.quantity * x.unitMinor, 0); panel.querySelector('#checkoutSubtotal').textContent = Number.isSafeInteger(total) && total >= 0 ? money(total) : 'Revisa cantidades y precios'; } catch { panel.querySelector('#checkoutSubtotal').textContent = 'Revisa cantidades y precios'; } };
-            f.addEventListener('input', subtotal); subtotal();
+            const output = panel.querySelector('#checkoutSubtotal');
+            const subtotal = () => {
+                let message, valid = true;
+                try { message = money(gross(readRows(f))); }
+                catch (issue) { message = issue.message; valid = false; }
+                if (output.textContent !== message) output.textContent = message;
+                return valid;
+            };
+            f.addEventListener('input', subtotal); f.addEventListener('change', subtotal); subtotal();
             consent(); f.elements.reward.onchange = () => { f.elements.verified.checked = f.elements.confirmed.checked = false; consent(); };
             f.addEventListener('input', () => { revision++; panel.querySelector('#receiptReview').replaceChildren(); });
             f.addEventListener('change', () => { revision++; panel.querySelector('#receiptReview').replaceChildren(); });
-            panel.querySelector('#addProduct').onclick = () => { keep(f); rows.push({name: '', group: '', quantity: 1, unitMinor: 0}); draw(); };
-            panel.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => { keep(f); rows.splice(Number(b.dataset.remove), 1); draw(); });
+            panel.querySelector('#addProduct').onclick = () => { keep(f); rows.push({name: '', group: '', quantity: 1, unitMinor: 0}); draw(rows.length-1); };
+            panel.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => { keep(f); const index = Number(b.dataset.remove); rows.splice(index, 1); draw(Math.min(index, rows.length-1)); });
             form('productPurchase', async (v, node) => {
                 const ticket = revision; const items = readRows(node); const reward = rewards.find(r => r.id === v.reward);
-                const payload = {memberId: member.member.id, branchId: v.branchId, receipt: v.receipt, description: v.description?.trim() || undefined, currency: state.data.business.currency, amountMinor: items.reduce((s, x) => s + x.quantity * x.unitMinor, 0), items, programIds: selectedPurchasePrograms(node), rewardId: reward?.id || null, expectedRevision: member.member.revision, expectedRewardVersion: reward?.version || null, identityVerified: v.verified === 'on', customerConfirmed: v.confirmed === 'on'};
+                const payload = {memberId: member.member.id, branchId: v.branchId, receipt: v.receipt, description: v.description?.trim() || undefined, currency: state.data.business.currency, amountMinor: gross(items), items, programIds: selectedPurchasePrograms(node), rewardId: reward?.id || null, expectedRevision: member.member.revision, expectedRewardVersion: reward?.version || null, identityVerified: v.verified === 'on', customerConfirmed: v.confirmed === 'on'};
                 const quote = await withUpdatedDiscount(api('/api/staff/purchases/quote', payload), node, true);
                 if (ticket !== revision || !node.isConnected) return;
                 payload.amountMinor = quote.amountMinor;
@@ -229,9 +244,10 @@
                     if (ticket !== revision) throw new Error('La compra cambió. Revisa el total otra vez.');
                     const result = await withUpdatedDiscount(saveReviewedPurchase(node, payload), node);
                     if (!node.isConnected || state.member !== member) return;
-                    old.showReceipt(result.replayed ? 'Esta compra ya estaba registrada' : 'Compra guardada', `<p>${esc(member.member.name)}</p><p>Total: <strong>${money(result.amountMinor)}</strong> · Descuento: ${money(result.discountMinor)}</p>${purchaseReference(payload, result.purchaseId, result.description)}${purchaseEarningsReceipt(result.earned, payload.programIds)}${result.redemptionId ? '<p>El premio quedó canjeado en el mismo comprobante. No lo entregues otra vez.</p>' : ''}`, result, payload.branchId); notice('Comprobante guardado.');
+                    showSavedPurchase(old, member.member.name, payload, result); notice('Comprobante guardado.');
                 });
-            });
+            }, subtotal);
+            if (focusIndex !== undefined) f.querySelectorAll('[data-name]')[focusIndex]?.focus();
         };
         draw();
         if (draft) {

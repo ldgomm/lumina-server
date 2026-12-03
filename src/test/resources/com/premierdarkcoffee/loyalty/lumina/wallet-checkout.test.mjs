@@ -1120,6 +1120,36 @@ test('estado compartido: un cambio mensual a anual distingue activación, renova
  assert.equal((await membershipState(w)).key,'ENDED');assert.equal(count(w,'wallet_schedules'),2);
 });
 
+test('el último día contratado y el vencimiento del pago se conservan por separado en la pantalla y el calendario',async t=>{
+ let charged=false,late=false;
+ const w=await world(t,{account:business=>({business,today:localDay(),branchCount:1,
+   invoices:[],payments:[],summary:{invoiceCount:0,balanceMinor:charged?500:0,overdueMinor:late?500:0},
+   walletBilling:{balanceMinor:charged?500:0,overdueMinor:late?500:0,nextCut:charged?{dueOn:'2027-02-15',remainingMinor:500}:null},
+   access:{state:'ACTIVE',effectiveState:late?'SUSPENDED':'ACTIVE',walletSubscriptionState:late?'OVERDUE':'ACTIVE',overdueSuspension:late}})});
+ const selectionInfo=await selection(w,[standardIds[0]]);
+ assert.equal((await w.client.post(selectionInfo.path+'/accept',selectionInfo.data)).status,303);
+ t.mock.timers.setTime(Date.parse('2027-02-05T17:00:00Z'));advanceCalendar(w.db);await signIn(w);
+ const schedule=w.db.get('SELECT id FROM wallet_schedules').id;
+ assert.equal((await w.client.post('/plans/wallet/stop',await reviewedStop(w,schedule))).status,303);
+ charged=true;
+ async function dates(state){
+   const status=await membershipState(w);
+   assert.equal(status.key,state);
+   assert.ok(status.facts.some(f=>f.label==='Último día contratado' && f.day==='2027-02-28'));
+   const page=await w.client.get('/plans/wallet'),file=await w.client.get('/plans/wallet/calendar.ics');
+   assert.equal(page.status,200);
+   assert.match(page.body,/<time datetime="2027-02-28">[^<]+<\/time><span>Último día del plan de Wallet<\/span>/);
+   assert.equal(file.status,200);
+   assert.match(file.body,/DTSTART;VALUE=DATE:20270228\r\nSUMMARY:Último día del plan de Wallet/);
+   assert.doesNotMatch(file.body,/SUMMARY:Renovación de Wallet/);
+   return file.body;
+ }
+ assert.match(await dates('PAYMENT_DUE'),/DTSTART;VALUE=DATE:20270215\r\nSUMMARY:Fecha límite de pago/);
+ t.mock.timers.setTime(Date.parse('2027-02-16T17:00:00Z'));late=true;await signIn(w);
+ assert.doesNotMatch(await dates('SUSPENDED_DEBT'),/SUMMARY:Fecha límite de pago/);
+ assert.equal(count(w,'wallet_schedules'),1);
+});
+
 test('estado compartido: negocio y agencia ven solo la deuda de Wallet, el plazo y la reactivación tras el pago',async t=>{
  let late=false,paid=false,branches=1;
  const w=await world(t,{account:business=>({business,branchCount:branches,membership:null,today:localDay(),
