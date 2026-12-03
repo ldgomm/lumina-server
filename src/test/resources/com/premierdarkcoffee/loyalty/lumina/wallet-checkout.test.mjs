@@ -1106,7 +1106,8 @@ test('estado compartido: un cambio mensual a anual distingue activación, renova
  const next=await selection(w,[standardIds[1]],{start_when:'NEXT_MONTH'});
  assert.equal((await w.client.post(next.path+'/accept',next.data)).status,303);
  const booked=await membershipState(w);
- assert.equal(booked.key,'ENDING');assert.equal(day(booked,'Último día de acceso'),'2027-01-31');
+ assert.equal(booked.key,'ENDING');assert.equal(booked.title,'Cambio de plan programado');
+ assert.equal(day(booked,'Último día del plan actual'),'2027-01-31');assert.equal(day(booked,'Último día de acceso'),undefined);
  assert.equal(day(booked,'Próxima renovación'),undefined);
  assert.ok(booked.facts.some(f=>f.label.includes('anual')&&f.day==='2027-02-01'));
  await statusOn(w.client,'/services/web',booked.key);
@@ -1356,6 +1357,36 @@ test('after-trial Lealtad starts a new free month at consent and switches once a
  assert.equal(trialChoice(w.db,w.id).available,false);assert.equal(w.db.get('SELECT applied FROM scheduled_services').applied,1);
  assert.equal(state(w),'ACTIVE');assert.equal(count(w,'contracts'),1);
  await signIn(w);assert.equal(JSON.parse((await w.client.get('/plans/wallet/status')).body).key,'ACTIVE');
+});
+
+test('la tarifa programada distingue la prueba, las sucursales y el precio completo del paquete desde la cuenta del negocio',async t=>{
+ let branches=2;
+ const w=await world(t,{account:business=>({business,branchCount:branches,membership:null})},'2027-01-10T17:00:00Z',false);
+ await w.client.post('/services/activate',{service:'WEB'});
+ assert.equal((await w.client.post('/plans/wallet/choice',{choice:'start'})).status,303);
+ const annual=await selection(w,[standardIds[1]],{start_when:'AFTER_TRIAL'});
+ assert.equal((await w.client.post(annual.path+'/accept',annual.data)).status,303);
+ const futureRate=async()=>{const status=await membershipState(w);assert.equal(status.key,'TRIAL_ACTIVE');
+   assert.ok(status.facts.some(f=>f.label==='Último día gratis' && f.day==='2027-02-10'));
+   assert.ok(status.facts.some(f=>f.day==='2027-02-11'));
+   return status.facts.find(f=>f.label==='Tarifa anual programada')?.value;};
+ assert.match(await futureRate()||'',/100,00.*2 sucursales.*50,00 por sucursal/);
+ assert.match(await statusOn(w.client,'/services/web','TRIAL_ACTIVE'),/Tarifa anual programada/);
+ branches=1;assert.match(await futureRate(),/100,00.*2 sucursales/);
+ branches=3;assert.match(await futureRate(),/150,00.*3 sucursales/);
+ branches=null;assert.match(await futureRate(),/50,00 por sucursal.*[Tt]otal por confirmar/);
+ branches=2;
+ const row=w.db.get('SELECT id FROM wallet_schedules');
+ assert.equal((await w.client.post('/plans/wallet/stop',await reviewedStop(w,row.id))).status,303);
+ const ended=await membershipState(w);
+ assert.equal(ended.key,'TRIAL_ACTIVE');assert.ok(!ended.facts.some(f=>f.label==='Tarifa anual programada'));
+ const mixed=await plan(w,{name:'Contenido y Wallet',VIDEO:'2',WALLET:'1',price:'30',wallet_gift:'yes'});
+ const bundle=await selection(w,[mixed],{start_when:'AFTER_TRIAL'});
+ assert.equal((await w.client.post(bundle.path+'/accept',bundle.data)).status,303);
+ const booked=await membershipState(w);
+ assert.equal(booked.key,'TRIAL_ACTIVE');
+ assert.match(booked.facts.find(f=>f.label==='Tarifa mensual programada')?.value||'',/30,00 por el paquete/);
+ assert.ok(!booked.facts.some(f=>/60,00|Por pagar/.test(f.label+' '+f.value)));
 });
 
 test('after-trial annual cancellation and replacement preserve the original free days and isolate other services',async t=>{

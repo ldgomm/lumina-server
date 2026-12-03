@@ -682,6 +682,20 @@ input[data-money]{appearance:textfield;-moz-appearance:textfield}input[data-mone
 .sale-copy label { text-align:start }
 .sale-copy textarea { width:100%; resize:vertical }
 .sale-copy p:empty { display:none }
+.sale-copy-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:.5rem }
+.sale-print { display:none }
+@media print {
+    body.sale-print-layout, body .sale-print-layout {
+        display:block!important; position:static!important; min-height:0!important; height:auto!important;
+        width:auto!important; max-width:none!important; margin:0!important; padding:0!important;
+        overflow:visible!important; background:white!important; border:0!important; box-shadow:none!important;
+    }
+    .sale-print-layout > :not(.sale-print-layout):not(.sale-print), .sale-print-layout::before, .sale-print-layout::after { display:none!important }
+    .sale-print-layout > .sale-print {
+        display:block!important; white-space:pre-wrap; overflow-wrap:anywhere; text-align:start;
+        margin:0; color:black; font:11pt/1.5 Arial,sans-serif; font-variant-ligatures:none;
+    }
+}
 .receipt-feedback:empty { margin:0 }
 #counterPriorityAction { width:auto;min-height:44px;flex:none;background:#16654f;color:white;margin:0;padding:10px 16px }
 .counter-customer-heading h2:focus { outline:none }

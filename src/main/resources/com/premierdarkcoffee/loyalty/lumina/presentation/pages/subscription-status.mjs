@@ -15,10 +15,24 @@ const dateFields = [
   ['startedOn','Activación'],['lastDay','Último día de acceso'],['renewsOn','Próxima renovación'],
   ['scheduledOn','Próxima activación'],['chargeOn','Próximo cargo'],['dueOn','Fecha límite de pago'],
 ];
+function scheduledTariff(rate) {
+  const unit=displayAmount(rate.minor);
+  const label=rate.once?'Pago único programado':rate.months===12?'Tarifa anual programada':'Tarifa mensual programada';
+  if(!rate.perBranch)return {label,value:unit+' por el paquete'};
+  const {branches}=rate;
+  if(!branches || !Number.isSafeInteger(rate.minor*branches))return {label,value:unit+' por sucursal · Total por confirmar'};
+  if(branches===1)return {label,value:unit+' para 1 sucursal'};
+  return {label,value:displayAmount(rate.minor*branches)+' estimados para '+branches+' sucursales ('+unit+' por sucursal)'};
+}
+
 export function walletStatusView(status) {
   const k=status.key;
   const isTrial=k.startsWith('TRIAL_')||!!status.trial?.used;
-  const lastDayLabel=isTrial?'Último día gratis':['PAYMENT_DUE','OVERDUE','SUSPENDED_DEBT','ACCESS_PAUSED'].includes(k)?'Último día contratado':'Último día de acceso';
+  const changing=k==='ENDING' && !!status.scheduledOn;
+  let lastDayLabel='Último día de acceso';
+  if(isTrial)lastDayLabel='Último día gratis';
+  else if(changing)lastDayLabel='Último día del plan actual';
+  else if(['PAYMENT_DUE','OVERDUE','SUSPENDED_DEBT','ACCESS_PAUSED'].includes(k))lastDayLabel='Último día contratado';
   const deadline=(k==='TRIAL_ACTIVE' || k==='TRIAL_PAUSED') && trialDeadline(status.today,status.trial);
   const facts=dateFields.filter(([key])=>status[key]).map(([key,label])=>({
     label:key==='lastDay'?lastDayLabel:key==='scheduledOn'&&status.scheduledName?'Inicio de '+status.scheduledName:
@@ -33,7 +47,8 @@ export function walletStatusView(status) {
       facts.push({label:'Renovación estimada con '+branches+(branches===1?' sucursal':' sucursales'),value:price(minor*branches)});
     }
   }
-  let action='Mi suscripción', href='/plans/wallet', note='';
+  if(status.scheduledOn && status.scheduledRate)facts.push(scheduledTariff(status.scheduledRate));
+  let action=changing?'Ver cambio de plan':'Mi suscripción', href='/plans/wallet', note='';
   if(k==='TRIAL_AVAILABLE'){action='Probar Wallet gratis';note='El mes gratis empieza cuando activas Wallet.';}
   if(k==='TRIAL_PAUSED'){
     action='Ver mi prueba';
@@ -63,7 +78,8 @@ export function walletStatusView(status) {
   if(k==='UNVERIFIED')note='No pudimos consultar el estado actual. Puedes volver a intentarlo.';
   if(k==='BUSINESS_BLOCKED')note='Consulta el estado de tu negocio en Mi cuenta y pagos.';
   if(k==='BUSINESS_BLOCKED'||k==='RESTRICTED'){action='Mi cuenta y pagos';href='/billing';}
-  return {key:k,companyId:status.companyId,title:k==='ACCESS_PAUSED'&&isTrial?'Tu prueba de Wallet está en pausa':titles[k],plan:status.planName||'',facts,note,action,href,attention:status.attention||Boolean(deadline),canOpen:status.canOpen};
+  const title=changing?'Cambio de plan programado':k==='ACCESS_PAUSED'&&isTrial?titles.TRIAL_PAUSED:titles[k];
+  return {key:k,companyId:status.companyId,title,plan:status.planName||'',facts,note,action,href,attention:status.attention||Boolean(deadline),canOpen:status.canOpen};
 }
 export function walletStatusPanel(status,{admin=false,detail=false,trialCard=false,workspace=false}={}) {
   if(!status)return '';
