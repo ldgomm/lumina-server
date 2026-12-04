@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
 import { createHmac, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { portal, owner, agency, colleague, documentFor } from './helpers.mjs';
@@ -51,9 +53,10 @@ function fixture() {
 }
 async function world(t) {
   const {platform,state}=fixture();
-  return {...await portal(t,undefined,{}, {assistant:platform}),f:state};
+  const w=await portal(t,undefined,{}, {assistant:platform});
+  return {...w,admin:await agency(w),f:state};
 }
-async function business(w,index,offering) {
+async function business(w,index,offering,approved=true) {
   const b=await owner(w,'Negocio '+index,index);
   const lineId=index===1?'401':'402';
   const revision=()=>String(w.db.get('SELECT revision FROM assistant_profiles WHERE company_id=?',b.id).revision);
@@ -61,7 +64,9 @@ async function business(w,index,offering) {
   const link=(id=lineId)=>post('link',{phone_id:id,waba:lines[id].waba,code:lines[id].code});
   assert.equal((await b.client.post('/services/activate',{service:'AI'})).location,'/assistant');
   assert.equal((await post('profile',{offering,details:'Horario de prueba',voice:'Cercano',escalation:'Deriva las citas.'})).status,303);
-  return {...b,post,link,phone:lineId,revision};
+  const review='/admin/businesses/'+b.id+'/assistant';
+  if(approved) assert.equal((await w.admin.post(review,{decision:'approve',revision:revision()})).status,303);
+  return {...b,post,link,phone:lineId,revision,review};
 }
 async function enable(b) {
   assert.equal((await b.link()).status,303);
@@ -215,4 +220,108 @@ test('coexistence and new Cloud numbers use their separate registration flows; u
   await webhook(w,batch('401',[{...message('bsuid'),from:undefined,from_user_id:user}]));
   await until(()=>w.f.sends.length===1);
   assert.equal(w.f.sends[0].body.recipient,user);assert.equal(w.f.sends[0].body.to,undefined);
+});
+
+test('partial sheets survive navigation, empty optional fields, validation errors and stale owner tabs without entering the agency queue',async t=>{
+  const w=await world(t),b=await owner(w,'Taller de prueba',31),c=await owner(w,'Otro negocio',32);
+  for(const o of [b,c])assert.equal((await o.client.post('/services/activate',{service:'AI'})).status,303);
+  const sheet={offering:'',details:'Sábados & domingos\r\nA las 11:00',voice:'De tú',escalation:'Una persona confirma citas.'};
+  const saved=await b.client.post('/assistant/draft',{...sheet,revision:'1',sheet_revision:'1'});
+  assert.equal(saved.status,200);assert.equal(JSON.parse(saved.body).sheetRevision,2);
+  assert.equal((await b.client.post('/assistant/draft',{...sheet,revision:'1',sheet_revision:'1'})).status,200);
+  let page=await b.client.get('/assistant');
+  assert.match(page.body,/Sábados &amp; domingos\nA las 11:00/);assert.match(page.body,/value="De tú"/);
+  assert.ok(!(await c.client.get('/assistant')).body.includes('Sábados &amp; domingos'));
+  const route='/admin/businesses/'+b.id+'/assistant';
+  assert.equal((await w.admin.get(route)).status,404);
+  let bad=await b.client.post('/assistant/profile',{...sheet,offering:'',voice:'Revisar esta voz',revision:'1',sheet_revision:'2',intent:'submit'});
+  assert.equal(bad.status,400);assert.match(bad.body,/value="Revisar esta voz"/);assert.match(bad.body,/Una persona confirma citas/);
+  const stale=await b.client.post('/assistant/profile',{...sheet,offering:'Taller',details:'Intento de otra pestaña',revision:'1',sheet_revision:'1'});
+  assert.equal(stale.status,409);assert.match(stale.body,/Intento de otra pestaña/);assert.match(stale.body,/Sábados &amp; domingos/);
+  const submitted={...sheet,offering:'Alineación <b> y frenos',voice:'',revision:'1',sheet_revision:'2',intent:'submit'};
+  const result=await b.client.post('/assistant/profile',submitted);
+  assert.equal(result.location,'/assistant?saved=submitted');
+  assert.equal((await b.client.post('/assistant/profile',submitted)).location,result.location);
+  page=await b.client.get('/assistant');
+  assert.match(page.body,/Alineación &lt;b&gt; y frenos<\/textarea>/);assert.match(page.body,/Sábados &amp; domingos\nA las 11:00/);
+  assert.equal(w.db.get("SELECT count(*) n FROM audit WHERE company_id=? AND action='FICHA_ENVIADA_A_REVISIÓN'",b.id).n,1);
+  assert.equal((await w.admin.get(route)).status,200);
+});
+
+test('the agency sees the submitted sheet from its dashboard, requests changes, and approves only the revision it actually read',async t=>{
+  const w=await world(t),b=await business(w,1,'Cortes clásicos',false),c=await business(w,2,'Bicicletas',false);
+  assert.match((await w.admin.get('/dashboard')).body,/2 fichas de Lúmina IA por revisar/);
+  assert.match((await w.admin.get('/admin/assistant')).body,new RegExp(b.review));
+  assert.match((await w.admin.get('/admin/businesses/'+b.id)).body,new RegExp(b.review));
+  assert.equal((await b.client.get('/admin/assistant')).status,403);
+  assert.equal((await b.client.post(c.review,{revision:c.revision(),decision:'approve'})).status,403);
+  assert.equal((await w.admin.post(b.review,{revision:b.revision(),decision:'approve',_csrf:'bad'})).status,403);
+  const original=b.revision();
+  assert.equal((await b.post('draft',{sheet_revision:'2',offering:'Borrador privado'})).status,200);
+  const ownerView=await b.client.get('/assistant');
+  assert.match(ownerView.body,/Ver última ficha enviada[\s\S]*?<dd>Cortes clásicos<\/dd>/);
+  assert.match(ownerView.body,/Borrador privado<\/textarea>/);
+  const detail=await w.admin.get(b.review);
+  assert.match(detail.body,/Cortes clásicos/);assert.doesNotMatch(detail.body,/Borrador privado/);
+  assert.equal((await b.post('profile',{sheet_revision:'3',offering:'Cortes y peinados'})).status,303);
+  assert.equal((await w.admin.post(b.review,{revision:original,decision:'approve'})).status,409);
+  assert.equal((await w.admin.post(b.review,{revision:b.revision(),decision:'changes',note:'Aclara los horarios.'})).status,303);
+  assert.match((await b.client.get('/assistant')).body,/Aclara los horarios\./);
+  assert.doesNotMatch((await w.admin.get('/admin/assistant')).body,new RegExp(b.review));
+  assert.match((await w.admin.get('/admin/assistant?view=CHANGES')).body,new RegExp(b.review));
+  assert.equal((await b.post('profile',{offering:'Cortes y peinados',details:'Martes a sábado'})).status,303);
+  const decision={revision:b.revision(),decision:'approve'};
+  assert.equal((await w.admin.post(b.review,decision)).status,303);
+  assert.equal((await w.admin.post(b.review,decision)).status,303);
+  assert.match((await w.admin.get('/admin/assistant?view=APPROVED')).body,new RegExp(b.review));
+  assert.doesNotMatch((await w.admin.get('/admin/assistant')).body,new RegExp(b.review));
+  assert.match((await w.admin.get('/admin/assistant')).body,new RegExp(c.review));
+  assert.match((await b.client.get('/services')).body,/Aprobada · conectar WhatsApp/);
+});
+
+test('approving never connects a number or starts a chat; verified connection and explicit activation expose the chosen chat link',async t=>{
+  const w=await world(t),b=await business(w,1,'Reparación de frenos',false);
+  assert.equal((await b.client.get('/assistant/connect')).status,409);
+  assert.equal((await b.link()).status,409);assert.equal(w.f.calls.length,0);
+  assert.equal((await b.post('replies',{mode:'on'})).status,409);
+  await w.admin.post(b.review,{revision:b.revision(),decision:'approve'});
+  assert.equal((await b.post('replies',{mode:'on'})).status,409);
+  assert.equal((await b.link()).status,303);assert.equal((await b.post('complete')).status,303);
+  await webhook(w,batch('401',[message('before-enabled')]));
+  assert.equal(w.f.sends.length,0);assert.doesNotMatch((await b.client.get('/assistant')).body,/https:\/\/wa.me\//);
+  assert.equal((await b.post('replies',{mode:'on'})).status,303);
+  assert.match((await b.client.get('/assistant')).body,/href="https:\/\/wa.me\/12025550101"/);
+  assert.equal((await b.post('draft',{sheet_revision:'2',offering:'Trabajo privado en edición'})).status,200);
+  await webhook(w,batch('401',[message('after-enabled')]));
+  await until(()=>w.f.sends.length===1);assert.match(w.f.sends[0].body.text.body,/Reparación de frenos/);
+  assert.equal((await b.post('replies',{mode:'off'})).status,303);
+  assert.doesNotMatch((await b.client.get('/assistant')).body,/https:\/\/wa.me\//);
+});
+
+test('4.1.0 saved sheets enter review on upgrade; empty drafts and previously operating lines retain their data and delivery state',()=>{
+  const db=new DatabaseSync(':memory:');
+  try {
+    const ext=name=>readFileSync(new URL('../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/infrastructure/extensions/'+name+'.sql',import.meta.url),'utf8');
+    db.exec(`CREATE TABLE companies(id TEXT PRIMARY KEY); CREATE TABLE accounts(id TEXT PRIMARY KEY);
+      CREATE TABLE audit(company_id TEXT,subject TEXT,subject_id TEXT,action TEXT,happened_at TEXT);`);
+    db.exec(ext('business-assistant'));
+    const put=db.prepare('INSERT INTO assistant_profiles(company_id,offering,details,voice,escalation) VALUES(?,?,?,?,?)');
+    for(const [id,offering] of [['blank',''],['waiting','Menú completo'],['active','Taller'],['paused','Flores']]) {
+      db.prepare('INSERT INTO companies VALUES(?)').run(id);put.run(id,offering,'Sábados de 11 a 17','Cercano','Reserva con el equipo');
+    }
+    db.exec(`UPDATE assistant_profiles SET enabled_since=1,connected=1,waba_id='201',phone_id='401',display_phone='+12025550101',sealed_token='sealed' WHERE company_id='active';
+      INSERT INTO audit VALUES('waiting','SERVICE','AI','INFORMACIÓN_ACTUALIZADA','2026-12-03T15:00:00Z');
+      INSERT INTO audit VALUES('paused','SERVICE','AI','RESPUESTAS_ACTIVADAS','2026-12-01T14:00:00Z');`);
+    db.exec(ext('assistant-review'));
+    const get=id=>db.prepare('SELECT * FROM assistant_profiles WHERE company_id=?').get(id);
+    assert.equal(get('blank').review_state,'DRAFT');assert.equal(get('waiting').review_state,'PENDING');
+    assert.equal(get('waiting').offering,'Menú completo');assert.equal(get('waiting').details,'Sábados de 11 a 17');
+    assert.equal(get('waiting').submitted_at,'2026-12-03T15:00:00Z');
+    assert.equal(get('active').review_state,'APPROVED');assert.equal(get('active').enabled_since,1);assert.equal(get('active').sealed_token,'sealed');
+    assert.equal(get('paused').review_state,'APPROVED');assert.equal(get('paused').enabled_since,null);assert.equal(get('paused').reviewed_by,null);
+    db.exec(`UPDATE assistant_profiles SET offering='Ficha guardada durante el despliegue',revision=revision+1 WHERE company_id='blank';
+      INSERT INTO audit VALUES('blank','SERVICE','AI','INFORMACIÓN_ACTUALIZADA','2026-12-04T16:00:00Z');`);
+    assert.equal(get('blank').review_state,'PENDING');assert.equal(get('blank').sheet_revision,2);
+    assert.throws(()=>db.exec("UPDATE assistant_profiles SET review_state='PENDING' WHERE company_id='active'"),/aprobación/);
+  } finally { db.close(); }
 });

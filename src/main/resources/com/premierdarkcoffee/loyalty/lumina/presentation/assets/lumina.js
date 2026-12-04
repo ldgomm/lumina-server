@@ -106,7 +106,8 @@ const draftSignature = form => JSON.stringify([...new FormData(form)].filter(([n
 for (const form of document.querySelectorAll('form[method="post"]')) {
   if (form.matches('[data-team-form]') || form.querySelector('input[type="password"]')) continue;
   if (!form.matches('.correction-form') && !form.querySelector('textarea,[data-request-composer],[data-package-quantity]')) continue;
-  const original = draftSignature(form);
+  let original = draftSignature(form);
+  form.addEventListener('lumina-draft-saved',()=>{original=draftSignature(form);draftForms.delete(form);});
   const mark = () => {
     if (draftSignature(form) !== original) draftForms.set(form, original);
     else draftForms.delete(form);

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { seal, unseal } from '../access/security.mjs';
 import { requireOperating } from '../businesses/control.mjs';
-import { event, requireThat, text } from '../shared/domain.mjs';
+import { event, requireThat } from '../shared/domain.mjs';
+import { requireApproved } from './review.mjs';
 
 export const seconds = () => Math.floor(Date.now()/1000);
 export const tokenContext = (company, phone) => ['assistant',company,phone].join(':');
@@ -15,20 +16,6 @@ export function checkRevision(profile, revision) {
   requireThat(profile && String(profile.revision) === String(revision),'La configuración cambió. Abre Lúmina IA de nuevo.',409);
 }
 
-export function saveProfile(db, actor, data) {
-  const values = [
-    text(data.offering,'productos y servicios',1,4000),
-    text(data.details || '','datos de atención',0,2500),
-    text(data.voice || '','forma de hablar',0,350),
-    text(data.escalation || '','atención personal',0,800),
-  ];
-  db.transaction(()=>{
-    checkRevision(profileFor(db,actor.company_id),data.revision);
-    db.run('UPDATE assistant_profiles SET offering=?,details=?,voice=?,escalation=?,revision=revision+1 WHERE company_id=?',...values,actor.company_id);
-    event(db,actor,actor.company_id,'SERVICE','AI','INFORMACIÓN_ACTUALIZADA','','AI');
-  });
-}
-
 function stopPending(db, company) {
   db.run(`UPDATE assistant_messages SET state='SKIPPED',claim=NULL WHERE state IN ('PENDING','WORKING')
     AND thread_id IN (SELECT id FROM assistant_threads WHERE company_id=?)`,company);
@@ -40,6 +27,7 @@ export function setReplies(db, actor, data, platform) {
     const profile = profileFor(db,actor.company_id);
     checkRevision(profile,data.revision);
     const enable = data.mode === 'on';
+    if (enable) requireApproved(profile);
     if (enable) requireThat(platform.metaReady && platform.aiReady && profile.connected && profile.offering,'Guarda la información del negocio y completa la conexión antes de activar las respuestas.',409);
     if (enable === (profile.enabled_since !== null)) return;
     if (!enable) stopPending(db,actor.company_id);
@@ -50,7 +38,9 @@ export function setReplies(db, actor, data, platform) {
 
 export async function linkPhone({db,key,platform,current}, data) {
   const actor = current();
-  checkRevision(profileFor(db,actor.company_id),data.revision);
+  const original=profileFor(db,actor.company_id);
+  requireApproved(original);
+  checkRevision(original,data.revision);
   const verified = await platform.exchange(data.code,data.waba,data.phone_id,data.phone_hint);
   db.transaction(()=>{
     const fresh = current();
@@ -71,6 +61,7 @@ export async function completeConnection({db,key,platform,current}, data) {
   const actor = current();
   const p = profileFor(db,actor.company_id);
   checkRevision(p,data.revision);
+  requireApproved(p);
   requireThat(p.phone_id && p.sealed_token && platform.metaReady,'Primero autoriza el número con Meta.',409);
   if (p.connected) return;
   const lock = randomUUID();

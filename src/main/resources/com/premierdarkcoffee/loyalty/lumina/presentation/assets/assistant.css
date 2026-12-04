@@ -16,3 +16,11 @@
 .ai-transcript strong, .ai-transcript small { display: block; }
 .ai-inbox li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
 @media (max-width: 800px) { .ai-grid { grid-template-columns: minmax(0,1fr); gap: 0; } }
+.ai-sheet { margin: 1.2rem 0 0; }
+.ai-sheet dt { margin-top: 1rem; font-weight: 650; }
+.ai-sheet dd { margin: .3rem 0 0; }
+.ai-sheet dd, .ai-verbatim { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-reviews { margin: 0; padding: 0; list-style: none; }
+.ai-reviews li { display: flex; gap: 1rem; justify-content: space-between; align-items: center; flex-wrap: wrap; padding: .9rem 0; border-bottom: 1px solid #dce4ec; }
+.ai-reviews small { display: block; margin-top: .3rem; }
+.ai-workspace details { margin: .8rem 0; }

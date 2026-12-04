@@ -9,7 +9,8 @@ import { requestProgressSql } from '../production/request-progress.mjs';
 import { operationState, operatingSql, requestBusinessSql } from '../businesses/operation-state.mjs';
 import { teamAdministrator } from '../access/team-administration.mjs';
 import { teamRoutes } from './team-routes.mjs';
-import { assistantRoutes, assistantWebhook } from './assistant-routes.mjs';
+import { assistantAdminRoutes, assistantRoutes, assistantWebhook } from './assistant-routes.mjs';
+import { pendingReviews } from '../assistant/review.mjs';
 import { assistantQueue } from '../assistant/messages.mjs';
 import { assistantProviders } from '../assistant/providers.mjs';
 import { transferRoutes } from './transfer-routes.mjs';
@@ -92,6 +93,7 @@ import { withEligibility, legacySelection } from '../memberships/coverage.mjs';
 import { ordersFor, getOrder, submitOrder, offerOrder, acceptOrder, activateOrder, cancelOrder, inclusiveEnd } from '../memberships/orders.mjs';
 
 const assets = {
+  '/assets/assistant-draft.js':['assistant-draft.js','text/javascript; charset=utf-8'],
   '/assets/assistant-signup.js':['assistant-signup.js','text/javascript; charset=utf-8'],
   '/assets/assistant.css':['assistant.css','text/css; charset=utf-8'],
   '/assets/portada-social.jpg':['portada-social.jpg','image/jpeg'],
@@ -519,11 +521,19 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           beginService(db,actor,data.service);finishWelcome(db,actor);
           return redirect(res,data.service==='WALLET'?'/plans/wallet':serviceCatalog[data.service].path);
         }
-        if(path==='/services'&&method==='GET')return render({title:'Mis servicios',body:actor.kind==='OWNER'?servicesPage(db,actor,ownerWallet):collaboratorServicesPage(serviceStatus(db,actor,company.id))});
+        if(path==='/services'&&method==='GET')return render({title:'Mis servicios',body:actor.kind==='OWNER'?servicesPage(db,actor,ownerWallet,assistant):collaboratorServicesPage(serviceStatus(db,actor,company.id))});
         requireOwner(actor);
         requireThat(path==='/services/activate'&&method==='POST','Acción no encontrada.',404);
         beginService(db,actor,data.service);
         return redirect(res,data.service==='WALLET'?'/plans/wallet':serviceCatalog[data.service].path);
+      }
+      const adminAssistant=/^\/admin\/businesses\/([0-9a-f-]{36})\/assistant$/i.exec(path);
+      if (path==='/admin/assistant' || adminAssistant) {
+        requireAgency(actor);
+        requireThat(!target.searchParams.has('company'),'Abre esta solicitud desde Administración.',403);
+        if (adminAssistant) company=companyFor(db,actor,adminAssistant[1]);
+        return assistantAdminRoutes({db,platform:assistant,actor,company:adminAssistant?company:null,method,
+          query:target.searchParams,data,render,redirect:where=>redirect(res,where)});
       }
       if(path==='/assistant'||path.startsWith('/assistant/')) {
         requireThat(actor.kind!=='AGENCY'&&!req.headers['x-lumina-company'],'Abre la atención desde tu negocio.',403);
@@ -835,6 +845,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           (SELECT count(*) FROM visits v JOIN requests r ON r.id=v.request_id AND r.company_id=v.company_id WHERE ${operatingSql()} AND v.status='SCHEDULED' AND r.status<>'CANCELLED' AND v.starts_at<?) AS missed,
           (SELECT count(*) FROM visits v JOIN requests r ON r.id=v.request_id AND r.company_id=v.company_id WHERE ${operatingSql()} AND v.status='SCHEDULED' AND r.status<>'CANCELLED' AND v.starts_at>=?) AS visits`,instant,instant);
         const pipeline=db.all(`SELECT status,count(*) AS count FROM requests r WHERE ${operatingSql()} GROUP BY status`);
+        counts.assistantReviews=pendingReviews(db);
         return render({title:'Jornada de la agencia',body:agencyOverview({counts,pipeline,visits,recent,pinned:tasksFor(actor).pinned})});
       }
       if(method==='GET' && path.startsWith('/channels/')) {

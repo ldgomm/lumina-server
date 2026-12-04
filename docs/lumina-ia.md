@@ -1,6 +1,10 @@
 # Lúmina IA
 
-Cada negocio prepara su asistente desde **Mis servicios → Preparar Lúmina IA**. El dueño registra sus productos o servicios, precios, horarios, ubicación, tono de atención y casos que requieren una persona. Puede probar una pregunta desde el panel antes de conectar el número. La preparación y la conexión dejan las respuestas apagadas hasta que el dueño las active.
+El dueño abre **Mis servicios → Preparar Lúmina IA** y escribe sus productos o servicios, precios, horarios, ubicación, tono y casos que requieren atención personal. El formulario guarda un borrador en el negocio mientras escribe. Al volver desde otro dispositivo, el dueño recupera ese borrador o la última ficha enviada. **Enviar a Admin** confirma la recepción y muestra el estado **En revisión de Admin**.
+
+Admin entra en **Solicitudes de Lúmina IA** desde su menú o desde **Vista general**. Puede leer la ficha enviada, aprobarla o pedir cambios con una observación. Si el dueño está editando un borrador, Admin sigue viendo el último envío. La aprobación habilita la conexión de WhatsApp. El dueño también puede probar una pregunta en el panel cuando Lúmina haya configurado el proveedor de IA.
+
+Al actualizar desde 4.1.0, las fichas con productos o servicios guardados aparecen en revisión. Los formularios vacíos siguen como borradores. Las líneas que ya habían atendido conservan su configuración y su estado de respuestas. Un envío que nunca llegó al servidor carece de un registro para recuperar.
 
 ## Conexión de la agencia
 
@@ -22,10 +26,10 @@ Configura `https://lumina.premierdarkcoffee.com/integrations/whatsapp/webhook` c
 
 ## Activación de un negocio
 
-1. El dueño guarda su ficha y pulsa **Conectar mi WhatsApp**. En Meta elige su cuenta y su número, concede el acceso y pulsa **Finalizar**. Si Meta devuelve únicamente la cuenta autorizada, escribe tu número con el código de país. Lúmina comprueba que la línea pertenece a esa cuenta. La disponibilidad de usar a la vez la aplicación móvil y Cloud API depende de la elegibilidad de esa línea en Meta.
+1. Con la ficha aprobada, el dueño pulsa **Conectar mi WhatsApp**. En Meta elige su cuenta y su número, concede el acceso y pulsa **Finalizar**. Si Meta devuelve únicamente la cuenta autorizada, escribe tu número con el código de país. Lúmina comprueba que la línea pertenece a esa cuenta. La disponibilidad de usar a la vez la aplicación móvil y Cloud API depende de la elegibilidad de esa línea en Meta.
 2. Lúmina muestra el número devuelto por Meta. El dueño pulsa **Completar conexión**. Si es una línea nueva que necesita registro, introduce el PIN de seis dígitos que conservará para la verificación en dos pasos.
 3. El dueño pulsa **Activar respuestas**. Puede pausar la atención, renovar su autorización o desvincular la línea desde el mismo panel. Cada empresa tiene una línea. Los acuerdos comerciales se gestionan aparte.
-4. Para comprobar la conexión en vivo, escribe una pregunta desde un segundo teléfono. Verifica que la respuesta llegue desde la línea elegida y que use la información de ese negocio. Pide hablar con una persona para comprobar la bandeja.
+4. Cuando veas **Respuestas activas**, usa **Abrir chat de WhatsApp** o escribe desde un segundo teléfono al número del negocio. Pregunta algo que conste en la ficha, por ejemplo el horario. Pide hablar con una persona para comprobar la bandeja. Las ediciones posteriores se guardan como borrador hasta que el dueño pulse **Guardar cambios**.
 
 ## Atención personal
 

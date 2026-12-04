@@ -12,8 +12,8 @@ export const serviceCatalog = Object.freeze({
 });
 export function serviceState(db,companyId,service) {
   if (service === 'AI') {
-    const profile = db.get('SELECT enabled_since FROM assistant_profiles WHERE company_id=?',companyId);
-    return !profile ? 'INACTIVE' : profile.enabled_since === null ? 'SETUP' : 'ACTIVE';
+    const profile = db.get('SELECT enabled_since,review_state FROM assistant_profiles WHERE company_id=?',companyId);
+    return !profile ? 'INACTIVE' : profile.review_state==='APPROVED' && profile.enabled_since!==null ? 'ACTIVE' : 'SETUP';
   }
   if(service==='WALLET'){
     if(!trialChoice(db,companyId).enabled && !paidWallet(db,companyId)){

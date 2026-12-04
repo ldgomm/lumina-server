@@ -1,5 +1,9 @@
 # Loyalty
 
+## Lúmina 4.1.1 · Aprobación del servicio
+
+El dueño conserva sus borradores, envía la ficha a Admin y autoriza su línea. Admin revisa únicamente la ficha enviada. La aprobación y la activación de respuestas son pasos independientes. Al actualizar se recuperan las fichas guardadas por la versión 4.1.0 y se conserva el funcionamiento de las líneas ya activadas.
+
 ## Lúmina 4.1 · Atención por WhatsApp
 
 Lúmina IA se prepara desde Mis servicios. El dueño vincula en Meta el número de su negocio y activa las respuestas tras completar su ficha. Los permisos de conversación del equipo son independientes de la configuración del dueño. Cada mensaje usa el negocio asociado a la cuenta y al número receptor verificados. Las pruebas de proveedores simulados y la prueba en una línea real se informan por separado. La instalación se describe en [Lúmina IA](docs/lumina-ia.md).
@@ -19,7 +23,7 @@ La tarjeta destaca los premios canjeables y después el mayor porcentaje de avan
 - Deployment checkpoints use a persisted random run ID, scoped Compose project and image, private configuration under `.local-staging/checkpoints/`, and available loopback ports. Both Docker and gateway checks receive the same explicit context. Never adopt, delete or recreate another checkout's resources or its missing `.env`.
 - The persistent developer pilot keeps its existing `loyalty-staging` name and credentials. An isolated run with existing data but a missing private configuration must also fail closed. Checkpoint gateways never read pilot Wallet secrets or start external tunnels.
 - Stop only containers whose Compose project and source directory match the deployment context; validate all owners before stopping any. Preserve test volumes/configuration for retries. Production services and data remain unchanged on a failed checkpoint.
-- The checkpoint requires 231 Python checks, 627 portal tests, 314 native unit/HTTP tests, 374 PostgreSQL tests and the Docker/gateway checks. Store the original failed staging report and advertise only logs that exist at the failed stage. Local Python success is not a full production PASS.
+- The checkpoint requires 231 Python checks, 631 portal tests, 314 native unit/HTTP tests, 374 PostgreSQL tests and the Docker/gateway checks. Store the original failed staging report and advertise only logs that exist at the failed stage. Local Python success is not a full production PASS.
 
 ## Lúmina v075 — Git-based production deployment
 
@@ -27,11 +31,11 @@ La tarjeta destaca los premios canjeables y después el mayor porcentaje de avan
 - `scripts/checkpoint.py --verify-only` runs the full existing gate on a clean committed tree without changing HEAD or staging files. Require the exact revision and source manifest again after tests. Source publication may precede server-only validation; do not describe that as a complete production PASS.
 - `scripts/deploy.py --commit <full-sha>` requires an existing configured production installation and a clean source checkout. Preserve the continuity seal, private data, domains, provider identities, and already accepted agreements. Full native, PostgreSQL, Docker/gateway, backup restoration and candidate readiness gates remain mandatory before promotion.
 - Packaging runs Gradle from the project directory with a restricted build environment. Store stdout/stderr in a private log and preserve the original failure stage. Reuse only inactive slots, drain the old portal before candidate background work, and never restore old database data over live transactions.
-- Current local gate: 231 Python checks, 44 portal files / 627 tests and 31 DOM suites. Native gates remain 314 unit/HTTP and 374 PostgreSQL tests. Device continuity requires separate real Apple/Google evidence. Terminal output remains RESULTADO and the public URL only after verified HTTPS.
+- Current local gate: 231 Python checks, 44 portal files / 631 tests and 31 DOM suites. Native gates remain 314 unit/HTTP and 374 PostgreSQL tests. Device continuity requires separate real Apple/Google evidence. Terminal output remains RESULTADO and the public URL only after verified HTTPS.
 
 ## Lúmina / Loyalty v075r1 — bounded production test execution
 
-- The portal runner executes all 44 suites / 627 tests with Node file concurrency of 1 and a 900-second deadline. The outer checkpoint allows 960 seconds. Preserve partial TAP output on timeout; terminate the runner's entire Node process group, including when the outer checkpoint interrupts it. Never bypass counts, failed, cancelled, skipped or todo gates.
+- The portal runner executes all 44 suites / 631 tests with Node file concurrency of 1 and a 900-second deadline. The outer checkpoint allows 960 seconds. Preserve partial TAP output on timeout; terminate the runner's entire Node process group, including when the outer checkpoint interrupts it. Never bypass counts, failed, cancelled, skipped or todo gates.
 - The updater may resume exact v075 payload files after the failed checkpoint, using explicitly recorded predecessor hashes. Unknown changes remain conflicts and all files are checked before writing. Keep the same worktree, production baseline and identity seal. The active release is not switched before the full checkpoint and backup verification.
 - Gates: 189 Python contracts, 42 portal suites / 510 tests, 312 native unit/HTTP and 347 PostgreSQL; Docker/gateway before local commit. This retry changes the runner and deployment diagnostics, not Wallet contracts or customer data.
 

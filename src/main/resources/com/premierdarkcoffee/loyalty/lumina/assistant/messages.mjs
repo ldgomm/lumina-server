@@ -62,12 +62,12 @@ export function ingest(db, payload) {
       }
       const line = value?.metadata?.phone_number_id;
       if (typeof entry.id !== 'string' || typeof line !== 'string' || value.messaging_product !== 'whatsapp') continue;
-      const p = db.get('SELECT company_id,phone_id,enabled_since FROM assistant_profiles WHERE phone_id=? AND waba_id=?',line,entry.id);
+      const p = db.get('SELECT company_id,phone_id,enabled_since,review_state FROM assistant_profiles WHERE phone_id=? AND waba_id=?',line,entry.id);
       if (!p || operationState(db,p.company_id) !== 'ACTIVE') continue;
       if (change.field === 'messages') {
         for (const status of rows(value.statuses)) if (status) deliveryStatus(db,p,status);
-        if (p.enabled_since !== null) for (const message of rows(value.messages)) if (message) enqueue(db,p,message);
-      } else if (change.field === 'smb_message_echoes' && p.enabled_since !== null) {
+        if (p.review_state==='APPROVED' && p.enabled_since !== null) for (const message of rows(value.messages)) if (message) enqueue(db,p,message);
+      } else if (change.field === 'smb_message_echoes' && p.review_state==='APPROVED' && p.enabled_since !== null) {
         for (const echo of rows(value.message_echoes)) {
           if (!echo || !inWindow(Number(echo.timestamp)) || Number(echo.timestamp)<p.enabled_since) continue;
           const peer = echo.to_user_id || echo.to;
@@ -89,7 +89,7 @@ export function teamAction(db, profile, data) {
   db.transaction(()=>{
     const thread = threadFor(db,profile,data.thread);
     requireThat(['resume','reply'].includes(data.action),'Acción de conversación desconocida.');
-    requireThat(profile.enabled_since !== null && thread.human,'La conversación cambió. Vuelve a abrirla.',409);
+    requireThat(profile.review_state==='APPROVED' && profile.enabled_since !== null && thread.human,'La conversación cambió. Vuelve a abrirla.',409);
     if (data.action === 'resume') {
       const waiting = db.get("SELECT 1 FROM assistant_messages WHERE thread_id=? AND source='TEAM' AND state IN ('PENDING','WORKING','SENDING')",thread.id);
       requireThat(!waiting,'Espera a que termine el envío de tu respuesta.',409);
@@ -147,7 +147,7 @@ export function assistantQueue(db,key,platform) {
   function live(job) {
     const p = profileFor(db,job.company_id);
     const t = db.get('SELECT human,last_in FROM assistant_threads WHERE id=?',job.thread_id);
-    if (!p || p.enabled_since === null || !p.connected || p.phone_id !== job.phone_id ||
+    if (!p || p.review_state!=='APPROVED' || p.enabled_since === null || !p.connected || p.phone_id !== job.phone_id ||
       job.received < p.enabled_since || !inWindow(job.received) || operationState(db,job.company_id) !== 'ACTIVE' || !inWindow(t.last_in)) {
       update(job,'SKIPPED');
       return null;

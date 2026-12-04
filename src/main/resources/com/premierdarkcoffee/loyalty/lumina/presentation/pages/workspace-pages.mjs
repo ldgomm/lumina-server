@@ -18,6 +18,8 @@ export function agencyOverview({counts,pipeline,visits,recent,pinned=[]}) {
     action:'Abrir grabación',href:'/agency/requests/'+agenda.request_id+'?company='+agenda.company_id+'#visits'};
   const incoming=pipeline.find(r=>r.status==='NEW')?.count||0;
   const queue=[
+    counts.assistantReviews>0 && {label:'Lúmina IA',mark:'chat',title:counts.assistantReviews===1?'Una ficha de Lúmina IA por revisar':counts.assistantReviews+' fichas de Lúmina IA por revisar',
+      description:'Revisa la información enviada por el negocio para autorizar su servicio.',action:'Revisar fichas',href:'/admin/assistant'},
     time?.relative==='Hoy' && appointment,
     counts.missed>0 && {label:'Agenda',mark:'calendar',title:counts.missed===1?'Una visita por actualizar':counts.missed+' visitas por actualizar',
       description:'La hora programada ya pasó. Revisa la visita y registra lo ocurrido.',action:'Revisar visitas',href:'/agency-calendar?view=pending'},

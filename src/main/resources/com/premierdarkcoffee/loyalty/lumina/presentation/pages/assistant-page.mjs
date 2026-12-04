@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { assistantStage, editorSheet, reviewLabel, sheetFields } from '../../assistant/review.mjs';
+import { sheetDetails } from './assistant-review-pages.mjs';
 import { badge,button,card,check,disclosure,esc,form,hidden,input,localLink,textarea,timestamp } from './components.mjs';
 
 const back = localLink('/assistant','← Volver a Lúmina IA');
@@ -7,47 +9,66 @@ const shortTime = n => timestamp(new Date(n*1000).toISOString());
 
 function linePanel(actor,p,platform) {
   const open = p.enabled_since !== null;
-  const stage = open && (!platform.aiReady || !platform.metaReady) ? 'Revisar conexión de Lúmina' : open ? 'Respuestas activas' : p.connected ? 'Respuestas en pausa' : p.phone_id ? 'Verificación pendiente' : 'Sin vincular';
+  const approved=p.review_state==='APPROVED';
+  const stage=assistantStage(p,platform);
   let controls = '';
-  if (p.connected) {
+  if (!approved) {
+    controls='<p>Cuando Admin apruebe la ficha, podrás vincular el WhatsApp de tu negocio y activar las respuestas.</p>';
+  } else if (p.connected) {
     const ready = p.offering && platform.aiReady && platform.metaReady;
     controls += open || ready ? form('/assistant/replies',actor,rev(p)+hidden('mode',open?'off':'on')+button(open?'Pausar respuestas':'Activar respuestas')) : '';
     if (!p.offering) controls += '<p>Guarda los productos o servicios que puede ofrecer tu negocio.</p>';
+    if (!platform.metaReady || !platform.aiReady) controls+='<p>Lúmina debe completar la conexión con '+[!platform.metaReady?'Meta':'',!platform.aiReady?'el proveedor de IA':''].filter(Boolean).join(' y ')+'.</p>';
+    else if (open && /^\+[1-9]\d{5,14}$/.test(p.display_phone))
+      controls+=`<p>Escribe desde otro teléfono para probar la atención a tus clientes.</p><a class="btn secondary" href="https://wa.me/${p.display_phone.slice(1)}" target="_blank" rel="noopener noreferrer">Abrir chat de WhatsApp</a>`;
   } else if (p.phone_id && platform.metaReady) {
     controls += form('/assistant/complete',actor,rev(p)+input('pin','PIN de registro, si tu línea es nueva','password','inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"')+'<small>Si la línea ya está registrada, puedes dejar este campo vacío.</small>'+button('Completar conexión'));
   } else if (platform.metaReady) controls += localLink('/assistant/connect','Conectar mi WhatsApp','btn');
-  else controls += '<p>Lúmina está pendiente de configurar la conexión con Meta. Ya puedes preparar tu ficha.</p>';
+  else controls += '<p>La ficha está aprobada. Lúmina debe completar la conexión con Meta para que puedas vincular tu número.</p>';
   if (p.phone_id) {
     controls += disclosure('Administrar conexión',
-      (platform.metaReady?localLink('/assistant/connect','Renovar autorización con Meta'):'')+
+      (approved&&platform.metaReady?localLink('/assistant/connect','Renovar autorización con Meta'):'')+
       form('/assistant/disconnect',actor,rev(p)+check('confirm','Quiero desvincular este número de Lúmina IA.',false,true)+button('Desvincular número','secondary')));
   }
-  return card('WhatsApp del negocio',`<p class="ai-line">${esc(p.display_phone || 'Tu número de atención')}</p>${badge(stage,open?'success':'')}${controls}`);
+  return card('WhatsApp del negocio',`<p class="ai-line">${esc(p.display_phone || 'Sin vincular')}</p>${approved?badge(stage,open&&platform.aiReady&&platform.metaReady?'success':''):''}${controls}`);
 }
 
-function profilePanel(actor,p) {
-  return card('Lo que debe saber la IA',form('/assistant/profile',actor,rev(p)+
-    textarea('offering','Productos, servicios y precios','required maxlength="4000" rows="5" placeholder="¿Qué ofreces y qué datos puedes confirmar al cliente?"',p.offering)+
-    textarea('details','Horarios, ubicación y preguntas frecuentes','maxlength="2500" rows="4"',p.details)+
-    input('voice','Cómo quieres hablarle al cliente','text','maxlength="350" placeholder="Por ejemplo, de tú y con respuestas cortas"',p.voice)+
-    textarea('escalation','Cuándo debe atender una persona','maxlength="800" rows="2" placeholder="Por ejemplo, para confirmar una cita o preparar una cotización"',p.escalation)+
-    button('Guardar información')),'Incluye solo información que puedas compartir con tus clientes.');
+function profilePanel(actor,p,values,hasUnsavedChanges) {
+  const titles={DRAFT:'Enviar a Admin',PENDING:'Actualizar solicitud',CHANGES:'Volver a enviar a Admin',APPROVED:'Guardar cambios'};
+  const save=`<div class="actions"><button type="submit" name="intent" value="submit">${titles[p.review_state]}</button><button type="submit" name="intent" value="draft" formnovalidate class="secondary">Guardar borrador</button></div>`;
+  return card('Lo que debe saber la IA',form('/assistant/profile',actor,rev(p)+hidden('sheet_revision',p.sheet_revision)+
+    textarea('offering',sheetFields.offering[0],'required maxlength="4000" rows="5"',values.offering)+
+    textarea('details',sheetFields.details[0],'maxlength="2500" rows="4"',values.details)+
+    input('voice',sheetFields.voice[0],'text','maxlength="350" placeholder="Por ejemplo, de tú y con respuestas cortas"',values.voice)+
+    textarea('escalation',sheetFields.escalation[0],'maxlength="800" rows="2" placeholder="Por ejemplo, para confirmar una cita"',values.escalation)+
+    save+`<small id="assistant-draft-status" role="status"${hasUnsavedChanges?' data-unsaved':''}>${hasUnsavedChanges?'Hay cambios sin guardar.':p.draft_json?'Borrador guardado.':''}</small>`,'','assistant-profile'),
+    p.review_state==='APPROVED'?'Los cambios se aplican a las respuestas cuando pulsas Guardar cambios.':'El borrador se guarda mientras escribes. Admin recibe la ficha cuando se la envías.');
+}
+
+function reviewPanel(p) {
+  const copy={DRAFT:'Completa la ficha y pulsa Enviar a Admin para solicitar la aprobación.',PENDING:'Admin ya recibió tu ficha. Puedes consultarla o actualizar la solicitud.',
+    CHANGES:p.review_note,APPROVED:'Tu negocio tiene el servicio aprobado. La atención comienza cuando el número está vinculado y activas las respuestas.'};
+  return card('Aprobación del servicio',badge(reviewLabel(p.review_state),p.review_state==='APPROVED'?'success':'')+`<p class="ai-verbatim">${esc(copy[p.review_state])}</p>`+
+    (p.submitted_at?`<small>Último envío · ${esc(timestamp(p.submitted_at))}</small>`:'')+
+    (p.review_state==='DRAFT'?'':disclosure('Ver última ficha enviada',sheetDetails(p))));
 }
 
 function previewPanel(actor,p,platform,preview) {
   if (!platform.aiReady) return card('Probar una consulta','<p>Lúmina debe conectar el proveedor de IA para habilitar las pruebas.</p>');
-  if (!p.offering) return card('Probar una consulta','<p>Guarda la información del negocio para probar una respuesta.</p>');
+  if (!editorSheet(p).offering.trim()) return card('Probar una consulta','<p>Guarda la información del negocio para probar una respuesta.</p>');
   return card('Probar una consulta',form('/assistant/preview',actor,rev(p)+input('question','Pregunta de un cliente','text','required maxlength="1000"',preview?.question)+button('Probar respuesta','secondary'))+
     (preview?`<div class="ai-preview" role="status"><strong>${preview.handoff?'La atendería tu equipo':'Respuesta de prueba'}</strong><p>${esc(preview.answer)}</p></div>`:''),'La prueba se queda en este panel.');
 }
 
-export function assistantPage({actor,profile,platform,threads,pageNo,more,preview,notice}) {
+export function assistantPage({actor,profile,platform,threads,pageNo,more,preview,notice,values,error,attempt}) {
   const owner = actor.kind === 'OWNER';
   const inbox=card('Atención personal',threads.length
     ? `<ul class="ai-inbox">${threads.map(t=>`<li>${localLink('/assistant/threads/'+t.id,t.peer)} <small>${esc(shortTime(t.last_in))}</small></li>`).join('')}</ul>`
     : '<p>Cuando un cliente necesite a una persona, su conversación aparecerá aquí.</p>');
-  const columns = owner ? `<div class="ai-grid"><div>${profilePanel(actor,profile)}</div><div>${linePanel(actor,profile,platform)}${previewPanel(actor,profile,platform,preview)}</div></div>` : '';
-  return {title:'Lúmina IA',notice,body:`<div class="ai-workspace">${columns}${inbox}<div class="actions">${pageNo?localLink('/assistant?page='+(pageNo-1),'← Anterior'):''}${more?localLink('/assistant?page='+(pageNo+1),'Siguiente →'):''}</div></div>`};
+  const previous=attempt?disclosure('Ver el texto de tu intento',sheetDetails(attempt)):'';
+  const alert=error?`<section class="notice" role="alert"><p>${esc(error)}</p>${previous}</section>`:'';
+  const columns = owner ? `<div class="ai-grid"><div>${reviewPanel(profile)}${profilePanel(actor,profile,values||editorSheet(profile),Boolean(values&&error&&!attempt))}</div><div>${linePanel(actor,profile,platform)}${previewPanel(actor,profile,platform,preview)}</div></div>` : '';
+  return {title:'Lúmina IA',notice,body:`<div class="ai-workspace">${alert}${columns}${inbox}<div class="actions">${pageNo?localLink('/assistant?page='+(pageNo-1),'← Anterior'):''}${more?localLink('/assistant?page='+(pageNo+1),'Siguiente →'):''}</div></div>${owner?'<script defer src="/assets/assistant-draft.js"></script>':''}`};
 }
 
 export function conversationPage(actor,profile,thread,messages,canReply) {

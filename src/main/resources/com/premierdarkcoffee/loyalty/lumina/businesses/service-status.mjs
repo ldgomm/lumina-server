@@ -1,3 +1,4 @@
+import { assistantStage } from '../assistant/review.mjs';
 import { can } from '../access/accounts.mjs';
 import { requireThat } from '../shared/domain.mjs';
 import { serviceCatalog, serviceState } from './services.mjs';
@@ -23,7 +24,8 @@ export function serviceStatus(db,actor,companyId,{nativeAccess}={}) {
   const rows=Object.entries(serviceCatalog).filter(([code])=>actor.kind!=='COLLABORATOR'||can(assigned,code)||code==='WALLET'&&cash).map(([code,service])=>{
     const activation=serviceState(db,companyId,code);
     const effective=blocked?state:activation;
-    return {code,...service,activation,effective,label:serviceStatusLabels[effective],canOpen:!blocked&&activation==='ACTIVE',path:code==='WALLET'&&cash?'/cashier':service.path};
+    const ai=code==='AI' && activation!=='INACTIVE'?db.get('SELECT review_state,enabled_since,phone_id,connected FROM assistant_profiles WHERE company_id=?',companyId):null;
+    return {code,...service,activation,effective,reviewPath:ai&&ai.review_state!=='DRAFT'?'/admin/businesses/'+companyId+'/assistant':null,label:ai&&!blocked?assistantStage(ai):serviceStatusLabels[effective],canOpen:!blocked&&activation==='ACTIVE',path:code==='WALLET'&&cash?'/cashier':service.path};
   });
   const latest=db.get('SELECT state,completed_at FROM business_commands WHERE company_id=? AND completed_at IS NOT NULL AND native_done=1 ORDER BY expected_revision DESC LIMIT 1',companyId);
   const requested=serviceState(db,companyId,'WALLET')!=='INACTIVE';

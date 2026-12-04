@@ -2,10 +2,13 @@ import { createHmac } from 'node:crypto';
 import { can, limit, requireOwner } from '../access/accounts.mjs';
 import { equal } from '../access/security.mjs';
 import { ingest, proposeReply, teamAction, threadFor } from '../assistant/messages.mjs';
-import { checkRevision, completeConnection, disconnectPhone, linkPhone, ownerCheck, profileFor, saveProfile, setReplies } from '../assistant/profile.mjs';
+import { checkRevision, completeConnection, disconnectPhone, linkPhone, ownerCheck, profileFor, setReplies } from '../assistant/profile.mjs';
+import { decideReview, editorSheet, requireApproved, reviewList, saveAssistantSheet, submittedSheet } from '../assistant/review.mjs';
 import { requireOperating } from '../businesses/control.mjs';
+import { operationState } from '../businesses/operation-state.mjs';
 import { assistantPage, conversationPage, signupPage } from '../presentation/pages/assistant-page.mjs';
-import { readBytes, send } from '../presentation/pages/http.mjs';
+import { reviewDetailPage, reviewPath, reviewQueuePage } from '../presentation/pages/assistant-review-pages.mjs';
+import { json, readBytes, send } from '../presentation/pages/http.mjs';
 import { inactiveServicePage } from '../presentation/pages/welcome-pages.mjs';
 import { integer, Problem, requireThat, text } from '../shared/domain.mjs';
 
@@ -33,7 +36,7 @@ export async function assistantWebhook({db,platform,queue,req,res,target}) {
 export async function assistantRoutes({db,key,platform,queue,getActor,actor,method,path,query,data,res,render,redirect}) {
   requireThat(actor.kind !== 'AGENCY' && actor.company_id && !query.has('company'),'Abre esta área desde la cuenta de tu negocio.',403);
   requireOperating(db,actor.company_id);
-  const p = profileFor(db,actor.company_id);
+  let p = profileFor(db,actor.company_id);
   if (!p && method === 'GET' && path === '/assistant' && actor.kind === 'OWNER')
     return render({title:'Lúmina IA',body:inactiveServicePage(actor,'AI')},409);
   requireThat(p,'Activa Lúmina IA desde Mis servicios.',409);
@@ -41,11 +44,12 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
   const current = () => ownerCheck(db,getActor,actor);
   const context = {db,key,platform,current};
   const pageNo = integer(query.get('page') || '0','página',{max:100000});
-  const view = (preview=null) => {
+  const view = (preview=null,extra={},status=200) => {
     const threads = db.all('SELECT id,peer,last_in FROM assistant_threads WHERE company_id=? AND phone_id=? AND human=1 AND last_in>0 ORDER BY last_in DESC,id DESC LIMIT 31 OFFSET ?',p.company_id,p.phone_id,pageNo*30);
-    const notices = {profile:'Información guardada.',linked:'Número autorizado. Completa la conexión de WhatsApp.',connected:'Conexión confirmada. Ya puedes activar las respuestas.',replies:'Estado de las respuestas actualizado.',disconnected:'Número desvinculado.'};
+    const notices = {draft:'Borrador guardado.',submitted:p.review_state==='PENDING'?'Ficha enviada a Admin.':null,
+      profile:p.review_state==='APPROVED'?'Información actualizada.':null,linked:'Número autorizado. Completa la conexión de WhatsApp.',connected:'Conexión confirmada. Ya puedes activar las respuestas.',replies:'Estado de las respuestas actualizado.',disconnected:'Número desvinculado.'};
     const saved = query.get('saved');
-    return render(assistantPage({actor,profile:p,platform,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,notice:Object.hasOwn(notices,saved)?notices[saved]:''}));
+    return render(assistantPage({actor,profile:p,platform,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
   };
   if (method === 'GET' && path === '/assistant') return view();
   const threadPath = /^\/assistant\/threads\/(\d+)$/.exec(path);
@@ -62,14 +66,30 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
   }
   requireOwner(actor);
   if (method === 'GET' && path === '/assistant/connect') {
+    requireApproved(p);
     requireThat(platform.signup,'Lúmina debe habilitar la conexión con Meta.',503);
     res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' https://connect.facebook.net; style-src 'self'; img-src 'self' data: https://*.facebook.com; connect-src 'self' https://*.facebook.com https://connect.facebook.net; frame-src https://*.facebook.com; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
     return send(res,200,signupPage(actor,p,platform.signup));
   }
   requireThat(method === 'POST','Página no encontrada.',404);
   switch (path) {
-    case '/assistant/profile':
-      saveProfile(db,actor,data);return redirect('/assistant?saved=profile');
+    case '/assistant/draft': {
+      const result=saveAssistantSheet(db,actor,data,false);
+      return json(res,200,{sheetRevision:result.sheetRevision});
+    }
+    case '/assistant/profile': {
+      requireThat(['submit','draft'].includes(data.intent??'submit'),'Acción de ficha no válida.');
+      const submit=data.intent!=='draft';
+      try {
+        const result=saveAssistantSheet(db,actor,data,submit);
+        return redirect('/assistant?saved='+(!submit?'draft':result.state==='APPROVED'?'profile':'submitted'));
+      } catch (issue) {
+        if (!(issue instanceof Problem) || ![400,409].includes(issue.status)) throw issue;
+        p=profileFor(db,actor.company_id);
+        const conflict=issue.status===409;
+        return view(null,{error:issue.message,values:conflict?editorSheet(p):{...editorSheet(p),...data},attempt:conflict?data:null},issue.status);
+      }
+    }
     case '/assistant/link':
       limit(db,'assistant-meta:'+actor.id,15);
       await linkPhone(context,data);return redirect('/assistant?saved=linked');
@@ -81,13 +101,35 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
       setReplies(db,actor,data,platform);return redirect('/assistant?saved=replies');
     case '/assistant/preview': {
       checkRevision(p,data.revision);
-      requireThat(p.offering,'Guarda la información del negocio antes de probar la respuesta.',409);
+      const sheet=editorSheet(p);
+      requireThat(sheet.offering.trim(),'Guarda la información del negocio antes de probar la respuesta.',409);
       const question=text(data.question,'pregunta',1,1000);
       limit(db,'assistant-preview:'+actor.id,25);
-      const result=await proposeReply(platform,p,[],question);
-      current();checkRevision(profileFor(db,actor.company_id),data.revision);
+      const result=await proposeReply(platform,{...p,...sheet},[],question);
+      current();const latest=profileFor(db,actor.company_id);checkRevision(latest,data.revision);
+      requireThat(latest.sheet_revision===p.sheet_revision,'La ficha cambió. Vuelve a probar tu consulta.',409);
       return view({question,...result});
     }
     default: throw new Problem('Acción de Lúmina IA no encontrada.',404);
+  }
+}
+
+export function assistantAdminRoutes({db,platform,actor,company,method,query,data,render,redirect}) {
+  if (!company) {
+    requireThat(method==='GET','Consulta la ficha del negocio para revisarla.',405);
+    const state=query.get('view')||'PENDING';
+    const page=integer(query.get('page')||'0','página',{max:100000});
+    return render(reviewQueuePage(state,page,reviewList(db,state,page)));
+  }
+  const show=(extra={},status=200)=>{
+    const p=submittedSheet(db,company.id);
+    requireThat(p,'Este negocio todavía no ha enviado una ficha de Lúmina IA.',404);
+    return render(reviewDetailPage(actor,p,operationState(db,company.id),platform,extra),status);
+  };
+  if(method==='GET') return show();
+  try {decideReview(db,actor,company.id,data);return redirect(reviewPath(company.id));}
+  catch(issue) {
+    if (!(issue instanceof Problem) || ![400,409].includes(issue.status)) throw issue;
+    return show({error:issue.message,note:data.note||''},issue.status);
   }
 }
