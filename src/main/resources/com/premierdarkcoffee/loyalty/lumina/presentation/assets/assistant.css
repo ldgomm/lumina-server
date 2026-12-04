@@ -24,3 +24,9 @@
 .ai-reviews li { display: flex; gap: 1rem; justify-content: space-between; align-items: center; flex-wrap: wrap; padding: .9rem 0; border-bottom: 1px solid #dce4ec; }
 .ai-reviews small { display: block; margin-top: .3rem; }
 .ai-workspace details { margin: .8rem 0; }
+#whatsapp-line { scroll-margin-top: 6rem; }
+.ai-workspace .ai-edit-link { display: inline-block; margin-top: .5rem; }
+.ai-workspace .ai-back { display: inline-block; margin-bottom: 1rem; }
+
+.ai-grid.ai-approved { gap: 1.25rem; margin-bottom: 1.25rem; }
+.ai-approved > .card, .ai-approved > #whatsapp-line > .card { margin-bottom: 0; }

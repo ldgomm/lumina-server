@@ -49,7 +49,7 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
     const notices = {draft:'Borrador guardado.',submitted:p.review_state==='PENDING'?'Ficha enviada a Admin.':null,
       profile:p.review_state==='APPROVED'?'Información actualizada.':null,linked:'Número autorizado. Completa la conexión de WhatsApp.',connected:'Conexión confirmada. Ya puedes activar las respuestas.',replies:'Estado de las respuestas actualizado.',disconnected:'Número desvinculado.'};
     const saved = query.get('saved');
-    return render(assistantPage({actor,profile:p,platform,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
+    return render(assistantPage({actor,profile:p,platform,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,edit:query.get('edit')==='1',notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
   };
   if (method === 'GET' && path === '/assistant') return view();
   const threadPath = /^\/assistant\/threads\/(\d+)$/.exec(path);
@@ -87,7 +87,7 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
         if (!(issue instanceof Problem) || ![400,409].includes(issue.status)) throw issue;
         p=profileFor(db,actor.company_id);
         const conflict=issue.status===409;
-        return view(null,{error:issue.message,values:conflict?editorSheet(p):{...editorSheet(p),...data},attempt:conflict?data:null},issue.status);
+        return view(null,{edit:true,error:issue.message,values:conflict?editorSheet(p):{...editorSheet(p),...data},attempt:conflict?data:null},issue.status);
       }
     }
     case '/assistant/link':
@@ -101,14 +101,15 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
       setReplies(db,actor,data,platform);return redirect('/assistant?saved=replies');
     case '/assistant/preview': {
       checkRevision(p,data.revision);
-      const sheet=editorSheet(p);
+      const useDraft=p.review_state!=='APPROVED'||data.source!=='approved';
+      const sheet=useDraft?editorSheet(p):p;
       requireThat(sheet.offering.trim(),'Guarda la información del negocio antes de probar la respuesta.',409);
       const question=text(data.question,'pregunta',1,1000);
       limit(db,'assistant-preview:'+actor.id,25);
       const result=await proposeReply(platform,{...p,...sheet},[],question);
       current();const latest=profileFor(db,actor.company_id);checkRevision(latest,data.revision);
-      requireThat(latest.sheet_revision===p.sheet_revision,'La ficha cambió. Vuelve a probar tu consulta.',409);
-      return view({question,...result});
+      if (useDraft) requireThat(latest.sheet_revision===p.sheet_revision,'La ficha cambió. Vuelve a probar tu consulta.',409);
+      return view({question,...result},{edit:useDraft&&p.review_state==='APPROVED'});
     }
     default: throw new Problem('Acción de Lúmina IA no encontrada.',404);
   }

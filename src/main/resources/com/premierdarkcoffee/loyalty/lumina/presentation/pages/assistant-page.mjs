@@ -30,7 +30,7 @@ function linePanel(actor,p,platform) {
       (approved&&platform.metaReady?localLink('/assistant/connect','Renovar autorización con Meta'):'')+
       form('/assistant/disconnect',actor,rev(p)+check('confirm','Quiero desvincular este número de Lúmina IA.',false,true)+button('Desvincular número','secondary')));
   }
-  return card('WhatsApp del negocio',`<p class="ai-line">${esc(p.display_phone || 'Sin vincular')}</p>${approved?badge(stage,open&&platform.aiReady&&platform.metaReady?'success':''):''}${controls}`);
+  return '<div id="whatsapp-line" tabindex="-1">'+card('WhatsApp del negocio',`<p class="ai-line">${esc(p.display_phone || 'Sin vincular')}</p>${approved?badge(stage,open&&platform.aiReady&&platform.metaReady?'success':''):''}${controls}`)+'</div>';
 }
 
 function profilePanel(actor,p,values,hasUnsavedChanges) {
@@ -46,29 +46,48 @@ function profilePanel(actor,p,values,hasUnsavedChanges) {
 }
 
 function reviewPanel(p) {
+  if (p.review_state==='APPROVED') {
+    return card('Ficha del negocio',badge('Aprobada','success')+
+      (p.draft_json?'<p>Tienes un borrador pendiente de publicar.</p>':'')+
+      disclosure('Ver ficha aprobada',sheetDetails(p))+localLink('/assistant?edit=1','Editar ficha','ai-edit-link'));
+  }
   const copy={DRAFT:'Completa la ficha y pulsa Enviar a Admin para solicitar la aprobación.',PENDING:'Admin ya recibió tu ficha. Puedes consultarla o actualizar la solicitud.',
-    CHANGES:p.review_note,APPROVED:'Tu negocio tiene el servicio aprobado. La atención comienza cuando el número está vinculado y activas las respuestas.'};
-  return card('Aprobación del servicio',badge(reviewLabel(p.review_state),p.review_state==='APPROVED'?'success':'')+`<p class="ai-verbatim">${esc(copy[p.review_state])}</p>`+
+    CHANGES:p.review_note};
+  return card('Aprobación del servicio',badge(reviewLabel(p.review_state))+`<p class="ai-verbatim">${esc(copy[p.review_state])}</p>`+
     (p.submitted_at?`<small>Último envío · ${esc(timestamp(p.submitted_at))}</small>`:'')+
     (p.review_state==='DRAFT'?'':disclosure('Ver última ficha enviada',sheetDetails(p))));
 }
 
-function previewPanel(actor,p,platform,preview) {
+function previewPanel(actor,p,platform,preview,useDraft) {
   if (!platform.aiReady) return card('Probar una consulta','<p>Lúmina debe conectar el proveedor de IA para habilitar las pruebas.</p>');
-  if (!editorSheet(p).offering.trim()) return card('Probar una consulta','<p>Guarda la información del negocio para probar una respuesta.</p>');
-  return card('Probar una consulta',form('/assistant/preview',actor,rev(p)+input('question','Pregunta de un cliente','text','required maxlength="1000"',preview?.question)+button('Probar respuesta','secondary'))+
-    (preview?`<div class="ai-preview" role="status"><strong>${preview.handoff?'La atendería tu equipo':'Respuesta de prueba'}</strong><p>${esc(preview.answer)}</p></div>`:''),'La prueba se queda en este panel.');
+  const sheet=useDraft?editorSheet(p):p;
+  if (!sheet.offering.trim()) return card('Probar una consulta','<p>Guarda la información del negocio para probar una respuesta.</p>');
+  return card('Probar una consulta',form('/assistant/preview',actor,rev(p)+hidden('source',useDraft?'draft':'approved')+input('question','Pregunta de un cliente','text','required maxlength="1000"',preview?.question)+button('Probar respuesta','secondary'))+
+    (preview?`<div class="ai-preview" role="status"><strong>${preview.handoff?'La atendería tu equipo':'Respuesta de prueba'}</strong><p>${esc(preview.answer)}</p></div>`:''),useDraft?'Prueba los últimos datos guardados en el formulario.':'Prueba los datos de la ficha aprobada.');
 }
 
-export function assistantPage({actor,profile,platform,threads,pageNo,more,preview,notice,values,error,attempt}) {
+export function assistantPage({actor,profile,platform,threads,pageNo,more,preview,notice,values,error,attempt,edit=false}) {
   const owner = actor.kind === 'OWNER';
   const inbox=card('Atención personal',threads.length
     ? `<ul class="ai-inbox">${threads.map(t=>`<li>${localLink('/assistant/threads/'+t.id,t.peer)} <small>${esc(shortTime(t.last_in))}</small></li>`).join('')}</ul>`
     : '<p>Cuando un cliente necesite a una persona, su conversación aparecerá aquí.</p>');
   const previous=attempt?disclosure('Ver el texto de tu intento',sheetDetails(attempt)):'';
   const alert=error?`<section class="notice" role="alert"><p>${esc(error)}</p>${previous}</section>`:'';
-  const columns = owner ? `<div class="ai-grid"><div>${reviewPanel(profile)}${profilePanel(actor,profile,values||editorSheet(profile),Boolean(values&&error&&!attempt))}</div><div>${linePanel(actor,profile,platform)}${previewPanel(actor,profile,platform,preview)}</div></div>` : '';
-  return {title:'Lúmina IA',notice,body:`<div class="ai-workspace">${alert}${columns}${inbox}<div class="actions">${pageNo?localLink('/assistant?page='+(pageNo-1),'← Anterior'):''}${more?localLink('/assistant?page='+(pageNo+1),'Siguiente →'):''}</div></div>${owner?'<script defer src="/assets/assistant-draft.js"></script>':''}`};
+  const approved=profile.review_state==='APPROVED';
+  const showEditor=owner && (!approved || edit);
+  const editor=showEditor?profilePanel(actor,profile,values||editorSheet(profile),Boolean(values&&error&&!attempt)):'';
+  const script=showEditor?'<script defer src="/assets/assistant-draft.js"></script>':'';
+  const trial=owner?previewPanel(actor,profile,platform,preview,showEditor):'';
+  if (approved && showEditor) {
+    return {title:'Editar ficha de Lúmina IA',notice,omitCourtesy:true,body:`<div class="ai-workspace">${localLink('/assistant','← Volver a Lúmina IA','ai-back')}${alert}<div class="ai-grid">${editor}${trial}</div></div>${script}`};
+  }
+  let columns='';
+  if (owner) {
+    const review=reviewPanel(profile),line=linePanel(actor,profile,platform);
+    columns=approved?`<div class="ai-grid ai-approved">${line}${review}${trial}</div>`
+      :`<div class="ai-grid"><div>${review}${editor}</div><div>${line}${trial}</div></div>`;
+  }
+  return {title:'Lúmina IA',notice,body:`<div class="ai-workspace">${alert}${columns}${inbox}<div class="actions">${pageNo?localLink('/assistant?page='+(pageNo-1),'← Anterior'):''}${more?localLink('/assistant?page='+(pageNo+1),'Siguiente →'):''}</div></div>${script}`};
 }
 
 export function conversationPage(actor,profile,thread,messages,canReply) {

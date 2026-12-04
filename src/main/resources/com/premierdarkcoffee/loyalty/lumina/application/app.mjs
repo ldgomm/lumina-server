@@ -11,6 +11,7 @@ import { teamAdministrator } from '../access/team-administration.mjs';
 import { teamRoutes } from './team-routes.mjs';
 import { assistantAdminRoutes, assistantRoutes, assistantWebhook } from './assistant-routes.mjs';
 import { pendingReviews } from '../assistant/review.mjs';
+import { ownerAssistantStatus } from '../assistant/status.mjs';
 import { assistantQueue } from '../assistant/messages.mjs';
 import { assistantProviders } from '../assistant/providers.mjs';
 import { transferRoutes } from './transfer-routes.mjs';
@@ -28,7 +29,7 @@ import { walletCalendar } from '../memberships/wallet-dates.mjs';
 import { subscriptionStatus } from '../memberships/subscription-status.mjs';
 import { walletStatusPanel, walletStatusView } from '../presentation/pages/subscription-status.mjs';
 import { walletHomeEntry, walletPaymentReminder, walletTrialReminder } from '../presentation/pages/wallet-reminders.mjs';
-import { welcomePage, servicesPage, inactiveServicePage } from '../presentation/pages/welcome-pages.mjs';
+import { assistantStatusNotice, welcomePage, servicesPage, inactiveServicePage } from '../presentation/pages/welcome-pages.mjs';
 import { promoUnits, videoPromotionOpen } from '../campaigns/december-video.mjs';
 import { courtesyState, markCourtesyDelivered, setCourtesyDisplay } from '../production/courtesy.mjs';
 import { courtesyNotice, decemberVideosPage, courtesyOwnerPage, courtesyAdminPage } from '../presentation/pages/courtesy-pages.mjs';
@@ -208,6 +209,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const firstLook=['/home','/services','/plans'].includes(path);
         view={...view,body:walletStatusPanel(ownerWallet,{trialCard:firstLook})+view.body};
       }
+      if (view.assistantStatus?.title && !blocked) view={...view,body:assistantStatusNotice(view.assistantStatus)+view.body};
       return send(res,status,(view.layout==='content'?contentShell:view.layout==='access'?accessShell:page)({actor:viewer,company,path,cash,...view}));
     };
     try {
@@ -521,7 +523,11 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           beginService(db,actor,data.service);finishWelcome(db,actor);
           return redirect(res,data.service==='WALLET'?'/plans/wallet':serviceCatalog[data.service].path);
         }
-        if(path==='/services'&&method==='GET')return render({title:'Mis servicios',body:actor.kind==='OWNER'?servicesPage(db,actor,ownerWallet,assistant):collaboratorServicesPage(serviceStatus(db,actor,company.id))});
+        if(path==='/services'&&method==='GET') {
+          const progress=ownerAssistantStatus(db,actor,assistant);
+          const body=actor.kind==='OWNER'?servicesPage(db,actor,ownerWallet,progress):collaboratorServicesPage(serviceStatus(db,actor,company.id));
+          return render({title:'Mis servicios',assistantStatus:progress,body});
+        }
         requireOwner(actor);
         requireThat(path==='/services/activate'&&method==='POST','Acción no encontrada.',404);
         beginService(db,actor,data.service);
@@ -989,6 +995,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const catalog=actor.kind==='AGENCY'?null:tasksFor(actor);
         const counterAvailable=catalog?.tasks.some(task=>task.key==='counter')??false;
         return render({title:actor.kind==='AGENCY'?'Información del negocio':'Mi jornada',
+          assistantStatus:ownerAssistantStatus(db,actor,assistant),
           body:homePage({actor,company,url,groups,upcoming,cash:counterAvailable?cash:null,walletEntry:actor.kind==='OWNER'?{...walletHomeEntry(db,company),counterAvailable,...(ownerWallet?{hasStatus:true,statusKey:ownerWallet.key}: {})}:null,overview:actor.kind!=='AGENCY'?businessOverview(db,actor,company.id):null,
             transfers:homeTransferNotices(db,actor,walletRead?.account),pinned:catalog?.pinned,
             videoRequested:videos.reduce((sum,row)=>sum+row.quantity,0),videoDelivered:videos.reduce((sum,row)=>sum+row.delivered,0)})});

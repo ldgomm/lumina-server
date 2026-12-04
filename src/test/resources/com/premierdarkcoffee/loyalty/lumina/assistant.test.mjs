@@ -276,7 +276,7 @@ test('the agency sees the submitted sheet from its dashboard, requests changes, 
   assert.match((await w.admin.get('/admin/assistant?view=APPROVED')).body,new RegExp(b.review));
   assert.doesNotMatch((await w.admin.get('/admin/assistant')).body,new RegExp(b.review));
   assert.match((await w.admin.get('/admin/assistant')).body,new RegExp(c.review));
-  assert.match((await b.client.get('/services')).body,/Aprobada · conectar WhatsApp/);
+  assert.match((await b.client.get('/services')).body,/Lúmina IA aprobada[\s\S]*?href="\/assistant\/connect">Conectar mi WhatsApp/);
 });
 
 test('approving never connects a number or starts a chat; verified connection and explicit activation expose the chosen chat link',async t=>{
@@ -324,4 +324,100 @@ test('4.1.0 saved sheets enter review on upgrade; empty drafts and previously op
     assert.equal(get('blank').review_state,'PENDING');assert.equal(get('blank').sheet_revision,2);
     assert.throws(()=>db.exec("UPDATE assistant_profiles SET review_state='PENDING' WHERE company_id='active'"),/aprobación/);
   } finally { db.close(); }
+});
+
+test('the first notice in Mi jornada and Mis servicios follows the review, the responsible party and the real WhatsApp status',async t=>{
+  const {platform}=fixture(),providers={...platform,metaReady:false,aiReady:false};
+  const w=await portal(t,undefined,{}, {assistant:providers});
+  w.admin=await agency(w);
+  const b=await business(w,1,'Ruedas',false);
+  async function firstNotice(title,action,path,detail) {
+    for(const route of ['/home','/services']) {
+      const page=await b.client.get(route);
+      assert.equal(page.status,200);
+      const notice=page.body.match(/<\/header>\s*(<aside class="assistant-notice"[\s\S]*?<\/aside>)/)?.[1];
+      assert.ok(notice,'La alerta sigue al título en '+route);
+      assert.ok(notice.includes('>'+title+'</h2>'));
+      assert.ok(notice.includes('href="'+path+'">'+action+'</a>'));
+      assert.ok(notice.includes(detail));
+      assert.equal((page.body.match(/class="assistant-notice"/g)||[]).length,1);
+      if(route==='/services') assert.equal((page.body.match(/data-service="AI"/g)||[]).length,1);
+    }
+  }
+  await firstNotice('Solicitud de Lúmina IA enviada','Ver solicitud','/assistant','para revisión');
+  assert.equal((await w.admin.post(b.review,{decision:'changes',revision:b.revision(),note:'Aclara el horario.'})).status,303);
+  await firstNotice('Tu ficha de Lúmina IA necesita cambios','Corregir ficha','/assistant','Admin dejó una observación');
+  const correction=await b.client.get('/assistant');
+  assert.match(correction.body,/Aclara el horario\./);assert.match(correction.body,/id="assistant-profile"/);
+  assert.equal((await b.post('profile',{offering:'Ruedas',details:'Los lunes'})).status,303);
+  assert.equal((await w.admin.post(b.review,{decision:'approve',revision:b.revision()})).status,303);
+  await firstNotice('Lúmina IA aprobada','Ver estado','/assistant','Lúmina debe completar la conexión con Meta');
+  providers.metaReady=true;
+  await firstNotice('Lúmina IA aprobada','Conectar mi WhatsApp','/assistant/connect','vincular el número');
+  assert.equal((await b.link()).status,303);
+  await firstNotice('Lúmina IA aprobada','Completar conexión','/assistant#whatsapp-line','Autorizaste tu número');
+  assert.equal((await b.post('complete')).status,303);
+  await firstNotice('Lúmina IA aprobada','Ver estado','/assistant','debe habilitar el proveedor');
+  providers.aiReady=true;
+  await firstNotice('Tu WhatsApp está listo para Lúmina IA','Activar respuestas','/assistant#whatsapp-line','cuando quieras');
+  assert.equal(w.db.get('SELECT enabled_since FROM assistant_profiles WHERE company_id=?',b.id).enabled_since,null);
+  assert.equal((await b.post('replies',{mode:'on'})).status,303);
+  assert.doesNotMatch((await b.client.get('/home')).body,/class="assistant-notice"/);
+  assert.match((await b.client.get('/services')).body,/Respuestas activas/);
+  providers.aiReady=false;
+  await firstNotice('Lúmina IA requiere atención','Ver estado','/assistant','debe revisar la conexión');
+  providers.aiReady=true;
+  assert.equal((await b.post('replies',{mode:'off'})).status,303);
+  assert.doesNotMatch((await b.client.get('/home')).body,/class="assistant-notice"/);
+  assert.match((await b.client.get('/services')).body,/respuestas en pausa/);
+});
+
+test('request notices and approved sheet editing belong only to the operating business and its owner',async t=>{
+  const w=await world(t),b=await business(w,1,'Cortes de prueba'),other=await owner(w,'Segundo taller',3);
+  const member=await colleague(w,b.client,{name:'Atención al cliente',document:documentFor('priority-agent'),'AI.VIEW':'yes'});
+  for (const client of [other.client,member.session,w.admin]) {
+    assert.doesNotMatch((await client.get('/home')).body,/class="assistant-notice"/);
+    assert.doesNotMatch((await client.get('/services')).body,/class="assistant-notice"/);
+  }
+  assert.equal((await other.client.post('/services/activate',{service:'AI'})).status,303);
+  assert.doesNotMatch((await other.client.get('/home?company='+b.id)).body,/class="assistant-notice"/);
+  const roster=await other.client.get('/services');
+  assert.doesNotMatch(roster.body,/class="assistant-notice"/);assert.match(roster.body,/Continuar ficha/);
+  assert.doesNotMatch((await member.session.get('/assistant?edit=1')).body,/Editar ficha|id="assistant-profile"|Cortes de prueba/);
+  w.db.run("INSERT INTO business_controls(company_id,state,revision,reason,updated_at) VALUES(?,'SUSPENDED',1,'Prueba',CURRENT_TIMESTAMP) ON CONFLICT(company_id) DO UPDATE SET state='SUSPENDED'",b.id);
+  for (const path of ['/home','/services']) assert.doesNotMatch((await b.client.get(path)).body,/class="assistant-notice"/);
+});
+
+test('approved sheets open for consultation; only optional editing publishes changes, with the live sheet and private drafts kept apart',async t=>{
+  const w=await world(t),b=await business(w,1,'Pan de maíz');
+  const current=()=>w.db.get('SELECT offering,review_state,sheet_revision,revision FROM assistant_profiles WHERE company_id=?',b.id);
+  const initial=current(),summary=await b.client.get('/assistant');
+  assert.equal(summary.status,200);
+  assert.ok(summary.body.indexOf('id="whatsapp-line"')<summary.body.indexOf('Ver ficha aprobada'));
+  assert.match(summary.body,/<details class="disclosure"><summary>Ver ficha aprobada<\/summary>[\s\S]*?<dd>Pan de maíz<\/dd>/);
+  assert.match(summary.body,/href="\/assistant\?edit=1">Editar ficha<\/a>/);
+  assert.doesNotMatch(summary.body,/id="assistant-profile"|assistant-draft\.js|Guardar cambios/);
+  const editor=await b.client.get('/assistant?edit=1');
+  assert.match(editor.body,/id="assistant-profile"/);assert.match(editor.body,/Pan de maíz<\/textarea>/);
+  assert.match(editor.body,/assistant-draft\.js/);assert.deepEqual(current(),initial);
+  assert.equal((await b.post('draft',{sheet_revision:String(initial.sheet_revision),offering:'Ensayo de centeno'})).status,200);
+  const reopened=await b.client.get('/assistant');
+  assert.match(reopened.body,/Tienes un borrador/);assert.doesNotMatch(reopened.body,/Ensayo de centeno|id="assistant-profile"/);
+  assert.match((await b.client.get('/assistant?edit=1')).body,/Ensayo de centeno<\/textarea>/);
+  assert.equal((await b.post('preview',{source:'approved',question:'¿Cuál es el pan del día?'})).status,200);
+  assert.equal(JSON.parse(w.f.prompts.at(-1).input[0].content).oferta,'Pan de maíz');
+  assert.equal((await b.post('preview',{source:'draft',question:'¿Cuál es el pan del día?'})).status,200);
+  assert.equal(JSON.parse(w.f.prompts.at(-1).input[0].content).oferta,'Ensayo de centeno');
+  const savedRevision=String(current().sheet_revision);
+  const invalid=await b.post('profile',{sheet_revision:savedRevision,offering:'',voice:'De tú'});
+  assert.equal(invalid.status,400);assert.match(invalid.body,/id="assistant-profile"/);assert.match(invalid.body,/value="De tú"/);
+  const conflict=await b.post('profile',{sheet_revision:String(initial.sheet_revision),offering:'Intento anterior'});
+  assert.equal(conflict.status,409);assert.match(conflict.body,/id="assistant-profile"/);assert.match(conflict.body,/Intento anterior/);
+  assert.equal(current().offering,'Pan de maíz');
+  const saved=await b.post('profile',{sheet_revision:savedRevision,offering:'Pan de centeno'});
+  assert.equal(saved.location,'/assistant?saved=profile');assert.equal(current().review_state,'APPROVED');
+  assert.equal(current().offering,'Pan de centeno');
+  const done=await b.client.get(saved.location);
+  assert.match(done.body,/<dd>Pan de centeno<\/dd>/);assert.doesNotMatch(done.body,/id="assistant-profile"|Tienes un borrador/);
+  assert.doesNotMatch((await w.admin.get('/admin/assistant')).body,new RegExp(b.review));
 });

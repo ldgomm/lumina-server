@@ -1,6 +1,7 @@
 import { requireAgency, requireOwner } from '../access/accounts.mjs';
 import { requireOperating } from '../businesses/control.mjs';
 import { event, now, requireThat, text } from '../shared/domain.mjs';
+import { assistantStatus } from './status.mjs';
 
 export const sheetFields = Object.freeze({
   offering:['Productos, servicios y precios',4000],
@@ -65,12 +66,7 @@ const reviewNames={DRAFT:'Borrador',PENDING:'En revisión de Admin',CHANGES:'Cam
 export const reviewLabel = state => reviewNames[state];
 
 export function assistantStage(p, platform) {
-  if (p.review_state!=='APPROVED') return reviewLabel(p.review_state);
-  if (p.enabled_since!==null) return platform && (!platform.metaReady || !platform.aiReady) ? 'Revisar conexión de Lúmina' : 'Respuestas activas';
-  if (platform && !platform.metaReady) return 'Aprobada · Lúmina debe conectar Meta';
-  if (p.connected && platform && !platform.aiReady) return 'Aprobada · Lúmina debe configurar la IA';
-  if (p.connected) return 'Aprobada · respuestas apagadas';
-  return p.phone_id?'Aprobada · verificar la línea':'Aprobada · conectar WhatsApp';
+  return assistantStatus(p,platform).label;
 }
 
 export function pendingReviews(db) {
