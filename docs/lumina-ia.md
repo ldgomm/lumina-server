@@ -1,0 +1,34 @@
+# Lúmina IA
+
+Cada negocio prepara su asistente desde **Mis servicios → Preparar Lúmina IA**. El dueño registra sus productos o servicios, precios, horarios, ubicación, tono de atención y casos que requieren una persona. Puede probar una pregunta desde el panel antes de conectar el número. La preparación y la conexión dejan las respuestas apagadas hasta que el dueño las active.
+
+## Conexión de la agencia
+
+La instalación necesita una aplicación de Meta habilitada para incorporar negocios externos con WhatsApp Cloud API y Embedded Signup v4. En Facebook Login for Business autoriza el dominio del portal y la URL HTTPS `https://lumina.premierdarkcoffee.com/assistant/connect`, con inicio de sesión mediante el SDK de JavaScript. Configura el producto WhatsApp Cloud API y los permisos de administración y mensajería de WhatsApp que correspondan a tu aplicación. Completa la revisión y el acceso avanzado para operar con clientes externos. [Implementación oficial de Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/implementation/)
+
+Añade estos valores como cadenas al objeto privado `portal` de `/etc/lumina/production.json`. Guarda la configuración antes de desplegar si quieres conectar el primer número al terminar. Si la añades después, reinicia el servicio del portal activo con el procedimiento de tu instalación para que cargue los valores nuevos. En desarrollo, el proceso también puede leerlos desde el entorno.
+
+| Variable | Valor |
+| --- | --- |
+| `LUMINA_META_APP_ID` | ID de la aplicación de Meta de Lúmina |
+| `LUMINA_META_CONFIG_ID` | ID de su configuración de Embedded Signup |
+| `LUMINA_META_APP_SECRET` | Secreto de la aplicación |
+| `LUMINA_META_VERIFY_TOKEN` | Token aleatorio privado, idéntico al configurado al verificar el webhook |
+| `LUMINA_META_GRAPH_VERSION` | Versión de Graph API. El valor predeterminado es `v27.0` |
+| `LUMINA_AI_API_KEY` | Clave del proyecto de OpenAI que utilizará Lúmina |
+| `LUMINA_AI_MODEL` | Modelo habilitado para ese proyecto que admita Responses API y salidas estructuradas |
+
+Configura `https://lumina.premierdarkcoffee.com/integrations/whatsapp/webhook` como callback. Suscribe los campos `messages`, `account_update`, `smb_message_echoes`, `smb_app_state_sync` e `history` en Meta. En el alta de líneas de la aplicación móvil se solicitan las sincronizaciones que exige Meta. Lúmina usa los mensajes nuevos para la atención y descarta el contenido de los webhooks de historial y contactos. [Alta de números que ya usan la aplicación de WhatsApp](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users)
+
+## Activación de un negocio
+
+1. El dueño guarda su ficha y pulsa **Conectar mi WhatsApp**. En Meta elige su cuenta y su número, concede el acceso y pulsa **Finalizar**. La disponibilidad de usar a la vez la aplicación móvil y Cloud API depende de la elegibilidad de esa línea en Meta.
+2. Lúmina muestra el número devuelto por Meta. El dueño pulsa **Completar conexión**. Si es una línea nueva que necesita registro, introduce el PIN de seis dígitos que conservará para la verificación en dos pasos.
+3. El dueño pulsa **Activar respuestas**. Puede pausar la atención, renovar su autorización o desvincular la línea desde el mismo panel. Cada empresa tiene una línea. Los acuerdos comerciales se gestionan aparte.
+4. Para comprobar la conexión en vivo, escribe una pregunta desde un segundo teléfono. Verifica que la respuesta llegue desde la línea elegida y que use la información de ese negocio. Pide hablar con una persona para comprobar la bandeja.
+
+## Atención personal
+
+El asistente contesta mensajes de texto y utiliza los últimos intercambios de esa conversación. Las consultas sin respuesta en la ficha, los pedidos que requieren confirmación y los mensajes multimedia pasan al equipo. El dueño puede dar a sus colaboradores permisos de consulta y respuesta en **Equipos y roles → Lúmina IA**. La bandeja permite responder por la misma línea dentro de la ventana de atención y devolver la conversación al asistente. Una persona que interviene desde la aplicación móvil también pone en pausa la automatización de ese chat al recibirse el aviso de Meta.
+
+La ficha y las conversaciones se identifican por negocio y número receptor. Los tokens de cada negocio se cifran con la clave privada existente del portal. Los mensajes firmados se guardan antes de confirmar su recepción a Meta. Si se interrumpe un envío y se desconoce su resultado, queda en revisión para evitar duplicarlo.

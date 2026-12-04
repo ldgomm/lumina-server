@@ -2,13 +2,13 @@ import { teamBase } from '../../access/team-administration.mjs';
 import { effectiveAccessSummary } from '../../access/access-summary.mjs';
 import { identityLabel } from '../../access/identity.mjs';
 import { cashMode } from '../../access/team-access.mjs';
-import { areas, channels, walletScopes, socialChannels } from '../../shared/domain.mjs';
-import { permissionTitles, permissionRules, describeGrants, memberState } from '../../access/team-policy.mjs';
+import { channels, walletScopes, socialChannels } from '../../shared/domain.mjs';
+import { teamAreas as areas, permissionTitles, permissionRules, describeGrants, memberState } from '../../access/team-policy.mjs';
 import { button, card, check, disclosure, esc, form, hidden, input, localLink, select, table, timestamp } from './components.mjs';
 import { icon } from './icons.mjs';
 
 const states = { ACTIVE: 'Acceso activo', PENDING: 'Por activar', INACTIVE: 'Desactivado', EXPIRED: 'Necesita un código', SUSPENDED:'Suspendido', ARCHIVED:'Eliminado' };
-const scopeIcon = { SOCIAL:'social', WALLET:'wallet', MAPS:'maps', WEB:'web', BRAND:'content' };
+const scopeIcon = { AI:'chat', SOCIAL:'social', WALLET:'wallet', MAPS:'maps', WEB:'web', BRAND:'content' };
 const alert = error => error ? `<div class="team-alert" role="alert">${esc(error)}</div>` : '';
 const grantValues = member => Object.fromEntries((member?.grants || []).map(g => [`${g.scope}.${g.action}`, 'yes']));
 const teamForm = (path, actor, body) => form(path, actor, body, 'team-form').replace('<form ', '<form data-team-form ');
@@ -24,7 +24,7 @@ function editor(member, branches, values = null, branchError = '') {
     <div data-cash-branch>${select('branch','Sucursal',[['','Elegir sucursal'],...branchOptions],selected.branch||(branchOptions.length===1?branchOptions[0][0]:'')||'')}</div></div>${pending}${branchError?`<p class="team-help">No se pudieron consultar las sucursales. Puedes conservar Caja y cambiar las demás tareas.</p>`:''}
     <details class="team-more"><summary>Más opciones de Wallet</summary>${Object.entries(walletScopes).map(([scope,title])=>level(scope,title)).join('')}${level('WALLET','Solicitudes a Lúmina')}</details></fieldset>`;
   const socialExtra=`<details class="team-platforms"><summary>Permisos por red</summary><p>Opcional: para trabajar solo con algunas redes, deja el acceso general sin permisos.</p>${socialChannels.map(scope=>level(scope,channels[scope])).join('')}</details>`;
-  const others=Object.entries(areas).filter(([scope])=>scope!=='WALLET').map(([scope,title])=>`<fieldset class="team-module" data-module="${scope}"><legend>${icon(scopeIcon[scope])}${esc(title)}</legend>${level(scope,'Tareas permitidas',scope==='SOCIAL'?socialExtra:'')}</fieldset>`).join('');
+  const others=Object.entries(areas).filter(([scope])=>scope!=='WALLET').map(([scope,title])=>`<fieldset class="team-module" data-module="${scope}"><legend>${icon(scopeIcon[scope])}${esc(title)}</legend>${level(scope,scope==='AI'?'Conversaciones del equipo':'Tareas permitidas',scope==='SOCIAL'?socialExtra:'')}</fieldset>`).join('');
   return `<div data-team-editor data-definitions="${esc(JSON.stringify({rules:permissionRules,titles:permissionTitles}))}"><div class="team-access-list">${wallet}${others}</div><details class="team-access-summary"><summary>Ver resumen del acceso</summary><ul data-access-preview>${describeGrants(Object.entries(selected).filter(([key,value])=>value==='yes'&&key.includes('.')&&permissionRules[key.split('.')[0]]).map(([key])=>{const [scope,action]=key.split('.');return {scope,action};})).map(line=>`<li>${esc(line)}</li>`).join('')}</ul></details></div>`;
 }
 export function newMemberPage(actor, values = {}, error = '') {

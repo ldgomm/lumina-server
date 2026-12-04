@@ -28,8 +28,7 @@ export function redirect(res,path) {
   res.writeHead(303,{Location:path});
   res.end();
 }
-async function bytes(req) {
-  const maximum = 32768;
+export async function readBytes(req, maximum = 32768) {
   const length = Number(req.headers['content-length'] || 0);
   requireThat(Number.isFinite(length) && length <= maximum,'La solicitud supera el tamaño permitido.',413);
   const chunks = [];
@@ -42,12 +41,12 @@ async function bytes(req) {
     }
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks);
 }
-export async function readForm(req) {
+export async function readForm(req, maximum = 32768) {
   requireThat(req.headers['content-type']?.split(';')[0] === 'application/x-www-form-urlencoded',
     'Usa el formulario del portal.',415);
-  const pairs = new URLSearchParams(await bytes(req));
+  const pairs = new URLSearchParams((await readBytes(req,maximum)).toString('utf8'));
   const data = Object.create(null);
   for (const [key,value] of pairs) {
     requireThat(!Object.hasOwn(data,key),'La solicitud tiene campos repetidos.');
@@ -58,7 +57,7 @@ export async function readForm(req) {
 export async function readJson(req) {
   requireThat(req.headers['content-type']?.split(';')[0] === 'application/json','Envía datos JSON.',415);
   let input;
-  try { input = JSON.parse(await bytes(req)); }
+  try { input = JSON.parse((await readBytes(req)).toString('utf8')); }
   catch (error) { if (error instanceof Problem) throw error; throw new Problem('Revisa los datos enviados.'); }
   requireThat(input && typeof input === 'object' && !Array.isArray(input),'Revisa los datos enviados.');
   return input;

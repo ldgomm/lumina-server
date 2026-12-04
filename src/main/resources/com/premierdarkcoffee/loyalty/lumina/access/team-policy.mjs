@@ -1,7 +1,9 @@
 import { areas, channels, walletScopes, socialChannels, requireThat } from '../shared/domain.mjs';
 
+export const teamAreas = Object.freeze({...areas, AI:'Lúmina IA'});
 export const permissions = Object.freeze({ VIEW: 'Consultar', REQUEST: 'Solicitar', APPROVE: 'Aprobar entregas' });
 export const permissionRules = Object.freeze(Object.fromEntries([
+  ['AI', {title:'Lúmina IA · Atención personal',actions:['VIEW','EDIT']}],
   ...Object.entries(channels).map(([scope, title]) => [scope, { title, actions: Object.keys(permissions) }]),
   ...Object.entries(walletScopes).map(([scope, title]) => [scope, { title, actions: scope === 'WALLET_REPORTS' ? ['VIEW'] : ['VIEW', 'EDIT'] }]),
 ]));

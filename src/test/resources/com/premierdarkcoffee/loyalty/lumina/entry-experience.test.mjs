@@ -36,20 +36,20 @@ test('invalid login keeps its dedicated form and never exposes a password',async
  const w=await portal(t),client=w.session(),document=documentFor('unknown'),secret='never-echo-login-password';
  const response=await client.post('/login',{document,password:secret});assert.equal(response.status,401);assert.match(response.body,/role="alert"/);assert.match(response.body,/action="\/login"/);assert.ok(response.body.includes('value="'+document+'"'));assert.ok(!response.body.includes(secret));assert.equal(w.db.get('SELECT count(*) n FROM sessions').n,0);
 });
-test('service selection starts with five explicit actions and no automatic activation',async t=>{
+test('service selection starts with six explicit actions and no automatic activation',async t=>{
  const w=await portal(t),a=await fresh(w,'services-empty'),before=snapshot(w.db),response=await a.client.get('/services');
- assert.equal(response.status,200);assert.match(response.body,/id="available-services"/);assert.doesNotMatch(response.body,/id="active-services"|id="pending-services"/);assert.equal((response.body.match(/action="\/services\/activate"/g)||[]).length,5);assert.match(response.body,/href="\/plans"/);assert.deepEqual(snapshot(w.db),before);
+ assert.equal(response.status,200);assert.match(response.body,/id="available-services"/);assert.doesNotMatch(response.body,/id="active-services"|id="pending-services"/);assert.equal((response.body.match(/action="\/services\/activate"/g)||[]).length,6);assert.match(response.body,/href="\/plans"/);assert.deepEqual(snapshot(w.db),before);
 });
 test('active pending and available services are distinct and keep the original activation semantics',async t=>{
  const w=await portal(t),a=await fresh(w,'services-mixed');await a.client.get('/services');
  assert.equal((await a.client.post('/services/activate',{service:'SOCIAL'})).status,303);assert.equal((await a.client.post('/services/activate',{service:'WALLET'})).status,303);
  const response=await a.client.get('/services');assert.match(response.body,/id="active-services"/);assert.match(response.body,/id="pending-services"/);assert.match(response.body,/id="available-services"/);
- assert.match(response.body,/data-service="SOCIAL" data-service-state="ACTIVE"/);assert.match(response.body,/data-service="WALLET" data-service-state="SETUP"/);assert.match(response.body,/href="\/content"/);assert.match(response.body,/href="\/plans\/wallet"/);assert.equal((response.body.match(/action="\/services\/activate"/g)||[]).length,3);
+ assert.match(response.body,/data-service="SOCIAL" data-service-state="ACTIVE"/);assert.match(response.body,/data-service="WALLET" data-service-state="SETUP"/);assert.match(response.body,/href="\/content"/);assert.match(response.body,/href="\/plans\/wallet"/);assert.equal((response.body.match(/action="\/services\/activate"/g)||[]).length,4);
  assert.equal(w.db.get("SELECT status FROM company_services WHERE company_id=? AND service='WALLET'",a.id).status,'SETUP');assert.equal(w.db.get('SELECT count(*) n FROM contracts').n,0);
 });
-test('an existing fully active business opens services without an activation or billing mutation',async t=>{
+test('an existing business can add the assistant without changing previous activations or billing',async t=>{
  const w=await portal(t),a=await owner(w,'Existing workspace',21),before=snapshot(w.db),response=await a.client.get('/services');
- assert.equal(response.status,200);assert.match(response.body,/id="active-services"/);assert.doesNotMatch(response.body,/id="available-services"|id="pending-services"|action="\/services\/activate"/);assert.match(response.body,/href="\/wallet"/);assert.deepEqual(snapshot(w.db),before);
+ assert.equal(response.status,200);assert.match(response.body,/id="active-services"/);assert.match(response.body,/data-service="AI" data-service-state="INACTIVE"/);assert.doesNotMatch(response.body,/id="pending-services"/);assert.equal((response.body.match(/action="\/services\/activate"/g)||[]).length,1);assert.match(response.body,/href="\/wallet"/);assert.deepEqual(snapshot(w.db),before);
 });
 test('service state shown in the owner workspace is isolated per business',async t=>{
  const w=await portal(t),a=await fresh(w,'isolated-a'),b=await fresh(w,'isolated-b');await a.client.get('/services');await a.client.post('/services/activate',{service:'WEB'});

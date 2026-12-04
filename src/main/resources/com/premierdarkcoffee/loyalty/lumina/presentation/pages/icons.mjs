@@ -1,4 +1,5 @@
 const paths={
+  chat:'M3 4h18v12H9l-6 4V4Z M7 8h10 M7 12h6',
   shield:'M12 3 3 7v5c0 5 9 10 9 10s9-5 9-10V7Z M8 12l3 3 5-6',
   clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l3 2',
   home:'M3 10 12 3l9 7v10H3Z M9 20v-7h6v7',

@@ -10,8 +10,8 @@ function serviceRows(list,actor,wallet) {
   const active=status==='ACTIVE',pending=status==='SETUP',plan=code==='WALLET'?wallet:null;
   const label=plan?.label || (active?'Activo':pending?'Activación pendiente':'Disponible');
   const action=active?localLink(service.path,'Abrir '+service.name,'btn secondary')
-    :pending||plan?.manage?localLink(plan?plan.href:service.path,plan?.action || 'Ver servicio','btn')
-    :form('/services/activate',actor,hidden('service',code)+button(plan?.action || 'Activar '+service.name,'secondary'));
+    :pending||plan?.manage?localLink(plan?plan.href:service.path,plan?.action || (code==='AI'?'Configurar Lúmina IA':'Ver servicio'),'btn')
+    :form('/services/activate',actor,hidden('service',code)+button(plan?.action || (code==='AI'?'Preparar Lúmina IA':'Activar '+service.name),'secondary'));
   return `<li class="service-roster-item" data-service="${code}" data-service-state="${status}"><span class="service-symbol">${icon(service.icon)}</span><div class="service-roster-copy"><div><h3>${esc(service.name)}</h3><span class="service-state${active?' is-active':pending?' is-pending':''}">${label}</span></div><p>${esc(service.description)}</p>${plan?.detail?`<small>${esc(plan.detail)}</small>`:''}${active&&plan?`<small>${localLink('/plans/wallet','Mi suscripción')}</small>`:''}</div><div class="service-roster-action">${action}</div></li>`;
  }).join('')}</ul>`;
 }

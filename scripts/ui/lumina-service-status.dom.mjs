@@ -10,7 +10,7 @@ try{
  const w=await portal(t),admin=await agency(w),business=await owner(w,'Negocio de prueba','service-status-dom');
  const member=await colleague(w,business.client,{name:'Persona de prueba',document:documentFor('service-status-dom'),'SOCIAL.VIEW':'yes'});
  w.db.run("INSERT INTO business_controls(company_id,state,reason,revision,updated_at) VALUES(?,'SUSPENDED',?,1,?)",business.id,'Revisión solicitada por el negocio',new Date().toISOString());
- for(const [client,count]of [[business.client,5],[member.session,1]]){
+ for(const [client,count]of [[business.client,6],[member.session,1]]){
   const d=document((await client.get('/services')).body);
   assert.equal(d.querySelectorAll('.service-impact-list>li').length,count);
   assert.equal(d.querySelectorAll('main form').length,0);
@@ -24,7 +24,7 @@ try{
   const ids=[...d.querySelectorAll('[id]')].map(node=>node.id);assert.equal(new Set(ids).size,ids.length);
  }
  const base='/admin/businesses/'+business.id,adminPage=document((await admin.get(base)).body);
- assert.equal(adminPage.querySelectorAll('.service-impact-list>li').length,5);
+ assert.equal(adminPage.querySelectorAll('.service-impact-list>li').length,6);
  assert.ok(adminPage.querySelector('form[action="'+base+'/state"] [name="revision"]'));
  const script=adminPage.createElement('script');script.textContent=readFileSync(new URL('../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/assets/billing-workspace.js',import.meta.url),'utf8');adminPage.head.append(script);
  const choices=[...adminPage.querySelectorAll('input[type="radio"][name="state"]')];

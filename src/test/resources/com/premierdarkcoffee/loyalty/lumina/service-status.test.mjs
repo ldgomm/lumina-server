@@ -28,14 +28,14 @@ async function world(t){
   actor:client=>getSession(w.db,client.cookie.split('=')[1]),
   services:()=>w.db.all('SELECT * FROM company_services WHERE company_id=? ORDER BY service',business.id)};
 }
-const servicePaths=['/content','/services/web','/services/maps','/services/brand','/wallet','/cashier','/requests','/requests/new','/calendar','/reports','/maps','/management','/content/files/'+randomUUID()];
+const servicePaths=['/assistant','/content','/services/web','/services/maps','/services/brand','/wallet','/cashier','/requests','/requests/new','/calendar','/reports','/maps','/management','/content/files/'+randomUUID()];
 
 test('all service areas are blocked for owner and collaborator while the same configuration is retained',async t=>{
  const w=await world(t),before=w.services();
  for(const state of ['PAUSED','SUSPENDED','CLOSED']){
   assert.equal((await w.admin.post(w.base+'/state',w.change(state))).status,303);
   for(const client of [w.client,w.member.session]){
-   for(const path of servicePaths){const r=await client.get(path);assert.equal(r.status,423,path);assert.match(r.body,/Servicios detenidos/);assert.equal((r.body.match(/data-effective-state="/g)||[]).length,5);}
+   for(const path of servicePaths){const r=await client.get(path);assert.equal(r.status,423,path);assert.match(r.body,/Servicios detenidos/);assert.equal((r.body.match(/data-effective-state="/g)||[]).length,client===w.client?6:5);}
    for(const area of ['SOCIAL','WALLET','WEB','MAPS','BRAND'])assert.equal((await client.post('/requests',{area,title:'Bloqueada'})).status,423,area);
    for(const path of ['/home','/services','/account','/help'])assert.equal((await client.get(path)).status,200,path);
   }
@@ -98,9 +98,9 @@ test('blocked requests and API methods stay denied even though the status page i
  }
  assert.equal(w.loyalty.calls.length,before);
 });
-test('agency sees the five service impacts and real native state without business impersonation',async t=>{
+test('agency sees the six service impacts and real native state without business impersonation',async t=>{
  const w=await world(t);await w.admin.post(w.base+'/state',w.change('CLOSED'));
- const r=await w.admin.get(w.base);assert.equal(r.status,200);assert.equal((r.body.match(/data-effective-state="CLOSED"/g)||[]).length,5);
+ const r=await w.admin.get(w.base);assert.equal(r.status,200);assert.equal((r.body.match(/data-effective-state="CLOSED"/g)||[]).length,6);
  assert.match(r.body,/Servidor de Wallet: cerrado/);assert.match(r.body,/conservan su estado externo/);assert.match(r.body,/Equipo Lúmina/);
  assert.equal((await w.admin.post('/requests?company='+w.id,{area:'SOCIAL'})).status,423);
 });

@@ -42,4 +42,4 @@ server.listen(port,'127.0.0.1',()=>{
   const code = setupCode(db);
   if (code) process.stdout.write(`Configuración inicial: ${origin}/setup\nCódigo de un solo uso: ${code}\n`);
 });
-for (const signal of ['SIGINT','SIGTERM']) process.once(signal,()=>server.close(()=>db.close()));
+for (const signal of ['SIGINT','SIGTERM']) process.once(signal,()=>server.close(async()=>{await server.stopAssistant();db.close();}));

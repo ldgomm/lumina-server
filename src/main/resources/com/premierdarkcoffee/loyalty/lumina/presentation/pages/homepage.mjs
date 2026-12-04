@@ -9,6 +9,7 @@ import { publicArrow as arrow, publicBrand } from './public-shell.mjs';
 const nav = '<a href="#services">Servicios</a><a href="#loyalty">Wallet</a><a href="#process">Cómo trabajamos</a><a href="#contact">Contacto</a>';
 
 const services = [
+  ['assistant', 'Lúmina IA', 'Atiende en tu propio WhatsApp.', 'Enseña al asistente qué ofreces y cómo respondes. Tu equipo puede retomar la conversación cuando un cliente lo necesite.'],
   ['web', 'Páginas web', 'Del interés al pedido.', 'Una página, un menú digital o una tienda para quien ya quiere saber más de tu negocio.'],
   ['maps', 'Google Maps', 'Que encuentren tu puerta.', 'Pon al día tu ubicación, tus horarios y tus fotos para que la próxima visita empiece en el mapa.'],
   ['brand', 'Diseño de marca', 'Que te reconozcan.', 'Un logo, una paleta y una identidad que se sientan tuyos, desde tu empaque hasta tus redes.'],
@@ -21,6 +22,7 @@ const questions = [
 ];
 
 function serviceArt(id) {
+  if (id === 'assistant') return icon('chat');
   if (id === 'web') return '<span class="web-window"><i></i><i></i><i></i><b></b><em></em></span>';
   if (id === 'maps') return '<span class="map-street"></span><span class="map-pin"></span>';
   return '<span class="brand-type">Aa</span><span class="brand-chip"></span>';

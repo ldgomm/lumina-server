@@ -1,6 +1,7 @@
 import { requireTeamManager } from './team-administration.mjs';
 import { teamMember } from './accounts.mjs';
-import { areas, integer, now, requireThat, text } from '../shared/domain.mjs';
+import { teamAreas as areas } from './team-policy.mjs';
+import { integer, now, requireThat, text } from '../shared/domain.mjs';
 
 export function teamDirectory(db, actor, query = new URLSearchParams()) {
   requireTeamManager(actor);

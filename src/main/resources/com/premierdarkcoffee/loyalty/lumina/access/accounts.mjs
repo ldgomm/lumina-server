@@ -148,7 +148,7 @@ export async function changePassword(db, actor, input) {
 export function can(actor, scope, action = 'VIEW') {
   if (actor.kind === 'AGENCY') return action === 'VIEW';
   const service=socialChannels.includes(scope)?'SOCIAL':scope.startsWith('WALLET')?'WALLET':scope;
-  if(actor.services&&Object.hasOwn(areas,service)&&!actor.services.includes(service))return false;
+  if(actor.services&&(service==='AI'||Object.hasOwn(areas,service))&&!actor.services.includes(service))return false;
   return actor.kind === 'OWNER' ||
     actor.grants.some(grant => grant.action === action && (grant.scope === scope || (socialChannels.includes(scope) && grant.scope === 'SOCIAL'))) ||
     (scope === 'SOCIAL' && actor.grants.some(grant => socialChannels.includes(grant.scope) && grant.action === action));

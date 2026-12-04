@@ -1,0 +1,17 @@
+.ai-workspace { max-width: 76rem; }
+.ai-signup { width: min(100% - 2rem, 34rem); margin: 8vh auto; padding: 0; }
+.ai-signup h1 { margin: 1.5rem 0; }
+.ai-grid { display: grid; gap: 1.25rem; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); align-items: start; }
+.ai-workspace .card { margin-bottom: 1.25rem; }
+.ai-workspace form { display: grid; gap: .85rem; margin-top: 1rem; }
+.ai-workspace form button { justify-self: start; }
+.ai-workspace textarea { min-height: 5rem; resize: vertical; }
+.ai-line { margin: .4rem 0; font-size: 1.3rem; font-weight: 650; }
+.ai-workspace .badge { margin-bottom: .6rem; }
+.ai-preview { border-left: .2rem solid #456c8c; padding: .6rem 1rem; margin-top: 1rem; background: #f2f6fa; }
+.ai-preview p, .ai-transcript p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-transcript, .ai-inbox { padding: 0; list-style: none; }
+.ai-transcript li, .ai-inbox li { border-bottom: 1px solid #dce4ec; padding: .8rem 0; }
+.ai-transcript strong, .ai-transcript small { display: block; }
+.ai-inbox li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
+@media (max-width: 800px) { .ai-grid { grid-template-columns: minmax(0,1fr); gap: 0; } }

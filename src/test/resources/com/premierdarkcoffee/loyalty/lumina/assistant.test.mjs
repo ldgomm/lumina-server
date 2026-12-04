@@ -1,0 +1,214 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createHmac, randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { portal, owner, agency, colleague, documentFor } from './helpers.mjs';
+import { assistantProviders } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/providers.mjs';
+
+const hook='/integrations/whatsapp/webhook';
+const env={LUMINA_META_APP_ID:'101',LUMINA_META_CONFIG_ID:'102',LUMINA_META_APP_SECRET:'fictional-app-secret',
+  LUMINA_META_VERIFY_TOKEN:'fictional-challenge',LUMINA_AI_MODEL:'fictional-model',LUMINA_AI_API_KEY:'fictional-api-key'};
+const stamp=()=>Math.floor(Date.now()/1000);
+const peer='593000000099';
+const lines={
+  '401':{waba:'201',code:'fake-code-A',display_phone_number:'+1 202 555 0101'},
+  '402':{waba:'202',code:'fake-code-B',display_phone_number:'+1 202 555 0102'},
+};
+function fixture() {
+  const f={calls:[],prompts:[],sends:[],pending:false,coexist:false,codes:[],failSend:false,answerHook:null};
+  const transport=async(input,options)=>{
+    const u=new URL(input),body=options.body && JSON.parse(options.body);
+    if (u.hostname==='api.openai.com') {
+      f.prompts.push(body);
+      if (f.answerHook) await f.answerHook();
+      const profile=JSON.parse(body.input[0].content);
+      const result={answer:profile.oferta,handoff:body.input.at(-1).content.includes('cita')};
+      return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]});
+    }
+    assert.equal(u.hostname,'graph.facebook.com');
+    const path=u.pathname.split('/').slice(2).join('/');
+    f.calls.push({path,body});
+    if (path==='oauth/access_token') {
+      const matched=Object.entries(lines).find(([,x])=>x.code===u.searchParams.get('code'));
+      return matched?Response.json({access_token:'private-'+matched[0]}):Response.json({}, {status:403});
+    }
+    const id=options.headers.Authorization?.slice('Bearer private-'.length);
+    const line=lines[id];
+    if(!line) return Response.json({}, {status:403});
+    if(path===line.waba+'/phone_numbers') return Response.json({data:[{id,display_phone_number:line.display_phone_number}]});
+    if(path===line.waba+'/subscribed_apps') return Response.json({success:true});
+    if(path===id) return Response.json({id,status:f.pending?'PENDING':'CONNECTED',platform_type:'CLOUD_API',is_on_biz_app:f.coexist});
+    if(path===id+'/register') {f.codes.push(body.pin);f.pending=false;return Response.json({success:true});}
+    if(path===id+'/smb_app_data') return Response.json({request_id:randomUUID()});
+    if(path===id+'/messages') {
+      f.sends.push({id,body});
+      if(f.failSend) throw Error('connection reset');
+      return Response.json({messages:[{id:'accepted-'+f.sends.length}]});
+    }
+    return Response.json({}, {status:403});
+  };
+  return {...f,platform:assistantProviders(env,transport),state:f};
+}
+async function world(t) {
+  const {platform,state}=fixture();
+  return {...await portal(t,undefined,{}, {assistant:platform}),f:state};
+}
+async function business(w,index,offering) {
+  const b=await owner(w,'Negocio '+index,index);
+  const lineId=index===1?'401':'402';
+  const revision=()=>String(w.db.get('SELECT revision FROM assistant_profiles WHERE company_id=?',b.id).revision);
+  const post=(action,data={})=>b.client.post('/assistant/'+action,{revision:revision(),...data});
+  const link=(id=lineId)=>post('link',{phone_id:id,waba:lines[id].waba,code:lines[id].code});
+  assert.equal((await b.client.post('/services/activate',{service:'AI'})).location,'/assistant');
+  assert.equal((await post('profile',{offering,details:'Horario de prueba',voice:'Cercano',escalation:'Deriva las citas.'})).status,303);
+  return {...b,post,link,phone:lineId,revision};
+}
+async function enable(b) {
+  assert.equal((await b.link()).status,303);
+  assert.equal((await b.post('complete')).status,303);
+  assert.equal((await b.post('replies',{mode:'on'})).status,303);
+}
+const message=(id,body='¿Qué ofrecen?',who=peer)=>({id,type:'text',timestamp:String(stamp()),from:who,text:{body}});
+const batch=(phone,messages,change={})=>({object:'whatsapp_business_account',entry:[{id:lines[phone].waba,changes:[
+  {field:'messages',value:{messaging_product:'whatsapp',metadata:{phone_number_id:phone},messages,...change}},
+]}]});
+async function webhook(w,payload,signature) {
+  const raw=typeof payload==='string'?payload:JSON.stringify(payload);
+  return fetch(w.origin+hook,{method:'POST',headers:{'Content-Type':'application/json','X-Hub-Signature-256':
+    signature??'sha256='+createHmac('sha256',env.LUMINA_META_APP_SECRET).update(raw).digest('hex')},body:raw});
+}
+async function until(check) {
+  for(let i=0;i<120;i++) {if(check())return;await delay(15);}
+  assert.ok(check(),'worker completed');
+}
+
+test('owners explicitly open an empty assistant workspace; missing providers and stale edits cannot turn on replies',async t=>{
+  const w=await portal(t,undefined,{}, {assistant:assistantProviders({})}),b=await owner(w,'Taller',9);
+  assert.match((await b.client.get('/services')).body,/Preparar Lúmina IA/);
+  assert.equal((await b.client.get('/assistant')).status,409);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_profiles').n,0);
+  assert.equal((await b.client.post('/services/activate',{service:'AI'})).location,'/assistant');
+  const page=await b.client.get('/assistant');assert.match(page.body,/Sin vincular/);
+  assert.equal((await b.client.post('/assistant/profile',{revision:'1',offering:'Repuestos',_csrf:'bad'})).status,403);
+  assert.equal((await b.client.post('/assistant/profile',{revision:'1',offering:'Repuestos'})).status,303);
+  assert.equal((await b.client.post('/assistant/profile',{revision:'1',offering:'Cambio viejo'})).status,409);
+  assert.equal((await b.client.post('/assistant/replies',{revision:'2',mode:'on'})).status,409);
+  assert.equal(w.db.get('SELECT enabled_since FROM assistant_profiles').enabled_since,null);
+  assert.equal((await (await agency(w)).get('/assistant')).status,403);
+});
+
+test('Meta authority, unique number, encrypted credentials and opt-in survive cross-company attempts',async t=>{
+  const w=await world(t),a=await business(w,1,'Panes'),b=await business(w,2,'Reparaciones');
+  assert.equal((await a.post('link',{phone_id:'402',waba:'201',code:lines['401'].code})).status,403);
+  await enable(a);
+  assert.equal((await b.link('401')).status,409);
+  assert.equal(w.db.get('SELECT phone_id FROM assistant_profiles WHERE company_id=?',b.id).phone_id,null);
+  const row=w.db.get('SELECT * FROM assistant_profiles WHERE company_id=?',a.id);
+  assert.notEqual(row.sealed_token,'private-401');
+  const page=await a.client.get('/assistant');assert.match(page.body,/\+12025550101/);
+  assert.ok(!page.body.includes(row.sealed_token)&&!page.body.includes('private-401')&&!page.body.includes(env.LUMINA_META_APP_SECRET));
+  assert.equal((await a.client.get('/assistant?company='+b.id)).status,403);
+  assert.equal((await a.client.get('/assistant/connect')).headers.get('content-security-policy').includes('connect.facebook.net'),true);
+  assert.equal(page.headers.get('content-security-policy').includes('connect.facebook.net'),false);
+  const revoke=at=>({object:'whatsapp_business_account',entry:[{id:'100',time:at,changes:[{field:'account_update',value:{event:'PARTNER_REMOVED',waba_info:{waba_id:'201'}}}]}]});
+  await webhook(w,revoke(row.linked_at-1));
+  assert.equal(w.db.get('SELECT connected FROM assistant_profiles WHERE company_id=?',a.id).connected,1);
+  await webhook(w,revoke(row.linked_at));
+  assert.equal(w.db.get('SELECT sealed_token FROM assistant_profiles WHERE company_id=?',a.id).sealed_token,null);
+});
+
+test('same sender and even the same event ID on two recipient numbers get only that company’s facts and token',async t=>{
+  const w=await world(t),a=await business(w,1,'Pan integral a USD 2.'),b=await business(w,2,'Cambio de frenos.');
+  await enable(a);await enable(b);
+  const preview=await a.post('preview',{question:'¿Qué ofrecen?'});
+  assert.equal(preview.status,200);assert.match(preview.body,/Pan integral a USD 2/);assert.equal(w.f.sends.length,0);
+  const m=message('wamid.same');
+  const responses=await Promise.all([webhook(w,batch('401',[m,m])),webhook(w,batch('402',[m])),webhook(w,batch('401',[m]))]);
+  assert.ok(responses.every(r=>r.status===200));
+  await until(()=>w.f.sends.length===2);
+  await webhook(w,batch('401',[{...m,from_user_id:'EC.12345'}]));
+  assert.match(w.f.sends.find(s=>s.id==='401').body.text.body,/Pan integral/);
+  assert.match(w.f.sends.find(s=>s.id==='402').body.text.body,/frenos/);
+  assert.ok(w.f.prompts.every(p=>p.store===false&&!JSON.stringify(p).includes(peer)));
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_threads').n,2);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_messages').n,2);
+});
+
+test('only exact raw signatures can deliver events; unknown recipients, WABAs, expired events and status-only batches do not call AI',async t=>{
+  const w=await world(t),a=await business(w,1,'Menú');await enable(a);
+  const query=new URLSearchParams({'hub.mode':'subscribe','hub.challenge':'123','hub.verify_token':env.LUMINA_META_VERIFY_TOKEN});
+  assert.equal(await (await fetch(w.origin+hook+'?'+query)).text(),'123');
+  query.set('hub.verify_token','wrong');assert.equal((await fetch(w.origin+hook+'?'+query)).status,403);
+  const original=batch('401',[message('one')]);
+  const sig='sha256='+createHmac('sha256',env.LUMINA_META_APP_SECRET).update(JSON.stringify(original)).digest('hex');
+  assert.equal((await webhook(w,JSON.stringify(original)+' ',sig)).status,403);
+  original.entry[0].id='999';assert.equal((await webhook(w,original)).status,200);
+  await webhook(w,batch('402',[message('unknown')]));
+  await webhook(w,batch('401',[{...message('old'),timestamp:String(stamp()-86401)}]));
+  await webhook(w,batch('401',[],{statuses:[{id:'receipt',status:'read'}]}));
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_messages').n,0);assert.equal(w.f.prompts.length,0);
+});
+
+test('a human request pauses that thread; an assigned colleague replies on that line and restores automation',async t=>{
+  const w=await world(t),a=await business(w,1,'Tortas'),b=await business(w,2,'Zapatos');await enable(a);await enable(b);
+  const member=await colleague(w,a.client,{name:'Persona de atención',document:documentFor('human-agent'),'AI.VIEW':'yes','AI.EDIT':'yes'});
+  const without=await colleague(w,a.client,{name:'Otro equipo',document:documentFor('other-team'),'SOCIAL.VIEW':'yes'});
+  await webhook(w,batch('401',[message('request','Quiero hablar con una persona')]));
+  await until(()=>w.f.sends.length===1);
+  const th=w.db.get('SELECT * FROM assistant_threads WHERE company_id=?',a.id);
+  assert.equal(th.human,1);assert.equal(w.f.prompts.length,0);
+  await webhook(w,batch('401',[message('later','Gracias')]));
+  assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='later'").state,'HELD');
+  assert.equal((await without.session.get('/assistant')).status,403);
+  assert.equal((await b.client.get('/assistant/threads/'+th.id)).status,404);
+  assert.equal((await member.session.post('/assistant/profile',{revision:a.revision(),offering:'Otro'})).status,403);
+  assert.match((await member.session.get('/assistant/threads/'+th.id)).body,/Gracias/);
+  const form={thread:String(th.id),action:'reply',key:randomUUID(),answer:'Soy Ana, ¿qué fecha prefieres?'};
+  await member.session.post('/assistant/thread',form);await member.session.post('/assistant/thread',form);
+  await until(()=>w.f.sends.length===2);
+  assert.equal(w.f.sends[1].body.text.body,form.answer);
+  assert.equal((await member.session.post('/assistant/thread',{thread:String(th.id),action:'resume'})).status,303);
+  await webhook(w,batch('401',[message('again')]));await until(()=>w.f.sends.length===3);
+  assert.equal(w.f.prompts.length,1);
+});
+
+test('pause or suspension between inference and sending prevents an outbound reply',async t=>{
+  const w=await world(t),a=await business(w,1,'Entrega del taller');await enable(a);
+  let finish,started;
+  const ready=new Promise(resolve=>{started=resolve;});
+  w.f.answerHook=()=>new Promise(resolve=>{finish=resolve;started();});
+  await webhook(w,batch('401',[message('inflight')]));await ready;
+  await a.post('replies',{mode:'off'});finish();
+  await until(()=>w.db.get("SELECT state FROM assistant_messages WHERE external_id='inflight'").state==='SKIPPED');
+  w.f.answerHook=null;await a.post('replies',{mode:'on'});
+  w.db.run("INSERT INTO business_controls(company_id,state,revision,reason,updated_at) VALUES(?,'SUSPENDED',1,'Prueba',CURRENT_TIMESTAMP) ON CONFLICT(company_id) DO UPDATE SET state='SUSPENDED'",a.id);
+  await webhook(w,batch('401',[message('blocked')]));
+  assert.equal(w.f.sends.length,0);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_messages').n,1);
+});
+
+test('ambiguous delivery is retained for review instead of sending a second copy; signed receipt reconciles it',async t=>{
+  const w=await world(t),a=await business(w,1,'Tarifas del local');await enable(a);w.f.failSend=true;
+  const m=message('ambiguous');
+  await webhook(w,batch('401',[m]));await until(()=>w.db.get("SELECT state FROM assistant_messages WHERE external_id='ambiguous'")?.state==='REVIEW');
+  await webhook(w,batch('401',[m]));
+  assert.equal(w.f.sends.length,1);
+  const ref=w.f.sends[0].body.biz_opaque_callback_data;
+  await webhook(w,batch('401',[],{statuses:[{id:'outgoing',status:'delivered',biz_opaque_callback_data:ref}]}));
+  assert.equal(w.db.get('SELECT state FROM assistant_messages').state,'SENT');
+});
+
+test('coexistence and new Cloud numbers use their separate registration flows; username-only contacts can receive replies',async t=>{
+  const w=await world(t),a=await business(w,1,'Cursos'),b=await business(w,2,'Herramientas');
+  w.f.coexist=true;await enable(a);
+  assert.deepEqual(w.f.calls.filter(c=>c.path.endsWith('/smb_app_data')).map(c=>c.body.sync_type),['smb_app_state_sync','history']);
+  assert.deepEqual(w.f.codes,[]);
+  w.f.coexist=false;w.f.pending=true;await b.link();
+  assert.equal((await b.post('complete')).status,400);
+  assert.equal((await b.post('complete',{pin:'123456'})).status,303);
+  assert.deepEqual(w.f.codes,['123456']);
+  const user='EC.12345678901234567';
+  await webhook(w,batch('401',[{...message('bsuid'),from:undefined,from_user_id:user}]));
+  await until(()=>w.f.sends.length===1);
+  assert.equal(w.f.sends[0].body.recipient,user);assert.equal(w.f.sends[0].body.to,undefined);
+});

@@ -9,6 +9,9 @@ import { requestProgressSql } from '../production/request-progress.mjs';
 import { operationState, operatingSql, requestBusinessSql } from '../businesses/operation-state.mjs';
 import { teamAdministrator } from '../access/team-administration.mjs';
 import { teamRoutes } from './team-routes.mjs';
+import { assistantRoutes, assistantWebhook } from './assistant-routes.mjs';
+import { assistantQueue } from '../assistant/messages.mjs';
+import { assistantProviders } from '../assistant/providers.mjs';
 import { transferRoutes } from './transfer-routes.mjs';
 import { fileDetails, saveFile, commentPiece, trackCorrection, resolveComment } from '../content/deliverables.mjs';
 import { contractSummary } from '../presentation/pages/contract-summary.mjs';
@@ -89,6 +92,8 @@ import { withEligibility, legacySelection } from '../memberships/coverage.mjs';
 import { ordersFor, getOrder, submitOrder, offerOrder, acceptOrder, activateOrder, cancelOrder, inclusiveEnd } from '../memberships/orders.mjs';
 
 const assets = {
+  '/assets/assistant-signup.js':['assistant-signup.js','text/javascript; charset=utf-8'],
+  '/assets/assistant.css':['assistant.css','text/css; charset=utf-8'],
   '/assets/portada-social.jpg':['portada-social.jpg','image/jpeg'],
   '/assets/portada.webp':['portada.webp','image/webp'],
   '/assets/portada-small.webp':['portada-small.webp','image/webp'],
@@ -168,7 +173,8 @@ function getRequestPage(db,actor,company,url,request,feedback=null,focusedCommen
     body:requestDetail({actor,company,url,request,quote,pieces,visits,audit,contracts,plan,feedback})};
 }
 
-export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integration = {}, readiness = null, fileStore = null }) {
+export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integration = {}, readiness = null, fileStore = null, assistant = assistantProviders() }) {
+  const inbox = assistantQueue(db,key,assistant);
   let uploadsInProgress=0;
   const wallets = createWalletWorkspace({db,key,origin:loyaltyUrl,integration});
   const bridge = createLoyaltyBridge({db,key,origin:loyaltyUrl,administration:wallets.teamAdministration});
@@ -215,6 +221,10 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       api = path==='/plans/wallet/status' || path.startsWith('/api/') || path.startsWith('/wallet-api/') || path.startsWith('/management-api/');
       securityHeaders(res,['/cashier','/platform','/wallet','/wallet/management','/management/view'].includes(path),path.startsWith('/management'));
       requireThat(['GET','POST'].includes(method) || (path.startsWith('/wallet-api/')||path.startsWith('/management-api/')) && ['PUT','DELETE'].includes(method),'Método no permitido.',405);
+      if (path === '/integrations/whatsapp/webhook') {
+        api = true;
+        return await assistantWebhook({db,platform:assistant,queue:inbox,req,res,target});
+      }
       if (method!=='GET') requireThat(req.headers.origin === origin,'Esta acción requiere el formulario del portal.',403);
       if (/^\/(?:agency\/)?(?:plans|paquetes)\/(?:black-friday|viernes-negro)\/?$/.test(path) || path.startsWith('/assets/') && !Object.hasOwn(sourceAssets,path)) {
         throw new Problem('Página no encontrada.',404);
@@ -426,7 +436,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       }
       let data;
       if (method==='POST') {
-        data = await readForm(req);
+        data = await readForm(req,path.startsWith('/assistant/')?131072:32768);
         actor = getSession(db,cookie);
         requireThat(actor,'Tu sesión terminó. Vuelve a iniciar sesión.',401);
         const businessState=scopedCompany?operationState(db,scopedCompany):null;
@@ -514,6 +524,11 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         requireThat(path==='/services/activate'&&method==='POST','Acción no encontrada.',404);
         beginService(db,actor,data.service);
         return redirect(res,data.service==='WALLET'?'/plans/wallet':serviceCatalog[data.service].path);
+      }
+      if(path==='/assistant'||path.startsWith('/assistant/')) {
+        requireThat(actor.kind!=='AGENCY'&&!req.headers['x-lumina-company'],'Abre la atención desde tu negocio.',403);
+        company=companyFor(db,actor);
+        return await assistantRoutes({db,key,platform:assistant,queue:inbox,getActor:()=>getSession(db,cookie),actor,method,path,query:target.searchParams,data,res,render,redirect:where=>redirect(res,where)});
       }
       if(path==='/wallet/benefits'&&method==='GET')return render({title:'Lúmina Wallet',body:walletComparison(actor)});
       if(path==='/help'&&method==='GET'&&target.searchParams.get('topic')==='payment'){
@@ -1242,5 +1257,12 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
   let retryRunning=false;
   const retry=()=>{if(retryRunning)return;retryRunning=true;Promise.resolve().then(()=>advanceCalendar(db)).then(()=>syncCalendars(db,wallets.controlRemote)).finally(()=>controls.sweep()).catch(()=>{}).finally(()=>{retryRunning=false;});};
   const timer=setInterval(retry,30000);timer.unref();server.once('listening',retry);server.once('close',()=>clearInterval(timer));
+  if (assistant.metaReady) {
+    const sweep=setInterval(inbox.wake,5000);
+    sweep.unref();
+    server.once('listening',inbox.wake);
+    server.once('close',()=>{clearInterval(sweep);inbox.stop();});
+  }
+  server.stopAssistant=inbox.stop;
   return server;
 }
