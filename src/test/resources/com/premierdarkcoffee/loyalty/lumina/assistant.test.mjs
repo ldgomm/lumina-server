@@ -100,7 +100,11 @@ test('owners explicitly open an empty assistant workspace; missing providers and
 test('Meta authority, unique number, encrypted credentials and opt-in survive cross-company attempts',async t=>{
   const w=await world(t),a=await business(w,1,'Panes'),b=await business(w,2,'Reparaciones');
   assert.equal((await a.post('link',{phone_id:'402',waba:'201',code:lines['401'].code})).status,403);
-  await enable(a);
+  assert.equal((await a.post('link',{phone_hint:lines['402'].display_phone_number,waba:'201',code:lines['401'].code})).status,403);
+  assert.equal((await a.post('link',{phone_id:'',phone_hint:lines['401'].display_phone_number,waba:'201',code:lines['401'].code})).status,303);
+  assert.equal(w.db.get('SELECT phone_id FROM assistant_profiles WHERE company_id=?',a.id).phone_id,'401');
+  assert.equal((await a.post('complete')).status,303);
+  assert.equal((await a.post('replies',{mode:'on'})).status,303);
   assert.equal((await b.link('401')).status,409);
   assert.equal(w.db.get('SELECT phone_id FROM assistant_profiles WHERE company_id=?',b.id).phone_id,null);
   const row=w.db.get('SELECT * FROM assistant_profiles WHERE company_id=?',a.id);

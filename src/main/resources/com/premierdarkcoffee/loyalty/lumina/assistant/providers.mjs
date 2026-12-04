@@ -61,8 +61,10 @@ export function assistantProviders(env = process.env, transport = fetch) {
   return {
     metaReady, aiReady, secret, verifyToken,
     signup: metaReady ? {appId,configId,version} : null,
-    async exchange(code, waba, phoneId) {
-      requireThat(metaReady && metaId(waba) && metaId(phoneId) && typeof code === 'string' && code.length > 0 && code.length <= 6000,'Completa la autorización del número con Meta.');
+    async exchange(code, waba, phoneId, phoneHint = '') {
+      const typedNumber = typeof phoneHint === 'string' && /^\+?[0-9 ()-]{6,32}$/.test(phoneHint.trim()) ? phoneHint.replace(/\D/g,'') : '';
+      const numberProvided = phoneId ? metaId(phoneId) : /^[1-9]\d{5,14}$/.test(typedNumber);
+      requireThat(metaReady && metaId(waba) && numberProvided && typeof code === 'string' && code.length > 0 && code.length <= 6000,'Completa la autorización del número con Meta.');
       const exchange = await graph('oauth/access_token',null,{client_id:appId,client_secret:secret,code});
       requireThat(typeof exchange.access_token === 'string' && exchange.access_token.length > 0,'Meta no autorizó esta conexión.',403);
       const token = exchange.access_token;
@@ -72,11 +74,12 @@ export function assistantProviders(env = process.env, transport = fetch) {
         const params = {fields:'id,display_phone_number',limit:'100'};
         if (after) params.after = after;
         const listed = await graph(waba+'/phone_numbers',token,params);
-        const phone = listed.data?.find(row=>row.id === phoneId);
+        const phone = listed.data?.find(row=>metaId(row.id) && (phoneId ? row.id === phoneId :
+          String(row.display_phone_number || '').replace(/\D/g,'') === typedNumber));
         if (phone) {
           const digits = String(phone.display_phone_number || '').replace(/\D/g,'');
           requireThat(/^[1-9]\d{5,14}$/.test(digits),'Meta todavía no confirma el número de esta línea.',409);
-          return {token,display:'+'+digits};
+          return {token,phoneId:phone.id,display:'+'+digits};
         }
         after = listed.paging?.next && listed.paging?.cursors?.after;
         if (visited.has(after)) break;

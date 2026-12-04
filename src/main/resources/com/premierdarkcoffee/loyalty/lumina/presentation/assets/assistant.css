@@ -1,5 +1,6 @@
 .ai-workspace { max-width: 76rem; }
 .ai-signup { width: min(100% - 2rem, 34rem); margin: 8vh auto; padding: 0; }
+.ai-signup #confirm-line:not([hidden]) { display: grid; gap: .85rem; }
 .ai-signup h1 { margin: 1.5rem 0; }
 .ai-grid { display: grid; gap: 1.25rem; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); align-items: start; }
 .ai-workspace .card { margin-bottom: 1.25rem; }

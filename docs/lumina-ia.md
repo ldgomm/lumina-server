@@ -22,7 +22,7 @@ Configura `https://lumina.premierdarkcoffee.com/integrations/whatsapp/webhook` c
 
 ## Activación de un negocio
 
-1. El dueño guarda su ficha y pulsa **Conectar mi WhatsApp**. En Meta elige su cuenta y su número, concede el acceso y pulsa **Finalizar**. La disponibilidad de usar a la vez la aplicación móvil y Cloud API depende de la elegibilidad de esa línea en Meta.
+1. El dueño guarda su ficha y pulsa **Conectar mi WhatsApp**. En Meta elige su cuenta y su número, concede el acceso y pulsa **Finalizar**. Si Meta devuelve únicamente la cuenta autorizada, escribe tu número con el código de país. Lúmina comprueba que la línea pertenece a esa cuenta. La disponibilidad de usar a la vez la aplicación móvil y Cloud API depende de la elegibilidad de esa línea en Meta.
 2. Lúmina muestra el número devuelto por Meta. El dueño pulsa **Completar conexión**. Si es una línea nueva que necesita registro, introduce el PIN de seis dígitos que conservará para la verificación en dos pasos.
 3. El dueño pulsa **Activar respuestas**. Puede pausar la atención, renovar su autorización o desvincular la línea desde el mismo panel. Cada empresa tiene una línea. Los acuerdos comerciales se gestionan aparte.
 4. Para comprobar la conexión en vivo, escribe una pregunta desde un segundo teléfono. Verifica que la respuesta llegue desde la línea elegida y que use la información de ese negocio. Pide hablar con una persona para comprobar la bandeja.

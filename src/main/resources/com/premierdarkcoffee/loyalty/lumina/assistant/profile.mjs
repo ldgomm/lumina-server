@@ -51,18 +51,18 @@ export function setReplies(db, actor, data, platform) {
 export async function linkPhone({db,key,platform,current}, data) {
   const actor = current();
   checkRevision(profileFor(db,actor.company_id),data.revision);
-  const verified = await platform.exchange(data.code,data.waba,data.phone_id);
+  const verified = await platform.exchange(data.code,data.waba,data.phone_id,data.phone_hint);
   db.transaction(()=>{
     const fresh = current();
     const p = profileFor(db,fresh.company_id);
     checkRevision(p,data.revision);
-    requireThat(!p.phone_id || (p.phone_id === data.phone_id && p.waba_id === data.waba),'Desvincula la línea actual antes de cambiar de número o cuenta de Meta.',409);
-    const taken = db.get('SELECT 1 FROM assistant_profiles WHERE company_id<>? AND (phone_id=? OR display_phone=?)',fresh.company_id,data.phone_id,verified.display);
+    requireThat(!p.phone_id || (p.phone_id === verified.phoneId && p.waba_id === data.waba),'Desvincula la línea actual antes de cambiar de número o cuenta de Meta.',409);
+    const taken = db.get('SELECT 1 FROM assistant_profiles WHERE company_id<>? AND (phone_id=? OR display_phone=?)',fresh.company_id,verified.phoneId,verified.display);
     requireThat(!taken,'Esta línea ya está vinculada a otro negocio de Lúmina.',409);
     stopPending(db,fresh.company_id);
     db.run(`UPDATE assistant_profiles SET waba_id=?,phone_id=?,display_phone=?,sealed_token=?,linked_at=?,connected=0,
-      enabled_since=NULL,connect_lock=NULL,revision=revision+1 WHERE company_id=?`,data.waba,data.phone_id,verified.display,
-      seal(key,tokenContext(fresh.company_id,data.phone_id),verified.token),seconds(),fresh.company_id);
+      enabled_since=NULL,connect_lock=NULL,revision=revision+1 WHERE company_id=?`,data.waba,verified.phoneId,verified.display,
+      seal(key,tokenContext(fresh.company_id,verified.phoneId),verified.token),seconds(),fresh.company_id);
     event(db,fresh,fresh.company_id,'SERVICE','AI','NÚMERO_AUTORIZADO','','AI');
   });
 }

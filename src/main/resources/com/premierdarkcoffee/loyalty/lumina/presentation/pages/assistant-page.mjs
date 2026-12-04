@@ -68,6 +68,8 @@ export function signupPage(actor,p,signup) {
     '<p>Elige el número con el que atiendes a tus clientes. Meta te mostrará las opciones disponibles para esa línea. Después podrás activar las respuestas desde Lúmina.</p>'+
     `<form id="assistant-signup" method="post" action="/assistant/link" data-app-id="${esc(signup.appId)}" data-config-id="${esc(signup.configId)}" data-version="${esc(signup.version)}">`+
     hidden('_csrf',actor.csrf)+rev(p)+hidden('code','')+hidden('waba','')+hidden('phone_id','')+
-    `<button type="button" id="open-meta" disabled>Continuar con Meta</button><p id="meta-status" role="status">Cargando la conexión con Meta…</p><noscript>Habilita JavaScript para autorizar el número.</noscript></form>`)}
+    `<button type="button" id="open-meta" disabled>Continuar con Meta</button><p id="meta-status" role="status">Cargando la conexión con Meta…</p>
+    <div id="confirm-line" hidden><label>Número de WhatsApp con código de país<input name="phone_hint" type="tel" autocomplete="tel" maxlength="32" disabled></label><button type="button" id="use-line">Verificar este número</button></div>
+    <noscript>Habilita JavaScript para autorizar el número.</noscript></form>`)}
     </main><script defer src="/assets/assistant-signup.js"></script></body></html>`;
 }
