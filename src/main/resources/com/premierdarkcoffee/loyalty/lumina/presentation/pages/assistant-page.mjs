@@ -66,7 +66,7 @@ function previewPanel(actor,p,platform,preview,useDraft) {
     (preview?`<div class="ai-preview" role="status"><strong>${preview.handoff?'La atendería tu equipo':'Respuesta de prueba'}</strong><p>${esc(preview.answer)}</p></div>`:''),useDraft?'Prueba los últimos datos guardados en el formulario.':'Prueba los datos de la ficha aprobada.');
 }
 
-export function assistantPage({actor,profile,platform,threads,pageNo,more,preview,notice,values,error,attempt,edit=false}) {
+export function assistantPage({actor,profile,platform,threads,pageNo,more,preview,notice,values,error,attempt,edit=false,conversation=null}) {
   const owner = actor.kind === 'OWNER';
   const inbox=card('Atención personal',threads.length
     ? `<ul class="ai-inbox">${threads.map(t=>`<li>${localLink('/assistant/threads/'+t.id,t.peer)} <small>${esc(shortTime(t.last_in))}</small></li>`).join('')}</ul>`
@@ -87,7 +87,7 @@ export function assistantPage({actor,profile,platform,threads,pageNo,more,previe
     columns=approved?`<div class="ai-grid ai-approved">${line}${review}${trial}</div>`
       :`<div class="ai-grid"><div>${review}${editor}</div><div>${line}${trial}</div></div>`;
   }
-  return {title:'Lúmina IA',notice,body:`<div class="ai-workspace">${alert}${columns}${inbox}<div class="actions">${pageNo?localLink('/assistant?page='+(pageNo-1),'← Anterior'):''}${more?localLink('/assistant?page='+(pageNo+1),'Siguiente →'):''}</div></div>${script}`};
+  return {title:'Lúmina IA',notice,body:`<div class="ai-workspace">${conversation?localLink(conversation,'Conversación de la solicitud','ai-back'):''}${alert}${columns}${inbox}<div class="actions">${pageNo?localLink('/assistant?page='+(pageNo-1),'← Anterior'):''}${more?localLink('/assistant?page='+(pageNo+1),'Siguiente →'):''}</div></div>${script}`};
 }
 
 export function conversationPage(actor,profile,thread,messages,canReply) {

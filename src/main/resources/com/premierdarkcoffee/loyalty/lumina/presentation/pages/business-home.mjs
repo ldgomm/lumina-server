@@ -4,16 +4,15 @@ import { attentionRows, attentionKinds, attentionDestination } from '../../produ
 import { can } from '../../access/accounts.mjs';
 import { areas } from '../../shared/domain.mjs';
 import { button, card, esc, form, hidden, localLink, timestamp } from './components.mjs';
-import { requestCards } from './request-composer.mjs';
 import { icon } from './icons.mjs';
 import { visitTime } from './visit-time.mjs';
 import { ownerTransferCard } from './transfer-pages.mjs';
 
 
-export function businessHome({actor,url,groups,upcoming,videoRequested,videoDelivered,cash,overview,walletEntry,transfers=[],pinned=[]}) {
+export function businessHome({actor,url,groups,upcoming,videoRequested,videoDelivered,cash,overview,walletEntry,transfers=[],pinned=[],summary,recent}) {
   const requestable=Object.keys(areas).filter(scope=>can(actor,scope,'REQUEST'));
   const accessible=Object.keys(areas).some(scope=>can(actor,scope));
-  const open=groups.filter(g=>!['CANCELLED','DELIVERED'].includes(g.status)).reduce((n,g)=>n+g.count,0);
+  const open=summary?.open??groups.filter(g=>!['CANCELLED','DELIVERED'].includes(g.status)).reduce((n,g)=>n+g.count,0);
   const actions=attentionRows(overview);
   const modules=[...(can(actor,'WALLET')||cash?[['wallet',cash?'Wallet · Caja':'Wallet',cash?'Atender en '+cash.branch_name+'.':walletEntry?.trialEnding?'Tu prueba gratuita termina esta semana.':'Tarjetas, promociones y clientes.','/wallet']]:[]),
     ...(actor.kind!=='AGENCY'&&can(actor,'AI')?[['chat','Lúmina IA','Atención en tu número de WhatsApp.','/assistant']]:[]),
@@ -71,6 +70,6 @@ export function businessHome({actor,url,groups,upcoming,videoRequested,videoDeli
     ${update?.priority===0?'':payment}${personalShortcuts(pinned)}${pending||schedule?`<div class="home-overview">${pending}${schedule}</div>`:''}
     ${modules.length?`<section class="service-launcher" aria-label="Accesos a tus servicios"><div class="launcher-heading"><h2>Tu espacio de trabajo</h2>${actor.kind==='OWNER'?localLink('/services','Gestionar servicios →'):''}</div><div class="home-modules">${modules.map(([mark,title,hint,path])=>`<a class="home-module" data-area="${mark}" aria-label="Abrir ${esc(title)}" href="${esc(url(path))}"><span class="service-symbol">${icon(mark)}</span><div><h3>${esc(title)}</h3><p>${esc(hint)}</p></div>${icon('arrow')}</a>`).join('')}</div></section>`:''}
     ${accessible?`<section class="home-activity" aria-label="Resumen de actividad">${[['Solicitudes abiertas',open,url('/requests',{view:'open'})],...(can(actor,'SOCIAL')?[['Videos solicitados',videoRequested],['Videos entregados',videoDelivered],['Próximas visitas',upcoming,url('/calendar',{view:'upcoming'})]]:[])].map(([label,n,href])=>`<div>${href?`<a href="${esc(href)}">`:''}<strong>${n}</strong><span>${label}</span>${href?'</a>':''}</div>`).join('')}</section>`:''}
-    ${accessible?`<section class="card"><div class="split"><h2>Solicitudes recientes</h2>${localLink(url('/requests'),'Ver todas →')}</div>${requestCards(overview.recent,url,{actor})}</section>`:''}
+    ${accessible||recent?`<section class="card"><div class="split"><h2>Solicitudes recientes</h2>${localLink(url('/requests'),'Ver todas →')}</div>${recent?'<ul class="inbox-records">'+recent+'</ul>':'<p>Aún no hay solicitudes.</p>'}</section>`:''}
     ${!accessible&&!cash?card(actor.kind==='OWNER'?'¿Con qué quieres empezar?':'Acceso pendiente',actor.kind==='OWNER'?'<p>Elige un servicio para comenzar.</p>'+localLink('/services','Elegir mis servicios','btn'):'<p>El dueño debe asignarte una tarea en un servicio activo.</p>'):''}`;
 }

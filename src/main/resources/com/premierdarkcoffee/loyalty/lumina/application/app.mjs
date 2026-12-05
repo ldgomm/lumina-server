@@ -10,7 +10,9 @@ import { operationState, operatingSql, requestBusinessSql } from '../businesses/
 import { teamAdministrator } from '../access/team-administration.mjs';
 import { teamRoutes } from './team-routes.mjs';
 import { assistantAdminRoutes, assistantRoutes, assistantWebhook } from './assistant-routes.mjs';
-import { pendingReviews } from '../assistant/review.mjs';
+import { caseRoute, inboxRoutes } from './inbox-routes.mjs';
+import { caseFolder, casePath, inboxSummary, recentCases } from '../production/inbox.mjs';
+import { inboxNotice, inboxRows } from '../presentation/pages/inbox-pages.mjs';
 import { ownerAssistantStatus } from '../assistant/status.mjs';
 import { assistantQueue } from '../assistant/messages.mjs';
 import { assistantProviders } from '../assistant/providers.mjs';
@@ -73,13 +75,13 @@ import { event, channels, areas, integer, isId, now, localDay, Problem, requireT
 import { cashierAssets, createLoyaltyBridge } from '../wallet/bridge.mjs';
 import { createWalletWorkspace } from '../wallet/wallet.mjs';
 import { addEvidence, addPiece, addPublication, addVisit, createRequest, editPiece, finishVisit, getPiece, getRequest,
-  requestCounts, reviewPiece, updateRequest, visibleRequests } from '../production/production.mjs';
+  requestCounts, reviewPiece, updateRequest } from '../production/production.mjs';
 import { addLocation, addMapsMetric, addReview, addSocialMetric, analytics, mapsData, publicationsFor } from '../analytics/reporting.mjs';
 import { accountPage, publicPage, identityMigrationPage } from '../presentation/pages/account-pages.mjs';
 import { invitePage, memberPage, newMemberPage, teamPage } from '../presentation/pages/team-pages.mjs';
-import { card, esc, localLink, page, pathFor } from '../presentation/pages/components.mjs';
+import { button, card, esc, form, hidden, localLink, page, pathFor } from '../presentation/pages/components.mjs';
 import { cookieFrom, json, readForm, readJson, redirect, securityHeaders, send, sessionCookie } from '../presentation/pages/http.mjs';
-import { homePage, requestDetail, requestsPage } from '../presentation/pages/production-pages.mjs';
+import { homePage, requestDetail } from '../presentation/pages/production-pages.mjs';
 import { mapsPage, metricsPage } from '../presentation/pages/service-pages.mjs';
 import { cashierHtml, loyaltyWorkspaceHtml, walletPage, walletReportPage } from '../presentation/pages/wallet-pages.mjs';
 import { agencyOverview, agencyProduction, channelWorkspace } from '../presentation/pages/workspace-pages.mjs';
@@ -135,6 +137,7 @@ const assets = {
   '/assets/offers.js': ['offers.js','text/javascript; charset=utf-8'],
   '/assets/management-frame.js': ['management-frame.js','text/javascript; charset=utf-8'],
   '/assets/experience.css': ['experience.css','text/css; charset=utf-8'],
+  '/assets/inbox.css':['inbox.css','text/css; charset=utf-8'],
   '/assets/requests.js': ['requests.js','text/javascript; charset=utf-8'],
   '/assets/content.css': ['content.css','text/css; charset=utf-8'],
   '/assets/modules.css': ['modules.css','text/css; charset=utf-8'],
@@ -173,7 +176,7 @@ function getRequestPage(db,actor,company,url,request,feedback=null,focusedCommen
   return {title:request.title,description:'',
     layout:request.channel==='SOCIAL'&&(actor.kind!=='OWNER'||can(actor,'SOCIAL'))?'content':undefined,contentView:'requests',
     omitCourtesy:request.type==='COURTESY',
-    body:requestDetail({actor,company,url,request,quote,pieces,visits,audit,contracts,plan,feedback})};
+    body:(caseFolder(db,actor,company.id,'work',request.id)==='removed'?'':localLink(url(casePath('work',request.id)),'Conversación de la solicitud','btn secondary'))+requestDetail({actor,company,url,request,quote,pieces,visits,audit,contracts,plan,feedback})};
 }
 
 export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integration = {}, readiness = null, fileStore = null, assistant = assistantProviders() }) {
@@ -207,9 +210,11 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       }
       if(ownerWallet && viewer?.kind==='OWNER' && ![401,403,404].includes(status) && view.layout!=='access' && path!=='/plans/wallet' && path!=='/actions') {
         const firstLook=['/home','/services','/plans'].includes(path);
-        view={...view,body:walletStatusPanel(ownerWallet,{trialCard:firstLook})+view.body};
+        const panel=walletStatusPanel(ownerWallet,{trialCard:firstLook});
+        view={...view,body:view.walletStatusBelow?view.body+panel:panel+view.body};
       }
       if (view.assistantStatus?.title && !blocked) view={...view,body:assistantStatusNotice(view.assistantStatus)+view.body};
+      if(view.requestSummary?.due && !blocked)view={...view,body:inboxNotice(view.requestSummary)+view.body};
       return send(res,status,(view.layout==='content'?contentShell:view.layout==='access'?accessShell:page)({actor:viewer,company,path,cash,...view}));
     };
     try {
@@ -533,6 +538,12 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         beginService(db,actor,data.service);
         return redirect(res,data.service==='WALLET'?'/plans/wallet':serviceCatalog[data.service].path);
       }
+      const caseMatch=caseRoute.exec(path);
+      if((path==='/requests'&&method==='GET')||caseMatch) {
+        if(actor.kind!=='AGENCY'||scopedCompany)company=companyFor(db,actor,scopedCompany);
+        if(actor.kind==='AGENCY'&&company&&!agencyWork)actor={...actor,readOnlyCompany:true};
+        return inboxRoutes({db,actor,company,query:target.searchParams,method,data,match:caseMatch,render,redirect:where=>redirect(res,where)});
+      }
       const adminAssistant=/^\/admin\/businesses\/([0-9a-f-]{36})\/assistant$/i.exec(path);
       if (path==='/admin/assistant' || adminAssistant) {
         requireAgency(actor);
@@ -843,16 +854,15 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const instant=now();
         const visits=db.all(`SELECT v.*,r.title,c.name AS company_name FROM visits v JOIN requests r ON r.id=v.request_id AND r.company_id=v.company_id
           JOIN companies c ON c.id=v.company_id WHERE ${operatingSql()} AND v.status='SCHEDULED' AND r.status<>'CANCELLED' AND v.starts_at>=? ORDER BY v.starts_at,v.id LIMIT 5`,instant);
-        const recent=db.all(`SELECT r.*,${requestBusinessSql},c.name AS company_name FROM requests r JOIN companies c ON c.id=r.company_id
-          WHERE ${operatingSql()} ORDER BY r.created_at DESC,r.id DESC LIMIT 6`);
+        const inboxRecent=inboxRows(recentCases(db,actor,null,6),actor,null,pathFor(actor,null));
         const counts=db.get(`SELECT (SELECT count(*) FROM companies c WHERE ${operatingSql('c.id')}) AS companies,(SELECT count(*) FROM companies c WHERE approved=0 AND ${operatingSql('c.id')}) AS pending,
           (SELECT count(*) FROM requests r WHERE ${operatingSql()} AND status NOT IN ('CANCELLED','DELIVERED')) AS open,((SELECT count(*) FROM pieces WHERE status='DELIVERED')+(SELECT count(*) FROM courtesy_deliveries WHERE request_id IS NULL)) AS delivered,
           (SELECT count(*) FROM requests r WHERE NOT ${operatingSql()} AND status NOT IN ('CANCELLED','DELIVERED')) AS blocked,
           (SELECT count(*) FROM visits v JOIN requests r ON r.id=v.request_id AND r.company_id=v.company_id WHERE ${operatingSql()} AND v.status='SCHEDULED' AND r.status<>'CANCELLED' AND v.starts_at<?) AS missed,
           (SELECT count(*) FROM visits v JOIN requests r ON r.id=v.request_id AND r.company_id=v.company_id WHERE ${operatingSql()} AND v.status='SCHEDULED' AND r.status<>'CANCELLED' AND v.starts_at>=?) AS visits`,instant,instant);
         const pipeline=db.all(`SELECT status,count(*) AS count FROM requests r WHERE ${operatingSql()} GROUP BY status`);
-        counts.assistantReviews=pendingReviews(db);
-        return render({title:'Jornada de la agencia',body:agencyOverview({counts,pipeline,visits,recent,pinned:tasksFor(actor).pinned})});
+        counts.inbox=inboxSummary(db,actor,null);
+        return render({title:'Jornada de la agencia',requestSummary:counts.inbox,body:agencyOverview({counts,pipeline,visits,inboxRecent,pinned:tasksFor(actor).pinned})});
       }
       if(method==='GET' && path.startsWith('/channels/')) {
         const channel=path.slice('/channels/'.length).toUpperCase();requireThat(Object.hasOwn(channels,channel),'Área no encontrada.',404);
@@ -994,9 +1004,12 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           WHERE v.company_id=? AND ${policy.sql} AND v.status='SCHEDULED' AND r.status<>'CANCELLED' AND v.starts_at>=?`,company.id,...policy.params,now()).count;
         const catalog=actor.kind==='AGENCY'?null:tasksFor(actor);
         const counterAvailable=catalog?.tasks.some(task=>task.key==='counter')??false;
+        const summary=actor.kind==='AGENCY'?null:inboxSummary(db,actor,company.id);
+        const recent=summary?inboxRows(recentCases(db,actor,company.id),actor,company,url):'';
+        const aiFolder=actor.kind==='OWNER'?caseFolder(db,actor,company.id,'ai',company.id):null;
         return render({title:actor.kind==='AGENCY'?'Información del negocio':'Mi jornada',
-          assistantStatus:ownerAssistantStatus(db,actor,assistant),
-          body:homePage({actor,company,url,groups,upcoming,cash:counterAvailable?cash:null,walletEntry:actor.kind==='OWNER'?{...walletHomeEntry(db,company),counterAvailable,...(ownerWallet?{hasStatus:true,statusKey:ownerWallet.key}: {})}:null,overview:actor.kind!=='AGENCY'?businessOverview(db,actor,company.id):null,
+          assistantStatus:!aiFolder||aiFolder==='inbox'?ownerAssistantStatus(db,actor,assistant):null,requestSummary:summary,
+          body:homePage({actor,company,url,groups,recent,summary,upcoming,cash:counterAvailable?cash:null,walletEntry:actor.kind==='OWNER'?{...walletHomeEntry(db,company),counterAvailable,...(ownerWallet?{hasStatus:true,statusKey:ownerWallet.key}: {})}:null,overview:actor.kind!=='AGENCY'?businessOverview(db,actor,company.id):null,
             transfers:homeTransferNotices(db,actor,walletRead?.account),pinned:catalog?.pinned,
             videoRequested:videos.reduce((sum,row)=>sum+row.quantity,0),videoDelivered:videos.reduce((sum,row)=>sum+row.delivered,0)})});
       }
@@ -1026,12 +1039,17 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if(path==='/requests/new'&&method==='GET') {
         requireThat(actor.kind!=='AGENCY','Las solicitudes las realiza el negocio.',403);
         const area=target.searchParams.get('area')||'';
+        if(area==='AI'){
+          requireOwner(actor);
+          const existing=db.get('SELECT review_state FROM assistant_profiles WHERE company_id=?',company.id);
+          if(existing)return redirect(res,'/assistant');
+          return render({title:'Solicitar Lúmina IA',omitCourtesy:true,body:card('Atención por WhatsApp',form('/services/activate',actor,hidden('service','AI')+button('Preparar ficha de Lúmina IA')))});
+        }
         requireThat(!area||Object.hasOwn(areas,area),'Servicio no disponible.',404);
         if(area)requireAccess(actor,area,'REQUEST');
         return render({layout:area==='SOCIAL'?'content':undefined,contentView:'requests',title:'Nueva solicitud',description:'Elige un servicio y cuéntanos tu idea.',body:newRequestPage({actor,url,area,values:{phone:company.phone},plans:actor.kind==='OWNER'?listPlans(db,false,company?.id):[],contracts:actor.kind==='OWNER'?contractsFor(db,company.id):[]})});
       }
-      if (path==='/requests') {
-        if (method==='POST') {
+      if (path==='/requests'&&method==='POST') {
           try {
             const id = createRequest(db,actor,company,data);
             return redirect(res,url('/requests/'+id));
@@ -1042,15 +1060,6 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
             if(!(issue instanceof Problem)||![400,409].includes(issue.status)||actor.kind==='AGENCY'||!Object.hasOwn(areas,data.channel)||!can(actor,data.channel,'REQUEST')||data.type==='PLAN')throw issue;
             return render({layout:data.channel==='SOCIAL'?'content':undefined,contentView:'requests',title:'Revisa tu solicitud',body:newRequestPage({actor,url,area:data.channel,plans:actor.kind==='OWNER'?listPlans(db,false,company?.id):[],contracts:actor.kind==='OWNER'?contractsFor(db,company.id):[],values:data,error:issue.message})},issue.status);
           }
-        }
-        requireThat(Object.keys(channels).some(key=>can(actor,key)),'Tu acceso no incluye solicitudes de marketing.',403);
-        const channel = target.searchParams.get('channel') || '';
-        const currentPage = integer(target.searchParams.get('page') || '0','página',{max:10000});
-        const q=text(target.searchParams.get('q')||'','búsqueda',0,100),state=target.searchParams.get('state')||'';
-        const view=target.searchParams.get('view')||'all';
-        const items = visibleRequests(db,actor,company.id,channel,currentPage,{q,state,view});
-        return render({title:'Solicitudes',description:'Cotizaciones, contenido y visitas de tu negocio.',
-          body:requestsPage({actor,url,...items,channel,q,state,view})});
       }
       const requestMatch = path.match(/^\/requests\/([^/]+)(.*)$/);
       if (requestMatch && isId(requestMatch[1])) {
@@ -1177,7 +1186,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
               }
             }
             return render({title:order.lines.length===1&&includesWallet(order)?'Mi plan de Wallet':'Tu combinación de servicios',
-            body:await reviewPage(order,{walletAvailable,walletScheduled})});
+            body:(caseFolder(db,actor,company.id,'order',order.id)==='removed'?'':localLink(url(casePath('order',order.id)),'Conversación de la solicitud','btn secondary'))+await reviewPage(order,{walletAvailable,walletScheduled})});
           }
           if(method==='POST'&&action) {
             try {

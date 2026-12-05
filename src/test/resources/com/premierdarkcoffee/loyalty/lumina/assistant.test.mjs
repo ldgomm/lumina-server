@@ -250,8 +250,8 @@ test('partial sheets survive navigation, empty optional fields, validation error
 
 test('the agency sees the submitted sheet from its dashboard, requests changes, and approves only the revision it actually read',async t=>{
   const w=await world(t),b=await business(w,1,'Cortes clásicos',false),c=await business(w,2,'Bicicletas',false);
-  assert.match((await w.admin.get('/dashboard')).body,/2 fichas de Lúmina IA por revisar/);
-  assert.match((await w.admin.get('/admin/assistant')).body,new RegExp(b.review));
+  assert.match((await w.admin.get('/dashboard')).body,/2 solicitudes esperan tu respuesta/);
+  assert.match((await w.admin.get('/requests?area=AI&state=PENDING')).body,new RegExp(b.review));
   assert.match((await w.admin.get('/admin/businesses/'+b.id)).body,new RegExp(b.review));
   assert.equal((await b.client.get('/admin/assistant')).status,403);
   assert.equal((await b.client.post(c.review,{revision:c.revision(),decision:'approve'})).status,403);
@@ -267,15 +267,15 @@ test('the agency sees the submitted sheet from its dashboard, requests changes, 
   assert.equal((await w.admin.post(b.review,{revision:original,decision:'approve'})).status,409);
   assert.equal((await w.admin.post(b.review,{revision:b.revision(),decision:'changes',note:'Aclara los horarios.'})).status,303);
   assert.match((await b.client.get('/assistant')).body,/Aclara los horarios\./);
-  assert.doesNotMatch((await w.admin.get('/admin/assistant')).body,new RegExp(b.review));
-  assert.match((await w.admin.get('/admin/assistant?view=CHANGES')).body,new RegExp(b.review));
+  assert.doesNotMatch((await w.admin.get('/requests?area=AI&state=PENDING')).body,new RegExp(b.review));
+  assert.match((await w.admin.get('/requests?area=AI&state=CHANGES')).body,new RegExp(b.review));
   assert.equal((await b.post('profile',{offering:'Cortes y peinados',details:'Martes a sábado'})).status,303);
   const decision={revision:b.revision(),decision:'approve'};
   assert.equal((await w.admin.post(b.review,decision)).status,303);
   assert.equal((await w.admin.post(b.review,decision)).status,303);
-  assert.match((await w.admin.get('/admin/assistant?view=APPROVED')).body,new RegExp(b.review));
-  assert.doesNotMatch((await w.admin.get('/admin/assistant')).body,new RegExp(b.review));
-  assert.match((await w.admin.get('/admin/assistant')).body,new RegExp(c.review));
+  assert.match((await w.admin.get('/requests?area=AI&state=APPROVED')).body,new RegExp(b.review));
+  assert.doesNotMatch((await w.admin.get('/requests?area=AI&state=PENDING')).body,new RegExp(b.review));
+  assert.match((await w.admin.get('/requests?area=AI&state=PENDING')).body,new RegExp(c.review));
   assert.match((await b.client.get('/services')).body,/Lúmina IA aprobada[\s\S]*?href="\/assistant\/connect">Conectar mi WhatsApp/);
 });
 
@@ -344,7 +344,7 @@ test('the first notice in Mi jornada and Mis servicios follows the review, the r
       if(route==='/services') assert.equal((page.body.match(/data-service="AI"/g)||[]).length,1);
     }
   }
-  await firstNotice('Solicitud de Lúmina IA enviada','Ver solicitud','/assistant','para revisión');
+  await firstNotice('Solicitud de Lúmina IA enviada','Ver solicitud','/requests/cases/ai/'+b.id,'para revisión');
   assert.equal((await w.admin.post(b.review,{decision:'changes',revision:b.revision(),note:'Aclara el horario.'})).status,303);
   await firstNotice('Tu ficha de Lúmina IA necesita cambios','Corregir ficha','/assistant','Admin dejó una observación');
   const correction=await b.client.get('/assistant');
@@ -419,5 +419,5 @@ test('approved sheets open for consultation; only optional editing publishes cha
   assert.equal(current().offering,'Pan de centeno');
   const done=await b.client.get(saved.location);
   assert.match(done.body,/<dd>Pan de centeno<\/dd>/);assert.doesNotMatch(done.body,/id="assistant-profile"|Tienes un borrador/);
-  assert.doesNotMatch((await w.admin.get('/admin/assistant')).body,new RegExp(b.review));
+  assert.doesNotMatch((await w.admin.get('/requests?area=AI&state=PENDING')).body,new RegExp(b.review));
 });

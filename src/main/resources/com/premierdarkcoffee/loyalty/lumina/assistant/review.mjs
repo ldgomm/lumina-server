@@ -69,17 +69,6 @@ export function assistantStage(p, platform) {
   return assistantStatus(p,platform).label;
 }
 
-export function pendingReviews(db) {
-  return db.get("SELECT count(*) AS n FROM assistant_profiles WHERE review_state='PENDING'").n;
-}
-
-export function reviewList(db,state,page) {
-  requireThat(['PENDING','APPROVED','CHANGES'].includes(state),'Estado de revisión no válido.');
-  return db.all(`SELECT p.company_id,c.name,p.review_state,p.submitted_at,p.reviewed_at FROM assistant_profiles p
-    JOIN companies c ON c.id=p.company_id WHERE p.review_state=? ORDER BY
-    (CASE WHEN p.review_state='PENDING' THEN p.submitted_at ELSE p.reviewed_at END) DESC,c.name,p.company_id LIMIT 31 OFFSET ?`,state,page*30);
-}
-
 export function submittedSheet(db,company) {
   return db.get(`SELECT c.name,p.company_id,p.offering,p.details,p.voice,p.escalation,p.review_state,p.review_note,
     p.submitted_at,p.reviewed_at,p.revision,p.phone_id,p.display_phone,p.connected,p.enabled_since FROM assistant_profiles p

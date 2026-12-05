@@ -1,0 +1,166 @@
+import { can } from '../access/accounts.mjs';
+import { canRequest, requestAccessSql } from '../access/content-policy.mjs';
+import { businessStateSql } from '../businesses/operation-state.mjs';
+import { requireOperating } from '../businesses/control.mjs';
+import { channels, integer, isId, now, requireThat, socialChannels, text } from '../shared/domain.mjs';
+import { promoUnits } from '../campaigns/december-video.mjs';
+import { requestProgressSql } from './request-progress.mjs';
+import { getRequest } from './production.mjs';
+
+export const inboxAreas=Object.freeze({AI:'IA',WALLET:'Wallet',SOCIAL:'Contenido',WEB:'Web',MAPS:'Google Maps',BRAND:'Marca',PACKAGES:'Paquetes'});
+export const inboxStates=Object.freeze({NEW:'Recibida',PENDING:'En revisión de Admin',CHANGES:'Cambios solicitados',REQUESTED:'Solicitada',REVIEW:'En revisión',QUOTED:'Cotizada',APPROVED:'Aprobada',ACCEPTED:'Aceptada',ACTIVE:'Activa',SCHEDULED:'Programada',PRODUCTION:'En producción',DELIVERED:'Entregada',CANCELLED:'Cancelada'});
+export const inboxSide=actor=>actor.kind==='AGENCY'?'AGENCY':'BUSINESS';
+export const casePath=(kind,id)=>'/requests/cases/'+kind+'/'+id;
+export const replyHours=24;
+export function inboxAccess(actor) {
+  return actor.kind!=='COLLABORATOR' || Object.keys(channels).some(scope=>can(actor,scope));
+}
+
+export function inboxFilters(actor,query) {
+  const legacyChannel=query.get('channel')||'';
+  if(legacyChannel)requireThat(Object.hasOwn(channels,legacyChannel)&&can(actor,legacyChannel),'Tu acceso no incluye esa área.',403);
+  const area=query.get('area')||(socialChannels.includes(legacyChannel)?'SOCIAL':legacyChannel);
+  const folder=query.get('folder')||'inbox',waiting=query.get('waiting')||'',view=query.get('view')||'all',state=query.get('state')||'';
+  requireThat(!area||Object.hasOwn(inboxAreas,area),'Servicio inválido.');
+  requireThat(!area||actor.kind!=='COLLABORATOR'||can(actor,area)&&!['AI','PACKAGES'].includes(area),'Tu acceso no incluye esa área.',403);
+  requireThat(['inbox','archive','trash'].includes(folder)&&['','mine','late'].includes(waiting),'Filtro de bandeja inválido.');
+  requireThat(['all','open','closed','blocked'].includes(view)&&(!state||Object.hasOwn(inboxStates,state)),'Estado de solicitud inválido.');
+  return {area,folder,waiting,view,state,q:text(query.get('q')||'','búsqueda',0,100),page:integer(query.get('page')||'0','página',{max:10000})};
+}
+
+// Apply the same company and platform grants to rows, totals, reminders and direct case URLs.
+function caseQuery(actor,companyId,kind,id) {
+  const where=[],params=[inboxSide(actor)];
+  if(actor.kind!=='AGENCY'||companyId) {where.push('s.company_id=?');params.push(actor.kind==='AGENCY'?companyId:actor.company_id);}
+  if(actor.kind==='COLLABORATOR') {
+    const policy=requestAccessSql(actor,'s');
+    where.push("s.kind='work'",policy.sql);params.push(...policy.params);
+  }
+  if(kind){where.push('s.kind=? AND s.id=?');params.push(kind,id);}
+  const sql=`WITH sources AS (
+    SELECT s.*,c.name AS company_name,${businessStateSql('s.company_id')} AS business_state,
+      coalesce(f.folder,s.initial_folder) AS folder,coalesce(f.revision,0) AS folder_revision,
+      s.state||'/'||coalesce(s.turn_at,s.source_at) AS mark,m.seq AS last_seq,m.sent_at,m.side,m.source_mark,
+      m.needs_reply,m.waiting_since AS message_since
+    FROM inbox_sources s JOIN companies c ON c.id=s.company_id
+    LEFT JOIN inbox_folders f ON f.company_id=s.company_id AND f.kind=s.kind AND f.item_id=s.id AND f.side=?
+    LEFT JOIN inbox_messages m ON m.seq=(
+      SELECT seq FROM inbox_messages WHERE company_id=s.company_id AND kind=s.kind AND item_id=s.id ORDER BY seq DESC LIMIT 1
+    )
+    ${where.length?'WHERE '+where.join(' AND '):''}
+  ), turns AS (
+    SELECT *,CASE WHEN source_mark IS NULL OR source_mark<>mark THEN source_wait
+        WHEN needs_reply=0 THEN NULL WHEN side='AGENCY' THEN 'BUSINESS' ELSE 'AGENCY' END AS waiting_for,
+      CASE WHEN source_mark=mark THEN message_since ELSE coalesce(turn_at,source_at) END AS waiting_since,
+      max(source_at,coalesce(sent_at,source_at)) AS activity
+    FROM sources
+  ), cases AS (
+    SELECT *,CASE WHEN business_state='ACTIVE' AND waiting_for IS NOT NULL
+      THEN julianday('now')-julianday(waiting_since)>=? ELSE 0 END AS overdue FROM turns
+  ) `;
+  params.push(replyHours/24);
+  return {sql,params};
+}
+
+export function listCases(db,actor,companyId,filters) {
+  const {sql,params}=caseQuery(actor,companyId);
+  const {area,folder,waiting,view,state,q}=filters;
+  const where=['folder=?'],values=[folder];
+  if(actor.kind==='AGENCY'&&!companyId&&view!=='blocked')where.push("business_state='ACTIVE'");
+  if(area) {
+    where.push("(channel=? OR (kind='order' AND EXISTS(SELECT 1 FROM inbox_order_areas a WHERE a.company_id=cases.company_id AND a.order_id=cases.id AND a.area=?)))");
+    values.push(area,area);
+  }
+  if(q){where.push("instr(search_text(company_name||' '||title||' '||summary),search_text(?))>0");values.push(q);}
+  if(state){where.push('state=?');values.push(state);}
+  if(waiting==='late')where.push('overdue=1');
+  if(waiting==='mine'){where.push("business_state='ACTIVE' AND waiting_for=?");values.push(inboxSide(actor));}
+  const base=' FROM cases WHERE '+where.join(' AND ');
+  const counts=db.get(sql+"SELECT count(*) AS total,count(*) FILTER(WHERE closed=0 AND business_state='ACTIVE') AS open,count(*) FILTER(WHERE closed=0 AND business_state<>'ACTIVE') AS blocked,count(*) FILTER(WHERE closed=1) AS closed"+base,...params,...values);
+  const stages={all:'',open:" AND closed=0 AND business_state='ACTIVE'",blocked:" AND closed=0 AND business_state<>'ACTIVE'",closed:' AND closed=1'};
+  const total=view==='all'?counts.total:counts[view],page=Math.min(filters.page,Math.max(0,Math.ceil(total/30)-1));
+  const rows=db.all(sql+'SELECT *'+base+stages[view]+" ORDER BY overdue DESC,CASE WHEN overdue THEN waiting_since END ASC,activity DESC,kind,id LIMIT 30 OFFSET ?",...params,...values,page*30);
+  attachWorkProgress(db,rows);
+  return {rows,page,total,counts};
+}
+
+function attachWorkProgress(db,rows) {
+  const works=rows.filter(row=>row.kind==='work');
+  if(works.length) {
+    const details=db.all('SELECT r.*,'+promoUnits+' AS quantity,'+requestProgressSql+' FROM requests r WHERE r.id IN ('+works.map(()=>'?').join(',')+')',...works.map(row=>row.id));
+    const byId=new Map(details.map(work=>[work.id,work]));
+    for(const row of works)row.work={...byId.get(row.id),business_state:row.business_state};
+  }
+  return rows;
+}
+
+export function recentCases(db,actor,companyId,limit=5) {
+  if(!inboxAccess(actor))return [];
+  const {sql,params}=caseQuery(actor,companyId);
+  return attachWorkProgress(db,db.all(sql+"SELECT * FROM cases WHERE folder='inbox' AND business_state='ACTIVE' ORDER BY activity DESC,kind,id LIMIT ?",...params,limit));
+}
+
+export function caseFolder(db,actor,companyId,kind,id) {
+  return db.get('SELECT folder FROM inbox_folders WHERE company_id=? AND kind=? AND item_id=? AND side=?',
+    companyId,kind,id,inboxSide(actor))?.folder;
+}
+
+export function inboxSummary(db,actor,companyId) {
+  if(!inboxAccess(actor))return {due:0,mine:0,open:0};
+  const {sql,params}=caseQuery(actor,companyId);
+  return db.get(sql+"SELECT count(*) FILTER(WHERE overdue=1) AS due,count(*) FILTER(WHERE waiting_for=?) AS mine,count(*) FILTER(WHERE closed=0) AS open FROM cases WHERE folder='inbox' AND business_state='ACTIVE'",...params,inboxSide(actor));
+}
+
+export function findCase(db,actor,companyId,kind,id) {
+  const {sql,params}=caseQuery(actor,companyId,kind,id);
+  const row=db.get(sql+"SELECT * FROM cases WHERE folder<>'removed'",...params);
+  requireThat(row,'Solicitud no encontrada.',404);
+  attachWorkProgress(db,[row]);
+  return row;
+}
+export function caseMessages(db,row,page) {
+  const keys=[row.company_id,row.kind,row.id];
+  const total=db.get('SELECT count(*) AS n FROM inbox_messages WHERE company_id=? AND kind=? AND item_id=?',...keys).n;
+  const current=Math.min(page,Math.max(0,Math.ceil(total/30)-1));
+  const rows=db.all('SELECT actor_name,side,body,sent_at FROM inbox_messages WHERE company_id=? AND kind=? AND item_id=? ORDER BY seq DESC LIMIT 30 OFFSET ?',...keys,current*30).reverse();
+  return {rows,current,older:(current+1)*30<total};
+}
+export function mayReply(db,actor,row) {
+  if(actor.readOnlyCompany||row.business_state!=='ACTIVE'||row.folder==='trash')return false;
+  return actor.kind!=='COLLABORATOR'||row.kind==='work'&&canRequest(actor,getRequest(db,actor,row.company_id,row.id),'REQUEST');
+}
+export function replyToCase(db,actor,companyId,kind,id,data) {
+  const body=text(data.body,'respuesta',1,4000);
+  requireThat(isId(data.key),'Abre la conversación para responder.');
+  const wants=Number(data.needs_reply==='yes');
+  return db.transaction(()=>{
+    const row=findCase(db,actor,companyId,kind,id);
+    requireOperating(db,row.company_id);
+    requireThat(mayReply(db,actor,row),'No puedes responder a esta solicitud en su estado actual.',403);
+    const keys=[row.company_id,row.kind,row.id],side=inboxSide(actor);
+    const old=db.get('SELECT body,needs_reply FROM inbox_messages WHERE company_id=? AND kind=? AND item_id=? AND actor_id=? AND submission_key=?',...keys,actor.id,data.key);
+    if(old){requireThat(old.body===body&&old.needs_reply===wants,'Esa respuesta ya se envió con otro texto.',409);return;}
+    const other=side==='AGENCY'?'BUSINESS':'AGENCY',sent=now();
+    const since=wants?(row.waiting_for===other?row.waiting_since:sent):null;
+    db.run('INSERT INTO inbox_messages(company_id,kind,item_id,actor_id,actor_name,side,submission_key,body,sent_at,needs_reply,waiting_since,source_mark) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+      ...keys,actor.id,actor.name,side,data.key,body,sent,wants,since,row.mark);
+    db.run("UPDATE inbox_folders SET folder='inbox',revision=revision+1 WHERE company_id=? AND kind=? AND item_id=? AND folder='archive'",...keys);
+    if(row.initial_folder==='archive')for(const party of [side,other])db.run("INSERT INTO inbox_folders(company_id,kind,item_id,side,folder) VALUES(?,?,?,?,'inbox') ON CONFLICT DO NOTHING",...keys,party);
+  });
+}
+export const folderToken=row=>[row.folder_revision,row.last_seq||0,row.mark].join('|');
+export function moveCase(db,actor,companyId,kind,id,data) {
+  const transitions={inbox:['archive','trash'],archive:['inbox','trash'],trash:['inbox','removed']};
+  return db.transaction(()=>{
+    const row=findCase(db,actor,companyId,kind,id);
+    requireOperating(db,row.company_id);
+    requireThat(actor.kind!=='COLLABORATOR'&&!actor.readOnlyCompany,'Esta acción corresponde al dueño o a Administración.',403);
+    const target=data.folder;
+    requireThat(transitions[row.folder]?.includes(target),'La solicitud ya cambió de carpeta. Abre su estado actual.',409);
+    requireThat(data.version===folderToken(row),'La solicitud cambió. Ábrela de nuevo antes de moverla.',409);
+    if(target==='removed')requireThat(data.confirm==='yes','Confirma que deseas quitarla definitivamente de tu bandeja.');
+    db.run("INSERT INTO inbox_folders(company_id,kind,item_id,side,folder) VALUES(?,?,?,?,?) ON CONFLICT(company_id,kind,item_id,side) DO UPDATE SET folder=excluded.folder,revision=inbox_folders.revision+1",
+      row.company_id,kind,id,inboxSide(actor),target);
+    return target;
+  });
+}

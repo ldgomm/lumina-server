@@ -3,11 +3,12 @@ import { can, limit, requireOwner } from '../access/accounts.mjs';
 import { equal } from '../access/security.mjs';
 import { ingest, proposeReply, teamAction, threadFor } from '../assistant/messages.mjs';
 import { checkRevision, completeConnection, disconnectPhone, linkPhone, ownerCheck, profileFor, setReplies } from '../assistant/profile.mjs';
-import { decideReview, editorSheet, requireApproved, reviewList, saveAssistantSheet, submittedSheet } from '../assistant/review.mjs';
+import { caseFolder, casePath } from '../production/inbox.mjs';
+import { decideReview, editorSheet, requireApproved, saveAssistantSheet, submittedSheet } from '../assistant/review.mjs';
 import { requireOperating } from '../businesses/control.mjs';
 import { operationState } from '../businesses/operation-state.mjs';
 import { assistantPage, conversationPage, signupPage } from '../presentation/pages/assistant-page.mjs';
-import { reviewDetailPage, reviewPath, reviewQueuePage } from '../presentation/pages/assistant-review-pages.mjs';
+import { reviewDetailPage, reviewPath } from '../presentation/pages/assistant-review-pages.mjs';
 import { json, readBytes, send } from '../presentation/pages/http.mjs';
 import { inactiveServicePage } from '../presentation/pages/welcome-pages.mjs';
 import { integer, Problem, requireThat, text } from '../shared/domain.mjs';
@@ -49,7 +50,8 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
     const notices = {draft:'Borrador guardado.',submitted:p.review_state==='PENDING'?'Ficha enviada a Admin.':null,
       profile:p.review_state==='APPROVED'?'Información actualizada.':null,linked:'Número autorizado. Completa la conexión de WhatsApp.',connected:'Conexión confirmada. Ya puedes activar las respuestas.',replies:'Estado de las respuestas actualizado.',disconnected:'Número desvinculado.'};
     const saved = query.get('saved');
-    return render(assistantPage({actor,profile:p,platform,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,edit:query.get('edit')==='1',notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
+    const conversation=actor.kind==='OWNER'&&p.review_state!=='DRAFT'&&caseFolder(db,actor,p.company_id,'ai',p.company_id)!=='removed'?casePath('ai',p.company_id):null;
+    return render(assistantPage({actor,profile:p,platform,conversation,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,edit:query.get('edit')==='1',notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
   };
   if (method === 'GET' && path === '/assistant') return view();
   const threadPath = /^\/assistant\/threads\/(\d+)$/.exec(path);
@@ -120,12 +122,13 @@ export function assistantAdminRoutes({db,platform,actor,company,method,query,dat
     requireThat(method==='GET','Consulta la ficha del negocio para revisarla.',405);
     const state=query.get('view')||'PENDING';
     const page=integer(query.get('page')||'0','página',{max:100000});
-    return render(reviewQueuePage(state,page,reviewList(db,state,page)));
+    requireThat(['PENDING','CHANGES','APPROVED'].includes(state),'Estado de revisión inválido.');
+    return redirect('/requests?'+new URLSearchParams({area:'AI',state,...(page?{page:String(page)}:{})}));
   }
   const show=(extra={},status=200)=>{
     const p=submittedSheet(db,company.id);
     requireThat(p,'Este negocio todavía no ha enviado una ficha de Lúmina IA.',404);
-    return render(reviewDetailPage(actor,p,operationState(db,company.id),platform,extra),status);
+    return render(reviewDetailPage(actor,p,operationState(db,company.id),platform,{...extra,conversation:caseFolder(db,actor,company.id,'ai',company.id)!=='removed'?casePath('ai',company.id):null}),status);
   };
   if(method==='GET') return show();
   try {decideReview(db,actor,company.id,data);return redirect(reviewPath(company.id));}

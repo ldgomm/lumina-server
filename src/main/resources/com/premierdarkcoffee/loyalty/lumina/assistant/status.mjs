@@ -1,3 +1,5 @@
+import { caseFolder, casePath } from '../production/inbox.mjs';
+
 const approved = 'Lúmina IA aprobada';
 const stages = {
   DRAFT: {label:'Borrador', action:'Continuar ficha'},
@@ -38,5 +40,11 @@ export function ownerAssistantStatus(db, actor, platform) {
       SELECT action FROM audit WHERE company_id=p.company_id AND scope='AI' AND subject='SERVICE' AND subject_id='AI'
         AND action IN ('NÚMERO_CONECTADO','RESPUESTAS_ACTIVADAS','RESPUESTAS_PAUSADAS') ORDER BY seq DESC LIMIT 1
     ) END AS last_line_action FROM assistant_profiles p WHERE p.company_id=?`,actor.company_id);
-  return profile ? {...assistantStatus(profile,platform),activation:profile.review_state==='APPROVED' && profile.enabled_since!==null?'ACTIVE':'SETUP'} : null;
+  if(!profile)return null;
+  const status={...assistantStatus(profile,platform),activation:profile.review_state==='APPROVED' && profile.enabled_since!==null?'ACTIVE':'SETUP'};
+  if(profile.review_state==='PENDING'){
+    if(caseFolder(db,actor,actor.company_id,'ai',actor.company_id)==='removed')status.action='Ver ficha';
+    else status.href=casePath('ai',actor.company_id);
+  }
+  return status;
 }

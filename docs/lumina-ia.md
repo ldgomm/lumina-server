@@ -4,7 +4,9 @@ El dueño abre **Mis servicios → Preparar Lúmina IA** y escribe sus productos
 
 En **Mi jornada** y **Mis servicios**, el aviso de Lúmina IA aparece antes de Wallet y de las promociones. Si Admin pide cambios, **Corregir ficha** abre los datos guardados y la observación. Tras la aprobación, el aviso indica si le toca actuar a Lúmina o al negocio.
 
-Admin entra en **Solicitudes de Lúmina IA** desde su menú o desde **Vista general**. Puede leer la ficha enviada, aprobarla o pedir cambios con una observación. Si el dueño está editando un borrador, Admin sigue viendo el último envío. La aprobación habilita la conexión de WhatsApp. El dueño también puede probar una pregunta en el panel cuando Lúmina haya configurado el proveedor de IA.
+Admin abre **Solicitudes**, elige la pestaña **IA** y pulsa **Revisar ficha** para aprobarla o pedir cambios. Si el dueño está editando un borrador, Admin sigue viendo el último envío. La aprobación habilita la conexión de WhatsApp. El dueño también puede probar una pregunta en el panel cuando Lúmina haya configurado el proveedor de IA.
+
+Al abrir el título de una solicitud, el negocio y Lúmina pueden responder en la misma conversación. Si un mensaje requiere respuesta, la bandeja muestra a quién le toca responder. A las 24 horas aparece el aviso **Sin respuesta**. Cada parte puede archivar la conversación, moverla a su papelera o restaurarla. Una respuesta nueva devuelve las conversaciones archivadas a la bandeja.
 
 Al actualizar desde 4.1.0, las fichas con productos o servicios guardados aparecen en revisión. Los formularios vacíos siguen como borradores. Las líneas que ya habían atendido conservan su configuración y su estado de respuestas. Un envío que nunca llegó al servidor carece de un registro para recuperar.
 

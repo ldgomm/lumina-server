@@ -9,7 +9,7 @@ import { badge, button, card, displayAmount, esc, form, hidden, input, localLink
 import { icon } from './icons.mjs';
 const details={SOCIAL:['social','Videos, fotografías y diseños para comunicar tu negocio.'],WALLET:['wallet','Diseño de tarjetas, promociones y programa de fidelización.'],MAPS:['maps','Información, fotografías, reseñas y presencia en Google Maps.'],WEB:['web','Páginas, tiendas, catálogos y mantenimiento.'],BRAND:['plans','Logo e identidad visual para tu negocio.']};
 export function serviceChoices(actor,url) {
-  return `<div class="service-choice-grid">${Object.entries(areas).filter(([scope])=>can(actor,scope,'REQUEST')).map(([scope,name])=>`<a class="service-choice" href="${esc(url('/requests/new',{area:scope}))}"><span class="service-symbol">${icon(details[scope][0])}</span><h3>${esc(name)}</h3><p>${details[scope][1]}</p><span class="choice-action">Elegir servicio ${icon('arrow')}</span></a>`).join('')}</div>`;
+  return `<div class="service-choice-grid">${actor.kind==='OWNER'?localLink('/requests/new?area=AI','Lúmina IA · Atención por WhatsApp','service-choice'):''}${Object.entries(areas).filter(([scope])=>can(actor,scope,'REQUEST')).map(([scope,name])=>`<a class="service-choice" href="${esc(url('/requests/new',{area:scope}))}"><span class="service-symbol">${icon(details[scope][0])}</span><h3>${esc(name)}</h3><p>${details[scope][1]}</p><span class="choice-action">Elegir servicio ${icon('arrow')}</span></a>`).join('')}</div>`;
 }
 export function priceGuide(actor,url,area,plans=[],contracts=[]) {
   if(actor.kind!=='OWNER')return '';

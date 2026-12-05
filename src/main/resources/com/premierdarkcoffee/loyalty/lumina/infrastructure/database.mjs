@@ -5,7 +5,7 @@ import { resolve, dirname, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-export const portalExtensions = ['membership-calendar','subscription-periods','wallet-consent','commercial-prices','courtesy-video','piece-reviews','video-comment-moments','agency-follow-through','rolling-wallet-trial','december-video','retired-offers','wallet-published-offers','wallet-after-trial','workspace-pins','correction-moments','business-assistant','assistant-review'];
+export const portalExtensions = ['membership-calendar','subscription-periods','wallet-consent','commercial-prices','courtesy-video','piece-reviews','video-comment-moments','agency-follow-through','rolling-wallet-trial','december-video','retired-offers','wallet-published-offers','wallet-after-trial','workspace-pins','correction-moments','business-assistant','assistant-review','request-inbox'];
 
 export function dataDirectory() {
   const sourceRoot=fileURLToPath(new URL('../../../../../../../../',import.meta.url));
