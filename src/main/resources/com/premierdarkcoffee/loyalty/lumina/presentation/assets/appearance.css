@@ -29,7 +29,14 @@
     --ui-wash: radial-gradient(ellipse at 94% 0%, #d6e8f5 0%, transparent 43%),
                radial-gradient(ellipse at 24% 0%, #e4e5fb 0%, transparent 48%);
     --crystal-art: url("/assets/crystal-pearl.webp");
-    --crystal-base: #e6ecfb;
+    --crystal-base: #eff2f8;
+    --prism-sky: #d8eff9;
+    --prism-horizon: #c5d8f4;
+    --prism-bloom: #dddcff;
+    --prism-bed: #f7faff;
+    --prism-cast: rgb(61 73 137 / 23%);
+    --dock-lens: #d9e7ff;
+    --dock-ink: #193e85;
     --crystal-scrim: #ebf1fc;
     --crystal-frost: rgb(244 250 255 / 70%);
     --crystal-panel: rgb(248 251 255 / 80%);

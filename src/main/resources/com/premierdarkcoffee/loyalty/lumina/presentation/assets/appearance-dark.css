@@ -5,7 +5,14 @@
     color-scheme: dark;
     --ui-canvas: #0c1423;
     --crystal-art: url("/assets/crystal-night.webp");
-    --crystal-base: #0c172a;
+    --crystal-base: #0b1424;
+    --prism-sky: #153955;
+    --prism-horizon: #243f70;
+    --prism-bloom: #3b345b;
+    --prism-bed: #101c31;
+    --prism-cast: rgb(2 9 23 / 68%);
+    --dock-lens: #284567;
+    --dock-ink: #e0eeff;
     --crystal-scrim: #0a172b;
     --crystal-frost: rgb(17 31 55 / 75%);
     --crystal-panel: rgb(20 35 57 / 85%);

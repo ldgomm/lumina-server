@@ -57,6 +57,7 @@
   let frame = 0;
   let surface = null;
   let clientX = 0;
+  let clientY = 0;
 
   function reflect() {
     frame = 0;
@@ -64,7 +65,10 @@
     if (!rect.width) return;
     const x = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
     if (surface.hasAttribute('data-glass-cover')) {
-      surface.style.setProperty('--lens-shift', ((x - .5) * Math.min(56, rect.width * .12)).toFixed(1) + 'px');
+      const y = rect.height ? Math.min(1, Math.max(0, (clientY - rect.top) / rect.height)) : .5;
+      surface.style.setProperty('--lens-rise', ((y - .5) * 8).toFixed(1) + 'px');
+      surface.style.setProperty('--prism-angle', ((x - .5) * 12).toFixed(1) + 'deg');
+      surface.style.setProperty('--lens-shift', ((x - .5) * Math.min(18, rect.width * .035)).toFixed(1) + 'px');
     } else {
       surface.style.setProperty('--glass-x', (x * 100).toFixed(1) + '%');
     }
@@ -74,6 +78,8 @@
     frame = 0;
     if (!surface) return;
     surface.style.removeProperty('--lens-shift');
+    surface.style.removeProperty('--lens-rise');
+    surface.style.removeProperty('--prism-angle');
     surface.style.removeProperty('--glass-x');
     surface = null;
   }
@@ -81,6 +87,7 @@
     if (event.pointerType === 'touch') return;
     if (surface !== event.currentTarget) { clear(); surface = event.currentTarget; }
     clientX = event.clientX;
+    clientY = event.clientY;
     if (!frame) frame = window.requestAnimationFrame(reflect);
   }
   function followPreference() {

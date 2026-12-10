@@ -23,6 +23,14 @@ try{
  const account=render((await a.client.get('/account')).body),ad=account.document;
  assert.equal(ad.querySelectorAll('[data-password-toggle]').length,3);for(const field of ad.querySelectorAll('.password-control input')){assert.equal(field.type,'password');assert.ok(field.labels.length);}
  const nav=render((await a.client.get('/home')).body),nd=nav.document,input=nd.querySelector('[data-nav-search]');let chosen=null;
+ const chrome=nd.querySelector('.workspace-chrome');
+ assert.equal(chrome.querySelectorAll('[data-task-entry]').length,1);
+ assert.equal(chrome.querySelector('.menu-toggle').getAttribute('aria-controls'),chrome.querySelector('nav').id);
+ assert.equal(chrome.querySelector('.account-link').getAttribute('href'),'/account');
+ assert.equal(chrome.querySelector('.brand-context').textContent,'Acceso de prueba');
+ const dock=nd.querySelector('.mobile-shortcuts');
+ assert.equal(Number(dock.dataset.count),dock.querySelectorAll('a').length);
+ assert.equal(dock.querySelector('a[aria-current="page"]').getAttribute('href'),'/home');
  nd.addEventListener('click',event=>{const link=event.target.closest('a');if(link){chosen=link.getAttribute('href');event.preventDefault();}});
  input.value='equipos';input.dispatchEvent(new nav.Event('input'));input.dispatchEvent(new nav.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));assert.equal(nd.activeElement.getAttribute('href'),'/team');input.focus();input.dispatchEvent(new nav.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));assert.equal(chosen,'/team');
  chosen=null;input.value='inexistente';input.dispatchEvent(new nav.Event('input'));input.dispatchEvent(new nav.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));assert.equal(chosen,null);input.dispatchEvent(new nav.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));assert.equal(input.value,'');assert.equal(nd.activeElement,input);

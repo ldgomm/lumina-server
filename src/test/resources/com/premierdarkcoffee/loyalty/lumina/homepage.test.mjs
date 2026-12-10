@@ -44,7 +44,7 @@ test('homepage assets are public, typed, same-origin and served under restrictiv
  assert.match(response.body,/<link[^>]*appearance-dark\.css[^>]+media="\(prefers-color-scheme: dark\)"/);
  assert.match(response.body,/<select aria-label="Apariencia">/);
  assert.match((await client.get('/assets/portada.css')).headers.get('content-type'),/text\/css/);
- for (const name of ['crystal-pearl.webp','crystal-night.webp']) {
+ for (const name of ['crystal-pearl.webp','crystal-night.webp','lumina-prism.webp']) {
   const art = await fetch(w.origin+'/assets/'+name);
   assert.equal(art.status,200);
   assert.equal(art.headers.get('content-type'),'image/webp');

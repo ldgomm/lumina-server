@@ -81,7 +81,8 @@ function navLinks(actor,company,url,cash) {
   return items;
 }
 export function mobileShortcuts(items,current) {
-  return `<nav class="mobile-shortcuts" aria-label="Accesos rápidos">${items.map(([href,name,mark])=>
+  if(!items.length)return '';
+  return `<nav class="mobile-shortcuts" aria-label="Accesos rápidos" data-count="${items.length}">${items.map(([href,name,mark])=>
     `<a href="${esc(href)}"${href===current?' aria-current="page"':''}>${icon(mark)}<span>${esc(name)}</span></a>`).join('')}</nav>`;
 }
 export const taskAssets='<link rel="stylesheet" href="/assets/workspace-4.css"><script type="module" src="/assets/workspace-tasks.mjs"></script>';
@@ -92,9 +93,11 @@ export function taskEntry(actor) {
 export function navigationSearch(placeholder='Equipo, pagos…') {
   return `<div class="navigation-find" hidden><label>Filtrar este menú<input type="search" data-nav-search autocomplete="off" placeholder="${esc(placeholder)}"></label><button type="button" data-nav-clear hidden>Limpiar</button><p data-nav-result role="status" aria-live="polite"></p></div>`;
 }
-const mark = `<img class="lumina-symbol" src="/assets/lumina-symbol.png" width="44" height="44" alt=""><span>Lúmina <strong>Digital</strong></span>`;
 export function page({actor,company,path='/',title,description='',body,cash=false,notice=''}) {
   const url=pathFor(actor,company);
+  const workspaceName=company?.name||actor?.company_name;
+  const brandContext=workspaceName?`<small class="brand-context" title="${esc(workspaceName)}">${esc(workspaceName)}</small>`:'';
+  const mark = `<img class="lumina-symbol" src="/assets/lumina-symbol.png" width="44" height="44" alt=""><span>Lúmina <strong>Digital</strong>${brandContext}</span>`;
   const links=actor?navLinks(actor,company,url,cash):[];
   const navBase=href=>href.split('?')[0].replace(/^\/agency(?=\/)/,'');
   const activePath=actor?.kind==='AGENCY'&&company&&path==='/teams'?'/admin/businesses/'+company.id+'/team':path;
@@ -106,7 +109,7 @@ export function page({actor,company,path='/',title,description='',body,cash=fals
     const routes=actor.kind==='AGENCY'?['/dashboard','/businesses','/production','/agency-calendar']:['/home','/wallet','/content','/services'];
     const names={'/dashboard':'Inicio','/home':'Inicio','/businesses':'Clientes','/production':'Producción','/agency-calendar':'Agenda','/wallet':'Wallet','/content':'Contenido','/services':'Servicios'};
     const items=routes.map(route=>links.find(([href])=>navBase(href)===route)).filter(Boolean);
-    shortcuts=mobileShortcuts(items.map(([href,,mark])=>[href,names[navBase(href)],mark]),items.find(([href])=>navBase(href)===path)?.[0]);
+    shortcuts=mobileShortcuts(items.map(([href,,mark])=>[href,names[navBase(href)],mark]),items.find(([href])=>path===navBase(href)||path.startsWith(navBase(href)+'/'))?.[0]);
   }
   const menu=actor?links.map(([href,name,mark,group])=>{
     const base=navBase(href),active=base===activeBase;
@@ -115,10 +118,10 @@ export function page({actor,company,path='/',title,description='',body,cash=fals
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="application-name" content="Lúmina ${portalVersion}">${actor?`<meta name="lumina-csrf" content="${esc(actor.csrf)}">`:""}
     <title>${esc(title)} · Lúmina Digital</title>${path==='/assistant'||path.startsWith('/assistant/')||path==='/admin/assistant'||/^\/admin\/businesses\/[^/]+\/assistant$/.test(path)?'<link rel="stylesheet" href="/assets/assistant.css">':''}<link rel="stylesheet" href="/assets/lumina.css"><link rel="stylesheet" href="/assets/workspace.css"><link rel="stylesheet" href="/assets/modules.css"><link rel="stylesheet" href="/assets/experience.css"><script defer src="/assets/lumina.js"></script><script defer src="/assets/requests.js"></script><script defer src="/assets/packages.js"></script><script defer src="/assets/offers.js"></script><script defer src="/assets/management-frame.js"></script><link rel="stylesheet" href="/assets/central.css"><link rel="stylesheet" href="/assets/practical.css"><link rel="stylesheet" href="/assets/deliveries.css"><script defer src="/assets/deliveries.js"></script><link rel="stylesheet" href="/assets/team.css"><link rel="stylesheet" href="/assets/account.css"><link rel="stylesheet" href="/assets/billing-workspace.css"><script defer src="/assets/billing-workspace.js"></script><script defer src="/assets/team.js"></script><link rel="stylesheet" href="/assets/welcome.css"><script type="module" src="/assets/identity.js"></script><link rel="stylesheet" href="/assets/lumina-2.css">${actor?taskAssets:''}<link rel="icon" href="/assets/lumina-symbol.png"><link rel="stylesheet" href="/assets/inbox.css">${appearanceAssets}</head>
     <body class="${actor?'signed-in':'signed-out'}"><a class="skip" href="#content">Saltar al contenido</a>
-    <header class="site-header"><div class="top"><a class="brand" href="${actor?esc(actor.kind==='AGENCY'?'/dashboard':'/home'):'/'}">${mark}</a>${appearanceControl}
-    ${actor?`<button class="menu-toggle quiet" type="button" aria-label="Abrir navegación" aria-controls="workspace-nav" aria-expanded="false">${icon('menu')}</button>`:`<div class="top-links">${localLink('/login','Ingresar')}${localLink('/register','Registrar negocio cliente')}</div>`}</div>
+    ${actor?'<div class="workspace-chrome">':''}<header class="site-header"><div class="top"><a class="brand" href="${actor?esc(actor.kind==='AGENCY'?'/dashboard':'/home'):'/'}">${mark}</a>${appearanceControl}
+    ${actor?'':`<div class="top-links">${localLink('/login','Ingresar')}${localLink('/register','Registrar negocio cliente')}</div>`}</div>
     ${actor?`<nav class="lumina-sidebar-nav" id="workspace-nav" aria-label="Área de trabajo"><button class="navigation-close" type="button" aria-label="Cerrar navegación">Cerrar menú ×</button><div class="workspace-context"><small>ESPACIO DE TRABAJO</small><strong>${esc(company?.name||actor.company_name||(actor.kind==='AGENCY'?'Lúmina Digital':'Mi negocio'))}</strong><span>${esc(label(actor.kind))}</span></div>${navigationSearch()}${menu}<div class="nav-foot"><p>Lúmina Digital <small>Versión ${portalVersion}</small></p></div></nav>`:''}</header>
-    ${actor?`<div class="workspace-topbar"><span>${esc(company?.name||actor.company_name||'Lúmina Digital')}<small>${actor.kind==='AGENCY'&&company?(path.startsWith('/admin/businesses/')?'Administración del negocio':'Consulta de cliente'):'Tu centro de trabajo'}</small></span>${taskEntry(actor)}<div class="identity"><span class="avatar" aria-hidden="true">${esc(actor.name.trim().charAt(0).toUpperCase())}</span><span>${esc(actor.name)}<small>${esc(label(actor.kind))}</small></span>${localLink('/account','Mi cuenta','account-link')}</div></div>`:''}
+    ${actor?`<div class="workspace-topbar"><span>${esc(company?.name||actor.company_name||'Lúmina Digital')}<small>${actor.kind==='AGENCY'&&company?(path.startsWith('/admin/businesses/')?'Administración del negocio':'Consulta de cliente'):'Tu centro de trabajo'}</small></span>${taskEntry(actor)}<div class="identity"><span class="avatar" aria-hidden="true">${esc(actor.name.trim().charAt(0).toUpperCase())}</span><span>${esc(actor.name)}<small>${esc(label(actor.kind))}</small></span><a class="account-link" href="/account" aria-label="Mi cuenta" title="Mi cuenta"><span class="account-initial" aria-hidden="true">${esc(actor.name.trim().charAt(0).toUpperCase())}</span><span class="account-label">Mi cuenta</span></a></div></div><button class="menu-toggle quiet" type="button" aria-label="Abrir navegación" aria-controls="workspace-nav" aria-expanded="false">${icon('menu')}</button></div>`:''}
     <button class="navigation-backdrop" type="button" aria-label="Cerrar navegación" hidden></button><main id="content"><header class="page-title"${isOverview?' data-glass-cover':''}><p class="eyebrow">${isOverview?esc(new Intl.DateTimeFormat('es-EC',{weekday:'long',day:'numeric',month:'long',timeZone:zone}).format(new Date())):esc(company?.name||actor?.company_name||(actor?'LÚMINA / ESPACIO PRIVADO':'LÚMINA DIGITAL'))}</p><h1>${esc(title)}</h1>${description?`<p>${esc(description)}</p>`:''}</header>
     ${actor?.kind==='AGENCY'&&company&&actor.businessBlocked&&!path.startsWith('/admin/businesses/')?businessNotice(actor,company):actor?.kind==='AGENCY'&&company&&!path.startsWith('/admin/businesses/')?`<aside class="consultation-notice" role="note"><strong>${actor.agencyWork?'Trabajo de Lúmina':'Consulta del negocio · Solo lectura'}</strong><p>${actor.agencyWork?'Las acciones se registran a nombre de la agencia. Las solicitudes y aprobaciones corresponden al negocio.':'Estás consultando '+esc(company.name)+' como administrador de Lúmina. Conservas tu identidad de agencia.'}</p></aside>`:''}
     ${notice?`<p class="notice" role="status">${esc(notice)}</p>`:''}${body}${shortcuts}</main><footer><div><span>Lúmina Digital <span class="footer-dot">·</span> Marketing y fidelización</span>${brandSocial()}<span>Ecuador continental · UTC−5</span></div></footer></body></html>`;
