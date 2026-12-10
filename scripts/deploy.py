@@ -276,7 +276,7 @@ def execute_checkpoint(environment, evidence, timeout=5400, staging_run=None):
     with log_path.open('w') as log:
         os.chmod(log_path,0o600)
         command=[sys.executable,str(WORK/'scripts/checkpoint.py'),
-            '--project',str(WORK),'--output-dir',str(evidence),'--verify-only']
+            '--project',str(WORK),'--output-dir',str(evidence),'--verify-only','--announce-run']
         if staging_run:
             command.extend(['--staging-run',staging_run])
         process=subprocess.Popen(command,

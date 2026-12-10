@@ -2,6 +2,7 @@ import base64
 import importlib.util
 from pathlib import Path
 import tempfile
+import sys
 import unittest
 
 spec = importlib.util.spec_from_file_location('checkpoint', Path(__file__).resolve().parents[1]/'checkpoint.py')
@@ -39,6 +40,26 @@ class CheckpointTests(unittest.TestCase):
 
     def checkpoint(self, run_id='test-run', tested=None, validation=None):
         return c.create_checkpoint(self.project, tested or c.snapshot(self.project), self.evidence, run_id, validation or {'status':'CORE_TESTS_PASS','tests':c.TOTAL_TESTS,'staging':'LOCAL_STAGING_PASS'})
+
+    def test_postgres_timeout_preserves_partial_progress_and_redacts_console(self):
+        command = [sys.executable, '-c', "import time; print('> Task :postgresTest', flush=True); "
+                   "print('ExampleTest > reads() PASSED', flush=True); print('private-value', flush=True); time.sleep(60)"]
+        check = c.run_logged(self.project, self.evidence, 'postgres', command, 1, None,
+                             lambda value: value.replace('private-value', '[REDACTED]'), postgres=True)
+        self.assertTrue(check['timed_out'])
+        self.assertEqual(124, check['exit_code'])
+        self.assertEqual(':postgresTest', check['last_gradle_task'])
+        self.assertEqual(1, check['test_events'])
+        self.assertIn('PRUEBAS_TERMINADAS=1', (self.evidence/'progress.log').read_text())
+        self.assertNotIn('private-value', (self.evidence/'postgres.log').read_text())
+        self.assertIn('[REDACTED]', (self.evidence/'postgres.log').read_text())
+
+    def test_child_exit_124_is_distinguished_from_the_checkpoint_deadline(self):
+        check = c.run_logged(self.project, self.evidence, 'postgres',
+                             [sys.executable, '-c', 'raise SystemExit(124)'], 10, None, str, postgres=True)
+        self.assertEqual(124, check['exit_code'])
+        self.assertFalse(check['timed_out'])
+        self.assertEqual(0, check['test_events'])
 
     def test_initial_commit_preserves_staged_secret_without_including_it(self):
         self.write('.env', 'PRIVATE_VALUE=only-local\n')

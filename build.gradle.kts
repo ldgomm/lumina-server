@@ -42,5 +42,9 @@ tasks.register<Test>("postgresTest") {
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform { includeTags("postgres") }
+    testLogging {
+        events("passed", "skipped", "failed")
+        showStandardStreams = false
+    }
     shouldRunAfter(tasks.test)
 }

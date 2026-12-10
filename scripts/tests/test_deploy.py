@@ -161,6 +161,7 @@ class DeploymentTests(unittest.TestCase):
    self.assertEqual(r.execute_checkpoint(os.environ.copy(),self.root/'evidence',timeout=10,staging_run='c'*24),0)
   value=json.loads((self.root/'checkpoint.log').read_text())
   self.assertEqual(value['cwd'],str(self.root));self.assertIn('--verify-only',value['args'])
+  self.assertIn('--announce-run',value['args'])
   self.assertEqual(value['args'][-2:],['--staging-run','c'*24])
 
  def test_checkpoint_deadline_stops_the_process_and_preserves_its_output(self):

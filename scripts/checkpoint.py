@@ -18,13 +18,13 @@ import signal
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import traceback
 import xml.etree.ElementTree as ET
 import zipfile
 
 VERSION = 'v075'
+POSTGRES_TIMEOUT_SECONDS = 30 * 60
 DEFAULT_PROJECT = '/Users/ldgomm/Developer/pdc/sales/loyalty'
 IGNORED_DIRS = {'.git', '.gradle', '.idea', '.kotlin', 'build', 'out', '__pycache__', '.venv', 'node_modules', '.loyalty-v001.lock', '.loyalty-checkpoint.lock', '.loyalty-staging.lock', '.production', '.lumina-digital', '.local-staging', '.local-wallet', '.loyalty-wallet.lock'}
 ROOT_FILES = {'README.md', 'AGENTS.md', '.gitignore', '.gitattributes', '.editorconfig', '.env.example', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat', 'compose.yaml', 'Dockerfile', '.dockerignore', 'docker-compose.staging.yml'}
@@ -33,6 +33,90 @@ SUITES = {
     'test': {'com.premierdarkcoffee.loyalty.access.ContactPhoneTest': 3, 'com.premierdarkcoffee.loyalty.access.EcuadorIdentityTest': 4, 'com.premierdarkcoffee.loyalty.billing.WalletSubscriptionTest': 9, 'com.premierdarkcoffee.loyalty.infrastructure.production.ProductionGuardTest': 8,'com.premierdarkcoffee.loyalty.campaigns.RetiredOfferTest': 8,'com.premierdarkcoffee.loyalty.businesses.LuminaRegistrationTest': 4,'com.premierdarkcoffee.loyalty.businesses.AdministrationTest': 4, 'com.premierdarkcoffee.loyalty.wallet.WalletHealthTest': 4, 'com.premierdarkcoffee.loyalty.analytics.OperationsReportTest': 8, 'com.premierdarkcoffee.loyalty.access.TeamManagementTest': 4, 'com.premierdarkcoffee.loyalty.fidelity.PurchaseReviewTest': 8, 'com.premierdarkcoffee.loyalty.wallet.presentation.WalletPriorityTest': 8, 'com.premierdarkcoffee.loyalty.wallet.WalletFeaturedRewardTest': 9, 'com.premierdarkcoffee.loyalty.wallet.WalletRedemptionPreviewTest': 8, 'com.premierdarkcoffee.loyalty.wallet.WalletClarityTest': 8, 'com.premierdarkcoffee.loyalty.wallet.WalletIdentityTest': 10, 'com.premierdarkcoffee.loyalty.wallet.WalletStudioTest': 2, 'com.premierdarkcoffee.loyalty.wallet.WalletCompositionTest': 10, 'com.premierdarkcoffee.loyalty.wallet.WalletSignatureTest': 10, 'com.premierdarkcoffee.loyalty.businesses.BusinessCategoriesTest': 7, 'com.premierdarkcoffee.loyalty.wallet.presentation.WalletJourneyTest': 9, 'com.premierdarkcoffee.loyalty.wallet.presentation.WalletEarningRulesTest': 9, 'com.premierdarkcoffee.loyalty.wallet.WalletVisualExperienceTest': 8, 'com.premierdarkcoffee.loyalty.businesses.OwnerExperienceTest': 6, 'com.premierdarkcoffee.loyalty.wallet.artwork.WalletArtworkTest': 9, 'com.premierdarkcoffee.loyalty.analytics.CustomerWorkspaceTest': 4, 'com.premierdarkcoffee.loyalty.businesses.BusinessProfileTest': 8, 'com.premierdarkcoffee.loyalty.shared.DomainTest': 13, 'com.premierdarkcoffee.loyalty.application.ServerTest': 1, 'com.premierdarkcoffee.loyalty.application.HttpContractTest': 2, 'com.premierdarkcoffee.loyalty.infrastructure.persistence.SqlFingerprintTest': 8, 'com.premierdarkcoffee.loyalty.billing.CommercialDomainTest': 8, 'com.premierdarkcoffee.loyalty.wallet.WalletDomainTest': 14, 'com.premierdarkcoffee.loyalty.infrastructure.local.LocalStagingTest': 3, 'com.premierdarkcoffee.loyalty.infrastructure.local.LocalWalletTest': 4, 'com.premierdarkcoffee.loyalty.wallet.WalletFirstDomainTest': 3, 'com.premierdarkcoffee.loyalty.wallet.presentation.WalletPresentationTest': 4, 'com.premierdarkcoffee.loyalty.wallet.providers.AppleWalletExperienceTest': 16, 'com.premierdarkcoffee.loyalty.wallet.providers.GoogleWalletExperienceTest': 18, 'com.premierdarkcoffee.loyalty.marketing.EngagementDomainTest': 10, 'com.premierdarkcoffee.loyalty.marketing.EngagementGoogleTest': 4, 'com.premierdarkcoffee.loyalty.wallet.WalletDeliveryDiagnosticsTest': 3, 'com.premierdarkcoffee.loyalty.wallet.presentation.WalletRewardGuidanceTest': 6, 'com.premierdarkcoffee.loyalty.fidelity.RewardBenefitPresentationTest': 8},
     'postgresTest': {'com.premierdarkcoffee.loyalty.billing.WalletSubscriptionPostgresTest': 39, 'com.premierdarkcoffee.loyalty.infrastructure.production.ProductionGuardPostgresTest': 4,'com.premierdarkcoffee.loyalty.campaigns.RetiredOfferPostgresTest': 8,'com.premierdarkcoffee.loyalty.businesses.LuminaRegistrationPostgresTest': 7,'com.premierdarkcoffee.loyalty.businesses.AdministrationPostgresTest': 16, 'com.premierdarkcoffee.loyalty.analytics.OperationsPostgresTest': 20, 'com.premierdarkcoffee.loyalty.analytics.ManagementPostgresTest': 18, 'com.premierdarkcoffee.loyalty.fidelity.PurchaseReviewPostgresTest': 11, 'com.premierdarkcoffee.loyalty.wallet.WalletFeaturedRewardPostgresTest': 8, 'com.premierdarkcoffee.loyalty.businesses.BusinessCategoriesPostgresTest': 7, 'com.premierdarkcoffee.loyalty.fidelity.RewardGoalPostgresTest': 7, 'com.premierdarkcoffee.loyalty.analytics.ReturnRadarPostgresTest': 11, 'com.premierdarkcoffee.loyalty.businesses.OwnerExperiencePostgresTest': 16, 'com.premierdarkcoffee.loyalty.analytics.CustomerWorkspacePostgresTest': 18, 'com.premierdarkcoffee.loyalty.businesses.BusinessProfilePostgresTest': 12, 'com.premierdarkcoffee.loyalty.fidelity.PostgresTest': 15, 'com.premierdarkcoffee.loyalty.billing.CommercialPostgresTest': 29, 'com.premierdarkcoffee.loyalty.wallet.WalletPostgresTest': 41, 'com.premierdarkcoffee.loyalty.infrastructure.local.LocalStagingPostgresTest': 4, 'com.premierdarkcoffee.loyalty.wallet.WalletFirstPostgresTest': 19, 'com.premierdarkcoffee.loyalty.businesses.PlatformBranchesPostgresTest': 8, 'com.premierdarkcoffee.loyalty.marketing.EngagementPostgresTest': 27, 'com.premierdarkcoffee.loyalty.fidelity.PromotionLifecyclePostgresTest': 17, 'com.premierdarkcoffee.loyalty.analytics.CustomerActivityPostgresTest': 12},
 }
+
+
+class PostgresProgress:
+    def __init__(self):
+        self.offset = 0
+        self.partial_line = b''
+        self.last_task = ''
+        self.test_events = 0
+
+    def sample(self, stream):
+        end = os.fstat(stream.fileno()).st_size
+        while self.offset < end:
+            chunk = os.pread(stream.fileno(), min(65536, end - self.offset), self.offset)
+            if not chunk:
+                break
+            self.offset += len(chunk)
+            lines = (self.partial_line + chunk).split(b'\n')
+            self.partial_line = lines.pop()[-4096:]
+            for line in lines:
+                line = line.rstrip(b'\r')
+                task = re.match(rb'^> Task (:[A-Za-z0-9_:-]+)(?: |$)', line)
+                if task:
+                    self.last_task = task[1].decode('ascii')
+                elif b' > ' in line and line.endswith((b' PASSED', b' FAILED', b' SKIPPED')):
+                    self.test_events += 1
+
+    def status(self, timeout):
+        return (f'LIMITE_S={timeout} TAREA={self.last_task or "inicio"}'
+                f' PRUEBAS_TERMINADAS={self.test_events}')
+
+
+def run_logged(project, logs, label, command, timeout, environment, clean, postgres=False):
+    # The child writes to a private unnamed file. Progress reads never move its write offset.
+    progress = PostgresProgress() if postgres else None
+    started = time.monotonic()
+    deadline = started + timeout
+    timed_out = False
+    with tempfile.TemporaryFile(dir=logs) as output:
+        process = subprocess.Popen(command, cwd=project, env=environment, stdout=output,
+                                   stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            while process.poll() is None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    timed_out = True
+                    break
+                try:
+                    process.wait(timeout=min(20, remaining))
+                except subprocess.TimeoutExpired:
+                    elapsed = int(time.monotonic() - started)
+                    note = f'{label}: trabajando ({elapsed} s)'
+                    if progress:
+                        progress.sample(output)
+                        note += ' ' + progress.status(timeout)
+                    with (logs/'progress.log').open('a') as heartbeat:
+                        print(note, file=heartbeat)
+        finally:
+            if timed_out or process.poll() is None:
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    pass
+                # A Gradle worker can outlive its parent during shutdown.
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.wait()
+        result = {'exit_code': 124 if timed_out else process.returncode, 'timed_out': timed_out,
+                  'timeout_seconds': timeout, 'elapsed_seconds': round(time.monotonic() - started, 2)}
+        if progress:
+            progress.sample(output)
+            result.update(last_gradle_task=progress.last_task, test_events=progress.test_events)
+            elapsed = int(result['elapsed_seconds'])
+            state = 'TIEMPO_LIMITE' if timed_out else ('ERROR_GRADLE' if process.returncode else 'TERMINADO')
+            with (logs/'progress.log').open('a') as heartbeat:
+                print(f'{label}: {state} ({elapsed} s) {progress.status(timeout)}', file=heartbeat)
+        output.seek(0)
+        (logs/(label+'.log')).write_text(clean(output.read().decode('utf-8', 'replace')))
+    return result
 
 
 def digest(data):
@@ -450,6 +534,7 @@ def main(arguments=None, updates=None, origin=None):
     parser.add_argument('--project', default=str(Path(__file__).resolve().parents[1]) if '__file__' in globals() else DEFAULT_PROJECT)
     parser.add_argument('--output-dir', help='Directorio de informes dentro de .local-staging del proyecto.')
     parser.add_argument('--check-only', action='store_true')
+    parser.add_argument('--announce-run', action='store_true', help='Incluir el identificador de esta ejecución en el registro de despliegue.')
     parser.add_argument('--verify-only', action='store_true', help='Ejecutar todas las pruebas sobre un commit limpio sin crear otro commit.')
     parser.add_argument('--staging-run', help='Identificador privado de Docker para validar un despliegue sin reutilizar el piloto local.')
     parser.add_argument('--https', action='store_true', help='Preparar el túnel y cargar Wallet después del checkpoint completo.')
@@ -478,6 +563,8 @@ def main(arguments=None, updates=None, origin=None):
     folder = output/run_id
     folder.mkdir(mode=0o700)
     (folder/'logs').mkdir()
+    if args.announce_run:
+        print('CHECKPOINT_RUN='+run_id, flush=True)
     report = {'version': VERSION, 'status': 'STARTED', 'checks': {}, 'pending': ['APPLE_DEVICE_VALIDATION', 'GOOGLE_DEVICE_VALIDATION', 'PUBLIC_HTTPS_AND_CREDENTIALS', 'PUBLIC_PRODUCTION_RELEASE', 'SINGLE_DEVICE_POLICY_PENDING'], 'auto_commit': {'status': 'NOT_ATTEMPTED'}, 'project': str(project)}
     secret_values = [v for k, v in os.environ.items() if any(x in k.upper() for x in ('PASSWORD','TOKEN','SECRET','PEPPER','DATA_KEY','PRIVATE_KEY')) and len(v) >= 8]
     container = None
@@ -489,41 +576,10 @@ def main(arguments=None, updates=None, origin=None):
         value = re.sub(r'(Bearer\s+)[A-Za-z0-9._-]+', r'\1[REDACTED]', value)
         value = re.sub(r'(postgres(?:ql)?://[^:\s/]+:)[^@\s]+@', r'\1[REDACTED]@', value)
         return re.sub(r'(?i)((?:password|token|secret|pepper)\s*[=:]\s*)[^\s,;]+', r'\1[REDACTED]', value)
-    def run(label, command, timeout=600, environment=None):
-        process = subprocess.Popen(command, cwd=project, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
-        stop = threading.Event()
-        def heartbeat():
-            began = time.monotonic()
-            while not stop.wait(20):
-                with (folder/'logs'/'progress.log').open('a') as progress:
-                    progress.write(label+': trabajando ('+str(int(time.monotonic()-began))+' s)\n')
-        thread = threading.Thread(target=heartbeat, daemon=True)
-        thread.start()
-        try:
-            try:
-                data, _ = process.communicate(timeout=timeout)
-                code = process.returncode
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGTERM)
-                try:
-                    data, _ = process.communicate(timeout=10)
-                except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    data, _ = process.communicate()
-                code = 124
-            log = clean(data.decode('utf-8', 'replace'))
-            (folder/'logs'/(label+'.log')).write_text(log)
-            report['checks'][label] = {'exit_code': code}
-            return code
-        finally:
-            if process.poll() is None:
-                os.killpg(process.pid, signal.SIGTERM)
-                try:
-                    process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
-            stop.set()
-            thread.join(timeout=1)
+    def run(label, command, timeout=600, environment=None, *, postgres=False):
+        check = run_logged(project, folder/'logs', label, command, timeout, environment, clean, postgres)
+        report['checks'][label] = check
+        return check['exit_code']
     def copy_reports():
         for task in SUITES:
             for file in (project/'build'/'test-results'/task).glob('TEST-*.xml'):
@@ -588,7 +644,7 @@ def main(arguments=None, updates=None, origin=None):
         for attempt in (1, 2):
             before = snapshot(project)
             prefix = 'attempt_'+str(attempt)+'_'
-            workflow = run(prefix+'workflow_tests', [sys.executable,'-c',"import unittest,sys; s=unittest.defaultTestLoader.discover('scripts/tests',pattern='test_*.py'); assert s.countTestCases()>=231, 'Faltan pruebas del flujo'; r=unittest.TextTestRunner(verbosity=2).run(s); sys.exit(0 if r.wasSuccessful() and not r.skipped else 1)"], 120, env)
+            workflow = run(prefix+'workflow_tests', [sys.executable,'-c',"import unittest,sys; s=unittest.defaultTestLoader.discover('scripts/tests',pattern='test_*.py'); assert s.countTestCases()>=233, 'Faltan pruebas del flujo'; r=unittest.TextTestRunner(verbosity=2).run(s); sys.exit(0 if r.wasSuccessful() and not r.skipped else 1)"], 120, env)
             if workflow:
                 report['status'] = 'WORKFLOW_TESTS_FAILED_NO_COMMIT'
                 break
@@ -608,12 +664,16 @@ def main(arguments=None, updates=None, origin=None):
                 report['pending'].append('POSTGRES_INTEGRATION')
                 copy_reports()
                 break
-            pg_code = run(prefix+'postgres', ['bash','gradlew','--no-daemon','--console=plain','postgresTest','--rerun-tasks'], 600, test_env)
+            pg_label = prefix+'postgres'
+            # Run every integration test against this database and reuse the compiled test classes.
+            pg_code = run(pg_label, ['bash', 'gradlew', '--no-daemon', '--console=plain', 'postgresTest', '--rerun'],
+                          POSTGRES_TIMEOUT_SECONDS, test_env, postgres=True)
             pg_valid, pg_suites = verify_suites(project, 'postgresTest')
             report['postgres_suites'] = pg_suites
             copy_reports()
             if pg_code or not pg_valid:
-                report['status'] = 'POSTGRES_FAILED_NO_COMMIT'
+                report['status'] = ('POSTGRES_TIMEOUT_NO_COMMIT' if report['checks'][pg_label]['timed_out']
+                                    else 'POSTGRES_FAILED_NO_COMMIT')
                 break
             try:
                 staging_env = dict(env)
