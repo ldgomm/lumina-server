@@ -1,3 +1,4 @@
+import { appearanceAssets, appearanceControl } from './appearance.mjs';
 import { videoPromotionOpen } from '../../campaigns/december-video.mjs';
 import { portalVersion } from '../../shared/domain.mjs';
 import { esc } from './components.mjs';
@@ -44,16 +45,16 @@ export function homepage({signedIn = false, origin = ''} = {}) {
   const cta = `<a class="button primary" href="${start}">${action} ${arrow}</a>`;
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Lúmina Digital · Contenido, marca y fidelización para negocios</title>
-    <meta name="application-name" content="Lúmina ${portalVersion}"><meta name="theme-color" content="#101e36">
+    <meta name="application-name" content="Lúmina ${portalVersion}">
     <meta name="description" content="Contenido para redes, páginas web, Google Maps, diseño de marca y fidelización con Wallet. Conoce nuestros servicios y prueba Wallet un mes gratis.">
     <meta property="og:type" content="website"><meta property="og:title" content="Lúmina Digital · Que te vean. Que vuelvan."><meta property="og:description" content="Del primer video a la próxima visita. Conoce lo que podemos crear para tu negocio.">
     <meta property="og:locale" content="es_EC"><meta name="twitter:card" content="summary_large_image">
     <meta property="og:image" content="${esc(origin)}/assets/portada-social.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="Una barista sonríe detrás del mostrador de su cafetería.">
-    <link rel="icon" type="image/webp" href="/assets/lumina-symbol-small.webp"><link rel="stylesheet" href="/assets/portada.css"><script defer src="/assets/homepage.js"></script></head>
+    <link rel="icon" type="image/webp" href="/assets/lumina-symbol-small.webp"><link rel="stylesheet" href="/assets/portada.css"><script defer src="/assets/homepage.js"></script>${appearanceAssets}</head>
     <body class="agency-home"><a class="skip-link" href="#main">Saltar al contenido</a>
     <header class="public-header"><div class="wrap header-row">${publicBrand(true)}<nav class="desktop-nav" aria-label="Navegación principal">${nav}</nav>
-      <div class="header-actions">${entry}<details class="mobile-menu"><summary aria-label="Menú de navegación">${icon('menu')}<span class="sr-only">Menú</span></summary><nav aria-label="Navegación móvil">${nav}<a href="${start}">${signedIn ? 'Ir a mi espacio' : 'Crear mi cuenta'}</a></nav></details></div></div></header>
+      <div class="header-actions">${appearanceControl}${entry}<details class="mobile-menu"><summary aria-label="Menú de navegación">${icon('menu')}<span class="sr-only">Menú</span></summary><nav aria-label="Navegación móvil">${nav}<a href="${start}">${signedIn ? 'Ir a mi espacio' : 'Crear mi cuenta'}</a></nav></details></div></div></header>
     <main id="main"><section class="hero" aria-labelledby="hero-title">
       <picture class="hero-photo"><source media="(max-width: 650px)" srcset="/assets/portada-small.webp" width="760" height="900"><img src="/assets/portada.webp" alt="" width="1448" height="1086" fetchpriority="high"></picture>
       <div class="wrap hero-inner"><div class="hero-copy"><p class="kicker hero-kicker">Estudio de marketing y fidelización</p>

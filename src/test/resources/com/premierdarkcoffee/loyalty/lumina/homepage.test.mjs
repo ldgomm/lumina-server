@@ -38,6 +38,11 @@ test('homepage assets are public, typed, same-origin and served under restrictiv
  }
  assert.ok(paths.has('/assets/portada.webp'));assert.ok(paths.has('/assets/portada-small.webp'));
  assert.ok(paths.has('/assets/portada.css'));
+ for(const [asset,mime] of [['appearance.css','text/css'],['appearance-dark.css','text/css'],['appearance.js','text/javascript']]){
+  const url='/assets/'+asset;assert.ok(paths.has(url));assert.ok((await client.get(url)).headers.get('content-type').startsWith(mime));
+ }
+ assert.match(response.body,/<link[^>]*appearance-dark\.css[^>]+media="\(prefers-color-scheme: dark\)"/);
+ assert.match(response.body,/<select aria-label="Apariencia">/);
  assert.match((await client.get('/assets/portada.css')).headers.get('content-type'),/text\/css/);
  const sharePath='/assets/portada-social.jpg';
  const image=await fetch(w.origin+sharePath);

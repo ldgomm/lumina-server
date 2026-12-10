@@ -1,3 +1,4 @@
+import { appearanceAssets, appearanceControl } from './appearance.mjs';
 import { randomUUID } from 'node:crypto';
 import { assistantStage, editorSheet, reviewLabel, sheetFields } from '../../assistant/review.mjs';
 import { sheetDetails } from './assistant-review-pages.mjs';
@@ -103,8 +104,8 @@ export function conversationPage(actor,profile,thread,messages,canReply) {
 }
 
 export function signupPage(actor,p,signup) {
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Conectar mi WhatsApp · Lúmina IA</title><link rel="stylesheet" href="/assets/lumina.css"><link rel="stylesheet" href="/assets/assistant.css"></head>
-    <body><main class="ai-signup ai-workspace">${back}<h1>Conectar mi WhatsApp</h1>${card('Autoriza tu número con Meta',
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Conectar mi WhatsApp · Lúmina IA</title><link rel="stylesheet" href="/assets/lumina.css"><link rel="stylesheet" href="/assets/assistant.css">${appearanceAssets}</head>
+    <body class="assistant-connect"><main class="ai-signup ai-workspace"><div class="ai-connect-actions">${back}${appearanceControl}</div><h1>Conectar mi WhatsApp</h1>${card('Autoriza tu número con Meta',
     '<p>Elige el número con el que atiendes a tus clientes. Meta te mostrará las opciones disponibles para esa línea. Después podrás activar las respuestas desde Lúmina.</p>'+
     `<form id="assistant-signup" method="post" action="/assistant/link" data-app-id="${esc(signup.appId)}" data-config-id="${esc(signup.configId)}" data-version="${esc(signup.version)}">`+
     hidden('_csrf',actor.csrf)+rev(p)+hidden('code','')+hidden('waba','')+hidden('phone_id','')+

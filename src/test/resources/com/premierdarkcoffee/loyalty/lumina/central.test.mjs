@@ -205,5 +205,7 @@ test('la portada usa el símbolo WebP y el acceso, Lúmina, Contenido y Wallet c
     const page = await session.get(path);
     assert.equal(page.status, 200, path);
     assert.match(page.body, /<img\b[^>]*\bsrc="\/assets\/lumina-symbol\.png"/, path);
+    assert.match(page.body, /<select aria-label="Apariencia">/, path);
+    assert.match(page.body, /<link[^>]*appearance-dark\.css[^>]*data-dark-palette/, path);
   }
 });

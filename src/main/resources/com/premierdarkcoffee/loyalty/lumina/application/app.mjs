@@ -96,6 +96,9 @@ import { withEligibility, legacySelection } from '../memberships/coverage.mjs';
 import { ordersFor, getOrder, submitOrder, offerOrder, acceptOrder, activateOrder, cancelOrder, inclusiveEnd } from '../memberships/orders.mjs';
 
 const assets = {
+  '/assets/appearance.css':['appearance.css','text/css; charset=utf-8'],
+  '/assets/appearance-dark.css':['appearance-dark.css','text/css; charset=utf-8'],
+  '/assets/appearance.js':['appearance.js','text/javascript; charset=utf-8'],
   '/assets/assistant-draft.js':['assistant-draft.js','text/javascript; charset=utf-8'],
   '/assets/assistant-signup.js':['assistant-signup.js','text/javascript; charset=utf-8'],
   '/assets/assistant.css':['assistant.css','text/css; charset=utf-8'],

@@ -1,0 +1,17 @@
+// The media query also selects the palette when scripting is unavailable.
+export const appearanceAssets = `
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef3fa">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c1423">
+  <link rel="stylesheet" href="/assets/appearance.css">
+  <link rel="stylesheet" href="/assets/appearance-dark.css" media="(prefers-color-scheme: dark)" data-dark-palette>
+  <script defer blocking="render" src="/assets/appearance.js"></script>`;
+
+export const appearanceControl = `<label class="appearance-control" title="Apariencia" hidden>
+  <span class="appearance-symbol" aria-hidden="true"></span>
+  <select aria-label="Apariencia">
+    <option value="system">Sistema</option>
+    <option value="light">Claro</option>
+    <option value="dark">Oscuro</option>
+  </select>
+</label>`;

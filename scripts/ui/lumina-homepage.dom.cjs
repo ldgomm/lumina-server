@@ -7,8 +7,51 @@ const { JSDOM } = require(process.env.LOYALTY_TEST_JSDOM || 'jsdom');
 const presentation = resolve(__dirname, '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation');
 const script = readFileSync(resolve(presentation, 'assets/homepage.js'), 'utf8');
 
+function checkAppearance(markup) {
+  const source = readFileSync(resolve(presentation, 'assets/appearance.js'), 'utf8');
+  const dom = new JSDOM(markup, {url: 'https://lumina.test/', runScripts: 'outside-only'});
+  const { window } = dom;
+  const { document } = window;
+  const query = new window.EventTarget();
+  query.matches = false;
+  window.matchMedia = () => query;
+  const control = document.querySelector('.appearance-control select');
+  const palette = document.querySelector('[data-dark-palette]');
+  const choose = value => {
+    control.value = value;
+    control.dispatchEvent(new window.Event('change', {bubbles: true}));
+  };
+  assert.equal(control.parentElement.hidden, true);
+  assert.equal(palette.media, '(prefers-color-scheme: dark)');
+  window.localStorage.setItem('lumina.appearance', 'dark');
+  window.eval(source);
+  assert.equal(control.parentElement.hidden, false);
+  assert.equal(control.value, 'dark');
+  assert.equal(palette.media, 'all');
+  choose('light');
+  query.matches = true;
+  query.dispatchEvent(new window.Event('change'));
+  assert.equal(palette.media, 'not all');
+  assert.equal(window.localStorage.getItem('lumina.appearance'), 'light');
+  choose('system');
+  assert.equal(window.localStorage.length, 0);
+  assert.equal(palette.media, '(prefers-color-scheme: dark)');
+  assert.equal(document.querySelector('meta[name="theme-color"]').content, '#0c1423');
+  window.localStorage.setItem('lumina.appearance', 'unknown');
+  window.dispatchEvent(new window.StorageEvent('storage', {key: 'lumina.appearance'}));
+  assert.equal(control.value, 'system');
+  window.localStorage.setItem('lumina.appearance', 'light');
+  window.dispatchEvent(new window.PageTransitionEvent('pageshow', {persisted: true}));
+  assert.equal(control.value, 'light');
+  Object.defineProperty(window, 'localStorage', {get() { throw new Error('Storage disabled'); }});
+  choose('dark');
+  assert.equal(palette.media, 'all');
+  window.close();
+}
+
 async function run() {
   const { homepage } = await import(pathToFileURL(resolve(presentation, 'pages/homepage.mjs')));
+  checkAppearance(homepage());
   const dom = new JSDOM(homepage(), { url: 'https://lumina.test/', runScripts: 'outside-only' });
   const { window } = dom;
   const { document } = window;

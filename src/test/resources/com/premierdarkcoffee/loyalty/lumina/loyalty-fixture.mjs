@@ -181,9 +181,13 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
       business:p.company,enrollmentUrl:origin+'/join/'+p.company.slug,role:p.role,branchId:p.branchId,permissions:p.permissions,
       branches:p.branchId ? b.filter(item=>item.id===p.branchId) : b,programs:configuration.programs||[],rewards:configuration.rewards||[],
     });
+    if (req.method==='GET' && path==='/api/staff/customer-activity' && p.role==='OWNER' && configuration.customerActivity) {
+      const days=Number(new URL(req.url,'http://127.0.0.1').searchParams.get('days') || 30);
+      return json(res,200,configuration.customerActivity(days));
+    }
     if (req.method==='GET' && path==='/api/staff/metrics' && p.role==='OWNER')return json(res,200,{days:30,fromDate:'2026-10-13',throughDate:'2026-11-11',totalClients:5,newClients:2,activeClients:3,repeatClients:1,purchases:7,redemptions:1,salesMinor:10500,branches:[],daily:[],topRewards:[]});
     if (req.method==='GET' && path==='/api/staff/wallet-health' && p.role==='OWNER')return json(res,200,health);
-    if (req.method==='GET' && path==='/api/staff/wallet-design' && p.role==='OWNER')return json(res,200,{version:1,company:p.company.id});
+    if (req.method==='GET' && path==='/api/staff/wallet-design' && p.role==='OWNER')return json(res,200,{version:1,company:p.company.id,design:configuration.design});
     if (req.method==='GET' && path==='/api/staff/team' && p.role==='OWNER') return json(res,200,{
       users:[...staff.values()].filter(u=>u.company.id===p.company.id).map(({token,company,requestId,...row})=>row),
       currentUserId:p.id,branches:b,

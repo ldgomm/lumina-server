@@ -1,0 +1,263 @@
+/* This sheet follows the OS media query until a person chooses a fixed appearance.
+   Print always uses the original light paper/receipt styles. */
+@media screen {
+  :root {
+    color-scheme: dark;
+    --ui-canvas: #0c1423;
+    --ui-surface: #172337;
+    --ui-raised: #1e2d43;
+    --ui-ink: #edf4ff;
+    --ui-secondary: #b5c6db;
+    --ui-rule: #354860;
+    --ui-field-edge: #7189a5;
+    --ui-link: #a9caff;
+    --ui-active: #253e5f;
+    --ui-action: #bfd9ff;
+    --ui-action-text: #112b48;
+    --ui-focus: #82c8ff;
+    --ui-good: #a7e6d2;
+    --ui-good-bg: #193c36;
+    --ui-warn: #f6d193;
+    --ui-warn-bg: #403421;
+    --ui-bad: #ffb6c3;
+    --ui-bad-bg: #472737;
+    --ui-glass: rgb(23 36 54 / 85%);
+    --ui-glass-solid: #1a293e;
+    --ui-glint: rgb(207 231 255 / 17%);
+    --ui-glass-edge: rgb(163 194 226 / 33%);
+    --ui-shadow: 0 12px 32px -16px rgb(2 7 17 / 80%);
+    --ui-wash: radial-gradient(ellipse at 95% 0%, #183853 0%, transparent 45%),
+               radial-gradient(ellipse at 25% 0%, #232b46 0%, transparent 50%);
+  }
+  html:root, html body {
+    --white: var(--ui-surface);
+    --blue: var(--ui-link);
+    --bg: var(--ui-canvas);
+    --text-muted: var(--ui-secondary);
+    --task-ink: var(--ui-ink);
+    --task-muted: var(--ui-secondary);
+    background-color: var(--ui-canvas);
+    color: var(--ui-ink);
+  }
+  .agency-home .public-header a:hover { color: var(--ui-link); }
+  .agency-home .public-header .entry-link:hover { color: var(--ui-action-text); }
+  .agency-home :is(.process-list li,.engagement-options article,.faq-list details) { border-color: var(--ui-rule); }
+  .agency-home .offer { background: #bce891; }
+  .public-access .access-panel :is(a,.access-help a), .assistant-connect a { color: var(--ui-link); }
+  .public-access .access-form :is(.access-choice,.registration-note,.password-control button,.agency-setup-link) {
+    background: var(--ui-raised); color: var(--ui-link); border-color: var(--ui-rule);
+  }
+  .public-access .access-panel :is(.access-choice strong,.access-choice span,.access-group legend,.access-help p,.registration-note) { color: var(--ui-secondary); }
+  .public-access .access-panel .access-choice:has(:checked) { background: var(--ui-active); border-color: var(--ui-link); }
+  .public-access .access-panel :is(.identity-feedback[data-error=true],.feedback-error strong,.feedback-error p) { color: var(--ui-bad); }
+  .public-access .feedback-error { background: var(--ui-bad-bg); border-color: var(--ui-bad); }
+  .public-access .access-footer a, .public-access .public-header .home-brand span { color: var(--ui-ink); }
+
+  body:is(.signed-in,.signed-out,.content-app,.lumina-loyalty,.assistant-connect) {
+    --text: var(--ui-ink); --ink: var(--ui-ink); --muted: var(--ui-secondary);
+    --line: var(--ui-rule); --paper: var(--ui-canvas); --white: var(--ui-surface);
+    --blue: var(--ui-link);
+  }
+  /* Navigation and rails. */
+  .signed-in .site-header :is(.workspace-context strong,.nav-foot p), .content-sidebar .content-context .content-business strong,
+  .signed-in .workspace-topbar :is(span,strong), .lumina-loyalty .workspace-business strong { color: var(--ui-ink); }
+  .signed-in .site-header :is(.workspace-context small,.workspace-context span,.nav-label,.nav-foot small),
+  .signed-in .workspace-topbar :is(small,.identity small), .content-sidebar .content-context :is(span,.eyebrow),
+  .content-app .content-person :is(strong,span,a), .lumina-loyalty .workspace-business small,
+  :is(.signed-in .site-header,.content-sidebar) .lumina-sidebar-nav .nav-label,
+  :is(.signed-in .site-header,.content-sidebar) .navigation-find :is(label,p), .lumina-loyalty .nav-group-label { color: var(--ui-secondary); }
+  .signed-in .site-header .lumina-sidebar-nav, .content-app .content-sidebar { border-color: var(--ui-rule); }
+  :is(.signed-in .site-header,.content-sidebar) .navigation-find input,
+  :is(.signed-in .site-header,.content-sidebar) :is(.navigation-close,[data-nav-clear]),
+  .lumina-loyalty .wallet-menu-close, .signed-in .workspace-topbar kbd {
+    color: var(--ui-ink); background: var(--ui-raised); border-color: var(--ui-field-edge);
+  }
+  :is(.signed-in .site-header,.content-sidebar) .navigation-find input::placeholder,
+  .lumina-loyalty .loyalty-breadcrumb { color: var(--ui-secondary); }
+  .lumina-loyalty .loyalty-breadcrumb :is(a,strong), .signed-in .page-title .eyebrow { color: var(--ui-link); }
+  .signed-in .workspace-topbar .identity span.avatar { color: var(--ui-action-text); }
+  :is(.signed-in,.content-app,.lumina-loyalty) footer, .content-app .content-footer {
+    background: var(--ui-canvas); color: var(--ui-secondary); border-color: var(--ui-rule);
+  }
+  :is(.signed-in,.content-app,.lumina-loyalty) footer a { color: var(--ui-link); }
+
+  /* Shared reading surfaces. Branded passes, media, QR codes and the task banners
+     own their colours and are deliberately outside these component selectors. */
+  :is(.signed-in,.content-app,.lumina-loyalty,.assistant-connect) :is(
+    .panel,.subcard,.disclosure,.stat,.metric-card,.home-overview,.home-activity,.daybook-tools,
+    .home-module,.personal-tasks,.task-empty,.directory-row,.wallet-date-list,.service-group,
+    .service-roster-item,.service-choice,.service-projects,.price-card,.member-offer,.management-card,
+    .content-filter,.request-filter,.work-record,.piece-summary,.request-record,.visit-card,
+    .notification-card,.team-company-card,.team-access-card,.team-help,.account-profile,.account-security,
+    .billing-record,.business-directory-row,.billing-stat,.payment-receipt,.transfer-form-card,.transfer-item,
+    .join-station,.overview-metric,.lookup-panel,.detail-section,.delivery-card,.service-empty
+  ) { background-color: var(--ui-surface); color: var(--ui-ink); border-color: var(--ui-rule); }
+  :is(.signed-in,.content-app,.lumina-loyalty) :is(
+    .empty,.empty-state,.all-clear,.agenda-day-heading,.delivery-comments,.team-stats,.directory-filter,
+    .section-heading,.user-context,.account-session,.wallet-status-icon,.detail-facts,.notice,.ai-preview,
+    .transfer-breakdown,.inbox-message,.wallet-trial-end,.member-current,.selection-summary
+  ) { background-color: var(--ui-raised); color: var(--ui-ink); border-color: var(--ui-rule); }
+  :is(.signed-in,.content-app,.lumina-loyalty) :is(
+    .metric-card,.stat,.home-module,.management-card,.team-company-card,.personal-tasks,.service-group,
+    .service-roster-copy,.directory-row,.billing-record,.daybook-tools,.content-title,.workspace-heading,
+    .account-profile,.account-security,.team-heading,.request-record,.inbox-row,.request-intro
+  ) :is(h1,h2,h3,h4,strong,dt) { color: var(--ui-ink); }
+  :is(.signed-in,.content-app,.lumina-loyalty) :is(
+    .metric-card,.stat,.home-module,.management-card,.personal-tasks,.service-group,.service-roster-copy,
+    .directory-row,.account-profile,.account-security,.team-heading,.request-record,.visit-card,.work-record,
+    .workspace-heading,.page-title,.content-title,.content-overview,.workspace-tools,.home-activity
+  ) :is(p,small,time,dd), .signed-in .card > p.muted, .content-app .card > p.muted { color: var(--ui-secondary); }
+  :is(.signed-in,.content-app) :is(.card,.subcard,.page-title,.content-title) > :is(h1,h2,h3) { color: var(--ui-ink); }
+  :is(.signed-in,.content-app) :is(.launcher-heading a,.daybook-tools a,.home-activity a,.service-manage-link,.personal-edit,.task-reset) { color: var(--ui-link); }
+  .signed-in .daybook-tools a:hover, .signed-in .personal-links a:hover { background: var(--ui-active); }
+  .signed-in :is(.task-directory,.personal-tasks) { --task-ink: var(--ui-ink); --task-muted: var(--ui-secondary); }
+  .signed-in :is(.task-count,.task-text small,.task-destination>.icon:last-child) { color: var(--ui-secondary); }
+  .signed-in .task-filters a, .signed-in .task-input {
+    background: var(--ui-surface); color: var(--ui-ink); border-color: var(--ui-field-edge);
+  }
+  .signed-in .task-finder input[type=search] { color: var(--ui-ink); }
+  .signed-in .task-finder > label { color: #fff; }
+  .signed-in .task-filters a[aria-current], .signed-in .directory-row .task-pin { background: var(--ui-active); color: var(--ui-link); }
+  :is(.signed-in,.content-app,.assistant-connect) .table-wrap,
+  :is(.signed-in,.content-app,.assistant-connect) :is(thead,tbody,th,td,tr) { border-color: var(--ui-rule); }
+  :is(.signed-in,.content-app,.assistant-connect) th { color: var(--ui-secondary); background-color: var(--ui-raised); }
+  :is(.signed-in,.content-app,.assistant-connect) td { color: var(--ui-ink); background-color: var(--ui-surface); }
+  body:is(.signed-in,.content-app,.assistant-connect) :is(.table-wrap a:not(.btn),.card a:not([class]),.detail-back,.ai-back,.ai-edit-link) { color: var(--ui-link); }
+  :is(.signed-in,.content-app,.assistant-connect,.lumina-loyalty) form :is(label,legend) { color: var(--ui-ink); }
+  :is(.signed-in,.content-app,.assistant-connect) :is(.filter,.fields,.account-contact,.inbox-filters) :is(label>span,.field-help,small) { color: var(--ui-secondary); }
+  :is(.signed-in,.content-app,.assistant-connect) :is(.btn.secondary,button.secondary,button[data-password-toggle]) {
+    background: var(--ui-raised); border-color: var(--ui-field-edge); color: var(--ui-link);
+  }
+  :is(.signed-in,.content-app,.assistant-connect) :is(.btn.secondary,button.secondary):hover { background: var(--ui-active); color: var(--ui-ink); }
+  :is(.signed-in,.content-app,.assistant-connect) :is(button[type=submit],.btn):not(.secondary,.quiet,.danger,.task-pin,.courtesy-toggle,.courtesy-action,.account-exit) {
+    background-color: var(--ui-action); color: var(--ui-action-text);
+  }
+  :is(.signed-in,.content-app) .badge { background: var(--ui-active); color: var(--ui-link); }
+  :is(.signed-in,.content-app) :is(.badge.success,.team-success,.task-notice,.all-clear) { background: var(--ui-good-bg); color: var(--ui-good); }
+  :is(.signed-in,.content-app) :is(.badge.warning,.metric-pending,.billing-warning,.work-needs-review,.consultation-notice) { background: var(--ui-warn-bg); color: var(--ui-warn); }
+  :is(.signed-in,.content-app) :is(.feedback-error,.team-alert,.detail-error) { background: var(--ui-bad-bg); color: var(--ui-bad); border-color: var(--ui-bad); }
+
+  /* Service notices and incoming conversations use distinct, readable semantic tones. */
+  .signed-in .assistant-notice { background: var(--ui-active); color: var(--ui-ink); border-color: var(--ui-field-edge); }
+  .signed-in .assistant-notice :is(h2,strong,p), .signed-in .inbox-reminder a { color: inherit; }
+  .signed-in .inbox-reminder { background: var(--ui-warn-bg); color: var(--ui-warn); border-color: var(--ui-warn); }
+  .signed-in .case-inbox :is(.inbox-folders a,.inbox-tabs a,.inbox-more summary),
+  .signed-in .case-inbox a.inbox-title { color: var(--ui-link); }
+  .signed-in .case-inbox :is(.inbox-folders,.inbox-tabs) a[aria-current] { background: var(--ui-active); color: var(--ui-ink); }
+  .signed-in .case-inbox :is(.inbox-totals,.inbox-company,.inbox-row-actions time,.inbox-meta,.inbox-message time) { color: var(--ui-secondary); }
+  .signed-in .case-inbox :is(.inbox-row,.inbox-tabs,.inbox-manage), .signed-in .ai-workspace li { border-color: var(--ui-rule); }
+  .signed-in .inbox-message.mine { background: var(--ui-good-bg); border-color: var(--ui-good); }
+  .signed-in .case-inbox .overdue { color: var(--ui-warn); }
+  .signed-in .inbox-service { background: var(--ui-active); color: var(--ui-link); }
+  .signed-in .inbox-service[data-area=AI] { background: #382d4f; color: #e3c7fb; }
+  .signed-in .inbox-service[data-area=WALLET] { background: var(--ui-good-bg); color: var(--ui-good); }
+  .signed-in .inbox-service[data-area=SOCIAL] { background: #473024; color: #ffd7ab; }
+  :is(.signed-in,.content-app,.lumina-loyalty) .wallet-status {
+    background: var(--ui-raised); color: var(--ui-ink); border-color: var(--ui-field-edge);
+  }
+  :is(.signed-in,.content-app,.lumina-loyalty) .wallet-status[data-wallet-status^=TRIAL],
+  :is(.signed-in,.content-app) .trial-invitation {
+    background: var(--ui-good-bg); color: var(--ui-good); border-color: #4e8979;
+  }
+  :is(.signed-in,.content-app,.lumina-loyalty) .wallet-status[data-attention=true] { background: var(--ui-warn-bg); color: var(--ui-warn); border-color: #9c8050; }
+  :is(.signed-in,.content-app,.lumina-loyalty) .wallet-status .wallet-status-copy :is(p,dd,dt,.wallet-status-label),
+  :is(.signed-in,.content-app,.lumina-loyalty) .wallet-status .wallet-status-action { color: inherit; }
+
+  /* Wallet operator screens; the colours supplied by each business stay on its pass. */
+  .lumina-loyalty .workspace, .lumina-loyalty .workspace-main { background-color: transparent; color: var(--ui-ink); }
+  .lumina-loyalty .wallet-desk button:not(:first-child), .lumina-loyalty .overview-metric,
+  .lumina-loyalty .overview-priorities, .lumina-loyalty .overview-period {
+    background: var(--ui-surface); color: var(--ui-ink); border-color: var(--ui-rule);
+  }
+  .lumina-loyalty :is(.panel,.overview-priorities,.overview-period,.overview-metric,.workspace-heading) > :is(h1,h2,h3) { color: var(--ui-ink); }
+  .lumina-loyalty .panel > p, .lumina-loyalty .overview-metric :is(span,small),
+  .lumina-loyalty .setup-checklist summary > span, .lumina-loyalty .cash-operations { color: var(--ui-secondary); }
+  .lumina-loyalty :is(.workspace-search,.lookup-panel,.join-controls,.cashier-panel) :is(input,select,textarea),
+  .lumina-loyalty .panel form :is(input:not([type=color],[type=range],[type=checkbox],[type=radio]),select,textarea) {
+    color: var(--ui-ink); background-color: var(--ui-raised); border-color: var(--ui-field-edge);
+  }
+  .lumina-loyalty .join-sign { color: #152b36; background: white; }
+
+  /* Secondary text and actions in the business directory, work queues and accounts. */
+  .public-access .access-panel .access-help summary,
+  .public-access .access-panel .access-group legend > span { color: var(--ui-link); }
+  .public-access .access-panel .access-choices .access-choice {
+    background: var(--ui-raised); border-color: var(--ui-rule); color: var(--ui-ink);
+  }
+  .public-access .access-choices .access-choice strong { color: var(--ui-link); }
+  body.signed-in main :is(a:not([class]),a[class=""]),
+  body.content-app main :is(a:not([class]),a[class=""]),
+  .signed-in .business-directory .business-directory-row :is(h3 a,.business-work-link a),
+  .signed-in .directory-options summary, .signed-in .workday-paging a, .signed-in a.inbox-title,
+  .signed-in .wallet-flow :is(.wallet-links a,.wallet-date-list summary),
+  .signed-in .section-heading a { color: var(--ui-link); }
+  body.signed-in .card :is(.muted,.eyebrow,.team-email), .signed-in .home-activity div :is(span,time),
+  body.signed-in :is(.workday-heading,.workday-paging,.service-center-intro) > p,
+  body.content-app :is(.workday-paging p,.request-record-meta),
+  body.signed-in .page-title > p:last-child, .content-app .content-sidebar .content-context > span:last-child,
+  .signed-in :is(.inbox-meta,.inbox-company,.inbox-row-actions time,.empty-state span,.team-stats span,.account-pagination span),
+  .signed-in .business-directory :is(.business-directory-name p,.business-directory-state small),
+  .signed-in .account-contact form p.muted, .signed-in .wallet-date-list :is(p,time),
+  .lumina-loyalty .workspace-topline > span, .lumina-loyalty .counter-steps li,
+  .lumina-cashier .lookup-entry small { color: var(--ui-secondary); }
+  .lumina-loyalty .counter-steps .current, .signed-in .wallet-flow .wallet-choices,
+  .signed-in .account-session .session-state, .signed-in .wallet-flow .wallet-choices > p { color: var(--ui-ink); }
+  .signed-in .module-grid .module-card :is(h3,p) { color: var(--ui-ink); }
+  .signed-in .module-grid .module-card p { color: var(--ui-secondary); }
+  .signed-in .account-exit { color: var(--ui-bad); background: var(--ui-bad-bg); border-color: #995667; }
+  :is(.signed-in,.content-app) .courtesy-notice {
+    --courtesy-accent: #cd9e55; --courtesy-ink: #f6d193; --courtesy-tint: #544026;
+    color: #fff0d2; background: #322b22; border-color: #715c3c; border-inline-start-color: var(--courtesy-accent);
+  }
+  :is(.signed-in,.content-app) .courtesy-notice[data-status=delivered] {
+    --courtesy-accent: #72bda1; --courtesy-ink: #b4efd4; --courtesy-tint: #255244;
+    color: #daf4e6; background: var(--ui-good-bg); border-color: #47816e;
+  }
+  :is(.signed-in,.content-app) .courtesy-details p { color: inherit; }
+  :is(.signed-in,.content-app) .courtesy-notice .courtesy-action { background: var(--courtesy-ink); color: #172434; }
+  .signed-in .section-heading { background: transparent; }
+  .signed-in .home-activity div { border-color: var(--ui-rule); }
+
+  .signed-in .module-grid .module-card > span:last-child { color: var(--ui-link); }
+  body.signed-in main :is(.workday-tabs,.module-tabs,.account-tabs,.wallet-tabs) a {
+    color: var(--ui-secondary); background: var(--ui-raised); border-color: var(--ui-rule);
+  }
+  body.signed-in main :is(.workday-tabs,.module-tabs,.account-tabs,.wallet-tabs) a[aria-current] {
+    background: var(--ui-active); color: var(--ui-link); border-color: var(--ui-field-edge);
+  }
+  body.signed-in .wallet-flow .wallet-offer { background: var(--ui-surface); border-color: var(--ui-rule); color: var(--ui-ink); }
+  body.signed-in .wallet-flow .wallet-offer :is(.wallet-price,small,.wallet-offer-head span) { color: var(--ui-secondary); }
+  .lumina-loyalty .overview-period :is(label,select), .lumina-loyalty .section-heading .eyebrow,
+  .lumina-loyalty .workspace-main .overview-footnote, .lumina-cashier .lookup-entry #lookupHint { color: var(--ui-secondary); }
+  .lumina-loyalty .overview-period select { background: var(--ui-raised); border-color: var(--ui-field-edge); }
+  .lumina-loyalty .workspace-main .text-button { color: var(--ui-link); }
+  .lumina-loyalty .overview-priorities .priority-task, .lumina-loyalty .overview-opportunities .opportunity-link {
+    background: var(--ui-raised); border-color: var(--ui-rule); color: var(--ui-ink);
+  }
+  .lumina-loyalty .overview-priorities .priority-task strong { color: var(--ui-ink); }
+  .lumina-loyalty .overview-priorities .priority-task small, .lumina-loyalty .overview-opportunities .opportunity-link p { color: var(--ui-secondary); }
+
+  .signed-in .request-intro > p, .signed-in .service-choice-grid .service-choice > p,
+  .signed-in .team-company-grid .team-company-card p { color: var(--ui-secondary); }
+  .signed-in .service-choice-grid .choice-action { color: var(--ui-link); }
+  .lumina-loyalty .lookup-entry #lookupHint, .lumina-loyalty .promotion-controls label,
+  .lumina-loyalty #promotionListCount, .lumina-loyalty .join-controls label { color: var(--ui-secondary); }
+  .lumina-loyalty .customer-metrics .customer-metric, .lumina-loyalty .promo-wallet-model {
+    color: var(--ui-ink); background: var(--ui-raised); border-color: var(--ui-rule);
+  }
+  .lumina-loyalty .customer-metric :is(span,small), .lumina-loyalty .promo-wallet-model > p { color: var(--ui-secondary); }
+  .lumina-loyalty .promo-wallet-model > h3, .lumina-loyalty .customer-metric strong { color: var(--ui-ink); }
+  .lumina-loyalty #notice:not(:empty) { background: var(--ui-raised); color: var(--ui-ink); border-color: var(--ui-field-edge); }
+
+  .lumina-loyalty .wallet-design-panel .wallet-studio-heading .eyebrow,
+  .lumina-loyalty .wallet-design-panel .studio-step-toolbar, .lumina-loyalty .wallet-design-panel .design-help,
+  .lumina-loyalty .studio-stamp-card figcaption, .lumina-loyalty .studio-stamp-card p { color: var(--ui-secondary); }
+  .lumina-loyalty .wallet-design-panel :is(.studio-stamp-card,.studio-looks,.studio-simulator,.studio-canje,.studio-step-toolbar,.studio-gallery-toolbar,.studio-savebar) {
+    color: var(--ui-ink); background-color: var(--ui-raised); border-color: var(--ui-rule);
+  }
+  .lumina-loyalty .wallet-design-panel :is(.studio-stamp-card,.studio-looks-intro) h4 { color: var(--ui-ink); }
+  .lumina-loyalty .wallet-design-panel #studioStepStatus, .lumina-loyalty .wallet-design-panel #designChangeStatus,
+  .lumina-loyalty .wallet-design-panel .studio-step-toolbar :is(span,strong),
+  .lumina-loyalty .wallet-design-panel .studio-looks-intro :is(p,.eyebrow) { color: var(--ui-secondary); }
+
+}
