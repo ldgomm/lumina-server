@@ -4,6 +4,20 @@
   :root {
     color-scheme: dark;
     --ui-canvas: #0c1423;
+    --crystal-art: url("/assets/crystal-night.webp");
+    --crystal-base: #0c172a;
+    --crystal-scrim: #0a172b;
+    --crystal-frost: rgb(17 31 55 / 75%);
+    --crystal-panel: rgb(20 35 57 / 85%);
+    --crystal-rim: rgb(218 239 255 / 57%);
+    --crystal-tint: rgb(69 144 237 / 29%);
+    --crystal-violet: rgb(106 99 189 / 25%);
+    --crystal-aqua: rgb(51 153 179 / 26%);
+    --crystal-haze: rgb(10 24 45 / 35%);
+    --crystal-shadow: rgb(0 7 18 / 49%);
+    --crystal-stroke: rgb(143 188 236 / 33%);
+    --crystal-glint: rgb(200 232 255 / 23%);
+    --crystal-selection: #253f64;
     --ui-surface: #172337;
     --ui-raised: #1e2d43;
     --ui-ink: #edf4ff;

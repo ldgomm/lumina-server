@@ -1,0 +1,296 @@
+@media screen {
+  :root {
+    --glass-bevel: inset 0 1.5px 1px var(--crystal-rim),
+                   inset 1.5px 0 2px var(--crystal-glint),
+                   inset -1.5px -2px 3px var(--crystal-tint),
+                   inset 0 -1px 0 var(--crystal-rim);
+    --glass-shadow: 0 12px 33px -14px var(--crystal-shadow), 0 2px 6px -3px var(--crystal-shadow);
+    --glass-canvas: radial-gradient(ellipse at 2% 7%, var(--crystal-violet), transparent 50%),
+                    radial-gradient(ellipse at 91% 12%, var(--crystal-aqua), transparent 48%),
+                    linear-gradient(145deg, transparent 17%, var(--crystal-tint) 37%, transparent 54%),
+                    linear-gradient(28deg, var(--crystal-violet), transparent 55%);
+  }
+  html body:is(.agency-home,.public-access,.signed-in,.signed-out,.content-app,.lumina-loyalty,.assistant-connect) {
+    background-image: var(--glass-canvas);
+    background-color: var(--crystal-base);
+    background-position: 50% 0;
+    background-size: 100% max(100vh, 58rem);
+    background-repeat: no-repeat;
+  }
+
+  .agency-home .public-header, .public-access .public-header, .signed-in .site-header,
+  .signed-in .workspace-topbar, .content-app .content-header, .content-app .content-sidebar,
+  .lumina-loyalty > header, .lumina-loyalty .workspace-sidebar, body .mobile-shortcuts,
+  .agency-home .mobile-menu nav {
+    --glass-sheen: radial-gradient(ellipse 19rem 6rem at var(--glass-x,18%) 0%, var(--crystal-glint), transparent 80%),
+                   linear-gradient(132deg, var(--crystal-violet) -14%, transparent 33% 70%, var(--crystal-aqua) 129%);
+    background: var(--glass-sheen), var(--ui-glass-solid);
+    border-color: var(--crystal-stroke);
+    box-shadow: var(--glass-bevel), var(--glass-shadow);
+  }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .agency-home .public-header, .public-access .public-header, .signed-in .site-header,
+    .signed-in .workspace-topbar, .content-app .content-header, .content-app .content-sidebar,
+    .lumina-loyalty > header, .lumina-loyalty .workspace-sidebar, body .mobile-shortcuts,
+    .agency-home .mobile-menu nav {
+      background: var(--glass-sheen), var(--crystal-frost);
+      -webkit-backdrop-filter: blur(19px) saturate(170%);
+      backdrop-filter: blur(19px) saturate(170%);
+    }
+  }
+  /* The wider highlight and the narrow inner rim follow the curvature of the controls. */
+  html body .appearance-control, .signed-in .workspace-topbar .task-entry,
+  .content-app .content-header .task-entry, .lumina-loyalty > header .task-entry,
+  .signed-in .top .menu-toggle, .content-app .content-header-actions .btn.secondary,
+  .content-app .content-header .menu-toggle, .lumina-loyalty > header .wallet-account {
+    background: linear-gradient(162deg, var(--crystal-glint), transparent 58%), var(--crystal-panel);
+    box-shadow: var(--glass-bevel), 0 3px 8px -4px var(--crystal-shadow);
+    border-color: var(--crystal-stroke);
+  }
+  :is(.signed-in .site-header,.content-sidebar) .lumina-sidebar-nav > a[aria-current=page],
+  .lumina-loyalty .workspace-nav button.active,
+  body:is(.signed-in,.content-app) .mobile-shortcuts a[aria-current] {
+    background: linear-gradient(154deg, var(--crystal-glint), transparent 48%, var(--crystal-aqua)), var(--crystal-selection);
+    box-shadow: var(--glass-bevel), 0 3px 9px -5px var(--crystal-shadow);
+    color: var(--ui-link);
+  }
+  .signed-in .workspace-topbar .avatar, .public-header .entry-link, .public-access .access-submit {
+    box-shadow: inset 0 1px 1px #fff8, inset 0 -1.5px 2px #08172c46, 0 3px 8px -4px var(--crystal-shadow);
+  }
+
+  /* These panels hold working information on an almost opaque reading surface. */
+  .signed-in .service-launcher .home-module, .signed-in .management-card,
+  .signed-in .module-grid .module-card, .content-app .metric-card:not(.metric-pending),
+  .agency-home :is(.feature,.small-service), .public-access .access-panel,
+  .signed-in .card:where(:not([data-state],[role=alert],.notice,.warning,.danger)), .assistant-connect .card {
+    background: linear-gradient(145deg, var(--crystal-glint) -22%, transparent 41%), var(--crystal-panel);
+    border: 1px solid var(--crystal-stroke);
+    box-shadow: inset 0 1px 0 var(--crystal-rim), 0 8px 20px -16px var(--crystal-shadow);
+  }
+  .public-access .access-panel { border-radius: 29px; box-shadow: var(--glass-bevel), var(--glass-shadow); }
+  .signed-in .daybook .task-panel {
+    background: radial-gradient(ellipse at 100% 0%, #619bcb5c, transparent 62%), var(--task-bg);
+    box-shadow: inset 0 1px 1px #e3f1ff66, inset 0 -1px 0 #a9cef666, 0 12px 26px -19px var(--crystal-shadow);
+  }
+
+  .signed-in .page-title[data-glass-cover] {
+    --lens-size: clamp(74px, 11vw, 150px);
+    --cover-pad: clamp(24px, 3.8vw, 54px);
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    margin: 0 0 clamp(16px, 2vw, 26px);
+    padding: var(--cover-pad);
+    min-height: clamp(150px, 15vw, 220px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 6px;
+    border: 1px solid var(--crystal-stroke);
+    border-radius: clamp(22px, 2.4vw, 34px);
+    background: var(--crystal-scrim);
+    box-shadow: var(--glass-bevel), var(--glass-shadow);
+  }
+  .signed-in .page-title[data-glass-cover]::before {
+    content: "";
+    position: absolute;
+    inset: 1px;
+    z-index: -2;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--crystal-scrim), transparent 65%), var(--crystal-art) right center / cover no-repeat;
+    pointer-events: none;
+  }
+  /* Both windows sample the same artwork. In the circular window it is enlarged about its centre. */
+  @supports (width: 1cqw) {
+    .signed-in .page-title[data-glass-cover] {
+      container-type: inline-size;
+      --cover-width: calc(100cqw + 2 * var(--cover-pad));
+      --art-width: max(540px, var(--cover-width));
+    }
+    .signed-in .page-title[data-glass-cover]::before {
+      background-size: auto, var(--art-width) auto;
+      background-position: center, right center;
+    }
+    .signed-in .page-title[data-glass-cover]::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      width: var(--lens-size);
+      height: var(--lens-size);
+      left: calc(80% + var(--lens-shift, 0px));
+      top: 50%;
+      transform: translate(-50%, -50%);
+      border: 1px solid var(--crystal-rim);
+      border-radius: 50%;
+      background: radial-gradient(ellipse at 28% 7%, #fff5, transparent 38%),
+                  linear-gradient(146deg, transparent 57%, #8fc9ff40 82%, #b8f3ff80),
+                  var(--crystal-art);
+      /* The element's width supplies the offset inside its enlarged source image. */
+      background-size: auto, auto, calc(1.22 * var(--art-width)) auto;
+      background-position: center, center, calc(var(--lens-size) / 2 - 1.22 * var(--art-width) + .244 * var(--cover-width) - 1.22 * var(--lens-shift, 0px)) center;
+      background-repeat: no-repeat;
+      box-shadow: inset 2px 3px 3px #fff9, inset -3px -4px 7px #91bfff85, inset 0 0 10px 3px #b8dfff45,
+                  0 8px 16px -9px var(--crystal-shadow);
+      pointer-events: none;
+    }
+  }
+  .signed-in .page-title[data-glass-cover] > * { max-width: 67%; position: relative; margin: 0; }
+  .signed-in .page-title[data-glass-cover] h1 {
+    font-size: clamp(2.25rem, 4.25vw, 4.3rem);
+    letter-spacing: -.065em;
+    line-height: 1.04;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+  .signed-in .page-title[data-glass-cover] .eyebrow {
+    color: var(--ui-secondary);
+    font-size: .68rem;
+    letter-spacing: .13em;
+    line-height: 1.45;
+  }
+  .content-app .content-title, .lumina-loyalty:not(.lumina-cashier) .workspace-heading,
+  .signed-in .page-title:not([data-glass-cover]) {
+    padding: clamp(15px, 2vw, 26px);
+    margin-bottom: 18px;
+    border: 1px solid var(--crystal-stroke);
+    border-radius: 22px;
+    background: linear-gradient(100deg, var(--crystal-scrim) 32%, var(--crystal-panel) 60%, var(--crystal-haze)),
+                var(--crystal-art) right center / max(64%, 26rem) auto no-repeat, var(--crystal-scrim);
+    box-shadow: inset 0 1px 1px var(--crystal-rim), 0 7px 20px -17px var(--crystal-shadow);
+  }
+  .signed-in .account-profile dl dt, .content-app .content-title > div > p:not(.eyebrow),
+  .lumina-loyalty .loyalty-breadcrumb :is(span,strong), .lumina-loyalty > footer span { color: var(--ui-secondary); }
+  .signed-in .workspace-topbar { border-radius: 26px; }
+  .agency-home .hero {
+    margin-top: -54px;
+    box-shadow: var(--glass-shadow);
+    border: 1px solid var(--crystal-stroke);
+  }
+  .agency-home .hero-inner { padding-top: clamp(90px, 8.3vw, 132px); }
+  .agency-home .hero-copy {
+    width: min(60%, 680px);
+    padding: clamp(22px, 2.7vw, 42px);
+    border: 1px solid rgb(212 235 255 / 42%);
+    border-radius: clamp(22px, 2.7vw, 38px);
+    background: linear-gradient(135deg, #789fbd33, transparent 47%, #80b9d32b), #0c1d2deb;
+    box-shadow: inset 1px 1.5px 1px #fff8, inset -1px -2px 3px #95daff63, 0 15px 36px -20px #000b;
+  }
+  .agency-home .hero h1 { font-size: clamp(3.8rem, 6.8vw, 7.2rem); }
+  .agency-home .hero::after {
+    background: linear-gradient(90deg, #0c192a 0%, #0c192ad9 18%, #0c192a56 44%, transparent 66%);
+  }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .agency-home .hero-copy {
+      background: linear-gradient(135deg, #a6d6fb2b, transparent 47%, #71c6ec21), #0b1a2c9e;
+      -webkit-backdrop-filter: blur(13px) saturate(139%);
+      backdrop-filter: blur(13px) saturate(139%);
+    }
+  }
+  .public-access .access-panel > header {
+    padding: clamp(18px, 2.5vw, 32px);
+    border: 1px solid var(--crystal-stroke);
+    border-radius: 21px;
+    background: linear-gradient(100deg, var(--crystal-scrim) 29%, var(--crystal-panel) 66%, var(--crystal-haze)),
+                var(--crystal-art) right center / auto 100% no-repeat, var(--crystal-scrim);
+    box-shadow: inset 0 1px 1px var(--crystal-rim);
+  }
+  .public-access .access-panel > header h1 { max-width: 16ch; }
+  .agency-home .hero-secondary {
+    background: linear-gradient(160deg, #def6ff32, transparent 56%), #112a41d9;
+    box-shadow: inset 0 1px 0 #fff6, inset 0 -1px 1px #87dfff55;
+  }
+  .agency-home .hero-actions .primary {
+    box-shadow: inset 0 1.5px 1px #fffc, inset 0 -2px 2px #799f556b, 0 5px 14px #03122450;
+  }
+  @media (min-width: 901px) {
+    .signed-in .site-header { border-radius: 26px; }
+    .signed-in .site-header .top { min-height: 76px; }
+  }
+  @media (max-width: 900px) {
+    .signed-in .account-profile dl dt, .content-app .content-title > div > p:not(.eyebrow),
+  .lumina-loyalty .loyalty-breadcrumb :is(span,strong), .lumina-loyalty > footer span { color: var(--ui-secondary); }
+  .signed-in .workspace-topbar { border-radius: 0 0 18px 18px; }
+    .signed-in .site-header .lumina-sidebar-nav, .content-app .content-sidebar {
+      background: var(--glass-sheen), var(--ui-glass-solid);
+    }
+  }
+  @media (max-width: 760px) {
+    body .mobile-shortcuts {
+      border-radius: 99px;
+      padding: 5px;
+      box-shadow: var(--glass-bevel), 0 8px 26px -6px var(--crystal-shadow);
+    }
+    body:is(.signed-in,.content-app) .mobile-shortcuts a,
+    body:is(.signed-in,.content-app) .mobile-shortcuts a[aria-current] { border-radius: 99px; }
+    .agency-home .hero { margin-top: -21px; }
+    .agency-home .hero-inner {
+      width: calc(100% - 20px);
+      padding: clamp(175px, 51vw, 285px) 0 12px;
+    }
+    .agency-home .hero::after { background: linear-gradient(0deg, #0c192a 6%, #0c192aab 47%, transparent 76%); }
+    .agency-home .hero-copy { width: 100%; padding: clamp(14px, 4.5vw, 30px); }
+    .agency-home .hero h1 { font-size: clamp(2.75rem, 11.9vw, 4.8rem); }
+    .agency-home .hero-actions { gap: 8px 16px; margin-top: 22px; }
+    .public-access .access-panel > header { padding: 17px; }
+    .signed-in .page-title[data-glass-cover] { --cover-pad: 20px; padding: var(--cover-pad); min-height: 138px; }
+    .signed-in .page-title[data-glass-cover] h1 { font-size: clamp(1.9rem, 7.6vw, 2.9rem); }
+  }
+  @media (max-width: 680px) {
+    .signed-in .workspace-topbar {
+      display: flex;
+      flex-direction: row;
+      flex-wrap: nowrap;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px clamp(10px, 3.5vw, 19px);
+      min-height: 57px;
+      gap: 8px;
+    }
+    .signed-in .workspace-topbar > .task-entry { flex: 0 1 auto; margin: 0; }
+    .signed-in .workspace-topbar .identity { flex: 0 1 auto; min-width: 0; margin: 0; justify-content: flex-end; }
+    .signed-in .workspace-topbar .identity .account-link { min-height: 42px; display: inline-flex; align-items: center; }
+  }
+  @media (max-width: 480px) {
+    .signed-in .workspace-topbar .identity > span:not(.avatar) { display: none; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    body .mobile-shortcuts a, .public-header .entry-link { transition: transform 150ms ease-out, box-shadow 150ms ease-out; }
+    body .mobile-shortcuts a:active, .public-header .entry-link:active { transform: scale(.96); }
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+    html body:is(.agency-home,.public-access,.signed-in,.signed-out,.content-app,.lumina-loyalty,.assistant-connect) {
+      background: var(--ui-canvas);
+    }
+    .agency-home .public-header, .public-access .public-header, .signed-in .site-header,
+    .signed-in .workspace-topbar, .content-app .content-header, .content-app .content-sidebar,
+    .lumina-loyalty > header, .lumina-loyalty .workspace-sidebar, body .mobile-shortcuts,
+    .agency-home .mobile-menu nav, .signed-in .site-header .lumina-sidebar-nav {
+      background: var(--ui-glass-solid);
+      border-color: var(--ui-field-edge);
+      box-shadow: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    .signed-in .service-launcher .home-module, .signed-in .management-card, .signed-in .module-grid .module-card,
+    .signed-in .card:where(:not([data-state],[role=alert],.notice,.warning,.danger)), .content-app .metric-card:not(.metric-pending), .assistant-connect .card,
+    .agency-home :is(.feature,.small-service), .public-access .access-panel, html body .appearance-control,
+    .signed-in .workspace-topbar .task-entry, .content-app .content-header .task-entry, .lumina-loyalty > header .task-entry,
+    .signed-in .top .menu-toggle, .content-app .content-header-actions .btn.secondary, .content-app .content-header .menu-toggle,
+    .lumina-loyalty > header .wallet-account, .signed-in .page-title, .signed-in .page-title[data-glass-cover],
+    .signed-in .page-title:not([data-glass-cover]), .content-app .content-title, .lumina-loyalty:not(.lumina-cashier) .workspace-heading {
+      background: var(--ui-surface); box-shadow: none; border-color: var(--ui-field-edge);
+    }
+    .public-access .access-panel > header { background: var(--ui-surface); border-color: var(--ui-field-edge); box-shadow: none; }
+    .agency-home .hero-copy {
+      background: #102035; border-color: #a8b8c8; box-shadow: none;
+      -webkit-backdrop-filter: none; backdrop-filter: none;
+    }
+    .signed-in .page-title[data-glass-cover]::before, .signed-in .page-title[data-glass-cover]::after { display: none; }
+    .signed-in .page-title[data-glass-cover] > * { max-width: 100%; }
+    :is(.signed-in .site-header,.content-sidebar) .lumina-sidebar-nav > a[aria-current=page],
+    .lumina-loyalty .workspace-nav button.active, body:is(.signed-in,.content-app) .mobile-shortcuts a[aria-current] {
+      background: var(--ui-active); box-shadow: none; outline: 1px solid currentColor; outline-offset: -2px;
+    }
+  }
+}

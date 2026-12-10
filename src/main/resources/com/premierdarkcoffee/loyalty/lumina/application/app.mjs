@@ -98,6 +98,9 @@ import { ordersFor, getOrder, submitOrder, offerOrder, acceptOrder, activateOrde
 const assets = {
   '/assets/appearance.css':['appearance.css','text/css; charset=utf-8'],
   '/assets/appearance-dark.css':['appearance-dark.css','text/css; charset=utf-8'],
+  '/assets/liquid-glass.css':['liquid-glass.css','text/css; charset=utf-8'],
+  '/assets/crystal-pearl.webp':['crystal-pearl.webp','image/webp'],
+  '/assets/crystal-night.webp':['crystal-night.webp','image/webp'],
   '/assets/appearance.js':['appearance.js','text/javascript; charset=utf-8'],
   '/assets/assistant-draft.js':['assistant-draft.js','text/javascript; charset=utf-8'],
   '/assets/assistant-signup.js':['assistant-signup.js','text/javascript; charset=utf-8'],

@@ -49,4 +49,55 @@
   window.addEventListener('pageshow', event => {
     if (event.persisted) { read(); apply(); }
   });
+
+  // A single frame per pointer update, only over glass that can catch the light.
+  const pointer = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+  const solid = window.matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)');
+  const materials = document.querySelectorAll('.public-header, .site-header, .workspace-topbar, .content-header, .lumina-loyalty > header, [data-glass-cover], .mobile-shortcuts');
+  let frame = 0;
+  let surface = null;
+  let clientX = 0;
+
+  function reflect() {
+    frame = 0;
+    const rect = surface.getBoundingClientRect();
+    if (!rect.width) return;
+    const x = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    if (surface.hasAttribute('data-glass-cover')) {
+      surface.style.setProperty('--lens-shift', ((x - .5) * Math.min(56, rect.width * .12)).toFixed(1) + 'px');
+    } else {
+      surface.style.setProperty('--glass-x', (x * 100).toFixed(1) + '%');
+    }
+  }
+  function clear() {
+    if (frame) window.cancelAnimationFrame(frame);
+    frame = 0;
+    if (!surface) return;
+    surface.style.removeProperty('--lens-shift');
+    surface.style.removeProperty('--glass-x');
+    surface = null;
+  }
+  function move(event) {
+    if (event.pointerType === 'touch') return;
+    if (surface !== event.currentTarget) { clear(); surface = event.currentTarget; }
+    clientX = event.clientX;
+    if (!frame) frame = window.requestAnimationFrame(reflect);
+  }
+  function followPreference() {
+    clear();
+    for (const element of materials) {
+      if (pointer.matches && !solid.matches) {
+        element.addEventListener('pointermove', move, {passive:true});
+        element.addEventListener('pointerleave', clear);
+        element.addEventListener('pointercancel', clear);
+      } else {
+        element.removeEventListener('pointermove', move);
+        element.removeEventListener('pointerleave', clear);
+        element.removeEventListener('pointercancel', clear);
+      }
+    }
+  }
+  pointer.addEventListener('change', followPreference);
+  solid.addEventListener('change', followPreference);
+  followPreference();
 })();
