@@ -38,12 +38,20 @@ test('homepage assets are public, typed, same-origin and served under restrictiv
  }
  assert.ok(paths.has('/assets/portada.webp'));assert.ok(paths.has('/assets/portada-small.webp'));
  assert.ok(paths.has('/assets/portada.css'));
- for(const [asset,mime] of [['appearance.css','text/css'],['appearance-dark.css','text/css'],['appearance.js','text/javascript']]){
+ for(const [asset,mime] of [['appearance.css','text/css'],['appearance-dark.css','text/css'],['liquid-glass.css','text/css'],['appearance.js','text/javascript']]){
   const url='/assets/'+asset;assert.ok(paths.has(url));assert.ok((await client.get(url)).headers.get('content-type').startsWith(mime));
  }
  assert.match(response.body,/<link[^>]*appearance-dark\.css[^>]+media="\(prefers-color-scheme: dark\)"/);
  assert.match(response.body,/<select aria-label="Apariencia">/);
  assert.match((await client.get('/assets/portada.css')).headers.get('content-type'),/text\/css/);
+ for (const name of ['crystal-pearl.webp','crystal-night.webp']) {
+  const art = await fetch(w.origin+'/assets/'+name);
+  assert.equal(art.status,200);
+  assert.equal(art.headers.get('content-type'),'image/webp');
+  const signature = Buffer.from(await art.arrayBuffer());
+  assert.equal(signature.toString('ascii',0,4),'RIFF');
+  assert.equal(signature.toString('ascii',8,12),'WEBP');
+ }
  const sharePath='/assets/portada-social.jpg';
  const image=await fetch(w.origin+sharePath);
  assert.equal(image.status,200);assert.equal(image.headers.get('content-type'),'image/jpeg');

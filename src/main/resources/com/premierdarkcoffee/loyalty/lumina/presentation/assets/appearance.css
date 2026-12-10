@@ -28,6 +28,20 @@
     --ui-edge-shadow: inset 0 1px 0 var(--ui-glint), inset 0 -1px 0 rgb(71 98 130 / 7%);
     --ui-wash: radial-gradient(ellipse at 94% 0%, #d6e8f5 0%, transparent 43%),
                radial-gradient(ellipse at 24% 0%, #e4e5fb 0%, transparent 48%);
+    --crystal-art: url("/assets/crystal-pearl.webp");
+    --crystal-base: #e6ecfb;
+    --crystal-scrim: #ebf1fc;
+    --crystal-frost: rgb(244 250 255 / 70%);
+    --crystal-panel: rgb(248 251 255 / 80%);
+    --crystal-rim: rgb(255 255 255 / 97%);
+    --crystal-tint: rgb(112 171 248 / 34%);
+    --crystal-violet: rgb(164 141 232 / 24%);
+    --crystal-aqua: rgb(101 205 216 / 33%);
+    --crystal-haze: rgb(231 240 255 / 27%);
+    --crystal-shadow: rgb(28 59 115 / 20%);
+    --crystal-stroke: rgb(82 115 164 / 35%);
+    --crystal-glint: rgb(255 255 255 / 60%);
+    --crystal-selection: #d6e9ff;
     --ui-font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
 
