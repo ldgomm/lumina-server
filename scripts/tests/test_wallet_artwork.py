@@ -12,6 +12,10 @@ class WalletArtworkGatewayTests(unittest.TestCase):
     def test_artwork_is_get_only_and_keeps_encoded_paths_private(self):
         rules=re.findall(r'"~\^(.+?)\$" 1;',w.gateway_config('a'*32))
         allowed=lambda method,path:any(re.fullmatch(rule,method+' '+path) for rule in rules)
+        for name in ('appearance.css','appearance-dark.css','workspace-surfaces.css','appearance.js'):
+            self.assertTrue(allowed('GET','/assets/'+name))
+            self.assertFalse(allowed('POST','/assets/'+name))
+        self.assertFalse(allowed('GET','/assets/central.css'))
         path='/wallet/art/v20/GRADIENT/5/0b1f3a/4/5.png'
         self.assertTrue(allowed('GET',path));self.assertTrue(allowed('GET',path+'?layout=apple'))
         self.assertTrue(allowed('GET',path.replace('/v20/','/v22/')))
@@ -34,12 +38,13 @@ class WalletArtworkGatewayTests(unittest.TestCase):
                 return 200,b''
             if path in ['/wallet/art/v27/AURORA/32/0b1f3a/4/5.png','/wallet/art/v27/GRADIENT/5/34241f/4/5.png?layout=poster','/wallet/art/v27/GRADIENT/5/34241f/4/5.png?layout=apple','/wallet/art/v24/GRADIENT/32/0b1f3a/4/5.png','/wallet/art/v24/GRADIENT/32/0b1f3a/4/5.png?layout=apple','/wallet/art/v20/GRADIENT/5/0b1f3a/4/5.png','/wallet/art/v22/GRADIENT/5/0b1f3a/4/5.png','/wallet/art/v22/GRADIENT/5/0b1f3a/4/5.png?layout=apple']:return (200 if method=='GET' else 404),b''
             if path in ['/wallet/art/v27/AURORA/32/0b1f3a/9/5.png','/wallet/art/v27/GRADIENT/5/34241f/4/5.png?layout=html','/wallet/art/v24/GRADIENT/32/0b1f3a/9/5.png','/wallet/art/v20/GRADIENT/5/0b1f3a/9/5.png','/wallet/art/v22/GRADIENT/5/0b1f3a/9/5.png']:return 400,b''
+            if path in ['/assets/appearance.css','/assets/appearance-dark.css','/assets/workspace-surfaces.css','/assets/appearance.js'] and method=='GET':return 200,b''
             if path in ['/join/demo','/api/public/demo','/engagement.js','/experience.js','/wallet/brand/demo/logo.png']:return 200,b''
             if path in ['/api/me/wallet-status','/api/me/access']:return 401,b''
             if path=='/api/public/demo/join':return 400,b''
             return 404,b''
-        with patch.object(w,'request',side_effect=respond):self.assertEqual(116,w.verify_gateway('http://local','demo'))
-        self.assertEqual(116,len(calls))
+        with patch.object(w,'request',side_effect=respond):self.assertEqual(121,w.verify_gateway('http://local','demo'))
+        self.assertEqual(121,len(calls))
         self.assertIn(('http://local/api/platform/lumina/businesses','POST'),calls)
         for endpoint,methods in [('/api/staff/administration',['GET']),('/api/staff/branch-directory',['GET','POST']),('/api/staff/branch-directory/example',['PUT']),('/api/platform/tenants/example/administration',['GET']),('/api/platform/tenants/example/branch-directory',['GET','POST']),('/api/platform/tenants/example/branch-directory/example',['PUT'])]:
             for method in methods:self.assertIn(('http://local'+endpoint,method),calls)

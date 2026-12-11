@@ -3,14 +3,30 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Loyalty · Administración</title>
+    <title>Administración · Lúmina Wallet</title>
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/commercial.css">
     <script src="/app.js" defer></script>
     <script src="/commercial.js" defer></script>
+
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef3fa">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c1423">
+  <link rel="stylesheet" href="/assets/appearance.css">
+  <link rel="stylesheet" href="/assets/appearance-dark.css" media="(prefers-color-scheme: dark)" data-dark-palette>
+  <link rel="stylesheet" href="/assets/workspace-surfaces.css">
+  <script defer blocking="render" src="/assets/appearance.js"></script>
 </head>
-<body>
-<header><a href="/platform" class="brand">come<span>back</span><i>●</i></a><span class="pill">Plataforma</span><button id="exit" class="quiet" hidden>Salir</button></header>
+<body class="wallet-native">
+<header><a href="/platform" class="brand"><span class="loyalty-mark" aria-hidden="true">L</span> Lúmina Wallet</a><span class="pill">Plataforma</span><label class="appearance-control" title="Apariencia" hidden>
+  <span class="appearance-symbol" aria-hidden="true"></span>
+  <select aria-label="Apariencia">
+    <option value="system">Sistema</option>
+    <option value="light">Claro</option>
+    <option value="dark">Oscuro</option>
+  </select>
+</label>
+  <button id="exit" class="quiet" hidden>Salir</button></header>
 <main id="app"></main>
 <p id="notice" role="status" aria-live="polite"></p>
 <footer>Tu comunidad de negocios, en un solo lugar.</footer>

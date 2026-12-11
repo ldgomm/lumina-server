@@ -102,6 +102,7 @@ const assets = {
   '/assets/crystal-pearl.webp':['crystal-pearl.webp','image/webp'],
   '/assets/lumina-prism.webp':['lumina-prism.webp','image/webp'],
   '/assets/crystal-night.webp':['crystal-night.webp','image/webp'],
+  '/assets/workspace-surfaces.css':['workspace-surfaces.css','text/css; charset=utf-8'],
   '/assets/appearance.js':['appearance.js','text/javascript; charset=utf-8'],
   '/assets/assistant-draft.js':['assistant-draft.js','text/javascript; charset=utf-8'],
   '/assets/assistant-signup.js':['assistant-signup.js','text/javascript; charset=utf-8'],

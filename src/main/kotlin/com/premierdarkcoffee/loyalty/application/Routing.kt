@@ -158,6 +158,16 @@ fun Application.loyaltyRoutes(service: LoyaltyService, platformToken: String, pu
 
         get("/app.js") { call.web("app.js",ContentType.Application.JavaScript) }
         get("/style.css") { call.web("style.css",ContentType.Text.CSS) }
+        // The public registration page is served on a separate origin; reuse the portal's exact palette and controls.
+        for ((asset, type) in mapOf(
+            "appearance.css" to ContentType.Text.CSS, "appearance-dark.css" to ContentType.Text.CSS,
+            "workspace-surfaces.css" to ContentType.Text.CSS, "appearance.js" to ContentType.Application.JavaScript
+        )) {
+            get("/assets/$asset") {
+                val resource = requireNotNull(LoyaltyService::class.java.getResource("/com/premierdarkcoffee/loyalty/lumina/presentation/assets/$asset"))
+                call.respondText(resource.readText(), type)
+            }
+        }
         get("/api/public/{slug}") { call.respond(io { service.publicTenant(call.parameters["slug"]!!) }) }
         get("/api/public/{slug}/qr") {
             val slug = call.parameters["slug"]!!

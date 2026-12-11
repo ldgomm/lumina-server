@@ -1,0 +1,9 @@
+# Apariencia del portal y Wallet
+
+El documento principal carga primero las hojas del módulo y al final las paletas, el material de Liquid Glass y los estilos de los componentes. Administración abre algunas vistas en un documento independiente: debe cargar el mismo tema una sola vez y seguir el selector del documento principal, también si el navegador bloquea el almacenamiento.
+
+Las ventanas de Wallet se añaden al cuerpo del documento al abrirlas. Sus colores y los de sus controles se definen en `workspace-surfaces.css`. Los gráficos de los informes usan los mismos colores de texto, fondo y selección. Las imágenes de las tarjetas, sus muestras de color y los códigos QR conservan su diseño; las reglas de pantalla no se aplican a la impresión.
+
+El registro por QR vive en el dominio público de Wallet. Comparte los archivos de apariencia con el portal; el gateway publica por GET únicamente los cuatro recursos que necesita. La preferencia se guarda por dominio. En **Sistema**, ambas páginas siguen el dispositivo. En la vista local, el enlace de registro usa un negocio de ejemplo.
+
+Para revisar un cambio, abre Sucursales, edita un local y cambia el tema antes de cerrar. Prueba también el asistente de Promociones, la guía de precios de Contenido, un gráfico de Informes y el registro público en tamaño móvil. Comprueba que se mantengan el borrador y la selección, que los ejes se lean y que la muestra de la tarjeta no cambie de color.

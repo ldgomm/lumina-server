@@ -1,0 +1,218 @@
+/* Working surfaces shared by the portal, embedded management and customer enrolment.
+   Nothing here paints pass artwork, colour samples, QR codes, provider buttons or printed receipts. */
+@media screen {
+  :root {
+    --work-panel: var(--crystal-panel);
+    --work-sheen: linear-gradient(146deg, var(--crystal-glint) -18%, transparent 43%);
+    --work-edge: inset 0 1px 0 var(--crystal-rim), 0 7px 21px -16px var(--crystal-shadow);
+    --work-focus: var(--ui-focus);
+  }
+  /* Branch cards, programme setup and the content composer are hydrated at different times.
+     The CSS lives on each document and applies when its controls appear. */
+  body:is(.signed-in,.content-app) :is(.request-price-guide,.selection-summary,.workday-empty,
+    .service-roster,.format-choice,.request-options,.catalog-filter-options,.directory-overview > a,
+    .detail-section,.offer-editor-main,.member-current,.admin-access-preview),
+  body:is(.lumina-loyalty,.wallet-native) :is(.admin-branch,.admin-stat,.admin-destination,
+    .admin-review,.commercial-stat,.commercial-empty,.report-day-detail,.report-empty,.radar-customer,
+    .setup-step,.promotion-item,.promotion-goal,.studio-look,.wallet-preview-more,.wallet-preview-detail,
+    .studio-preview-controls,.studio-featured-summary,.studio-change-review),
+  .wallet-native #app :is(.registration-panel,.panel.narrow,.registration-flow > .card,.registration-flow > .panel) {
+    background: var(--work-sheen), var(--work-panel); color: var(--ui-ink);
+    border-color: var(--crystal-stroke); box-shadow: var(--work-edge);
+  }
+  body:is(.signed-in,.content-app) :is(.workday-tabs,.module-tabs,.account-tabs,.wallet-tabs,.directory-filter,
+    .request-price-guide li,.offer-progress,.offer-preview,.format-choices .format-choice:not(:has(:checked))),
+  body:is(.lumina-loyalty,.wallet-native) :is(.admin-destination-icon,.admin-branch-metrics > div,
+    .admin-filter-chips,.commercial-table thead,.commercial-note,.admin-protected,.report-chart,
+    .radar-segments,.promotion-filter-row,.promotion-review,.promotion-explanation,.promotion-benefits,
+    .promotion-conditions,.selected-business-example,.business-promotion-examples,.studio-review-values > div,
+    .studio-sample-program,.studio-progress-metrics > div,.studio-canje-metrics > div,.studio-current-design,
+    .studio-provider-caption,.wallet-preview-detail,.customer-segments,.suggestions) {
+    background: var(--ui-raised); color: var(--ui-ink); border-color: var(--ui-rule);
+  }
+  body:is(.signed-in,.content-app) :is(.workday-tabs,.module-tabs,.account-tabs,.wallet-tabs) a,
+  body:is(.lumina-loyalty,.wallet-native) :is(.customer-segments,.radar-segments,.promotion-filter-row) button {
+    background: transparent; color: var(--ui-secondary); border-color: var(--ui-rule);
+  }
+  body:is(.signed-in,.content-app) :is(.workday-tabs,.module-tabs,.account-tabs,.wallet-tabs,.directory-overview) a[aria-current],
+  body:is(.signed-in,.content-app) .format-choice:has(:checked),
+  body:is(.lumina-loyalty,.wallet-native) :is(.customer-segments,.radar-segments,.promotion-filter-row) button:is(.active,[aria-pressed=true]) {
+    background: var(--crystal-selection); color: var(--ui-link); border-color: var(--ui-field-edge);
+    box-shadow: inset 0 0 0 1px var(--ui-field-edge);
+  }
+  body:is(.signed-in,.content-app) :is(.request-price-guide,.format-choice,.request-options,.directory-overview,.workday-empty,.service-roster)
+    :is(h2,h3,h4,strong,summary),
+  body:is(.signed-in,.content-app) .team-help strong,
+  body:is(.lumina-loyalty,.wallet-native) :is(.studio-simulator,.studio-review-values,.studio-canje-metrics,
+    .studio-progress-metrics,.wallet-preview-more,.admin-branch,.commercial-stat,.promotion-review,
+    .setup-step,.report-day-detail,.radar-customer,.studio-featured-summary)
+    :is(h2,h3,h4,strong,summary,label,dt,dd) { color: var(--ui-ink); }
+  body:is(.signed-in,.content-app) :is(.request-price-guide,.format-choice,.workday-empty,.directory-overview,.request-options)
+    :is(.eyebrow,small,.muted,p,li,span),
+  body:is(.signed-in,.content-app) :is(.request-submit > p,.request-next,.request-next strong,.team-support,
+    .disclosure.content-create > summary,.service-roster-action small) { color: var(--ui-secondary); }
+  body:is(.signed-in,.content-app) .directory-overview a[aria-current] span,
+  body:is(.signed-in,.content-app) :is(.workday-empty,.request-price-guide) a { color: var(--ui-link); }
+  body:is(.signed-in,.content-app) :is(.workday-tabs,.format-choices,.service-roster-item,.request-price-guide li,thead) { border-color: var(--ui-rule); }
+  body:is(.signed-in,.content-app) thead { background: var(--ui-raised); }
+  body:is(.signed-in,.content-app) .service-state.is-active { background: var(--ui-good-bg); color: var(--ui-good); }
+  body:is(.signed-in,.content-app) .service-state.is-pending { background: var(--ui-warn-bg); color: var(--ui-warn); }
+  body:is(.signed-in,.content-app) .service-state:is(.is-inactive,.is-blocked) { background: var(--ui-raised); color: var(--ui-secondary); }
+  body:is(.signed-in,.content-app,.lumina-loyalty) :is(.business-avatar,.business-monogram,.account-avatar) {
+    background: var(--work-sheen), var(--crystal-selection); color: var(--ui-link); border-color: var(--crystal-stroke);
+  }
+  .signed-in iframe.management-frame { background: var(--ui-canvas); color-scheme: inherit; }
+
+  body:is(.signed-in,.signed-out,.content-app,.public-access,.agency-home) :is(.skip,.skip-link):focus {
+    z-index: 101; color: var(--ui-link); background: var(--ui-surface);
+    border: 1px solid var(--ui-field-edge); border-radius: 10px; outline: 3px solid var(--work-focus);
+  }
+
+  /* Wallet chrome only. Selectors target the editor and its controls, never a rendered pass. */
+  body:is(.lumina-loyalty,.wallet-native) :is(button.quiet,.text-button,button.text-button) { color: var(--ui-link); }
+  body:is(.lumina-loyalty,.wallet-native) button.quiet,
+  body:is(.lumina-loyalty,.wallet-native) :is(.studio-steps,.studio-look-grid,.wallet-compositions,.wallet-preview-platforms,
+    .wallet-preview-modes,.wallet-apple-layouts,.studio-focus-options,.studio-reward-mode,.promotion-choice-grid,
+    .promotion-methods,.counter-mode,.wallet-desk) button {
+    background: var(--work-sheen), var(--ui-raised); color: var(--ui-ink); border-color: var(--ui-field-edge);
+  }
+  body:is(.lumina-loyalty,.wallet-native) :is(.studio-steps,.studio-look-grid,.wallet-compositions,.wallet-preview-platforms,
+    .wallet-preview-modes,.wallet-apple-layouts,.studio-focus-options,.studio-reward-mode,.promotion-choice-grid,
+    .promotion-methods,.counter-mode,.wallet-desk) button:is([aria-pressed=true],[aria-current=step],.selected,.active) {
+    background: var(--crystal-selection); color: var(--ui-link); border-color: var(--ui-link);
+    box-shadow: inset 0 0 0 1px var(--ui-link);
+  }
+  body:is(.lumina-loyalty,.wallet-native) :is(.studio-steps,.promotion-choice-grid) button > span:first-child {
+    color: var(--ui-link); background: var(--ui-active); border-color: var(--ui-field-edge);
+  }
+  body:is(.lumina-loyalty,.wallet-native) :is(.studio-look,.studio-focus-options button,.wallet-compositions button,.promotion-choice-grid button,.setup-step) :is(strong,small),
+  body:is(.lumina-loyalty,.wallet-native) :is(.studio-simulator,.studio-savebar,.admin-branch,.admin-dialog,.commercial-dialog,.report-day-detail)
+    :is(p,.eyebrow,small,span:not([class])) { color: var(--ui-secondary); }
+  body:is(.lumina-loyalty,.wallet-native) :is(.studio-look,.wallet-compositions button,.promotion-choice-grid button,.setup-step) strong { color: var(--ui-ink); }
+  body:is(.lumina-loyalty,.wallet-native) :is(.promotion-command,.wallet-desk) > button:first-of-type,
+  body:is(.lumina-loyalty,.wallet-native) :is(.registration-actions,.admin-dialog-actions) button:not(.quiet,.danger) {
+    background: var(--ui-action); color: var(--ui-action-text); border-color: transparent;
+  }
+  body:is(.lumina-loyalty,.wallet-native) :is(.promotion-controls,.lookup-entry,.admin-search,dialog,.customer-filters,.commercial-search,
+    .promotion-wizard,.wallet-design-panel form,.radar-toolbar,.registration-flow,.registration-panel,.commercial-period)
+    :is(input:not([type=hidden],[type=checkbox],[type=radio],[type=range],[type=color],[type=button],[type=submit]),select,textarea) {
+    background: var(--ui-surface); color: var(--ui-ink); border-color: var(--ui-field-edge); caret-color: var(--ui-ink);
+  }
+  body:is(.lumina-loyalty,.wallet-native) :is(input,textarea)::placeholder { color: var(--ui-secondary); opacity: 1; }
+  body:is(.lumina-loyalty,.wallet-native) :is(input[type=radio],input[type=range],input[type=checkbox]) { accent-color: var(--ui-focus); }
+  body:is(.lumina-loyalty,.wallet-native) :is(.customer-table,.commercial-table,.report-table) :is(th,td) {
+    color: var(--ui-ink); border-color: var(--ui-rule); background: var(--ui-surface);
+  }
+  body:is(.lumina-loyalty,.wallet-native) :is(.customer-table,.commercial-table,.report-table) th { color: var(--ui-secondary); background: var(--ui-raised); }
+
+  .signed-in .team-stats strong, .signed-in .team-stats > div strong { color: var(--ui-ink); }
+  body.lumina-loyalty .wallet-compositions .composition-caption :is(small,span),
+  body.lumina-loyalty .wallet-preview-detail #previewRewardDetail,
+  body.lumina-loyalty .radar-cohorts > .eyebrow { color: var(--ui-secondary); }
+  body.lumina-loyalty .lookup-method select, body.lumina-cashier #lookup select {
+    background: var(--ui-surface); color: var(--ui-ink); border-color: var(--ui-field-edge);
+  }
+  body.lumina-loyalty .setup-step :is(.step-mark,.task-dot),
+  body.lumina-loyalty .priority-task .task-dot { color: var(--ui-link); background: var(--ui-active); }
+
+  /* Agency business details and the reports inside management use the same reading surface. */
+  .signed-in :is(.service-impact,.business-work-grid > div,.business-state-choices .business-state-option),
+  .lumina-embedded :is(.report-reading-grid > article,.commercial-definition) {
+    color: var(--ui-ink); background: var(--work-sheen), var(--work-panel); border-color: var(--crystal-stroke); box-shadow: var(--work-edge);
+  }
+  .signed-in .business-state-choices .business-state-option:has(:checked) {
+    background: var(--crystal-selection); border-color: var(--ui-link); box-shadow: inset 0 0 0 1px var(--ui-link);
+  }
+  .signed-in :is(.business-work-grid,.business-state-option,.service-impact,.service-sync) :is(h2,h3,h4,strong),
+  .lumina-embedded .admin-scope :is(h2,h3,h4,strong,label,summary,.reading-number,.report-bar > div > span) { color: var(--ui-ink); }
+  .signed-in :is(.business-work-grid > div > span,.business-state-option [data-state-effect],.service-impact .eyebrow,
+    .service-impact-name p,.service-impact-footnote,.stat > span),
+  .lumina-embedded .admin-scope :is(.eyebrow,.report-reading p,.report-header p,.commercial-definition,
+    .report-reading-grid small,.commercial-note,.report-bar small) { color: var(--ui-secondary); }
+  .signed-in .business-work-grid a, .signed-in .business-state-option:has(:checked) strong { color: var(--ui-link); }
+  .signed-in .service-impact-list > li { border-color: var(--ui-rule); }
+  .signed-in :is(.service-impact-count,.service-sync-mark,.team-area-tag,.team-state) { background: var(--ui-raised); color: var(--ui-secondary); }
+  .signed-in :is(.service-sync,.team-state.active) { background: var(--ui-good-bg); color: var(--ui-good); border-color: var(--ui-rule); }
+  .signed-in :is(.service-sync[data-wallet-sync=PENDING],.service-sync[data-wallet-sync=UNAVAILABLE],.service-sync[data-wallet-sync=REVIEW],
+    .team-state.pending,.team-state.expired,.team-state.suspended) { background: var(--ui-warn-bg); color: var(--ui-warn); border-color: var(--ui-field-edge); }
+  .signed-in .team-state.archived { background: var(--ui-bad-bg); color: var(--ui-bad); }
+  .signed-in .service-sync :is(strong,p,small) { color: inherit; }
+  .lumina-embedded .admin-scope :is(select,input[type=date],input[type=search]), body.lumina-loyalty #lookup #kind {
+    color: var(--ui-ink); background: var(--ui-surface); border-color: var(--ui-field-edge);
+  }
+  .lumina-embedded .admin-scope :is(.report-bar-track,.admin-jump-nav button) { background: var(--ui-raised); color: var(--ui-link); border-color: var(--ui-rule); }
+  .lumina-embedded .admin-scope .report-bar-track span { background: var(--ui-link); }
+  .lumina-embedded .report-chart polygon { fill: var(--ui-active); }
+  .lumina-embedded .report-chart line { stroke: var(--ui-rule); }
+  .lumina-embedded .report-chart line[stroke-dasharray] { stroke: var(--ui-secondary); }
+  .lumina-embedded .report-chart polyline { stroke: var(--ui-link); }
+  .lumina-embedded .report-chart circle { fill: var(--ui-link); stroke: var(--ui-surface); }
+  .lumina-embedded .report-chart .chart-axis { fill: var(--ui-secondary); stroke: var(--ui-raised); }
+
+  /* Top-layer dialogs sit outside #app. Make the panel opaque beneath its small highlight. */
+  body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open] {
+    color: var(--ui-ink); background: var(--work-sheen), var(--ui-glass-solid); border: 1px solid var(--crystal-stroke);
+    border-radius: 22px; box-shadow: inset 0 1px 0 var(--crystal-rim), 0 20px 65px -22px var(--crystal-shadow);
+    max-width: min(44rem, calc(100% - 24px)); box-sizing: border-box;
+  }
+  body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open]::backdrop { background: rgb(5 15 33 / 55%); }
+  body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open] :is(h1,h2,h3,h4,label,legend,dt,strong) { color: var(--ui-ink); }
+  body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open] :is(p,small,dd,.hint) { color: var(--ui-secondary); }
+  body:is(.lumina-loyalty,.wallet-native) :is(.commercial-alert,.promotion-attention,.studio-savebar .is-dirty) { color: var(--ui-warn); background-color: var(--ui-warn-bg); }
+  body:is(.lumina-loyalty,.wallet-native) :is(dialog,.promotion-editor-panel) :is(.danger,.commercial-danger) { background: var(--ui-bad-bg); color: var(--ui-bad); border-color: var(--ui-bad); }
+  body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) :is(input,textarea,select)[aria-invalid=true] { border-color: var(--ui-bad); }
+  body:is(.lumina-loyalty,.wallet-native) :focus-visible { outline: 3px solid var(--work-focus); outline-offset: 2px; }
+
+  /* Native Wallet lives on its own origin. Its customer-facing pages use the same
+     scheme and controls, including recovery and the page following enrolment. */
+  html body.wallet-native {
+    min-height: 100vh; background: var(--ui-wash) 50% 0 / 100% 48rem no-repeat, var(--ui-canvas);
+    color: var(--ui-ink); font-family: var(--ui-font);
+  }
+  .wallet-native > header {
+    gap: clamp(6px, 2vw, 20px); width: min(1180px, calc(100% - 24px)); margin: 12px auto 16px;
+    padding: 8px clamp(12px, 3vw, 28px); border: 1px solid var(--crystal-stroke); border-radius: 26px;
+    background: var(--work-sheen), var(--ui-glass-solid); box-shadow: var(--work-edge);
+  }
+  .wallet-native > header .brand, .wallet-native > header .brand span { color: var(--ui-ink); }
+  .wallet-native > header .brand .loyalty-mark {
+    background: var(--work-sheen), var(--ui-action); color: var(--ui-action-text);
+    border: 1px solid var(--crystal-stroke); box-shadow: var(--work-edge);
+  }
+  .wallet-native #app .form-feedback, .wallet-native #app .registration-flow [role=alert] {
+    color: var(--ui-bad); background: var(--ui-bad-bg); border-color: var(--ui-bad);
+  }
+  .wallet-native > header .appearance-control { margin-inline-start: auto; }
+  .wallet-native > header .pill { background: var(--ui-active); color: var(--ui-link); border-color: var(--ui-rule); }
+  .wallet-native > footer, .wallet-native #app :is(.registration-intro,.registration-flow .small,.registration-flow .eyebrow,
+    .registration-flow label small,.registration-progress,#phoneHint,.registration-help) { color: var(--ui-secondary); }
+  .wallet-native #app :is(.registration-panel,.registration-flow,.panel.narrow,.wallet-save-help) :is(h1,h2,h3,label,summary) { color: var(--ui-ink); }
+  .wallet-native #app .registration-flow :is(.registration-optional,.wallet-save-help,.registration-consent,.wallet-option) {
+    background: var(--ui-raised); color: var(--ui-ink); border-color: var(--ui-rule);
+  }
+  .wallet-native #app .registration-progress li { color: var(--ui-secondary); }
+  .wallet-native #app .registration-progress span { background: var(--ui-raised); color: var(--ui-secondary); border-color: var(--ui-field-edge); }
+  .wallet-native #app .registration-progress [aria-current=step] { color: var(--ui-ink); }
+  .wallet-native #app .registration-progress [aria-current=step] span,
+  .wallet-native #app :is(#enroll,#restoreUse) button[type=submit],
+  .wallet-native #app :is(#enroll,#restoreUse) button:not([type]) {
+    background: var(--ui-action); color: var(--ui-action-text); border-color: var(--ui-action);
+  }
+  .wallet-native #app .registration-progress .complete span { background: var(--ui-good-bg); color: var(--ui-good); }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .wallet-native > header { background: var(--work-sheen), var(--crystal-frost); -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%); }
+  }
+  @media (max-width: 520px) {
+    .wallet-native > header { flex-wrap: wrap; }
+    .wallet-native > header .pill { display: none; }
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+    :root { --work-panel: var(--ui-surface); --work-sheen: none; --work-edge: none; }
+    .wallet-native > header { background: var(--ui-glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open] { box-shadow: none; }
+  }
+  @media (forced-colors: active) {
+    body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open] { background: Canvas; color: CanvasText; border-color: CanvasText; }
+    body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) :is(button[aria-pressed=true],[aria-current=step],a[aria-current]) { outline: 2px solid Highlight; outline-offset: -2px; }
+  }
+}

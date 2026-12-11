@@ -16,6 +16,5 @@ export function managementDocument(actor,company,section) {
   .replace('name="lumina-wallet-mode"','name="lumina-management" content="yes"><meta name="lumina-wallet-mode"')
   .replace('name="lumina-wallet-back" content="/home"','name="lumina-wallet-back" content="/management"')
   .replace('<body class="lumina-loyalty">','<body class="lumina-loyalty lumina-embedded">')
-  .replace('src="/assets/loyalty-launch.js"','src="/assets/management-launch.js"')
-  .replace('</head>','<link rel="stylesheet" href="/assets/central.css"></head>');
+  .replace('src="/assets/loyalty-launch.js"','src="/assets/management-launch.js"');
 }

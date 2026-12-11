@@ -3,12 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Loyalty · fidelización</title>
+  <title>Tarjeta de fidelidad · Lúmina Wallet</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
+  <link rel="stylesheet" href="/commercial.css">
+  <script src="/commercial.js" defer></script>
+  <script src="/promotion-editor.js" defer></script>
+  <script src="/jsqr.js" defer></script>
+  <script src="/scanner.js" defer></script>
+  <script src="/wallet-ui.js" defer></script>
+  <script src="/engagement.js" defer></script>
+  <script src="/experience.js" defer></script>
+
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef3fa">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c1423">
+  <link rel="stylesheet" href="/assets/appearance.css">
+  <link rel="stylesheet" href="/assets/appearance-dark.css" media="(prefers-color-scheme: dark)" data-dark-palette>
+  <link rel="stylesheet" href="/assets/workspace-surfaces.css">
+  <script defer blocking="render" src="/assets/appearance.js"></script>
 </head>
-<body>
-<header><a href="/" class="brand">come<span>back</span><i>●</i></a><span class="pill">Piloto</span>
+<body class="wallet-native">
+<header><span class="brand"><span class="loyalty-mark" aria-hidden="true">L</span> Lúmina Wallet</span><span class="pill">Fidelización</span>
+  <label class="appearance-control" title="Apariencia" hidden>
+  <span class="appearance-symbol" aria-hidden="true"></span>
+  <select aria-label="Apariencia">
+    <option value="system">Sistema</option>
+    <option value="light">Claro</option>
+    <option value="dark">Oscuro</option>
+  </select>
+</label>
   <button id="exit" class="quiet" hidden>Salir</button>
 </header>
 <main id="app"></main>

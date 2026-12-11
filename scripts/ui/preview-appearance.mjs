@@ -19,7 +19,12 @@ const design = {
   featuredProgramId:null, stampSymbol:'★', artworkStyle:'GRADIENT', composition:'PANORAMA',
   welcome:'Bienvenido', usage:'Presenta tu código en caja.', birthdayMessage:'Feliz cumpleaños', logoPng:null,
 };
-const wallet = await fakeLoyalty(fixture, assets, {customerActivity, design});
+const account = business => ({
+  business, today:new Date().toISOString().slice(0,10), branchCount:2, membership:null,
+  invoices:[], payments:[], paymentCount:0, offset:0, summary:{balanceMinor:0,overdueMinor:0,invoiceCount:0}
+});
+const enrollmentPreview = fileURLToPath(new URL('../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/assets/', import.meta.url));
+const wallet = await fakeLoyalty(fixture, assets, {customerActivity, design, account, enrollmentPreview});
 const world = await portal(fixture, wallet.origin, {platformToken: wallet.platformToken}, {assistant: assistantProviders({})});
 const agencyUser = await agency(world);
 const business = await owner(world, 'Café del Patio', 'preview');
@@ -33,6 +38,9 @@ console.log('En Ingresar, usa una de estas cuentas de ejemplo.');
 console.log('Negocio · Cédula ' + documentFor('negociopreview@example.test'));
 console.log('Agencia · Cédula 1748225842');
 console.log('Contraseña de ambas cuentas de ejemplo · ' + password);
+const tenant=world.db.get('SELECT loyalty_tenant FROM companies WHERE id=?',business.id).loyalty_tenant;
+const enrollment=wallet.businesses.get(tenant);
+if (enrollment) console.log('Registro por QR de ejemplo (sin guardar datos): '+wallet.origin+'/join/'+enrollment.slug);
 console.log('Cierra la vista con Control+C.');
 if (process.platform === 'darwin' && process.stdout.isTTY) {
   const open = spawn('open', [world.origin], {detached:true, stdio:'ignore'});

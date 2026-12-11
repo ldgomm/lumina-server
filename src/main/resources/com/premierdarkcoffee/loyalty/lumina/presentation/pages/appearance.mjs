@@ -6,6 +6,7 @@ export const appearanceAssets = `
   <link rel="stylesheet" href="/assets/appearance.css">
   <link rel="stylesheet" href="/assets/appearance-dark.css" media="(prefers-color-scheme: dark)" data-dark-palette>
   <link rel="stylesheet" href="/assets/liquid-glass.css">
+  <link rel="stylesheet" href="/assets/workspace-surfaces.css">
   <script defer blocking="render" src="/assets/appearance.js"></script>`;
 
 export const appearanceControl = `<label class="appearance-control" title="Apariencia" hidden>

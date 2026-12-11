@@ -51,6 +51,9 @@ test('administración central usa la misma sesión, tiene navegación común y p
  assert.match((await w.client.get('/management')).body,/Equipos y roles/);
  for(const slug of ['business','branches','activity','operations','history','reports']){const r=await w.client.get('/management/'+slug);assert.equal(r.status,200);assert.match(r.body,/lumina-sidebar-nav/);assert.match(r.body,/data-management-frame/);assert.equal((await w.admin.get('/management/'+slug+'?company='+w.id)).status,403);}
  const doc=await w.client.get('/management/view?section=branches');assert.equal(doc.status,200);assert.match(doc.body,/lumina-management/);assert.equal(doc.headers.get('x-frame-options'),'SAMEORIGIN');assert.match(doc.headers.get('content-security-policy'),/frame-ancestors 'self'/);assert.match(doc.body,/management-launch.js/);
+ const styles=[...doc.body.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(match=>match[1]);
+ assert.equal(styles.filter(path=>path==='/assets/central.css').length,1);
+ assert.deepEqual(styles.slice(-4),['/assets/appearance.css','/assets/appearance-dark.css','/assets/liquid-glass.css','/assets/workspace-surfaces.css']);
  assert.equal((await w.client.get('/management/view?section=team')).status,404);assert.deepEqual(w.db.all('SELECT * FROM wallet_access'),before);
 });
 

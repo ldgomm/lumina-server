@@ -1,5 +1,9 @@
 # Loyalty
 
+## Lúmina 4.5.1 · Apariencia
+
+Las pantallas internas, las ventanas y el registro público comparten [los criterios de apariencia](docs/apariencia.md). Conserva la identidad de las tarjetas, el QR y la impresión.
+
 ## Lúmina 4.2.0 · Solicitudes
 
 Administración y cada negocio consultan Solicitudes por servicio. Cada conversación pertenece al registro y al negocio originales. Las carpetas son independientes para Administración y el negocio. Una respuesta nueva devuelve las conversaciones archivadas a la bandeja. La papelera requiere restauración explícita. Los avisos internos aparecen después de 24 horas de espera.

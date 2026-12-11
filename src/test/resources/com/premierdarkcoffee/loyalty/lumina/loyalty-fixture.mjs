@@ -45,6 +45,21 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
     if(beforeRequest)await beforeRequest({path,method:req.method,role:tokens.get((req.headers.authorization||'').replace(/^Bearer /,''))?.role});
     if(allUnavailable)return fail(res,503,'UNAVAILABLE');
     const asset = path.slice(1);
+    if (webFolder && configuration.enrollmentPreview) {
+      const slug = [...businesses.values()].find(item=>path==='/join/'+item.slug || path==='/api/public/'+item.slug);
+      if (slug && req.method==='GET') {
+        if (path.startsWith('/api/public/')) return json(res,200,{business:{name:slug.name,currency:'USD'},programs:[]});
+        res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
+        return res.end(readFileSync(join(webFolder,'index.html')));
+      }
+      const themes = new Set(['appearance.css','appearance-dark.css','workspace-surfaces.css','appearance.js']);
+      const file = path.slice('/assets/'.length);
+      if (req.method==='GET' && path.startsWith('/assets/') && themes.has(file)) {
+        res.writeHead(200,{'Content-Type':file.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8'});
+        return res.end(readFileSync(join(configuration.enrollmentPreview,file)));
+      }
+      if (req.method==='POST' && path.startsWith('/api/public/')) return fail(res,422,'Esta vista previa no registra datos personales.');
+    }
     if(req.method==='GET' && /^\/api\/public\/[a-z0-9-]+\/qr$/.test(path)){
       const slug=path.split('/')[3];if(![...businesses.values()].some(b=>b.slug===slug))return fail(res,404,'NOT_FOUND');
       res.writeHead(200,{'Content-Type':'image/png'});return res.end('fixture QR '+slug);

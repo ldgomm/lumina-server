@@ -224,7 +224,16 @@ class WalletFirstPostgresTest {
         val redeemed=client.post("/api/staff/counter-redemptions"){bearerAuth(f.owner);header("Idempotency-Key",id());contentType(ContentType.Application.Json);setBody(json.encodeToString(request(f)))}
         assertEquals(HttpStatusCode.OK,redeemed.status)
         assertEquals(HttpStatusCode.Unauthorized,client.post("/api/staff/wallet/restore"){contentType(ContentType.Application.Json);setBody("{}")}.status)
-        assertTrue(client.get("/join/${f.slug}").bodyAsText().contains("/scanner.js"))
+        val joinPage = client.get("/join/${f.slug}").bodyAsText()
+        assertTrue("/scanner.js" in joinPage)
+        assertTrue("data-dark-palette" in joinPage && "aria-label=\"Apariencia\"" in joinPage)
+        for ((name, mime) in mapOf("appearance.css" to "text/css", "appearance-dark.css" to "text/css", "workspace-surfaces.css" to "text/css", "appearance.js" to "javascript")) {
+            val path = "/assets/$name"
+            assertTrue(path in joinPage)
+            val asset = client.get(path)
+            assertEquals(HttpStatusCode.OK, asset.status)
+            assertTrue(asset.headers[HttpHeaders.ContentType].orEmpty().contains(mime))
+        }
     }
     private fun JsonObject.str(key:String)=getValue(key).jsonPrimitive.content
     private class FlowClock(var time:Instant=Instant.parse("2026-11-03T15:00:00Z")):Clock() {

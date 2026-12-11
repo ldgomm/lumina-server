@@ -38,7 +38,7 @@ test('homepage assets are public, typed, same-origin and served under restrictiv
  }
  assert.ok(paths.has('/assets/portada.webp'));assert.ok(paths.has('/assets/portada-small.webp'));
  assert.ok(paths.has('/assets/portada.css'));
- for(const [asset,mime] of [['appearance.css','text/css'],['appearance-dark.css','text/css'],['liquid-glass.css','text/css'],['appearance.js','text/javascript']]){
+ for(const [asset,mime] of [['appearance.css','text/css'],['appearance-dark.css','text/css'],['liquid-glass.css','text/css'],['workspace-surfaces.css','text/css'],['appearance.js','text/javascript']]){
   const url='/assets/'+asset;assert.ok(paths.has(url));assert.ok((await client.get(url)).headers.get('content-type').startsWith(mime));
  }
  assert.match(response.body,/<link[^>]*appearance-dark\.css[^>]+media="\(prefers-color-scheme: dark\)"/);

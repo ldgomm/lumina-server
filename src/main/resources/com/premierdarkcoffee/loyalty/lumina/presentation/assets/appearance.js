@@ -8,10 +8,17 @@
   const controls = document.querySelectorAll('.appearance-control');
   if (!sheet) return;
 
+  // The embedded management document follows its visible parent control, even if
+  // storage is unavailable. No preference or tenant information crosses origins.
+  const host = window.frameElement?.matches('iframe[data-management-frame]') ? window.parent.document : null;
   let preference = 'system';
   const valid = value => value === 'light' || value === 'dark' ? value : 'system';
 
   function read() {
+    if (host?.documentElement.hasAttribute('data-appearance')) {
+      preference = valid(host.documentElement.dataset.appearance);
+      return;
+    }
     try { preference = valid(localStorage.getItem(key)); }
     catch { /* Keep the current page usable with storage disabled. */ }
   }
@@ -28,8 +35,12 @@
       label.querySelector('select').value = preference;
       label.hidden = false;
     }
+    if (!host) document.dispatchEvent(new Event('lumina:appearance'));
   }
 
+  const syncFromHost = () => { read(); apply(); };
+  host?.addEventListener('lumina:appearance', syncFromHost);
+  if (host) window.addEventListener('pagehide', () => host.removeEventListener('lumina:appearance', syncFromHost));
   read();
   apply();
   for (const label of controls) {
@@ -47,7 +58,10 @@
     if (event.key === key || event.key === null) { read(); apply(); }
   });
   window.addEventListener('pageshow', event => {
-    if (event.persisted) { read(); apply(); }
+    if (event.persisted) {
+      host?.addEventListener('lumina:appearance', syncFromHost);
+      read(); apply();
+    }
   });
 
   // A single frame per pointer update, only over glass that can catch the light.
