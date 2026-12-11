@@ -25,6 +25,41 @@ class DeploymentTests(unittest.TestCase):
    with self.subTest(host=host),patch.object(r,'run',return_value=f'LISTEN 0 4096 {host}:9101 *:*'):
     with self.assertRaises(r.Blocked):r.listeners()
 
+ def test_public_legal_gate_requires_the_document_at_each_exact_url(self):
+  portal='lumina.premierdarkcoffee.com'
+  wallet='wallet.premierdarkcoffee.com'
+  config={'portal':{'LUMINA_ORIGIN':'https://'+portal},'native':{'PUBLIC_BASE_URL':'https://'+wallet}}
+  sha='a'*64
+  for failure in (None,'login','redirect','wrong-document'):
+   with self.subTest(failure=failure):
+    requested=[]
+    def connection(host, **options):
+     conn=Mock()
+     def get(method, path):
+      requested.append((host,path))
+      status=200
+      if host==portal and path=='/health/ready': body=json.dumps({'status':'UP','release':sha})
+      elif host==wallet and path=='/health/public': body=json.dumps({'probe':sha[:32]})
+      elif host==portal and path in ('/privacy','/terms','/deletion'):
+       slug=path[1:]
+       body='<link rel="canonical" href="https://'+host+path+'"><main data-legal-document="'+slug+'">'
+       if path=='/deletion' and failure:
+        if failure=='redirect': status=303
+        elif failure=='login': body='<title>Iniciar sesión</title>'
+        else: body=body.replace('data-legal-document="deletion"', 'data-legal-document="terms"')
+      else:
+       status=404 if (host==wallet and path!='/style.css') or (host==portal and path=='/setup') else 200
+       body=''
+      conn.getresponse.return_value=Mock(status=status)
+      conn.getresponse.return_value.read.return_value=body.encode()
+     conn.request.side_effect=get
+     return conn
+    with patch.object(r.http.client,'HTTPSConnection',side_effect=connection),patch.object(r.ssl,'create_default_context'),patch.object(r,'listeners'):
+     if failure:
+      with self.assertRaises(r.Blocked): r.public_checks(Mock(),config,sha)
+     else: r.public_checks(Mock(),config,sha)
+    for path in ('/privacy','/terms','/deletion'): self.assertIn((portal,path),requested)
+
  def test_build_space_uses_exact_available_bytes_and_reports_the_shortfall(self):
   limit=7*1024**3
   for available in (limit-1,limit,limit+1):

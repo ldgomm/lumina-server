@@ -1,6 +1,20 @@
 /* Working surfaces shared by the portal, embedded management and customer enrolment.
    Nothing here paints pass artwork, colour samples, QR codes, provider buttons or printed receipts. */
 @media screen {
+  .legal-links {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.2rem;
+    min-width: 0; color: var(--ui-secondary); font: inherit;
+  }
+  .legal-links a {
+    display: inline-flex; align-items: center; padding-block: .45rem; min-height: 44px;
+    color: var(--ui-link); line-height: 1.4; text-underline-offset: .21em;
+  }
+  .legal-links a:is(:hover,:focus-visible,[aria-current="page"]) { text-decoration: underline; }
+  .legal-links a[aria-current="page"] { font-weight: 650; }
+  footer:has(.legal-links), footer > div:has(> .legal-links) { flex-wrap: wrap; }
+  .agency-home .foot-row > .legal-links { flex-basis: 100%; }
+  .assistant-connect .ai-signup > .legal-links { margin-block: 1rem; }
+
   :root {
     --work-panel: var(--crystal-panel);
     --work-sheen: linear-gradient(146deg, var(--crystal-glint) -18%, transparent 43%);

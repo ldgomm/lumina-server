@@ -1,6 +1,7 @@
 import { appearanceAssets, appearanceControl } from './appearance.mjs';
 import { operationLabels, workHold } from '../../businesses/operation-state.mjs';
 import { brandSocial } from './brand-social.mjs';
+import { legalLinks } from './legal-links.mjs';
 import { icon } from './icons.mjs';
 import { can } from '../../access/accounts.mjs';
 import { channels, areas, walletScopes, labels, services, socialChannels, zone, portalVersion } from '../../shared/domain.mjs';
@@ -124,7 +125,7 @@ export function page({actor,company,path='/',title,description='',body,cash=fals
     ${actor?`<div class="workspace-topbar"><span>${esc(company?.name||actor.company_name||'Lúmina Digital')}<small>${actor.kind==='AGENCY'&&company?(path.startsWith('/admin/businesses/')?'Administración del negocio':'Consulta de cliente'):'Tu centro de trabajo'}</small></span>${taskEntry(actor)}<div class="identity"><span class="avatar" aria-hidden="true">${esc(actor.name.trim().charAt(0).toUpperCase())}</span><span>${esc(actor.name)}<small>${esc(label(actor.kind))}</small></span><a class="account-link" href="/account" aria-label="Mi cuenta" title="Mi cuenta"><span class="account-initial" aria-hidden="true">${esc(actor.name.trim().charAt(0).toUpperCase())}</span><span class="account-label">Mi cuenta</span></a></div></div><button class="menu-toggle quiet" type="button" aria-label="Abrir navegación" aria-controls="workspace-nav" aria-expanded="false">${icon('menu')}</button></div>`:''}
     <button class="navigation-backdrop" type="button" aria-label="Cerrar navegación" hidden></button><main id="content"><header class="page-title"${isOverview?' data-glass-cover':''}><p class="eyebrow">${isOverview?esc(new Intl.DateTimeFormat('es-EC',{weekday:'long',day:'numeric',month:'long',timeZone:zone}).format(new Date())):esc(company?.name||actor?.company_name||(actor?'LÚMINA / ESPACIO PRIVADO':'LÚMINA DIGITAL'))}</p><h1>${esc(title)}</h1>${description?`<p>${esc(description)}</p>`:''}</header>
     ${actor?.kind==='AGENCY'&&company&&actor.businessBlocked&&!path.startsWith('/admin/businesses/')?businessNotice(actor,company):actor?.kind==='AGENCY'&&company&&!path.startsWith('/admin/businesses/')?`<aside class="consultation-notice" role="note"><strong>${actor.agencyWork?'Trabajo de Lúmina':'Consulta del negocio · Solo lectura'}</strong><p>${actor.agencyWork?'Las acciones se registran a nombre de la agencia. Las solicitudes y aprobaciones corresponden al negocio.':'Estás consultando '+esc(company.name)+' como administrador de Lúmina. Conservas tu identidad de agencia.'}</p></aside>`:''}
-    ${notice?`<p class="notice" role="status">${esc(notice)}</p>`:''}${body}${shortcuts}</main><footer><div><span>Lúmina Digital <span class="footer-dot">·</span> Marketing y fidelización</span>${brandSocial()}<span>Ecuador continental · UTC−5</span></div></footer></body></html>`;
+    ${notice?`<p class="notice" role="status">${esc(notice)}</p>`:''}${body}${shortcuts}</main><footer><div><span>Lúmina Digital <span class="footer-dot">·</span> Marketing y fidelización</span>${brandSocial()}<span>Ecuador continental · UTC−5</span>${legalLinks()}</div></footer></body></html>`;
 }
 
 export function businessNotice(actor,company) {

@@ -127,7 +127,15 @@ def public_checks(production, config, sha):
     get(wallet,'/style.css',200)
     for path in ('/','/admin','/store','/api/platform/tenants','/health/ready','/%61dmin'):
         get(wallet,path,404)
+    for document in ('privacy', 'terms', 'deletion'):
+        path = '/' + document
+        page = get(portal, path, 200)
+        marker = ('data-legal-document="' + document + '"').encode()
+        canonical = ('rel="canonical" href="https://' + portal + path + '"').encode()
+        need(marker in page and canonical in page, 'PUBLIC_LEGAL_PAGE_MISMATCH_' + document.upper())
     listeners();production.check(config)
+
+
 def own_tree(root, account):
     for path in (root,*root.rglob('*')):
         safe(path);os.chown(path,account.pw_uid,account.pw_gid)

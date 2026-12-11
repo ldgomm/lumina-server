@@ -23,6 +23,8 @@ import { homeTransferNotices, notificationFilters, notificationReturn, notificat
 import { calendarVisit, visitCalendar } from '../production/calendar-file.mjs';
 import { accessShell } from '../presentation/pages/public-shell.mjs';
 import { homepage } from '../presentation/pages/homepage.mjs';
+import { legalPage } from '../presentation/pages/legal-pages.mjs';
+import { legalDocuments } from '../presentation/pages/legal-links.mjs';
 import { canonicalTarget, legacyRedirectAllowed } from '../shared/routes.mjs';
 import { serviceState, requireService, serviceCatalog, beginService, completeWalletActivation, finishWelcome, routeService } from '../businesses/services.mjs';
 import { serviceStatus } from '../businesses/service-status.mjs';
@@ -96,6 +98,7 @@ import { withEligibility, legacySelection } from '../memberships/coverage.mjs';
 import { ordersFor, getOrder, submitOrder, offerOrder, acceptOrder, activateOrder, cancelOrder, inclusiveEnd } from '../memberships/orders.mjs';
 
 const assets = {
+  '/assets/legal.css':['legal.css','text/css; charset=utf-8'],
   '/assets/appearance.css':['appearance.css','text/css; charset=utf-8'],
   '/assets/appearance-dark.css':['appearance-dark.css','text/css; charset=utf-8'],
   '/assets/liquid-glass.css':['liquid-glass.css','text/css; charset=utf-8'],
@@ -237,6 +240,14 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       const method = req.method;
       api = path==='/plans/wallet/status' || path.startsWith('/api/') || path.startsWith('/wallet-api/') || path.startsWith('/management-api/');
       securityHeaders(res,['/cashier','/platform','/wallet','/wallet/management','/management/view'].includes(path),path.startsWith('/management'));
+      const documentPath = path.endsWith('/') ? path.slice(0, -1) : path;
+      if (legalDocuments.has(documentPath)) {
+        if (method !== 'GET' && method !== 'HEAD') {
+          res.setHeader('Allow', 'GET, HEAD');
+          return send(res, 405, 'Método no permitido.', 'text/plain; charset=utf-8');
+        }
+        return send(res, 200, legalPage(documentPath, legalProfile(db)));
+      }
       requireThat(['GET','POST'].includes(method) || (path.startsWith('/wallet-api/')||path.startsWith('/management-api/')) && ['PUT','DELETE'].includes(method),'Método no permitido.',405);
       if (path === '/integrations/whatsapp/webhook') {
         api = true;

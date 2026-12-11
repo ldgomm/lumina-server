@@ -2,6 +2,7 @@ import { appearanceAssets, appearanceControl } from './appearance.mjs';
 import { portalVersion } from '../../shared/domain.mjs';
 import { esc } from './components.mjs';
 import { brandSocial } from './brand-social.mjs';
+import { legalLinks } from './legal-links.mjs';
 
 export const publicArrow = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 export const publicBrand = (compact = false) => `<a class="home-brand" href="/" aria-label="Lúmina Digital, inicio"><img src="/assets/${compact ? 'lumina-symbol-small.webp' : 'lumina-symbol.png'}" alt="" width="42" height="42"><span>Lúmina<span class="brand-subtitle">DIGITAL</span></span></a>`;
@@ -25,6 +26,6 @@ export function accessShell({title,description='',body,mode='login'}) {
         <div class="access-story-foot">${mode==='register'?'<span>Una cuenta para ti y accesos propios para tu equipo.</span><span>Wallet se activa solo cuando lo eliges y aceptas sus condiciones.</span>':'<span>Una cuenta. Tus servicios. Tu equipo.</span><a href="/#services">Conoce lo que hacemos →</a>'}</div>
       </aside>
       <section class="access-panel" aria-labelledby="access-title"><header><span class="eyebrow">${mode==='register'?'CREA TU CUENTA':mode==='activate'?'ACTIVA TU ACCESO':'BIENVENIDO A LÚMINA'}</span><h1 id="access-title">${esc(title)}</h1><p>${esc(description)}</p></header>${body}</section>
-    </main><footer class="access-footer home-container"><span>Lúmina Digital · Marketing y fidelización</span>${brandSocial()}</footer>
+    </main><footer class="access-footer home-container"><span>Lúmina Digital · Marketing y fidelización</span>${brandSocial()}${legalLinks()}</footer>
   </body></html>`;
 }

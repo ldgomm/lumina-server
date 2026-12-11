@@ -2,6 +2,7 @@ import { appearanceAssets, appearanceControl } from './appearance.mjs';
 import { walletStatusPanel } from './subscription-status.mjs';
 import { portalVersion } from '../../shared/domain.mjs';
 import { brandSocial } from './brand-social.mjs';
+import { legalLinks } from './legal-links.mjs';
 import { can } from '../../access/accounts.mjs';
 import { walletSections } from '../../wallet/access-policy.mjs';
 import { taskAssets, taskEntry, badge, button, card, check, displayAmount, esc, form, hidden, input, localLink, number, select, table } from './components.mjs';
@@ -29,7 +30,7 @@ export function cashierHtml(actor,company,grant,status=null) {
     ${names.filter(name=>name.endsWith('.js')).map(name=>`<script defer src="/cashier-assets/${name}"></script>`).join('')}<script defer src="/assets/cashier.js"></script>${appearanceAssets}</head>
     <body class="lumina-loyalty lumina-cashier"><header><a class="brand" data-lumina-back href="/home" aria-label="Volver a Lúmina"><img class="lumina-symbol" src="/assets/lumina-symbol.png" width="38" height="38" alt=""> Wallet <span>de Lúmina</span></a><span class="pill">Caja</span>${taskEntry(actor)}${appearanceControl}<a class="wallet-account" data-lumina-account href="/account">Mi cuenta</a><button id="exit" type="button" class="quiet" hidden>Volver a Lúmina</button></header>
     <div class="loyalty-breadcrumb"><a data-lumina-back href="/home">Lúmina Digital</a><span>/</span><strong>${esc(company.name)}</strong><span>/</span><span>${esc(grant.branch_name)}</span></div>
-    ${actor.kind==='OWNER'?walletStatusPanel(status,{workspace:true}):''}<main id="app"><p>Abriendo Caja…</p></main><p id="notice" role="status" aria-live="polite"></p><footer><span>Wallet · Lúmina Digital</span>${brandSocial()}</footer></body></html>`;
+    ${actor.kind==='OWNER'?walletStatusPanel(status,{workspace:true}):''}<main id="app"><p>Abriendo Caja…</p></main><p id="notice" role="status" aria-live="polite"></p><footer><span>Wallet · Lúmina Digital</span>${brandSocial()}${legalLinks()}</footer></body></html>`;
 }
 export function loyaltyWorkspaceHtml(actor,section='design',sections=null,company=null,cash=null,status=null) {
   if(actor.kind==='AGENCY')throw new Error('Agency cannot render an owner workspace.');
@@ -44,7 +45,7 @@ export function loyaltyWorkspaceHtml(actor,section='design',sections=null,compan
     <body class="lumina-loyalty"><header><a class="brand" data-lumina-back href="${esc(back)}" aria-label="Volver a Lúmina"><img class="lumina-symbol" src="/assets/lumina-symbol.png" width="38" height="38" alt=""> Wallet <span>de Lúmina</span></a><span class="pill">Fidelización digital</span>${taskEntry(actor)}${appearanceControl}<a class="wallet-account" data-lumina-account href="/account">Mi cuenta</a><button id="exit" class="quiet" hidden>Volver a Lúmina</button></header><div class="loyalty-breadcrumb"><a data-lumina-back href="/home">Lúmina Digital</a><span>/</span><a href="/wallet">Wallet</a><span>/</span><strong>${platform?'Administración':company?esc(company.name):'Mis áreas de Wallet'}</strong>${actor.kind==='OWNER'&&!status?'<a class="wallet-plan-link" href="/plans/wallet">Mi suscripción</a>':''}</div>
     ${actor.kind==='OWNER'?walletStatusPanel(status,{workspace:true}):''}
     ${actor.kind==='OWNER'&&!status?'<aside class="wallet-subscription-note" data-wallet-reminder="overview" role="status" aria-label="Aviso de Wallet" hidden></aside>':''}
-    <main id="app"><p>Abriendo tu espacio de Wallet…</p><noscript>Activa JavaScript en tu navegador para abrir las herramientas de Wallet.</noscript></main><p id="notice" role="status" aria-live="polite"></p><footer><span>Wallet · Lúmina Digital</span>${brandSocial()}</footer></body></html>`;
+    <main id="app"><p>Abriendo tu espacio de Wallet…</p><noscript>Activa JavaScript en tu navegador para abrir las herramientas de Wallet.</noscript></main><p id="notice" role="status" aria-live="polite"></p><footer><span>Wallet · Lúmina Digital</span>${brandSocial()}${legalLinks()}</footer></body></html>`;
 }
 
 export function walletReportPage(data) {

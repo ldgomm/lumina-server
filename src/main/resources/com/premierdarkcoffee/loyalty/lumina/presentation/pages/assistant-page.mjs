@@ -1,3 +1,4 @@
+import { legalLinks } from './legal-links.mjs';
 import { appearanceAssets, appearanceControl } from './appearance.mjs';
 import { randomUUID } from 'node:crypto';
 import { assistantStage, editorSheet, reviewLabel, sheetFields } from '../../assistant/review.mjs';
@@ -106,11 +107,11 @@ export function conversationPage(actor,profile,thread,messages,canReply) {
 export function signupPage(actor,p,signup) {
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Conectar mi WhatsApp · Lúmina IA</title><link rel="stylesheet" href="/assets/lumina.css"><link rel="stylesheet" href="/assets/assistant.css">${appearanceAssets}</head>
     <body class="assistant-connect"><main class="ai-signup ai-workspace"><div class="ai-connect-actions">${back}${appearanceControl}</div><h1>Conectar mi WhatsApp</h1>${card('Autoriza tu número con Meta',
-    '<p>Elige el número con el que atiendes a tus clientes. Meta te mostrará las opciones disponibles para esa línea. Después podrás activar las respuestas desde Lúmina.</p>'+
+    '<p>Elige el número con el que atiendes a tus clientes. Meta te mostrará las opciones disponibles para esa línea. Después podrás activar las respuestas desde Lúmina. Antes de autorizarla, puedes leer la <a href="/privacy">política de privacidad de Lúmina</a>.</p>'+
     `<form id="assistant-signup" method="post" action="/assistant/link" data-app-id="${esc(signup.appId)}" data-config-id="${esc(signup.configId)}" data-version="${esc(signup.version)}">`+
     hidden('_csrf',actor.csrf)+rev(p)+hidden('code','')+hidden('waba','')+hidden('phone_id','')+
     `<button type="button" id="open-meta" disabled>Continuar con Meta</button><p id="meta-status" role="status">Cargando la conexión con Meta…</p>
     <div id="confirm-line" hidden><label>Número de WhatsApp con código de país<input name="phone_hint" type="tel" autocomplete="tel" maxlength="32" disabled></label><button type="button" id="use-line">Verificar este número</button></div>
     <noscript>Habilita JavaScript para autorizar el número.</noscript></form>`)}
-    </main><script defer src="/assets/assistant-signup.js"></script></body></html>`;
+    ${legalLinks()}</main><script defer src="/assets/assistant-signup.js"></script></body></html>`;
 }

@@ -1,0 +1,36 @@
+.legal-reading {
+  width: min(100% - 2 * var(--edge), 51rem); margin: clamp(1.5rem, 4vw, 3.5rem) auto;
+}
+.legal-intro { margin-bottom: clamp(1.25rem, 3vw, 2.25rem); }
+.legal-intro h1 {
+  color: var(--ui-ink, var(--ink)); font-size: clamp(2.25rem, 5vw, 4rem);
+  line-height: 1.08; letter-spacing: -.045em; margin: 0 0 .75rem;
+}
+.legal-intro p { color: var(--ui-secondary, var(--muted)); max-width: 62ch; text-wrap: pretty; }
+.legal-intro .legal-date { font-size: .85rem; margin-top: .7rem; }
+.legal-reading article {
+  border-radius: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--crystal-stroke, var(--line));
+  padding: clamp(1.2rem, 4vw, 3rem); background: var(--ui-surface, var(--paper));
+  background: var(--work-sheen), var(--crystal-panel); box-shadow: var(--work-edge);
+  overflow-wrap: anywhere;
+}
+.legal-reading section + section { margin-top: 1.65rem; padding-top: 1.5rem; border-top: 1px solid var(--ui-rule, var(--line)); }
+.legal-reading h2 { font-size: clamp(1.25rem, 2.3vw, 1.65rem); line-height: 1.25; letter-spacing: -.024em; margin: 0 0 .6rem; }
+.legal-reading article :is(p,li) { line-height: 1.65; }
+.legal-reading article p + p, .legal-reading li + li { margin-top: .7rem; }
+.legal-reading :is(ol,ul) { margin: 0; padding-inline-start: 1.35rem; }
+.legal-reading a { color: var(--ui-link, var(--ink)); text-decoration: underline; text-underline-offset: .18em; }
+.legal-page .foot-row > .legal-links { flex-basis: auto; }
+html[data-material="solid"] .legal-reading article { background: var(--ui-surface); box-shadow: none; }
+@media (prefers-reduced-transparency: reduce) {
+  .legal-reading article { background: var(--ui-surface); box-shadow: none; }
+}
+@media (forced-colors: active) {
+  .legal-reading article { background: Canvas; color: CanvasText; border-color: CanvasText; box-shadow: none; }
+}
+@media print {
+  .legal-reading { width: 100%; margin: 0; }
+  .legal-reading article { padding: 0; background: white; color: black; border: 0; box-shadow: none; }
+  .legal-reading section { break-inside: auto; }
+  .legal-reading h2 { break-after: avoid; }
+}

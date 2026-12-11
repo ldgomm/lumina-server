@@ -201,8 +201,16 @@ def verify_homepage():
             conn.close()
     html = read_public('/', ('text/html',), 1024*1024)
     markers = ('content="Lúmina @VERSION@"'.encode(), b'data-dark-palette', b'aria-label="Apariencia"',
-               b'/assets/appearance.css', b'/assets/appearance-dark.css', b'/assets/appearance.js', b'/assets/liquid-glass.css', b'/assets/workspace-surfaces.css')
+               b'/assets/appearance.css', b'/assets/appearance-dark.css', b'/assets/appearance.js', b'/assets/liquid-glass.css', b'/assets/workspace-surfaces.css',
+               b'href="/privacy"', b'href="/terms"', b'href="/deletion"')
     fail_unless(all(m in html for m in markers), 'La portada pública aún no confirma Lúmina @VERSION@.')
+    for document in ('privacy','terms','deletion'):
+        path = '/' + document
+        page = read_public(path, ('text/html',), 512*1024)
+        markers = (('data-legal-document="'+document+'"').encode(),
+                   ('rel="canonical" href="https://'+host+path+'"').encode(),
+                   'content="Lúmina @VERSION@"'.encode())
+        fail_unless(all(marker in page for marker in markers), 'La página pública '+path+' aún no confirma esta versión.')
     for path, digest in @ASSETS@.items():
         types = ('text/javascript','application/javascript') if path.endswith('.js') else ('image/webp',) if path.endswith('.webp') else ('text/css',)
         data = read_public('/assets/'+path, types, 512*1024)
@@ -589,7 +597,7 @@ def publish(command):
 
 
 def main():
-    cli = argparse.ArgumentParser(description='Lúmina @VERSION@ · Tema Liquid Glass, vista previa y despliegue verificado.')
+    cli = argparse.ArgumentParser(description='Lúmina @VERSION@ · Privacidad, términos y eliminación de datos con despliegue automático.')
     modes = cli.add_mutually_exclusive_group()
     modes.add_argument('--desplegar',action='store_true',help='Publicar, desplegar y verificar el portal y Wallet. Acción predeterminada.')
     modes.add_argument('--local',action='store_true',help='Preparar la revisión en una rama local del clon.')

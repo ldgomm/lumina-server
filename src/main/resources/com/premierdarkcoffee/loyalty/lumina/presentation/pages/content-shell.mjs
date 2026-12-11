@@ -1,6 +1,7 @@
 import { appearanceAssets, appearanceControl } from './appearance.mjs';
 import { portalVersion } from '../../shared/domain.mjs';
 import { brandSocial } from './brand-social.mjs';
+import { legalLinks } from './legal-links.mjs';
 import { contentViews } from '../../content/workspace.mjs';
 import { can } from '../../access/accounts.mjs';
 import { businessNotice, esc, label, localLink, pathFor, navigationSearch, mobileShortcuts, taskEntry, taskAssets } from './components.mjs';
@@ -24,5 +25,5 @@ export function contentShell({actor,company,title,description='',body,contentVie
       <header class="content-title"><div><p class="eyebrow">${esc(mode)}</p><h1>${esc(title)}</h1>${description?`<p>${esc(description)}</p>`:''}</div>
         ${can(actor,'SOCIAL','REQUEST')&&contentView!=='requests'?localLink(url('/requests/new',{area:'SOCIAL'}),'Solicitar contenido','btn'):''}</header>
       ${actor.businessBlocked?businessNotice(actor,company):actor.readOnlyCompany?`<aside class="consultation-notice" role="note"><strong>Estás consultando como agencia.</strong><p>Las solicitudes y aprobaciones pertenecen al negocio. Desde aquí solo puedes consultar su información.</p>${localLink('/agency/content?company='+company.id,'Ir al trabajo de Lúmina →')}</aside>`:actor.kind==='AGENCY'?'<aside class="consultation-notice" role="note"><strong>Trabajo de Lúmina</strong><p>Registra producción, entregas y resultados a nombre de la agencia. El negocio realiza sus propias solicitudes y aprobaciones.</p></aside>':''}
-      ${notice?`<p class="notice" role="status">${esc(notice)}</p>`:''}${body}${mobileShortcuts([[back,'Lúmina','home'],...['overview','reviews','deliveries'].map(key=>[url('/content',{view:key}),contentViews[key],marks[key]])],url('/content',{view:contentView}))}</main><footer class="content-footer">Contenido · Lúmina Digital${brandSocial()}<span>Ecuador continental · UTC−5</span></footer></body></html>`;
+      ${notice?`<p class="notice" role="status">${esc(notice)}</p>`:''}${body}${mobileShortcuts([[back,'Lúmina','home'],...['overview','reviews','deliveries'].map(key=>[url('/content',{view:key}),contentViews[key],marks[key]])],url('/content',{view:contentView}))}</main><footer class="content-footer">Contenido · Lúmina Digital${brandSocial()}<span>Ecuador continental · UTC−5</span>${legalLinks()}</footer></body></html>`;
 }

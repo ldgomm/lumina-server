@@ -4,6 +4,7 @@ import { portalVersion } from '../../shared/domain.mjs';
 import { esc } from './components.mjs';
 import { engagementGuide } from './engagement-guide.mjs';
 import { brandSocial } from './brand-social.mjs';
+import { legalLinks } from './legal-links.mjs';
 import { icon } from './icons.mjs';
 import { publicArrow as arrow, publicBrand } from './public-shell.mjs';
 
@@ -78,5 +79,5 @@ export function homepage({signedIn = false, origin = ''} = {}) {
     ${engagementGuide()}
     <section class="wrap section faq" id="questions" aria-labelledby="questions-title"><div><p class="kicker">Antes de empezar</p><h2 id="questions-title">¿Tienes <em>preguntas?</em></h2></div><div class="faq-list">${(promo?[['¿Cómo pido los videos a $10?','Abre la promoción en tu cuenta, indica cuántos videos necesitas y elige una fecha de diciembre de 2026. Revisa el total antes de aceptar.'],...questions]:questions).map(([q,a]) => `<details><summary>${q}<span aria-hidden="true"></span></summary><p>${a}</p></details>`).join('')}</div></section>
     <section class="contact" id="contact" aria-labelledby="contact-title"><div class="wrap contact-row"><div><p class="kicker">Contacto</p><h2 id="contact-title">Hablemos de <em>tu negocio.</em></h2></div><a class="button primary" href="https://www.instagram.com/luminadigital360/" target="_blank" rel="noopener noreferrer">Escribir en Instagram ${arrow}<span class="sr-only"> (abre otra pestaña)</span></a></div></section>
-    </main><footer class="public-footer"><div class="wrap foot-row">${publicBrand(true)}${brandSocial(true)}<a href="/activate">Activar mi invitación de equipo</a><a href="#main">Volver arriba ↑</a></div></footer></body></html>`;
+    </main><footer class="public-footer"><div class="wrap foot-row">${publicBrand(true)}${brandSocial(true)}<a href="/activate">Activar mi invitación de equipo</a><a href="#main">Volver arriba ↑</a>${legalLinks()}</div></footer></body></html>`;
 }
