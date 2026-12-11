@@ -265,10 +265,11 @@ def stage(name):
 
 # Only the deployment holding startup.lock calls this on the validated production checkout.
 # All commands target the local Docker daemon; the fallback is a builder cache command too.
-def prune_old_build_cache(target, required):
+def prune_old_build_cache(target, required, *, age='24h'):
     daemon = ['docker', '--host=unix:///var/run/docker.sock']
     environment = {'PATH':'/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
                    'HOME':'/root','LANG':'C','LC_ALL':'C','BUILDX_BUILDER':'default'}
+    age_filter = ['--filter', 'until='+age] if age else []
     def docker(*args, timeout=20):
         return subprocess.run([*daemon,*args],stdin=subprocess.DEVNULL,capture_output=True,
                               text=True,errors='replace',timeout=timeout,env=environment)
@@ -276,7 +277,7 @@ def prune_old_build_cache(target, required):
         return max(0,required-shutil.disk_usage(target).free)
     def sweep(args):
         if not remaining(): return None
-        print('CACHE_AUTOMATICA=DOCKER_BUILD · SIN_USO_MINIMO=24h',flush=True)
+        print('CACHE_AUTOMATICA=DOCKER_BUILD · SIN_USO_MINIMO='+str(age or '0h'),flush=True)
         return docker(*args,timeout=600)
     try:
         if not remaining(): return
@@ -291,25 +292,34 @@ def prune_old_build_cache(target, required):
             help_text=docker('buildx','prune','--help')
             if not help_text.returncode and '--min-free-space' in help_text.stdout:
                 outcome=sweep(['buildx','prune','--builder','default','--min-free-space',str(required),
-                               '--filter','until=24h','--force'])
-                if outcome is None or not outcome.returncode: return
+                               *age_filter,'--force'])
+                if outcome is None or (not outcome.returncode and (age or not remaining())): return
                 reason=(outcome.stderr+' '+outcome.stdout).lower()
-                if not any(x in reason for x in ('unknown flag','not supported','unsupported','unimplemented','not implemented','requires buildkit')):
+                if outcome.returncode and not any(x in reason for x in ('unknown flag','not supported','unsupported','unimplemented','not implemented','requires buildkit')):
                     print('CACHE_AUTOMATICA=ERROR_BUILDX · CODIGO='+str(outcome.returncode),flush=True)
                     return
-        outcome=sweep(['builder','prune','--all','--filter','until=24h','--force'])
+        outcome=sweep(['builder','prune','--all',*age_filter,'--force'])
         if outcome is not None and outcome.returncode:
             print('CACHE_AUTOMATICA=ERROR_BUILDER · CODIGO='+str(outcome.returncode),flush=True)
     except (OSError,RuntimeError,ValueError,subprocess.TimeoutExpired):
         print('CACHE_AUTOMATICA=NO_DISPONIBLE',flush=True)
 
-def check_build_space(*, auto=False):
+def recover_build_space(required, protected):
+    path = Path(__file__).resolve().parent / 'release' / 'build_space.py'
+    spec = importlib.util.spec_from_file_location('lumina_build_space', path)
+    capacity = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(capacity)
+    return capacity.recover(required, protected, prune_old_build_cache)
+
+def check_build_space(*, auto=False, protected=()):
     target='/opt/lumina'
     available=shutil.disk_usage(target).free
     if available < BUILD_SPACE_REQUIRED and auto and SOURCE==Path(target)/'source':
         before=available
         prune_old_build_cache(target,BUILD_SPACE_REQUIRED)
         available=shutil.disk_usage(target).free
+        if available < BUILD_SPACE_REQUIRED:
+            available = recover_build_space(BUILD_SPACE_REQUIRED, protected)
         print('CACHE_RECUPERADA_BYTES='+str(max(0,available-before)),flush=True)
         print('DISCO_LIBRE_MIB='+str(available//(1024**2)),flush=True)
     if available < BUILD_SPACE_REQUIRED:
@@ -409,7 +419,7 @@ def deploy_locked(expected_commit):
     for executable in ('git','docker','java','javac','node','psql','pg_dump','nginx','systemctl','runuser'):
         need(shutil.which(executable),executable.upper()+'_MISSING')
     run(['docker','info','--format','{{.ServerVersion}}'])
-    check_build_space(auto=authorized_origin())
+    check_build_space(auto=authorized_origin(), protected=(manifest['commit'], expected_commit))
     # The checkpoint uses disposable databases and its own source tree. No
     # production configuration or secret is passed as an environment variable.
     environment={k:v for k,v in os.environ.items() if k in ('PATH','LANG','LC_ALL','JAVA_HOME','TZ')}

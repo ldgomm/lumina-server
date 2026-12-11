@@ -94,6 +94,7 @@
     border: 1px solid var(--ui-glass-edge);
     border-radius: 34px;
   }
+  .agency-home .public-header { position: relative; top: auto; }
   .public-header :is(.wrap,.home-container).header-row {
     width: 100%;
     max-width: none;
@@ -154,7 +155,6 @@
     margin-inline: clamp(9px, 2vw, 36px); border-radius: clamp(22px, 3vw, 42px);
     box-shadow: 0 17px 45px -29px rgb(12 32 57 / 55%);
   }
-  .agency-home .hero h1 em { color: #d7f8bb; }
   .agency-home .hero-secondary {
     padding: 6px 16px; border: 1px solid rgb(223 243 255 / 42%); border-radius: 30px;
     background: rgb(18 40 56 / 85%); color: #f3f8ff;
@@ -166,12 +166,7 @@
   }
   .agency-home .process-list li::before, .agency-home .section .kicker,
   .agency-home .engagement-section .eyebrow, .agency-home .foot-row { color: var(--ui-secondary); }
-  .agency-home .engagement-section { background: var(--ui-raised); }
-  .agency-home .offer { color: #132b30; }
-  .agency-home .offer .primary { background: #17334c; color: white; }
-  .agency-home .contact { background: #112640; color: #f5faff; }
-  .agency-home .public-footer { background: var(--ui-surface); }
-  .agency-home [id], .public-access [id] { scroll-margin-top: 96px; }
+  .public-access [id] { scroll-margin-top: 96px; }
 
   .public-access .access-story { border-radius: 24px; }
   .public-access .access-panel {
@@ -260,7 +255,7 @@
     outline: 3px solid var(--ui-focus); outline-offset: 3px;
   }
   body:is(.signed-in,.content-app,.lumina-loyalty,.public-access,.agency-home,.assistant-connect) .appearance-control select:focus-visible { outline: none; }
-  .agency-home .hero :is(a,button):focus-visible { outline-color: #ddffb2; }
+  .agency-home .hero :is(a,button):focus-visible { outline-color: var(--cover-accent); }
   .signed-in .site-header .brand > span { display: grid; gap: 3px; line-height: 1; letter-spacing: -.035em; }
   .signed-in .site-header .brand > span strong { font-size: .58rem; font-weight: 700; letter-spacing: .19em; text-transform: uppercase; }
   .signed-in .module-grid .module-card { background: var(--ui-surface); color: var(--ui-ink); border: 1px solid var(--ui-rule); border-radius: 18px; }

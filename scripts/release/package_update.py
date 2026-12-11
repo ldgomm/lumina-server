@@ -13,7 +13,7 @@ import textwrap
 HERE=Path(__file__).resolve().parent
 SOURCE=HERE.parents[1]
 ASSETS=SOURCE/'src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/assets'
-FILES=('appearance.css','appearance-dark.css','appearance.js','liquid-glass.css','workspace-surfaces.css',
+FILES=('portada.css','appearance.css','appearance-dark.css','appearance.js','liquid-glass.css','workspace-surfaces.css',
        'crystal-pearl.webp','crystal-night.webp','lumina-prism.webp')
 
 def git(*args):

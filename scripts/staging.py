@@ -255,7 +255,7 @@ class Runner:
                 expect(self.api('/api/me/wallet-status',token=token)=={'apple':False,'google':False}, 'El entorno local debe mantener Wallet externo desactivado.')
             finally:
                 self.api('/api/me/logout',{},token)
-        expect(b'Explora Loyalty' in self.api('/preview'), 'No se cargó la vista local.')
+        expect('Explora Lúmina Wallet'.encode() in self.api('/preview'), 'No se cargó la vista local.')
         expect(b'/commercial.js' in self.api('/platform'), 'No se cargó el panel de administrador.')
         expect(b'/app.js' in self.api('/join/'+slug), 'No se cargó el registro del cliente.')
         expect(b'/scanner.js' in self.api('/join/'+slug), 'No se cargó el lector de Wallet.')

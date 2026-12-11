@@ -63,7 +63,6 @@
   .agency-home .public-header a:hover { color: var(--ui-link); }
   .agency-home .public-header .entry-link:hover { color: var(--ui-action-text); }
   .agency-home :is(.process-list li,.engagement-options article,.faq-list details) { border-color: var(--ui-rule); }
-  .agency-home .offer { background: #bce891; }
   .public-access .access-panel :is(a,.access-help a), .assistant-connect a { color: var(--ui-link); }
   .public-access .access-form :is(.access-choice,.registration-note,.password-control button,.agency-setup-link) {
     background: var(--ui-raised); color: var(--ui-link); border-color: var(--ui-rule);

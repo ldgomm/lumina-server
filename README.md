@@ -4,7 +4,7 @@
 
 El actualizador de cada versión despliega por defecto: `bash ~/Downloads/lumina_4_6_0.sh`. Confirma la revisión de GitHub, respeta los cambios locales, comprueba el respaldo con PostgreSQL y verifica el portal y Wallet por HTTPS. La primera ejecución correcta instala el seguimiento automático de `ldgomm/lumina-server:main` en el VPS. Después, un avance de esa rama dispara el mismo despliegue sin abrir Terminal.
 
-El VPS consulta GitHub cada cinco minutos. Solo acepta avances de historial; no limpia el checkout ni reemplaza trabajos divergentes. Si faltan bytes para los 7 GiB del preflight, puede retirar la caché de compilación local de Docker sin uso desde hace más de 24 horas. Si un despliegue automático falla, registra la causa y espera un commit nuevo o un reintento manual.
+El VPS consulta GitHub cada cinco minutos. Solo acepta avances de historial; no limpia el checkout ni reemplaza trabajos divergentes. Si faltan bytes para los 7 GiB del preflight, recupera espacio automáticamente del mismo disco. Empieza con la caché Docker de más de 24 horas y continúa, si hace falta, con paquetes APT descargados, cachés de compilación Docker y Gradle, y etiquetas de imágenes retiradas de pruebas aisladas. Mide los bytes libres después de cada etapa. Si un despliegue automático falla, registra la causa y espera un commit nuevo o un reintento manual.
 
 Para consultar sin hacer cambios: `bash ~/Downloads/lumina_4_6_0.sh --estado` para esa versión, y en el VPS `systemctl status lumina-seguir-main.timer` o `journalctl -u lumina-seguir-main.service` para las siguientes. El temporizador puede pausarse con `systemctl disable --now lumina-seguir-main.timer`. La vista de ejemplo está en `--vista` y la instalación local en `--local`.
 

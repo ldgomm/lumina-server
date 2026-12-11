@@ -39,12 +39,13 @@ class DeploymentTests(unittest.TestCase):
  def test_preflight_auto_cleanup_handles_recovered_or_exhausted_cache_once(self):
   limit=r.BUILD_SPACE_REQUIRED
   for before,after,allowed,prod,cleans in [(limit,limit,True,True,False),(limit-8,limit+3,True,True,True),(limit-8,limit-3,True,True,True),(limit-8,limit-8,False,True,False),(limit-8,limit-8,True,False,False)]:
-   with self.subTest(before=before,after=after,allowed=allowed,prod=prod),patch.object(r,'SOURCE',Path('/opt/lumina/source') if prod else self.root),patch.object(r.shutil,'disk_usage',side_effect=[Mock(free=before),Mock(free=after)]),patch.object(r,'prune_old_build_cache') as prune,contextlib.redirect_stdout(io.StringIO()) as log:
+   with self.subTest(before=before,after=after,allowed=allowed,prod=prod),patch.object(r,'SOURCE',Path('/opt/lumina/source') if prod else self.root),patch.object(r.shutil,'disk_usage',side_effect=[Mock(free=before),Mock(free=after)]),patch.object(r,'prune_old_build_cache') as prune,patch.object(r,'recover_build_space',return_value=after) as extra,contextlib.redirect_stdout(io.StringIO()) as log:
     if after>=limit:r.check_build_space(auto=allowed)
     else:
      with self.assertRaisesRegex(r.Blocked,'BUILD_DISK_SPACE_REQUIRED'):r.check_build_space(auto=allowed)
      self.assertIn('BUILD_SPACE_MISSING_BYTES='+str(limit-after),log.getvalue())
     self.assertEqual(prune.call_count,int(cleans))
+    self.assertEqual(extra.call_count,int(cleans and after<limit))
 
  def test_builder_cleanup_uses_local_cache_older_than_one_day(self):
   for buildx,unsupported,expected in [(True,False,['buildx']),(True,True,['buildx','builder']),(False,False,['builder'])]:

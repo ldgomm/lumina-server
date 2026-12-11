@@ -315,6 +315,11 @@ def last_stage():
     matches = re.findall(r'^STEP=([A-Z][A-Z_0-9]*)$',tail(EVIDENCE/'deploy.log'),re.M)
     return matches[-1] if matches else ''
 
+def preflight_note():
+    current = tail(EVIDENCE/'deploy.log').rsplit('STEP=PREFLIGHT\n', 1)[-1]
+    events = re.findall(r'^(LIBERACION_AUTOMATICA=[A-Z_0-9]+|LIBERACION_BYTES=[0-9]+ · LIBRES_BYTES=[0-9]+|CACHE_RECUPERADA_BYTES=[0-9]+)$', current, re.M)
+    return events[-1] if events else ''
+
 def last_failure():
     # Only expose structured deploy codes. deploy.log can also contain private diagnostics.
     receipts = sorted(EVIDENCE.glob('sesion-ssh-*.log'),key=lambda p:p.stat().st_mtime_ns,reverse=True)
@@ -397,7 +402,7 @@ def report_disk_space(log):
         say('Ahora hay espacio suficiente para volver a ejecutar el actualizador.')
     else:
         mib = 1024**2
-        say(f'La caché autorizada no alcanzó: faltan {(required-available+mib-1)//mib} MiB en /opt/lumina.')
+        say(f'Tras la limpieza automática aún faltan {(required-available+mib-1)//mib} MiB en /opt/lumina.')
 
 def timer_ready():
     return all(run(['systemctl',action,'lumina-seguir-main.timer']).returncode==0
@@ -418,8 +423,8 @@ def report(state, detail):
         stage = last_stage()
         if stage and detail != 'otra operación':
             say('ULTIMA_ETAPA_REGISTRADA='+stage)
-            if stage == 'FULL_CHECKPOINT':
-                note = postgres_note()
+            if stage in ('PREFLIGHT','FULL_CHECKPOINT'):
+                note = preflight_note() if stage == 'PREFLIGHT' else postgres_note()
                 if note:
                     say(note)
         say('RESULTADO=OPERACION_EN_CURSO')
@@ -465,7 +470,7 @@ def monitor(mode):
         if detail == 'despliegue':
             started = True
         stage = '' if detail == 'otra operación' else last_stage()
-        progress = postgres_note() if stage == 'FULL_CHECKPOINT' else ''
+        progress = preflight_note() if stage == 'PREFLIGHT' else postgres_note() if stage == 'FULL_CHECKPOINT' else ''
         note = (detail,stage,progress)
         if note != last:
             if last is None or last[:2] != note[:2]:

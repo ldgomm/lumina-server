@@ -25,8 +25,31 @@ try {
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',dialog=>dialog.accept());
  const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal overflow');
  if(out)await mkdir(out,{recursive:true});
- for(const width of [320,390,1024,1440]) {
+ for(const width of [320,390,761,1024,1440]) {
   await page.setViewportSize({width,height:1000});
+  await page.goto(w.origin + '/');
+  const offer = page.getByRole('region', {name: /Diciembre|Muestra lo que/});
+  for (const [colorScheme, asset] of [['light','crystal-pearl.webp'], ['dark','crystal-night.webp']]) {
+   await page.emulateMedia({colorScheme});
+   await page.waitForFunction(expected => getComputedStyle(document.querySelector('.offer-inner')).backgroundImage.includes(expected), asset);
+   assert.ok(await offer.isVisible());
+  }
+  const question = page.locator('.faq-list summary').first();
+  await question.focus();
+  await page.keyboard.press('Enter');
+  assert.ok(await page.locator('.faq-list details').first().evaluate(details => details.open));
+  assert.equal(await page.locator('.public-header').evaluate(el => getComputedStyle(el).position), 'relative');
+  await page.goto(w.origin + '/home');
+  const sidebar = page.locator('.site-header');
+  const trigger = sidebar.getByRole('button', {name: 'Apariencia'});
+  const bounds = await trigger.boundingBox();
+  const brand = await sidebar.locator('.brand').boundingBox();
+  const header = width > 760 ? await sidebar.boundingBox() : {x: 0, width};
+  assert.ok(bounds.width >= 44 && bounds.height >= 44);
+  assert.ok(bounds.x >= brand.x + brand.width - 1 && bounds.x + bounds.width <= header.x + header.width + 1);
+  await trigger.click();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement?.matches('.site-header .display-trigger'));
   for(const path of ['/home','/content?view=requests','/requests/new','/plans','/requests']) {
    await page.goto(w.origin+path);await fit();
    if(out&&[390,1440].includes(width))await page.screenshot({path:resolve(out,`${path.split('?')[0].replaceAll('/','_')}-${width}.png`),fullPage:true});
@@ -46,10 +69,10 @@ try {
   await page.getByRole('button',{name:'Añadir una unidad de Proyecto web a medida',exact:true}).click();assert.match(await page.locator('[data-package-totals]').innerText(),/Subtotal conocido/);await fit();
  }
  await page.goto(w.origin+'/requests/new?area=SOCIAL');await page.locator('.request-options summary').click();await page.getByLabel('Tipo de solicitud').selectOption('VISIT');assert.equal(await page.locator('[data-visit]').isVisible(),true);assert.equal(await page.locator('[name=quantity]').isEnabled(),false);
- assert.equal(await page.getByLabel('Teléfono de contacto',{exact:true}).inputValue(),'0991234567');await page.getByLabel('Teléfono de contacto',{exact:true}).fill('0987654321');
+ assert.equal(await page.getByLabel('Teléfono de contacto',{exact:true}).inputValue(),'+593991234567');await page.getByLabel('Teléfono de contacto',{exact:true}).fill('0987654321');
  await page.getByLabel('¿Qué quieres lograr?').fill('Grabación ficticia');await page.getByRole('button',{name:'Enviar solicitud',exact:true}).click();await page.waitForURL(/\/requests\/[a-f0-9-]+$/);assert.match(await page.locator('h1').innerText(),/Grabación ficticia/);
  assert.deepEqual(errors,[]);
- if(out)await writeFile(resolve(out,'result.json'),JSON.stringify({status:'PASS',widths:[320,390,1024,1440],data:'fictional'},null,2));
+ if(out)await writeFile(resolve(out,'result.json'),JSON.stringify({status:'PASS',widths:[320,390,761,1024,1440],data:'fictional'},null,2));
  console.log('RESULTADO=LUMINA_BROWSER_UI_PASS');
 } catch(error) {
  if(out){await mkdir(out,{recursive:true});await writeFile(resolve(out,'error.txt'),String(error.stack||error));}

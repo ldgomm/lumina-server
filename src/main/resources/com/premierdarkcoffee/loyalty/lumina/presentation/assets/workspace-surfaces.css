@@ -68,6 +68,14 @@
     border: 1px solid var(--ui-field-edge); border-radius: 10px; outline: 3px solid var(--work-focus);
   }
 
+  .wallet-staging main .panel {
+    background: var(--work-sheen), var(--crystal-panel); color: var(--ui-ink);
+    box-shadow: var(--work-edge); border: 1px solid var(--crystal-stroke);
+  }
+  .wallet-staging main .panel :is(h2,p,code) { overflow-wrap: anywhere; }
+  .wallet-staging main .panel p { color: var(--ui-secondary); }
+  .wallet-staging main :is(.tag,code) { background: var(--ui-active); color: var(--ui-link); }
+  .wallet-staging main a.button { color: var(--ui-action-text); background: var(--ui-action); }
   /* Wallet chrome only. Selectors target the editor and its controls, never a rendered pass. */
   body:is(.lumina-loyalty,.wallet-native) :is(button.quiet,.text-button,button.text-button) { color: var(--ui-link); }
   body:is(.lumina-loyalty,.wallet-native) button.quiet,
@@ -219,7 +227,21 @@
 
 /* A single material picker for all documents, including Wallet's public origin. */
 @media screen {
-  html body button.display-trigger.appearance-control { padding:0 1.5rem 0 2rem; width:auto; cursor:pointer; justify-content:center; }
+  html body button.display-trigger.appearance-control {
+    display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+    min-height: 44px; width: auto; padding: 0 .85rem; cursor: pointer; white-space: nowrap;
+  }
+  html body button.display-trigger.appearance-control .appearance-symbol,
+  html body button.display-trigger.appearance-control::after {
+    position: static; inset: auto; flex: none;
+  }
+  html body.signed-in .site-header button.display-trigger.appearance-control {
+    display: grid; place-items: center; padding: 0; width: 44px; min-width: 44px; height: 44px;
+  }
+  html body.signed-in .site-header button.display-trigger .display-trigger-name,
+  html body.signed-in .site-header button.display-trigger.appearance-control::after { display: none; }
+  .signed-in .site-header .brand { min-width: 0; }
+  .signed-in .site-header .brand img { flex: none; }
   html body button.display-trigger .display-trigger-name { color:inherit; font:inherit; }
   html body dialog.display-panel {
     box-sizing:border-box; position:fixed; inset:0; width:min(27.5rem,calc(100% - 1.5rem)); max-width:none; max-height:calc(100dvh - 2rem);
@@ -301,9 +323,22 @@
   html[data-material="solid"] .page-title[data-glass-cover] > * { max-width:100%; }
   html[data-material="solid"] .signed-in :is(.home-module,.module-card,.service-roster-item) > .service-symbol { background:var(--lens-mist); box-shadow:none; color:var(--lens-ink); }
 }
+@media screen and (min-width:901px) {
+  .content-app .content-sidebar, .lumina-loyalty .workspace-sidebar {
+    width: calc(var(--lumina-sidebar) - 19px); border: 1px solid var(--ui-glass-edge);
+    border-radius: 22px; box-shadow: var(--work-edge);
+  }
+  .content-app .content-sidebar { left: 10px; bottom: 10px; }
+  .lumina-loyalty .workspace-sidebar { margin-inline-start: 10px; margin-block-end: 10px; }
+}
+@media screen and (min-width:761px) {
+  .content-app .content-sidebar .lumina-sidebar-nav { padding-inline: 0; }
+  .signed-in .site-header .top {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .4rem;
+  }
+}
 @media screen and (max-width:760px) {
   html body button.display-trigger.appearance-control { display:grid; place-items:center; padding:0; min-width:44px; width:44px; height:44px; }
-  html body button.display-trigger .appearance-symbol { left:calc(50% - 8px); }
   html body button.display-trigger :is(.display-trigger-name), html body button.display-trigger::after { display:none; }
   html body dialog.display-panel { border-radius:22px; }
   .service-center .service-group { scroll-margin-top:7rem; }
@@ -311,6 +346,10 @@
 @media (forced-colors:active) {
   .display-choice input:checked + .display-option, .display-choice input:focus-visible + .display-option { outline-color:Highlight; }
   .display-choice input:checked + .display-option .display-tick { color:Highlight; }
+  html body button.display-trigger.appearance-control .appearance-symbol {
+    display: block; border: 2px solid ButtonText; background: linear-gradient(90deg, ButtonText 50%, ButtonFace 50%);
+    box-shadow: none; forced-color-adjust: none;
+  }
   .display-sample { display:none; }
   .display-option { min-height:44px; }
 }

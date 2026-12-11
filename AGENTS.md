@@ -2,7 +2,7 @@
 
 ## Despliegue de Lúmina
 
-José Ruiz autoriza la publicación y el despliegue de las revisiones de Lúmina a producción sin pedir confirmación en cada ejecución. La acción predeterminada del actualizador es desplegar. Si faltan bytes en /opt/lumina, el preflight bajo bloqueo libera automáticamente solo la caché de compilación del Docker local sin uso durante al menos 24 horas y verifica nuevamente el espacio. No amplíes el período para forzar la recuperación ni elimines imágenes de servicios, contenedores, redes, volúmenes o respaldos. Conserva las verificaciones de revisión, PostgreSQL, candidato y HTTPS. Tras el primer despliegue verificado, el VPS debe seguir los avances normales de main cada cinco minutos. Solo un despliegue puede modificar el checkout a la vez. Un SHA bloqueado por el despliegue automático no se repite en cada consulta.
+José Ruiz autoriza la publicación y el despliegue de las revisiones de Lúmina a producción sin pedir confirmación en cada ejecución. La acción predeterminada del actualizador es desplegar. Si faltan bytes en /opt/lumina, el preflight libera automáticamente caché de compilación Docker sin uso, paquetes APT descargados y cachés regenerables de Gradle del proyecto. Como último recurso puede retirar etiquetas de pruebas históricas verificadas, sin referencias de contenedores. Mide el espacio entre operaciones y conserva datos de producción, respaldos y recursos en uso. Conserva las verificaciones de revisión, PostgreSQL, candidato y HTTPS. Tras el primer despliegue verificado, el VPS debe seguir los avances normales de main cada cinco minutos. Solo un despliegue puede modificar el checkout a la vez. Un SHA bloqueado por el despliegue automático no se repite en cada consulta.
 
 ## Lúmina 4.6.0 · Apariencia
 
