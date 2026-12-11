@@ -1,5 +1,15 @@
 # Lúmina v035 / Loyalty v074
 
+## Publicar Lúmina
+
+El actualizador de cada versión despliega por defecto: `bash ~/Downloads/lumina_4_6_0.sh`. Confirma la revisión de GitHub, respeta los cambios locales, comprueba el respaldo con PostgreSQL y verifica el portal y Wallet por HTTPS. La primera ejecución correcta instala el seguimiento automático de `ldgomm/lumina-server:main` en el VPS. Después, un avance de esa rama dispara el mismo despliegue sin abrir Terminal.
+
+El VPS consulta GitHub cada cinco minutos. Solo acepta avances de historial; no limpia el checkout ni reemplaza trabajos divergentes. Si faltan bytes para los 7 GiB del preflight, puede retirar la caché de compilación local de Docker sin uso desde hace más de 24 horas. Si un despliegue automático falla, registra la causa y espera un commit nuevo o un reintento manual.
+
+Para consultar sin hacer cambios: `bash ~/Downloads/lumina_4_6_0.sh --estado` para esa versión, y en el VPS `systemctl status lumina-seguir-main.timer` o `journalctl -u lumina-seguir-main.service` para las siguientes. El temporizador puede pausarse con `systemctl disable --now lumina-seguir-main.timer`. La vista de ejemplo está en `--vista` y la instalación local en `--local`.
+
+Para preparar el siguiente instalador, desde una rama de lanzamiento limpia y validada, ejecuta `python3 scripts/release/package_update.py ~/Downloads/lumina_VERSION.sh`. La plantilla, la política de limpieza y la tarea del VPS quedan versionadas con el proyecto.
+
 Business administration has one searchable directory with consistent lifecycle counts, direct access to pending work and teams, and native state choices with clear consequences. Local work summaries remain available when Wallet account retrieval fails. [Business workspace and validation](docs/lumina-business-workspace-v074.md).
 
 Paused, suspended, closed and archived businesses leave active work queues. Requests and visits remain available in a clearly labeled, read-only history; restoration preserves their last stage. Existing archived records are corrected without changing stored work. [Business state and work history](docs/lumina-work-lifecycle-v073.md).

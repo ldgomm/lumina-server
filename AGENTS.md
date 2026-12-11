@@ -1,6 +1,10 @@
 # Loyalty
 
-## Lúmina 4.5.1 · Apariencia
+## Despliegue de Lúmina
+
+José Ruiz autoriza la publicación y el despliegue de las revisiones de Lúmina a producción sin pedir confirmación en cada ejecución. La acción predeterminada del actualizador es desplegar. Si faltan bytes en /opt/lumina, el preflight bajo bloqueo libera automáticamente solo la caché de compilación del Docker local sin uso durante al menos 24 horas y verifica nuevamente el espacio. No amplíes el período para forzar la recuperación ni elimines imágenes de servicios, contenedores, redes, volúmenes o respaldos. Conserva las verificaciones de revisión, PostgreSQL, candidato y HTTPS. Tras el primer despliegue verificado, el VPS debe seguir los avances normales de main cada cinco minutos. Solo un despliegue puede modificar el checkout a la vez. Un SHA bloqueado por el despliegue automático no se repite en cada consulta.
+
+## Lúmina 4.6.0 · Apariencia
 
 Las pantallas internas, las ventanas y el registro público comparten [los criterios de apariencia](docs/apariencia.md). Conserva la identidad de las tarjetas, el QR y la impresión.
 
@@ -35,7 +39,7 @@ La tarjeta destaca los premios canjeables y después el mayor porcentaje de avan
 - Deployment checkpoints use a persisted random run ID, scoped Compose project and image, private configuration under `.local-staging/checkpoints/`, and available loopback ports. Both Docker and gateway checks receive the same explicit context. Never adopt, delete or recreate another checkout's resources or its missing `.env`.
 - The persistent developer pilot keeps its existing `loyalty-staging` name and credentials. An isolated run with existing data but a missing private configuration must also fail closed. Checkpoint gateways never read pilot Wallet secrets or start external tunnels.
 - Stop only containers whose Compose project and source directory match the deployment context; validate all owners before stopping any. Preserve test volumes/configuration for retries. Production services and data remain unchanged on a failed checkpoint.
-- The checkpoint requires 233 Python checks, 641 portal tests, 314 native unit/HTTP tests, 374 PostgreSQL tests and the Docker/gateway checks. Store the original failed staging report and advertise only logs that exist at the failed stage. Local Python success is not a full production PASS.
+- The checkpoint requires 241 Python checks, 641 portal tests, 314 native unit/HTTP tests, 374 PostgreSQL tests and the Docker/gateway checks. Store the original failed staging report and advertise only logs that exist at the failed stage. Local Python success is not a full production PASS.
 
 ## Lúmina v075 — Git-based production deployment
 

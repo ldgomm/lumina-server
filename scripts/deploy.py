@@ -263,8 +263,55 @@ def stage(name):
     STEP=name
     print('STEP='+name,flush=True)
 
-def check_build_space():
-    available = shutil.disk_usage('/opt/lumina').free
+# Only the deployment holding startup.lock calls this on the validated production checkout.
+# All commands target the local Docker daemon; the fallback is a builder cache command too.
+def prune_old_build_cache(target, required):
+    daemon = ['docker', '--host=unix:///var/run/docker.sock']
+    environment = {'PATH':'/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+                   'HOME':'/root','LANG':'C','LC_ALL':'C','BUILDX_BUILDER':'default'}
+    def docker(*args, timeout=20):
+        return subprocess.run([*daemon,*args],stdin=subprocess.DEVNULL,capture_output=True,
+                              text=True,errors='replace',timeout=timeout,env=environment)
+    def remaining():
+        return max(0,required-shutil.disk_usage(target).free)
+    def sweep(args):
+        if not remaining(): return None
+        print('CACHE_AUTOMATICA=DOCKER_BUILD · SIN_USO_MINIMO=24h',flush=True)
+        return docker(*args,timeout=600)
+    try:
+        if not remaining(): return
+        info=docker('info','--format','{{.DockerRootDir}}')
+        directory=Path(info.stdout.strip())
+        if (info.returncode or not directory.is_absolute() or directory.resolve(strict=True)!=directory
+                or directory.stat().st_dev!=Path(target).stat().st_dev):
+            print('CACHE_AUTOMATICA=DISCO_DOCKER_NO_COINCIDE',flush=True)
+            return
+        driver=docker('buildx','inspect','default','--format','{{.Driver}}')
+        if not driver.returncode and driver.stdout.strip()=='docker':
+            help_text=docker('buildx','prune','--help')
+            if not help_text.returncode and '--min-free-space' in help_text.stdout:
+                outcome=sweep(['buildx','prune','--builder','default','--min-free-space',str(required),
+                               '--filter','until=24h','--force'])
+                if outcome is None or not outcome.returncode: return
+                reason=(outcome.stderr+' '+outcome.stdout).lower()
+                if not any(x in reason for x in ('unknown flag','not supported','unsupported','unimplemented','not implemented','requires buildkit')):
+                    print('CACHE_AUTOMATICA=ERROR_BUILDX · CODIGO='+str(outcome.returncode),flush=True)
+                    return
+        outcome=sweep(['builder','prune','--all','--filter','until=24h','--force'])
+        if outcome is not None and outcome.returncode:
+            print('CACHE_AUTOMATICA=ERROR_BUILDER · CODIGO='+str(outcome.returncode),flush=True)
+    except (OSError,RuntimeError,ValueError,subprocess.TimeoutExpired):
+        print('CACHE_AUTOMATICA=NO_DISPONIBLE',flush=True)
+
+def check_build_space(*, auto=False):
+    target='/opt/lumina'
+    available=shutil.disk_usage(target).free
+    if available < BUILD_SPACE_REQUIRED and auto and SOURCE==Path(target)/'source':
+        before=available
+        prune_old_build_cache(target,BUILD_SPACE_REQUIRED)
+        available=shutil.disk_usage(target).free
+        print('CACHE_RECUPERADA_BYTES='+str(max(0,available-before)),flush=True)
+        print('DISCO_LIBRE_MIB='+str(available//(1024**2)),flush=True)
     if available < BUILD_SPACE_REQUIRED:
         print('BUILD_SPACE_REQUIRED_BYTES='+str(BUILD_SPACE_REQUIRED),flush=True)
         print('BUILD_SPACE_FREE_BYTES='+str(available),flush=True)
@@ -320,7 +367,26 @@ def main(expected_commit):
     EVIDENCE.mkdir(mode=0o700,exist_ok=True)
     with (STATE/'startup.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        return deploy_locked(expected_commit)
+        result=deploy_locked(expected_commit)
+        # Promotion and both public HTTPS checks must have returned successfully. This runs
+        # inside the detached VPS job even if the initiating Mac goes offline.
+        if result=='PRODUCTION_HTTPS_PASS_WALLET_DEVICE_TEST_PENDING' and SOURCE==Path('/opt/lumina/source') and authorized_origin():
+            if not ensure_main_timer():return 'PRODUCTION_HTTPS_PASS_AUTO_SETUP_PENDING'
+        return result
+
+def authorized_origin():
+    return git('remote','get-url','--all','origin').removesuffix('.git') in {
+        'https://github.com/ldgomm/lumina-server','git@github.com:ldgomm/lumina-server','ssh://git@github.com/ldgomm/lumina-server'}
+
+def ensure_main_timer():
+    try:
+        output=run(['/usr/bin/python3','-I','-B',str(SOURCE/'scripts/release/follow_main.py'),'--instalar'],timeout=90)
+        need('AUTODESPLIEGUE=ACTIVO' in output,'TIMER_NOT_CONFIRMED')
+        print('AUTODESPLIEGUE=ACTIVO',flush=True)
+        return True
+    except (OSError,Blocked,subprocess.TimeoutExpired):
+        print('AUTODESPLIEGUE=PENDIENTE · La versión está activa por HTTPS.',flush=True)
+        return False
 
 def deploy_locked(expected_commit):
     old=json.loads((STATE/'active.json').read_text());release=safe(old['release'])
@@ -343,7 +409,7 @@ def deploy_locked(expected_commit):
     for executable in ('git','docker','java','javac','node','psql','pg_dump','nginx','systemctl','runuser'):
         need(shutil.which(executable),executable.upper()+'_MISSING')
     run(['docker','info','--format','{{.ServerVersion}}'])
-    check_build_space()
+    check_build_space(auto=authorized_origin())
     # The checkpoint uses disposable databases and its own source tree. No
     # production configuration or secret is passed as an environment variable.
     environment={k:v for k,v in os.environ.items() if k in ('PATH','LANG','LC_ALL','JAVA_HOME','TZ')}

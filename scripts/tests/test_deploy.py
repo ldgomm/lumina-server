@@ -35,6 +35,47 @@ class DeploymentTests(unittest.TestCase):
     else:
      r.check_build_space();self.assertEqual(log.getvalue(),'')
     usage.assert_called_once_with('/opt/lumina')
+
+ def test_preflight_auto_cleanup_handles_recovered_or_exhausted_cache_once(self):
+  limit=r.BUILD_SPACE_REQUIRED
+  for before,after,allowed,prod,cleans in [(limit,limit,True,True,False),(limit-8,limit+3,True,True,True),(limit-8,limit-3,True,True,True),(limit-8,limit-8,False,True,False),(limit-8,limit-8,True,False,False)]:
+   with self.subTest(before=before,after=after,allowed=allowed,prod=prod),patch.object(r,'SOURCE',Path('/opt/lumina/source') if prod else self.root),patch.object(r.shutil,'disk_usage',side_effect=[Mock(free=before),Mock(free=after)]),patch.object(r,'prune_old_build_cache') as prune,contextlib.redirect_stdout(io.StringIO()) as log:
+    if after>=limit:r.check_build_space(auto=allowed)
+    else:
+     with self.assertRaisesRegex(r.Blocked,'BUILD_DISK_SPACE_REQUIRED'):r.check_build_space(auto=allowed)
+     self.assertIn('BUILD_SPACE_MISSING_BYTES='+str(limit-after),log.getvalue())
+    self.assertEqual(prune.call_count,int(cleans))
+
+ def test_builder_cleanup_uses_local_cache_older_than_one_day(self):
+  for buildx,unsupported,expected in [(True,False,['buildx']),(True,True,['buildx','builder']),(False,False,['builder'])]:
+   prunes=[]
+   def execute(args,**kw):
+    self.assertEqual(args[:2],['docker','--host=unix:///var/run/docker.sock'])
+    self.assertIs(kw['stdin'],subprocess.DEVNULL)
+    self.assertEqual(kw['env']['BUILDX_BUILDER'],'default')
+    if 'info' in args:return Mock(returncode=0,stdout=str(self.root))
+    if 'inspect' in args:return Mock(returncode=int(not buildx),stdout='docker')
+    if '--help' in args:return Mock(returncode=0,stdout='--min-free-space')
+    self.assertIn(args[2],('buildx','builder'));self.assertEqual(args[3],'prune')
+    self.assertEqual(args[args.index('--filter')+1],'until=24h');self.assertIn('--force',args)
+    if args[2]=='buildx':self.assertEqual(args[args.index('--min-free-space')+1],'100')
+    prunes.append(args[2]);bad=unsupported and args[2]=='buildx'
+    return Mock(returncode=int(bad),stdout='',stderr='unknown flag' if bad else '')
+   with self.subTest(buildx=buildx,unsupported=unsupported),patch.object(r.shutil,'disk_usage',return_value=Mock(free=4)),patch.object(r.subprocess,'run',side_effect=execute),contextlib.redirect_stdout(io.StringIO()):
+    r.prune_old_build_cache(self.root,100)
+    self.assertEqual(prunes,expected)
+
+ def test_cache_rechecks_disk_and_avoids_a_different_filesystem(self):
+  for foreign,enough in [(False,True),(True,False)]:
+   cmds=[]
+   def execute(args,**kw):
+    cmds.append(args)
+    if 'info' in args:return Mock(returncode=0,stdout='/proc' if foreign else str(self.root))
+    if 'inspect' in args:return Mock(returncode=1,stdout='')
+    self.fail('No cache should be pruned')
+   with self.subTest(foreign=foreign),patch.object(r.shutil,'disk_usage',side_effect=[Mock(free=1),Mock(free=100 if enough else 1)]),patch.object(r.subprocess,'run',side_effect=execute),contextlib.redirect_stdout(io.StringIO()):
+    r.prune_old_build_cache(self.root,100)
+    self.assertTrue(cmds);self.assertFalse(any('prune' in c for c in cmds))
  def test_drain_precedes_switch(self):
   p=Mock();events=[]
   with patch.object(r,'run',side_effect=lambda args,**kw:events.append(args)),patch.object(r,'active_unit',return_value=False):

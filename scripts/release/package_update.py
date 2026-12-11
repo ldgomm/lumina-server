@@ -1,0 +1,60 @@
+"""Build a portable Lúmina release from a committed and reviewed release branch."""
+import argparse
+import ast
+import base64
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import textwrap
+
+HERE=Path(__file__).resolve().parent
+SOURCE=HERE.parents[1]
+ASSETS=SOURCE/'src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/assets'
+FILES=('appearance.css','appearance-dark.css','appearance.js','liquid-glass.css','workspace-surfaces.css',
+       'crystal-pearl.webp','crystal-night.webp','lumina-prism.webp')
+
+def git(*args):
+    return subprocess.check_output(['git','--no-replace-objects','-C',str(SOURCE),*args],text=True).strip()
+
+def build(destination,ssh_target):
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9@.:-]*',ssh_target):raise ValueError('Destino SSH inválido.')
+    if git('status','--porcelain'): raise ValueError('La revisión del lanzamiento debe estar limpia.')
+    template=(HERE/'actualizador.sh.in').read_text()
+    base=ast.literal_eval(re.search(r'^PREREQUISITE = (.+)$',template,re.M)[1])
+    branch=git('branch','--show-current')
+    if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_./-]*',branch) or branch=='main':
+        raise ValueError('Prepara una rama de lanzamiento propia.')
+    oid=git('rev-parse','HEAD');previous=git('rev-parse','HEAD^')
+    maintainer=git('show','-s','--format=%an%n%ae%n%cn%n%ce',base)
+    if git('show','-s','--format=%an%n%ae%n%cn%n%ce',oid)!=maintainer:
+        raise ValueError('La identidad del lanzamiento no coincide con la del mantenedor.')
+    git('merge-base','--is-ancestor',base,oid)
+    rows=[line.split() for line in git('rev-list','--parents',base+'..'+oid).splitlines()]
+    assets={name:hashlib.sha256((ASSETS/name).read_bytes()).hexdigest() for name in FILES}
+    version=re.search(r"export const portalVersion = '(\d+\.\d+\.\d+)';",(ASSETS.parents[1]/'shared/domain.mjs').read_text())[1]
+    with tempfile.TemporaryDirectory() as tmp:
+        b=Path(tmp)/'lumina.bundle'
+        git('bundle','create',str(b),'refs/heads/'+branch,'^'+base)
+        if git('bundle','list-heads',str(b))!=oid+' refs/heads/'+branch:raise ValueError('Bundle inesperado.')
+        payload=b.read_bytes()
+    values={'SSH_TARGET':ssh_target,'VERSION':version,'VERSION_ID':version.replace('.','_'),'BRANCH':branch,'RELEASE':oid,'COMMIT':oid,
+            'BASELINE':previous,'DIGEST':hashlib.sha256(payload).hexdigest(),'ANCESTRY':repr({c:p for c,*p in rows}),
+            'ASSETS':repr(assets),'BUNDLE':'\n'+'\n'.join(textwrap.wrap(base64.b64encode(payload).decode(),104))+'\n'}
+    output=re.sub(r'@([A-Z_]+)@',lambda m:values[m[1]],template)
+    code=output.split('\n# LUMINA_PYTHON_BEGIN\n',1)[1].rsplit('\nLUMINA_PYTHON_END',1)[0]
+    compile(code,'actualizador','exec')
+    remote=next(x.value.value for x in ast.parse(code).body if isinstance(x,ast.Assign) and x.targets[0].id=='REMOTE')
+    compile(remote,'despliegue remoto','exec')
+    destination.write_text(output);destination.chmod(0o755)
+    subprocess.run(['bash','-n',str(destination)],check=True)
+    print('ACTUALIZADOR='+str(destination)+' COMMIT='+oid)
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('salida',type=Path)
+    parser.add_argument('--ssh-target',default=os.environ.get('LUMINA_SSH_TARGET','root@lumina.premierdarkcoffee.com'))
+    args=parser.parse_args()
+    build(args.salida.resolve(),args.ssh_target)
