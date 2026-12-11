@@ -2,10 +2,9 @@ import { can } from '../access/accounts.mjs';
 import { canRequest, requestAccessSql } from '../access/content-policy.mjs';
 import { businessStateSql } from '../businesses/operation-state.mjs';
 import { requireOperating } from '../businesses/control.mjs';
-import { channels, integer, isId, now, requireThat, socialChannels, text } from '../shared/domain.mjs';
+import { channels, integer, isId, now, requireThat, searchText, socialChannels, text } from '../shared/domain.mjs';
 import { promoUnits } from '../campaigns/december-video.mjs';
 import { requestProgressSql } from './request-progress.mjs';
-import { getRequest } from './production.mjs';
 
 export const inboxAreas=Object.freeze({AI:'IA',WALLET:'Wallet',SOCIAL:'Contenido',WEB:'Web',MAPS:'Google Maps',BRAND:'Marca',PACKAGES:'Paquetes'});
 export const inboxStates=Object.freeze({NEW:'Recibida',PENDING:'En revisión de Admin',CHANGES:'Cambios solicitados',REQUESTED:'Solicitada',REVIEW:'En revisión',QUOTED:'Cotizada',APPROVED:'Aprobada',ACCEPTED:'Aceptada',ACTIVE:'Activa',SCHEDULED:'Programada',PRODUCTION:'En producción',DELIVERED:'Entregada',CANCELLED:'Cancelada'});
@@ -26,6 +25,18 @@ export function inboxFilters(actor,query) {
   requireThat(['inbox','archive','trash'].includes(folder)&&['','mine','late'].includes(waiting),'Filtro de bandeja inválido.');
   requireThat(['all','open','closed','blocked'].includes(view)&&(!state||Object.hasOwn(inboxStates,state)),'Estado de solicitud inválido.');
   return {area,folder,waiting,view,state,q:text(query.get('q')||'','búsqueda',0,100),page:integer(query.get('page')||'0','página',{max:10000})};
+}
+
+// The list and the message history have independent page numbers. Only known filters travel between them.
+export function listParams({area, folder, waiting, view, state, q, page}) {
+  return Object.fromEntries(Object.entries({area, folder, waiting, view, state, q, page})
+    .filter(([key, value]) => value && !(key === 'folder' && value === 'inbox') && !(key === 'view' && value === 'all')));
+}
+
+export function caseListParams(filters) {
+  if (!filters) return {};
+  const {page, ...selection} = listParams(filters);
+  return {from: 'inbox', ...selection, ...(page ? {listPage: page} : {})};
 }
 
 // Apply the same company and platform grants to rows, totals, reminders and direct case URLs.
@@ -63,19 +74,34 @@ function caseQuery(actor,companyId,kind,id) {
 }
 
 export function listCases(db,actor,companyId,filters) {
-  const {sql,params}=caseQuery(actor,companyId);
+  let {sql,params}=caseQuery(actor,companyId);
   const {area,folder,waiting,view,state,q}=filters;
+  const needle=searchText(q);
+  if (needle) {
+    sql+=`, matching_cases AS (
+      SELECT c.*, hit.seq AS match_seq, hit.body AS match_body FROM cases c
+      LEFT JOIN inbox_messages hit ON hit.seq=(
+        SELECT m.seq FROM inbox_messages m
+        WHERE m.company_id=c.company_id AND m.kind=c.kind AND m.item_id=c.id
+          AND instr(search_text(m.body), ?) > 0
+        ORDER BY m.seq DESC LIMIT 1)
+    ) `;
+    params.push(needle);
+  }
   const where=['folder=?'],values=[folder];
   if(actor.kind==='AGENCY'&&!companyId&&view!=='blocked')where.push("business_state='ACTIVE'");
   if(area) {
-    where.push("(channel=? OR (kind='order' AND EXISTS(SELECT 1 FROM inbox_order_areas a WHERE a.company_id=cases.company_id AND a.order_id=cases.id AND a.area=?)))");
+    where.push("(channel=? OR (kind='order' AND EXISTS(SELECT 1 FROM inbox_order_areas a WHERE a.company_id=c.company_id AND a.order_id=c.id AND a.area=?)))");
     values.push(area,area);
   }
-  if(q){where.push("instr(search_text(company_name||' '||title||' '||summary),search_text(?))>0");values.push(q);}
+  if (needle) {
+    where.push("(instr(search_text(company_name||' '||title||' '||summary), ?) > 0 OR match_seq IS NOT NULL)");
+    values.push(needle);
+  } else if (q) where.push('0');
   if(state){where.push('state=?');values.push(state);}
   if(waiting==='late')where.push('overdue=1');
   if(waiting==='mine'){where.push("business_state='ACTIVE' AND waiting_for=?");values.push(inboxSide(actor));}
-  const base=' FROM cases WHERE '+where.join(' AND ');
+  const base=' FROM '+(needle?'matching_cases':'cases')+' c WHERE '+where.join(' AND ');
   const counts=db.get(sql+"SELECT count(*) AS total,count(*) FILTER(WHERE closed=0 AND business_state='ACTIVE') AS open,count(*) FILTER(WHERE closed=0 AND business_state<>'ACTIVE') AS blocked,count(*) FILTER(WHERE closed=1) AS closed"+base,...params,...values);
   const stages={all:'',open:" AND closed=0 AND business_state='ACTIVE'",blocked:" AND closed=0 AND business_state<>'ACTIVE'",closed:' AND closed=1'};
   const total=view==='all'?counts.total:counts[view],page=Math.min(filters.page,Math.max(0,Math.ceil(total/30)-1));
@@ -89,7 +115,10 @@ function attachWorkProgress(db,rows) {
   if(works.length) {
     const details=db.all('SELECT r.*,'+promoUnits+' AS quantity,'+requestProgressSql+' FROM requests r WHERE r.id IN ('+works.map(()=>'?').join(',')+')',...works.map(row=>row.id));
     const byId=new Map(details.map(work=>[work.id,work]));
-    for(const row of works)row.work={...byId.get(row.id),business_state:row.business_state};
+    for(const row of works) {
+      const detail=byId.get(row.id);
+      row.work={...detail,platforms:detail.targets?detail.targets.split(','):[],business_state:row.business_state};
+    }
   }
   return rows;
 }
@@ -118,16 +147,26 @@ export function findCase(db,actor,companyId,kind,id) {
   attachWorkProgress(db,[row]);
   return row;
 }
-export function caseMessages(db,row,page) {
+export function caseMessages(db,row,page,message=null) {
   const keys=[row.company_id,row.kind,row.id];
-  const total=db.get('SELECT count(*) AS n FROM inbox_messages WHERE company_id=? AND kind=? AND item_id=?',...keys).n;
-  const current=Math.min(page,Math.max(0,Math.ceil(total/30)-1));
-  const rows=db.all('SELECT actor_name,side,body,sent_at FROM inbox_messages WHERE company_id=? AND kind=? AND item_id=? ORDER BY seq DESC LIMIT 30 OFFSET ?',...keys,current*30).reverse();
-  return {rows,current,older:(current+1)*30<total};
+  let current;
+  const history=' FROM inbox_messages WHERE company_id=? AND kind=? AND item_id=?';
+  const total=db.get('SELECT count(*) AS n'+history,...keys).n;
+  if (message !== null) {
+    const anchor=db.get('SELECT seq'+history+' AND seq=?',...keys,message);
+    requireThat(anchor,'Mensaje no encontrado.',404);
+    const newer=db.get('SELECT count(*) AS n'+history+' AND seq>?',...keys,message).n;
+    current=Math.floor(newer/30);
+  } else {
+    current=Math.min(page,Math.max(0,Math.ceil(total/30)-1));
+  }
+  const rows=db.all('SELECT seq,actor_name,side,body,sent_at'+history+' ORDER BY seq DESC LIMIT 30 OFFSET ?',...keys,current*30).reverse();
+  return {rows,current,older:(current+1)*30<total,message};
 }
-export function mayReply(db,actor,row) {
+export function mayReply(actor,row) {
   if(actor.readOnlyCompany||row.business_state!=='ACTIVE'||row.folder==='trash')return false;
-  return actor.kind!=='COLLABORATOR'||row.kind==='work'&&canRequest(actor,getRequest(db,actor,row.company_id,row.id),'REQUEST');
+  if(actor.kind!=='COLLABORATOR')return true;
+  return row.kind==='work' && canRequest(actor,row.work) && canRequest(actor,row.work,'REQUEST');
 }
 export function replyToCase(db,actor,companyId,kind,id,data) {
   const body=text(data.body,'respuesta',1,4000);
@@ -136,7 +175,7 @@ export function replyToCase(db,actor,companyId,kind,id,data) {
   return db.transaction(()=>{
     const row=findCase(db,actor,companyId,kind,id);
     requireOperating(db,row.company_id);
-    requireThat(mayReply(db,actor,row),'No puedes responder a esta solicitud en su estado actual.',403);
+    requireThat(mayReply(actor,row),'No puedes responder a esta solicitud en su estado actual.',403);
     const keys=[row.company_id,row.kind,row.id],side=inboxSide(actor);
     const old=db.get('SELECT body,needs_reply FROM inbox_messages WHERE company_id=? AND kind=? AND item_id=? AND actor_id=? AND submission_key=?',...keys,actor.id,data.key);
     if(old){requireThat(old.body===body&&old.needs_reply===wants,'Esa respuesta ya se envió con otro texto.',409);return;}

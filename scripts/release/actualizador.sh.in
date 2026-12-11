@@ -597,7 +597,7 @@ def publish(command):
 
 
 def main():
-    cli = argparse.ArgumentParser(description='Lúmina @VERSION@ · Privacidad, términos y eliminación de datos con despliegue automático.')
+    cli = argparse.ArgumentParser(description='Lúmina @VERSION@ · Búsqueda y seguimiento de solicitudes con despliegue automático.')
     modes = cli.add_mutually_exclusive_group()
     modes.add_argument('--desplegar',action='store_true',help='Publicar, desplegar y verificar el portal y Wallet. Acción predeterminada.')
     modes.add_argument('--local',action='store_true',help='Preparar la revisión en una rama local del clon.')

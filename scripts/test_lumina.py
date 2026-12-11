@@ -11,7 +11,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 SUITE_PATH = Path('src/test/resources/com/premierdarkcoffee/loyalty/lumina')
 EXPECTED_SUITES = 46
-EXPECTED_TESTS = 646
+EXPECTED_TESTS = 651
 TEST_TIMEOUT_SECONDS = 900
 CLEANUP_TIMEOUT_SECONDS = 10
 

@@ -1,4 +1,4 @@
-import { caseMessages, casePath, findCase, inboxAccess, inboxFilters, listCases, mayReply, moveCase, replyToCase } from '../production/inbox.mjs';
+import { caseListParams, caseMessages, casePath, findCase, inboxAccess, inboxFilters, listCases, listParams, mayReply, moveCase, replyToCase } from '../production/inbox.mjs';
 import { conversationPage, inboxPage } from '../presentation/pages/inbox-pages.mjs';
 import { pathFor } from '../presentation/pages/components.mjs';
 import { integer, isId, Problem, requireThat } from '../shared/domain.mjs';
@@ -13,26 +13,37 @@ export function inboxRoutes({db,actor,company,query,method,data,match,render,red
   if(!match) {
     requireThat(method==='GET','Acción no disponible.',405);
     const filters=inboxFilters(actor,query);
-    const result=listCases(db,actor,company?.id,filters);
+    const result=db.readSnapshot(()=>listCases(db,actor,company?.id,filters));
     return render(inboxPage({actor,company,url,filters,result,notice}));
   }
   const [,kind,id,action]=match;
   requireThat(isId(id),'Solicitud no encontrada.',404);
-  const row=findCase(db,actor,company?.id,kind,id);
+  if(action) findCase(db,actor,company?.id,kind,id);
+  let list=null;
+  if(query.get('from')==='inbox') {
+    const selection=new URLSearchParams(query);
+    selection.set('page',query.get('listPage')||'0');
+    list=inboxFilters(actor,selection);
+  }
   const show=(error='',draft={},status=200)=>{
-    const current=error?findCase(db,actor,company?.id,kind,id):row;
     const page=integer(query.get('page')||'0','página',{max:100000});
-    return render(conversationPage({actor,company,url,row:current,thread:caseMessages(db,current,page),canWrite:mayReply(db,actor,current),notice,error,draft}),status);
+    const message=!action&&query.has('message')?integer(query.get('message'),'mensaje',{min:1,max:Number.MAX_SAFE_INTEGER}):null;
+    const {row,thread}=db.readSnapshot(()=>{
+      const row=findCase(db,actor,company?.id,kind,id);
+      return {row,thread:caseMessages(db,row,page,message)};
+    });
+    return render(conversationPage({actor,company,url,list,row,thread,canWrite:mayReply(actor,row),notice,error,draft}),status);
   };
   if(!action){requireThat(method==='GET','Acción no disponible.',405);return show();}
   requireThat(method==='POST','Esta acción requiere un formulario.',405);
   try{
     if(action==='reply'){
       replyToCase(db,actor,company?.id,kind,id,data);
-      return redirect(url(casePath(kind,id),{saved:'sent'})+'#conversation');
+      return redirect(url(casePath(kind,id),{...caseListParams(list),saved:'sent'})+'#conversation');
     }
     const folder=moveCase(db,actor,company?.id,kind,id,data);
-    return redirect(url('/requests',{...(folder==='inbox'?{}:{folder:folder==='removed'?'trash':folder}),saved:folder}));
+    const back=list?listParams(list):listParams({folder:folder==='removed'?'trash':folder});
+    return redirect(url('/requests',{...back,saved:folder}));
   }catch(issue){
     if(!(issue instanceof Problem)||![400,409].includes(issue.status))throw issue;
     return show(issue.message,action==='reply'?data:{},issue.status);

@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { searchText } from '../shared/domain.mjs';
 import { homedir } from 'node:os';
 import { existsSync, readFileSync, mkdirSync, chmodSync, lstatSync, readdirSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
@@ -24,12 +25,12 @@ export function dataDirectory() {
 }
 export function openDatabase(path) {
   const db = new DatabaseSync(path, { timeout: 5000 });
-  db.function('search_text', { deterministic: true }, value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase());
+  db.function('search_text', { deterministic: true }, searchText);
   db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
   const version = db.prepare('PRAGMA user_version').get().user_version;
   if (version > 12) { db.close(); throw new Error('Esta versión de Lúmina no reconoce el esquema de datos.'); }
-  const transaction = work => {
-    db.exec('BEGIN IMMEDIATE');
+  const transaction = (work, deferred = false) => {
+    db.exec(deferred ? 'BEGIN' : 'BEGIN IMMEDIATE');
     try {
       const value = work();
       db.exec('COMMIT');
@@ -83,6 +84,7 @@ export function openDatabase(path) {
     get: (sql, ...values) => db.prepare(sql).get(...values),
     run: (sql, ...values) => db.prepare(sql).run(...values),
     transaction,
+    readSnapshot: work => transaction(work, true),
     close: () => db.close(),
   };
 }

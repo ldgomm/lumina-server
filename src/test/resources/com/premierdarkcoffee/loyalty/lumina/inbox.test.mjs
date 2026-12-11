@@ -170,3 +170,110 @@ test('Wallet remains actionable in its own agreement, while the business can rem
   assert.equal(w.db.get('SELECT status FROM package_orders WHERE id=?',id).status,'REQUESTED');
   assert.equal(w.db.get('SELECT count(*) AS n FROM contracts WHERE company_id=?',w.id).n,0);
 });
+
+function destination(body,pattern) {
+  const href=body.match(pattern)?.[1];
+  assert.ok(href,'Se esperaba un enlace o formulario de la bandeja');
+  return href.replaceAll('&amp;','&');
+}
+const matchLink=body=>destination(body,/<a class="inbox-match" href="([^"]+)"/);
+const backLink=body=>destination(body,/<a class="inbox-back" href="([^"]+)"/);
+const urlOf=href=>new URL(href,'http://localhost');
+
+test('message search returns one case and an escaped excerpt around the newest literal accent-insensitive match',async t=>{
+  const w=await setup(t),work=await job(w.client),other=await job(w.client,'Otra solicitud');
+  await reply(w.client,work.path,'Anterior: código de reserva al 50%_');
+  const phrase='Co\u0301digo de reserva al 50%_';
+  await reply(w.client,work.path,'👩🏽‍💻 '.repeat(60)+phrase+' <detalle> & precio. '+'Continuación '.repeat(20));
+  await reply(w.client,other.path,'Código de reserva al 500');
+  const q='codigo de reserva al 50%_',history=w.db.get('SELECT max(seq) AS n FROM inbox_messages WHERE item_id=?',work.id).n;
+  const found=records((await w.client.get('/requests?q='+encodeURIComponent(q))).body);
+  assert.equal((found.match(/class="inbox-row"/g)||[]).length,1);
+  assert.ok(found.includes('<mark>'+phrase+'</mark>')&&found.includes('&lt;detalle&gt; &amp; precio.'));
+  assert.doesNotMatch(found,/Anterior|<detalle>|Continuación Continuación Continuación Continuación Continuación/);
+  const link=urlOf(matchLink(found)); assert.equal(link.searchParams.get('message'),String(history));
+  assert.equal(link.hash,'#mensaje-'+history); assert.ok(!found.includes(other.path));
+  assert.equal(records((await w.client.get('/requests?q='+encodeURIComponent('\u0301'))).body),'');
+});
+
+test('an exact message link survives new pages and cannot resolve a message from another case',async t=>{
+  const w=await setup(t),item=await job(w.client),other=await job(w.client,'Segunda conversación');
+  await reply(w.admin,item.path,'Mensaje único del muelle');
+  const href=matchLink(records((await w.client.get('/requests?area=SOCIAL&q=muelle')).body));
+  const link=urlOf(href),seq=link.searchParams.get('message');
+  for(let i=1;i<=32;i++) await reply(w.admin,item.path,'Novedad '+i);
+  const thread=await w.client.get(href);assert.equal(thread.status,200);
+  assert.match(thread.body,new RegExp('class="inbox-message is-match" id="mensaje-'+seq+'"'));
+  assert.match(thread.body,/Mensaje único del muelle/); assert.doesNotMatch(thread.body,/Novedad 32/);
+  const next=destination(thread.body,/<a class="" href="([^"]+)">Más recientes/);
+  assert.equal(urlOf(next).searchParams.get('q'),'muelle');assert.equal(urlOf(next).searchParams.get('message'),null);
+  assert.match((await w.client.get(next)).body,/Novedad 32/);
+  assert.equal((await w.client.get(other.path+'?message='+seq)).status,404);
+  assert.equal((await w.client.get(item.path+'?message=-1')).status,400);
+});
+
+test('list context keeps its real page across reading, validation, reply and archive, independent of the history page',async t=>{
+  const w=await setup(t);
+  for(let i=0;i<32;i++) await job(w.client,'Cobertura del café '+i);
+  const result=await w.client.get('/requests?area=SOCIAL&q=cafe&view=open&page=600');
+  const path=destination(records(result.body),/<a class="request-record inbox-title" href="([^"]+)"/);
+  const id=urlOf(path).pathname.split('/').at(-1);assert.equal(urlOf(path).searchParams.get('listPage'),'1');
+  const thread=await w.client.get(path+'&return=https://example.invalid/cambio');
+  const back=urlOf(backLink(thread.body));assert.equal(back.pathname,'/requests');assert.equal(back.hash,'#solicitud-work-'+id);
+  assert.deepEqual(Object.fromEntries(back.searchParams),{area:'SOCIAL',view:'open',q:'cafe',page:'1'});
+  const post=destination(thread.body,/<form method="post" action="([^"]+)" class="inbox-composer"/);
+  const invalid=await w.client.post(post,{key:randomUUID(),body:''});assert.equal(invalid.status,400);assert.equal(backLink(invalid.body),backLink(thread.body));
+  const sent=await w.client.post(post,{key:randomUUID(),body:'Gracias por los detalles.'});assert.equal(sent.status,303);
+  const after=await w.client.get(sent.location);assert.equal(backLink(after.body),backLink(thread.body));
+  const movePath=destination(after.body,/<form method="post" action="([^"]+\/folder\?[^"]+)"/);
+  const moved=await w.client.post(movePath,{version:field(after.body,'version'),folder:'archive'});
+  assert.equal(moved.status,303);const dest=urlOf(moved.location);assert.equal(dest.pathname,'/requests');
+  assert.deepEqual(Object.fromEntries(dest.searchParams),{area:'SOCIAL',view:'open',q:'cafe',page:'1',saved:'archive'});
+  assert.ok(!records((await w.client.get(moved.location)).body).includes(id));
+});
+
+test('searching replies respects company, service grants, the selected agency context and personal folders',async t=>{
+  const w=await setup(t),native=await job(w.client),sheet=await ai(w),pack=await order(w);
+  const other=await owner(w,'Otro taller','inbox-message-scope'),foreign=await job(other.client,'Encargo ajeno');
+  for(const path of [native.path,sheet,pack])await reply(w.admin,path,'Seguimiento de la entrega');
+  await reply(other.client,foreign.path,'Seguimiento reservado del otro negocio');
+  const member=await colleague(w,w.client,{name:'Solo contenidos',document:documentFor('inbox-scope-reader'),'SOCIAL.VIEW':'yes'});
+  const ownerRows=records((await w.client.get('/requests?q=seguimiento')).body);
+  for(const path of [native.path,sheet,pack])assert.ok(ownerRows.includes(path));
+  assert.ok(!ownerRows.includes(foreign.path));
+  const allowed=records((await member.session.get('/requests?q=seguimiento')).body);
+  assert.equal((allowed.match(/class="inbox-match"/g)||[]).length,1);assert.ok(allowed.includes(native.path));
+  assert.doesNotMatch(allowed,/class="inbox-reply"/);
+  const partial=await colleague(w,w.client,{name:'Instagram',document:documentFor('inbox-writer-platform'),'INSTAGRAM.VIEW':'yes','INSTAGRAM.REQUEST':'yes'});
+  for(const platform of ['INSTAGRAM','TIKTOK'])w.db.run('INSERT INTO request_platforms(company_id,request_id,platform) VALUES(?,?,?)',w.id,native.id,platform);
+  const partialList=records((await partial.session.get('/requests?q=seguimiento')).body);assert.ok(partialList.includes(native.path));assert.doesNotMatch(partialList,/class="inbox-reply"/);
+  assert.equal((await reply(partial.session,native.path,'Prueba de alcance')).status,403);
+  w.db.run("DELETE FROM request_platforms WHERE company_id=? AND request_id=? AND platform='TIKTOK'",w.id,native.id);
+  assert.match(records((await partial.session.get('/requests?q=seguimiento')).body),/class="inbox-reply"/);
+  assert.equal((await reply(partial.session,native.path,'Confirmado desde Instagram')).status,303);
+  const scoped=records((await w.admin.get('/agency/requests?company='+w.id+'&q=seguimiento')).body);
+  const href=matchLink(scoped);assert.ok(!scoped.includes(foreign.path));assert.ok(href.startsWith('/agency/requests/cases/'));assert.equal(urlOf(href).searchParams.get('company'),w.id);
+  assert.match(backLink((await w.admin.get(href)).body),/^\/agency\/requests\?/);
+  await move(w.client,native.path,'trash');
+  assert.ok(!records((await w.client.get('/requests?q=seguimiento')).body).includes(native.path));
+  assert.ok(records((await w.client.get('/requests?folder=trash&q=seguimiento')).body).includes(native.path));
+  assert.ok(records((await w.admin.get('/requests?q=seguimiento')).body).includes(native.path));
+});
+
+test('one-tap response filters are real GET links that compose with search and clear when the turn changes',async t=>{
+  const w=await setup(t),work=await job(w.client);
+  await reply(w.admin,work.path,'Pendiente de confirmar');
+  const list=await w.client.get('/requests?area=SOCIAL&q=confirmar');
+  const controls=list.body.match(/<nav class="inbox-response"[\s\S]*?<\/nav>/)?.[0];assert.ok(controls);
+  const mine=destination(controls,/<a href="([^"]+)">Me toca responder/);
+  const late=destination(controls,/<a href="([^"]+)">Sin respuesta/);
+  assert.equal(urlOf(mine).searchParams.get('q'),'confirmar');assert.equal(urlOf(late).searchParams.get('area'),'SOCIAL');
+  const active=await w.client.get(mine);assert.match(active.body,/aria-current="page">Me toca responder/);
+  assert.ok(records(active.body).includes(work.path));assert.equal(records((await w.client.get(late)).body),'');
+  const quickReply=destination(records(active.body),/<a class="inbox-reply" href="([^"]+)">Responder/);
+  assert.equal(urlOf(quickReply).hash,'#case-reply');assert.equal(urlOf(quickReply).searchParams.get('waiting'),'mine');
+  assert.match((await w.client.get(quickReply)).body,/<textarea name="body" id="case-reply"/);
+  await reply(w.client,work.path,'Confirmado');const done=await w.client.get(mine);
+  assert.equal(records(done.body),'');assert.match(done.body,/Prueba otra palabra del título o de la conversación/);
+  assert.ok(records((await w.admin.get('/requests?waiting=mine&q=confirmar')).body).includes(work.path));
+});
