@@ -17,9 +17,9 @@
   let panel, opener;
   let refreshMaterial = () => {};
   const triggers = [];
-  const normalFinish = value => value === 'solid' ? 'solid' : 'glass';
+  const normalFinish = value => ['solid','tinted'].includes(value) ? value : 'glass';
   const paletteLabels = {system:'Sistema',light:'Claro',dark:'Oscuro'};
-  const finishLabels = {glass:'Cristal',solid:'Sólido'};
+  const finishLabels = {glass:'Cristal',tinted:'Teñido',solid:'Sólido'};
   const valid = value => value === 'light' || value === 'dark' ? value : 'system';
 
   function read() {
@@ -38,16 +38,23 @@
     if (sheet.media !== media) sheet.media = media;
     root.dataset.appearance = preference;
     root.dataset.finish = finish;
-    const material = (finish === 'solid' || reduced.matches) ? 'solid' : 'glass';
+    const material = reduced.matches ? 'solid' : finish;
     if (root.dataset.material !== material) { root.dataset.material = material; refreshMaterial(); }
     for (const button of triggers) {
       button.title = 'Apariencia: '+paletteLabels[preference]+' · '+finishLabels[root.dataset.material];
     }
     if (panel) {
       for (const radio of panel.querySelectorAll('input')) {
-        radio.checked = radio.value === (radio.name === 'display-palette' ? preference : finish);
+        radio.checked = radio.value === (radio.name === 'display-palette' ? preference : material);
       }
+      panel.querySelector('.display-finishes').closest('fieldset').disabled = reduced.matches;
       panel.querySelector('[data-system-material]').hidden = !reduced.matches;
+      panel.querySelector('[data-finish-hint]').textContent = {
+        glass:'El cristal deja pasar los colores del fondo.',
+        tinted:'El tinte aumenta el contraste de los controles.',
+        solid:'Las barras y los controles tienen un fondo opaco.'
+      }[material];
+      if (panel.open) positionPanel();
     }
     for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
       meta.content = dark ? '#0c1423' : '#eef3fa';
@@ -59,6 +66,21 @@
     if (!host) document.dispatchEvent(new Event('lumina:appearance'));
   }
 
+  // Place the native modal next to its opener. On narrow viewports CSS docks it at the bottom.
+  function positionPanel() {
+    if (!panel?.open || !opener) return;
+    const anchor = opener.getBoundingClientRect();
+    const w = panel.offsetWidth, h = panel.offsetHeight;
+    const gap = 12;
+    const fit = (v, max) => Math.max(gap, Math.min(v, max - gap));
+    const x = fit(anchor.left + (anchor.width - w) / 2, root.clientWidth - w);
+    const above = anchor.bottom + h + 2 * gap > innerHeight && anchor.top >= h + 2 * gap;
+    const y = fit(above ? anchor.top - h - gap : anchor.bottom + gap, innerHeight - h);
+    panel.style.setProperty('--panel-left', Math.round(x)+'px');
+    panel.style.setProperty('--panel-top', Math.round(y)+'px');
+    panel.style.setProperty('--panel-origin', Math.round(anchor.left + anchor.width / 2 - x)+'px '+(above ? '100%' : '0%'));
+  }
+
   // Native radios give arrow-key navigation; browsers without modal dialogs retain the select.
   function addAppearancePanel() {
     if (!controls.length || host || typeof document.createElement('dialog').showModal !== 'function') return;
@@ -66,12 +88,16 @@
     panel.className = 'display-panel';
     panel.id = 'lumina-display-settings';
     panel.setAttribute('aria-labelledby','lumina-display-title');
-    const choice = (group,value,label) => `<label class="display-choice"><input type="radio" name="display-${group}" value="${value}"><span class="display-option"><i class="display-sample sample-${value}" aria-hidden="true"></i><span>${label}</span><i class="display-tick" aria-hidden="true">✓</i></span></label>`;
-    panel.innerHTML = `<div class="display-head"><div><p>LÚMINA DIGITAL</p><h2 id="lumina-display-title">Apariencia</h2></div><button type="button" class="display-close" aria-label="Cerrar apariencia">×</button></div>
-      <fieldset><legend>Color</legend><div class="display-options">${Object.entries(paletteLabels).map(([v,l])=>choice('palette',v,l)).join('')}</div></fieldset>
-      <fieldset><legend>Material</legend><div class="display-options display-finishes">${Object.entries(finishLabels).map(([v,l])=>choice('finish',v,l)).join('')}</div></fieldset>
-      <p class="display-hint">Sistema sigue el color de tu dispositivo. Sólido elimina las transparencias.</p>
-      <p class="display-hint" data-system-material hidden>El dispositivo está reduciendo la transparencia.</p>`;
+    const group = (name, labels) => Object.entries(labels).map(([value, title]) =>
+      `<label class="display-choice"><input type="radio" name="display-${name}" value="${value}">
+        <span class="display-option">${name === 'palette' ? `<i class="display-sample sample-${value}" aria-hidden="true"></i>` : ''}
+        <span>${title}</span><i class="display-tick" aria-hidden="true">✓</i></span></label>`).join('');
+    panel.innerHTML = `<div class="display-head"><h2 id="lumina-display-title">Apariencia</h2>
+      <button type="button" class="display-close" aria-label="Cerrar apariencia"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 4 12 12 M16 4 4 16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg></button></div>
+      <fieldset><legend>Color</legend><div class="display-options">${group('palette',paletteLabels)}</div></fieldset>
+      <fieldset><legend>Material</legend><div class="display-options display-finishes">${group('finish',finishLabels)}</div></fieldset>
+      <p class="display-hint" data-finish-hint aria-live="polite"></p>
+      <p class="display-hint" data-system-material hidden>Tu dispositivo ha activado el fondo sólido.</p>`;
     document.body.append(panel);
     for (const label of controls) {
       const button = document.createElement('button');
@@ -80,11 +106,16 @@
       button.setAttribute('aria-label','Apariencia');
       button.setAttribute('aria-controls',panel.id);
       button.setAttribute('aria-haspopup','dialog');
+      button.setAttribute('aria-expanded','false');
       button.innerHTML = '<span class="appearance-symbol" aria-hidden="true"></span><span class="display-trigger-name">Apariencia</span>';
       label.after(button);triggers.push(button);
       button.addEventListener('click',() => {
         if (panel.open) return;
-        opener = button; panel.showModal();
+        opener = button;
+        button.setAttribute('aria-expanded','true');
+        panel.showModal();
+        positionPanel();
+        window.addEventListener('resize',positionPanel);
         panel.querySelector('input[name="display-palette"]:checked')?.focus({preventScroll:true});
       });
     }
@@ -94,7 +125,11 @@
     const outside = e => { const b=panel.getBoundingClientRect(); return e.target===panel && (e.clientX<b.left || e.clientX>b.right || e.clientY<b.top || e.clientY>b.bottom); };
     panel.addEventListener('pointerdown',e=>{ pressedOutside=outside(e); });
     panel.addEventListener('click',e=>{ if(pressedOutside && outside(e)) panel.close(); pressedOutside=false; });
-    panel.addEventListener('close',()=>{ opener?.focus({preventScroll:true}); });
+    panel.addEventListener('close',()=>{
+      window.removeEventListener('resize',positionPanel);
+      opener?.setAttribute('aria-expanded','false');
+      opener?.focus({preventScroll:true});
+    });
     panel.addEventListener('change',e=>{
       const item=e.target;
       if (item.name==='display-palette') setChoice(key,valid(item.value));
@@ -135,9 +170,14 @@
   });
 
   // A single frame per pointer update, only over glass that can catch the light.
-  const pointer = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+  const compact = window.matchMedia('(max-width: 760px)');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  const materials = document.querySelectorAll('.public-header, .site-header, .workspace-topbar, .content-header, .lumina-loyalty > header, [data-glass-cover], .mobile-shortcuts');
+  const materials = document.querySelectorAll([
+    '.public-header', '.workspace-chrome', '.content-header', '.content-sidebar', '.workspace-sidebar',
+    '.lumina-loyalty > header', '.wallet-native > header', '[data-glass-cover]', '.mobile-shortcuts',
+    '.display-panel', '.hero-actions a', '.access-submit'
+  ].join(','));
   let frame = 0;
   let surface = null;
   let clientX = 0;
@@ -148,12 +188,13 @@
     const rect = surface.getBoundingClientRect();
     if (!rect.width) return;
     const x = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    const y = rect.height ? Math.min(1, Math.max(0, (clientY - rect.top) / rect.height)) : .5;
     if (surface.hasAttribute('data-glass-cover')) {
-      const y = rect.height ? Math.min(1, Math.max(0, (clientY - rect.top) / rect.height)) : .5;
       surface.style.setProperty('--lens-rise', ((y - .5) * 8).toFixed(1) + 'px');
       surface.style.setProperty('--prism-angle', ((x - .5) * 12).toFixed(1) + 'deg');
       surface.style.setProperty('--lens-shift', ((x - .5) * Math.min(18, rect.width * .035)).toFixed(1) + 'px');
     } else {
+      surface.style.setProperty('--glass-y', (y * 100).toFixed(1) + '%');
       surface.style.setProperty('--glass-x', (x * 100).toFixed(1) + '%');
     }
   }
@@ -165,30 +206,98 @@
     surface.style.removeProperty('--lens-rise');
     surface.style.removeProperty('--prism-angle');
     surface.style.removeProperty('--glass-x');
+    surface.style.removeProperty('--glass-y');
     surface = null;
   }
   function move(event) {
-    if (event.pointerType === 'touch') return;
-    if (surface !== event.currentTarget) { clear(); surface = event.currentTarget; }
+    // On phones the two desktop bars are display:contents. Their parent paints the lens.
+    const target = event.target.closest('.site-header,.workspace-topbar');
+    const layer = target && !compact.matches ? target : event.currentTarget;
+    if (surface !== layer) { clear(); surface = layer; }
     clientX = event.clientX;
     clientY = event.clientY;
     if (!frame) frame = window.requestAnimationFrame(reflect);
   }
   function followPreference() {
     clear();
+    const listen = !reducedMotion.matches && root.dataset.material !== 'solid' ? 'addEventListener' : 'removeEventListener';
     for (const element of materials) {
-      if (pointer.matches && root.dataset.material === 'glass') {
-        element.addEventListener('pointermove', move, {passive:true});
-        element.addEventListener('pointerleave', clear);
-        element.addEventListener('pointercancel', clear);
-      } else {
-        element.removeEventListener('pointermove', move);
-        element.removeEventListener('pointerleave', clear);
-        element.removeEventListener('pointercancel', clear);
-      }
+      for (const type of ['pointerdown','pointermove']) element[listen](type,move,{passive:true});
+      for (const type of ['pointerleave','pointercancel','pointerup']) element[listen](type,clear);
     }
   }
-  pointer.addEventListener('change', followPreference);
+  reducedMotion.addEventListener('change', followPreference);
   refreshMaterial = followPreference;
   followPreference();
+
+  // The public navigation has variable-width links. Only measure when a different
+  // link receives the pointer or focus, never on every movement.
+  const nav = document.querySelector('.agency-home .desktop-nav');
+  if (nav) {
+    const place = event => {
+      const link = event.target.closest('a');
+      if (!link || (event.type === 'focusin' && !link.matches(':focus-visible'))) return;
+      nav.style.setProperty('--item-start', link.offsetLeft + 'px');
+      nav.style.setProperty('--item-size', link.offsetWidth + 'px');
+      nav.classList.add('has-lens');
+    };
+    const hide = () => nav.classList.remove('has-lens');
+    nav.addEventListener('pointerover', place);
+    nav.addEventListener('pointerleave', hide);
+    nav.addEventListener('focusin', place);
+    nav.addEventListener('focusout', event => { if (!nav.contains(event.relatedTarget)) hide(); });
+    window.addEventListener('resize', hide);
+  }
+
+  // Keep native links (keyboard, tap and context menu). A deliberate horizontal
+  // drag of the selected lens previews the destination; only release commits it.
+  const dock = document.querySelector('.mobile-shortcuts');
+  if (dock && dock.children.length > 1) {
+    let drag;
+    function reset() {
+      drag = null;
+      dock.classList.remove('is-sliding');
+      dock.style.removeProperty('--slide-x');
+      dock.querySelector('[data-over]')?.removeAttribute('data-over');
+    }
+    dock.addEventListener('pointerdown', event => {
+      if (!event.isPrimary) return reset();
+      if (event.button || event.pointerType === 'mouse' ||
+          !event.target.closest('a[aria-current]') || event.ctrlKey || event.metaKey) return;
+      const first = dock.firstElementChild.getBoundingClientRect();
+      drag = {id:event.pointerId, x:event.clientX, y:event.clientY, first, active:false};
+    });
+    dock.addEventListener('pointermove', event => {
+      if (!drag || event.pointerId !== drag.id) return;
+      if (!drag.active) {
+        if (Math.abs(event.clientY - drag.y) > 9) return reset();
+        if (Math.abs(event.clientX - drag.x) < 10) return;
+        dock.setPointerCapture(event.pointerId);
+        dock.classList.add('is-sliding');
+        drag.active = true;
+      }
+      const {left,width} = drag.first;
+      const x = Math.max(0, Math.min(event.clientX - left - width/2, width * (dock.children.length-1)));
+      const link = dock.children[Math.round(x / width)];
+      if (link !== drag.link) {
+        drag.link?.removeAttribute('data-over');
+        drag.link = link;
+        link?.setAttribute('data-over','');
+      }
+      dock.style.setProperty('--slide-x', x.toFixed(1)+'px');
+    }, {passive:true});
+    dock.addEventListener('pointerup', event => {
+      if (!drag || event.pointerId !== drag.id) return;
+      const link = drag.active && document.elementFromPoint(event.clientX,event.clientY)?.closest('.mobile-shortcuts > a');
+      reset();
+      if (link && !link.hasAttribute('aria-current')) link.click();
+    });
+    dock.addEventListener('lostpointercapture', event => {
+      if (event.target === dock) reset();
+    });
+    for (const type of ['pointercancel','contextmenu']) {
+      dock.addEventListener(type, reset);
+    }
+    window.addEventListener('pagehide', reset);
+  }
 })();

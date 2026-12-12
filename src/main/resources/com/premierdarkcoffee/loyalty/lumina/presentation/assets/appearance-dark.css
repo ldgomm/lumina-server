@@ -14,7 +14,17 @@
     --dock-lens: #284567;
     --dock-ink: #e0eeff;
     --crystal-scrim: #0a172b;
-    --crystal-frost: rgb(17 31 55 / 75%);
+    --crystal-frost: rgb(12 23 42 / 59%);
+    --lens-dense: rgb(16 27 46 / 94%);
+    --lens-control: rgb(229 239 255 / 11%);
+    --lens-selected: rgb(195 222 255 / 16%);
+    --lens-blue: #b9deff;
+    --lens-edge: rgb(234 246 255 / 17%);
+    --lens-spark: rgb(229 246 255 / 29%);
+    --lens-ambient: .57;
+    --lens-bevel: inset 0 1px 1px #f6fbff5e, inset 0 -1px 1px #e0efff26, inset 1px 0 3px #d2e6ff1f,
+                  inset -1px -2px 4px #0d16243d, 0 0 0 .5px #05132755;
+    --lens-depth: 0 14px 34px -12px #0008, 0 3px 8px -3px #0004;
     --crystal-panel: rgb(20 35 57 / 85%);
     --crystal-rim: rgb(218 239 255 / 57%);
     --crystal-tint: rgb(69 144 237 / 29%);

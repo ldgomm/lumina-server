@@ -17,9 +17,21 @@
 
   :root {
     --work-panel: var(--crystal-panel);
+    --lens-filter: blur(18px) saturate(165%);
+    --lens-fill: var(--crystal-frost);
+    --lens-button: inset 0 1px 1px var(--lens-spark), inset 0 -1px 1px var(--lens-edge),
+                   0 2px 7px -3px var(--crystal-shadow), 0 0 0 .5px var(--lens-edge);
     --work-sheen: linear-gradient(146deg, var(--crystal-glint) -18%, transparent 43%);
     --work-edge: inset 0 1px 0 var(--crystal-rim), 0 7px 21px -16px var(--crystal-shadow);
     --work-focus: var(--ui-focus);
+  }
+  :root[data-material="tinted"] {
+    --lens-fill: var(--lens-dense);
+    --lens-filter: blur(28px) saturate(125%);
+    --lens-ambient: .28;
+  }
+  @supports not ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))) {
+    :root, :root[data-material] { --lens-fill: var(--ui-glass-solid); --lens-dense: var(--ui-glass-solid); }
   }
   /* Branch cards, programme setup and the content composer are hydrated at different times.
      The CSS lives on each document and applies when its controls appear. */
@@ -90,6 +102,38 @@
   .wallet-staging main .panel p { color: var(--ui-secondary); }
   .wallet-staging main :is(.tag,code) { background: var(--ui-active); color: var(--ui-link); }
   .wallet-staging main a.button { color: var(--ui-action-text); background: var(--ui-action); }
+  /* Keep action buttons distinct from data cards and from destructive controls. */
+  html[data-material] body:is(.signed-in,.content-app) :is(.task-panel,.wallet-status,.courtesy-notice,
+    .case-inbox,.content-title,.service-roster,.actions,.content-header-actions,.workday-section)
+    :is(.btn,button[type=submit]):not(.danger,.quiet,[data-nav-clear]) {
+    border-radius:99px; min-height:44px; white-space:normal; text-wrap:balance;
+  }
+  html[data-material] body:is(.signed-in,.content-app) :is(.workday-tabs,.module-tabs,.account-tabs,
+    .wallet-tabs,.inbox-folders,.inbox-tabs,.inbox-response) {
+    background:var(--work-panel); padding:4px; border:1px solid var(--lens-edge);
+    border-radius:26px; box-shadow:var(--lens-button); gap:3px; max-width:100%;
+  }
+  html[data-material] .case-inbox :is(.inbox-folders,.inbox-tabs) { width:fit-content; }
+  html[data-material] body:is(.signed-in,.content-app) :is(.workday-tabs,.module-tabs,.account-tabs,
+    .wallet-tabs,.inbox-folders,.inbox-tabs,.inbox-response) > a {
+    border-radius:22px; color:var(--ui-ink); border-color:transparent; background:none;
+    min-height:44px; box-shadow:none; display:inline-flex; align-items:center; justify-content:center;
+  }
+  html[data-material] body:is(.signed-in,.content-app) :is(.workday-tabs,.module-tabs,.account-tabs,
+    .wallet-tabs,.inbox-folders,.inbox-tabs,.inbox-response) > a[aria-current] {
+    background:var(--ui-active); color:var(--ui-link); box-shadow:var(--lens-button); font-weight:700;
+  }
+  @media (max-width:650px) {
+    html[data-material] body.signed-in .case-inbox :is(.inbox-folders,.inbox-tabs) {
+      width:100%; box-sizing:border-box;
+    }
+    html[data-material] body.signed-in .case-inbox :is(.inbox-folders,.inbox-tabs) > a {
+      font-size:clamp(.79rem,3.55vw,.93rem); padding-inline:.33rem; flex:1 1 auto;
+    }
+    .signed-in .case-inbox .inbox-heading > .btn { width:100%; justify-content:center; }
+    .signed-in .case-inbox .inbox-search input[type=search] { border-radius:24px; font-weight:450; }
+    .signed-in .case-inbox .inbox-search input[type=search]::placeholder { font-size:.82rem; }
+  }
   /* Wallet chrome only. Selectors target the editor and its controls, never a rendered pass. */
   body:is(.lumina-loyalty,.wallet-native) :is(button.quiet,.text-button,button.text-button) { color: var(--ui-link); }
   body:is(.lumina-loyalty,.wallet-native) button.quiet,
@@ -164,6 +208,10 @@
   }
   .lumina-embedded .admin-scope :is(.report-bar-track,.admin-jump-nav button) { background: var(--ui-raised); color: var(--ui-link); border-color: var(--ui-rule); }
   .lumina-embedded .admin-scope .report-bar-track span { background: var(--ui-link); }
+  /* The plots rebuild their viewBox from clientWidth. Keep the SVG at its intrinsic
+     viewBox height while the iframe is resizing to avoid a second observer cycle. */
+  .lumina-embedded .report-chart > svg { height:245px; }
+  .lumina-embedded .ops-trend > svg { height:215px; }
   .lumina-embedded .report-chart polygon { fill: var(--ui-active); }
   .lumina-embedded .report-chart line { stroke: var(--ui-rule); }
   .lumina-embedded .report-chart line[stroke-dasharray] { stroke: var(--ui-secondary); }
@@ -172,14 +220,14 @@
   .lumina-embedded .report-chart .chart-axis { fill: var(--ui-secondary); stroke: var(--ui-raised); }
 
   /* Top-layer dialogs sit outside #app. Make the panel opaque beneath its small highlight. */
-  body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open] {
+  body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open]:where(:not(.display-panel)) {
     color: var(--ui-ink); background: var(--work-sheen), var(--ui-glass-solid); border: 1px solid var(--crystal-stroke);
     border-radius: 22px; box-shadow: inset 0 1px 0 var(--crystal-rim), 0 20px 65px -22px var(--crystal-shadow);
     max-width: min(44rem, calc(100% - 24px)); box-sizing: border-box;
   }
-  body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open]::backdrop { background: rgb(5 15 33 / 55%); }
-  body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open] :is(h1,h2,h3,h4,label,legend,dt,strong) { color: var(--ui-ink); }
-  body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open] :is(p,small,dd,.hint) { color: var(--ui-secondary); }
+  body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open]:where(:not(.display-panel))::backdrop { background: rgb(5 15 33 / 55%); }
+  body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open]:where(:not(.display-panel)) :is(h1,h2,h3,h4,label,legend,dt,strong) { color: var(--ui-ink); }
+  body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open]:where(:not(.display-panel)) :is(p,small,dd,.hint) { color: var(--ui-secondary); }
   body:is(.lumina-loyalty,.wallet-native) :is(.commercial-alert,.promotion-attention,.studio-savebar .is-dirty) { color: var(--ui-warn); background-color: var(--ui-warn-bg); }
   body:is(.lumina-loyalty,.wallet-native) :is(dialog,.promotion-editor-panel) :is(.danger,.commercial-danger) { background: var(--ui-bad-bg); color: var(--ui-bad); border-color: var(--ui-bad); }
   body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) :is(input,textarea,select)[aria-invalid=true] { border-color: var(--ui-bad); }
@@ -231,12 +279,77 @@
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
     :root { --work-panel: var(--ui-surface); --work-sheen: none; --work-edge: none; }
     .wallet-native > header { background: var(--ui-glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
-    body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open] { box-shadow: none; }
+    body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open]:where(:not(.display-panel)) { box-shadow: none; }
   }
   @media (forced-colors: active) {
-    body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open] { background: Canvas; color: CanvasText; border-color: CanvasText; }
+    body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) dialog[open]:where(:not(.display-panel)) { background: Canvas; color: CanvasText; border-color: CanvasText; }
     body:is(.signed-in,.content-app,.lumina-loyalty,.wallet-native) :is(button[aria-pressed=true],[aria-current=step],a[aria-current]) { outline: 2px solid Highlight; outline-offset: -2px; }
   }
+}
+
+/* Only floating controls receive backdrop blur. The rim is a masked, one-pixel
+   reflection, independent of the content underneath. The mobile drawer must stay
+   fixed to the viewport, so its parent never receives a filter or a transform. */
+@media screen {
+  html:is([data-material=glass],[data-material=tinted]) body :is(.public-header,.mobile-menu nav,
+    .site-header,.workspace-topbar,.content-header,.content-sidebar,.workspace-sidebar,.mobile-shortcuts),
+  html:is([data-material=glass],[data-material=tinted]) body:is(.lumina-loyalty,.wallet-native) > header,
+  html:is([data-material=glass],[data-material=tinted]) body dialog.display-panel,
+  html:is([data-material=glass],[data-material=tinted]) .signed-in .workspace-chrome::before {
+    --reflection: radial-gradient(ellipse 12rem 5rem at var(--glass-x,16%) var(--glass-y,-10%),var(--lens-spark) -56%,transparent 86%);
+    background:var(--reflection),linear-gradient(158deg,var(--lens-edge) -42%,transparent 42% 77%,var(--crystal-haze) 115%),var(--lens-fill);
+    border-color:var(--lens-edge); box-shadow:var(--lens-bevel),var(--lens-depth);
+    -webkit-backdrop-filter:var(--lens-filter); backdrop-filter:var(--lens-filter);
+  }
+  html:is([data-material=glass],[data-material=tinted]) body :is(.mobile-menu nav,dialog.display-panel) {
+    --lens-fill:var(--lens-dense);
+    --lens-filter:blur(30px) saturate(155%);
+    box-shadow:var(--lens-bevel),0 20px 55px -15px #071b3b63,0 4px 14px -4px var(--crystal-shadow);
+  }
+  @supports ((-webkit-mask-composite:xor) or (mask-composite:exclude)) {
+    html:is([data-material=glass],[data-material=tinted]) body :is(.public-header,.site-header,.workspace-topbar,.content-header,.mobile-shortcuts)::after,
+    html:is([data-material=glass],[data-material=tinted]) .signed-in .workspace-chrome::after,
+    html:is([data-material=glass],[data-material=tinted]) body:is(.lumina-loyalty,.wallet-native) > header::after {
+      content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+      padding:1.5px;
+      background:radial-gradient(ellipse 11rem 7rem at var(--glass-x,14%) var(--glass-y,0%),#fff,transparent),
+        linear-gradient(126deg,#fff9,transparent 19% 36%,#daeeff82 53%,transparent 67% 81%,#fff9);
+      -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+      -webkit-mask-composite:xor;
+      mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+      mask-composite:exclude;
+    }
+  }
+  @supports (color:color-mix(in srgb, white, black)) {
+    html[data-material=glass] body :is(.mobile-shortcuts,.content-header),
+    html[data-material=glass] .signed-in .workspace-chrome::before,
+    html[data-material=glass] body:is(.lumina-loyalty,.wallet-native) > header {
+      --lens-fill:color-mix(in srgb, var(--crystal-frost) 62%,var(--ui-glass-solid));
+    }
+  }
+  html:is([data-material=glass],[data-material=tinted]) body.wallet-native > header .display-trigger {
+    background:var(--lens-control); border-color:var(--lens-edge); box-shadow:var(--lens-button);
+  }
+  @media (min-width:761px) {
+    html:is([data-material=glass],[data-material=tinted]) .signed-in .workspace-chrome::after { display:none; }
+  }
+  @media (max-width:760px) {
+    html:is([data-material=glass],[data-material=tinted]) .signed-in .workspace-chrome :is(.site-header,.workspace-topbar) {
+      background:none; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none;
+    }
+    html:is([data-material=glass],[data-material=tinted]) .signed-in .workspace-chrome :is(.site-header,.workspace-topbar)::after { display:none; }
+  }
+  html:is([data-material=glass],[data-material=tinted]) .public-access .access-panel {
+    border-color:var(--lens-edge); background:var(--lens-fill); box-shadow:var(--lens-bevel),var(--lens-depth);
+    -webkit-backdrop-filter:var(--lens-filter); backdrop-filter:var(--lens-filter);
+  }
+  html:is([data-material=glass],[data-material=tinted]) body :is(.public-header .entry-link,.access-submit) {
+    color:#fff; border:1px solid #d4ecff40; border-radius:99px;
+    background:radial-gradient(ellipse at var(--glass-x,25%) 0%,#87cfff4d,transparent 71%),
+               linear-gradient(135deg,#005ccb,#0647ad);
+    box-shadow:inset 0 1px 1px #ffffff99,inset 0 -1px 2px #03257144,0 4px 12px -4px #09367966;
+  }
+  html:is([data-material=glass],[data-material=tinted]) body :is(.public-header .entry-link,.access-submit):hover { filter:brightness(1.1); }
 }
 
 /* A single material picker for all documents, including Wallet's public origin. */
@@ -244,7 +357,10 @@
   html body button.display-trigger.appearance-control {
     display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
     min-height: 44px; width: auto; padding: 0 .85rem; cursor: pointer; white-space: nowrap;
+    border-radius:99px;
   }
+  html[data-material] body:is(.signed-in,.content-app) button.display-trigger.appearance-control,
+  html[data-material] body:is(.signed-in,.content-app) dialog.display-panel button.display-close { border-radius:99px; }
   html body button.display-trigger.appearance-control .appearance-symbol,
   html body button.display-trigger.appearance-control::after {
     position: static; inset: auto; flex: none;
@@ -258,45 +374,89 @@
   .signed-in .site-header .brand img { flex: none; }
   html body button.display-trigger .display-trigger-name { color:inherit; font:inherit; }
   html body dialog.display-panel {
-    box-sizing:border-box; position:fixed; inset:0; width:min(27.5rem,calc(100% - 1.5rem)); max-width:none; max-height:calc(100dvh - 2rem);
-    margin:auto; padding:clamp(18px,4vw,28px); overflow:auto; overscroll-behavior:contain;
-    border:1px solid var(--crystal-rim); border-radius:26px; color:var(--ui-ink); font:400 1rem/1.4 var(--ui-font);
-    background:linear-gradient(135deg,var(--crystal-glint) -18%,transparent 45%),var(--crystal-panel);
-    box-shadow:inset 0 1px 1px var(--crystal-rim),0 18px 65px -18px var(--crystal-shadow);
-    -webkit-backdrop-filter:blur(28px) saturate(145%); backdrop-filter:blur(28px) saturate(145%);
+    box-sizing:border-box; position:fixed; inset:var(--panel-top,12px) auto auto var(--panel-left,12px);
+    width:min(23.75rem,calc(100% - 24px)); max-width:none;
+    max-height:calc(100vh - 24px); max-height:calc(100dvh - 24px);
+    margin:0; padding:clamp(16px,4.8vw,22px); overflow:auto; overscroll-behavior:contain;
+    border:1px solid var(--lens-edge); border-radius:32px; color:var(--ui-ink);
+    font:400 1rem/1.4 var(--ui-font); text-align:left; transform-origin:var(--panel-origin,top);
+    background:var(--lens-dense);
+    box-shadow:var(--lens-bevel),0 22px 64px -18px #03132c70,0 6px 19px -6px var(--crystal-shadow);
+    -webkit-backdrop-filter:blur(30px) saturate(160%); backdrop-filter:blur(30px) saturate(160%);
   }
   html body dialog.display-panel:not([open]) { display:none; }
-  html body .display-panel::backdrop { background:rgb(5 18 38 / 48%); }
-  .display-panel .display-head { display:flex; justify-content:space-between; align-items:center; gap:1rem; margin:0 0 20px; }
-  .display-head p { margin:0 0 2px; color:var(--ui-link); font:700 .65rem/1.4 var(--ui-font); letter-spacing:.14em; }
-  .display-head h2 { margin:0; color:var(--ui-ink); font:680 clamp(1.45rem,4vw,1.95rem)/1.14 var(--ui-font); letter-spacing:-.045em; }
-  html body .display-panel .display-close { display:grid; place-items:center; width:44px; min-width:44px; height:44px; margin:0; padding:0; border:1px solid var(--ui-rule); border-radius:50%; background:var(--ui-surface); color:var(--ui-ink); font:400 1.45rem/1 var(--ui-font); cursor:pointer; }
-  html body .display-panel fieldset { display:block; margin:0 0 15px; padding:0; border:0; min-width:0; }
-  html body .display-panel legend { margin:0 0 7px; padding:0; color:var(--ui-secondary); font:650 .82rem/1.25 var(--ui-font); }
-  .display-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
-  .display-finishes { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  html body .display-panel::backdrop { background:rgb(6 15 32 / 16%); }
+  .display-panel .display-head { display:flex; justify-content:space-between; align-items:center; gap:1rem; margin:0 0 14px; }
+  .display-head h2 { margin:0; color:var(--ui-ink); font:700 1.52rem/1.2 var(--ui-font); letter-spacing:-.036em; }
+  html body dialog.display-panel button.display-close {
+    display:grid; place-items:center; width:44px; min-width:44px; height:44px; margin:0; padding:0;
+    border:1px solid var(--lens-edge); border-radius:50%; background:var(--lens-control); color:var(--ui-ink);
+    box-shadow:var(--lens-button); cursor:pointer;
+  }
+  html body .display-panel fieldset { display:block; margin:0 0 12px; padding:0; border:0; min-width:0; }
+  html body .display-panel legend { margin:0 0 9px; padding:0; color:var(--ui-ink); font:620 .93rem/1.25 var(--ui-font); }
+  .display-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
   html body .display-choice { position:relative; display:block; margin:0; padding:0; cursor:pointer; }
-  html body .display-choice input { position:absolute; width:1px; height:1px; min-width:0; min-height:0; padding:0; margin:0; overflow:hidden; clip-path:inset(50%); }
-  .display-option { display:grid; grid-template-columns:1fr auto; align-items:center; gap:6px 2px; padding:6px 7px 7px; border:1px solid var(--ui-field-edge); border-radius:13px; color:var(--ui-ink); background:var(--ui-surface); font:650 .81rem/1.25 var(--ui-font); }
-  .display-choice input:checked + .display-option { outline:2px solid var(--ui-link); outline-offset:-2px; background:var(--ui-active); }
-  .display-choice input:focus-visible + .display-option, .display-panel .display-close:focus-visible { outline:3px solid var(--ui-focus); outline-offset:2px; }
-  .display-tick { visibility:hidden; font-style:normal; color:var(--ui-link); font-weight:800; }
-  .display-choice input:checked + .display-option .display-tick { visibility:visible; }
-  .display-sample { grid-column:1/-1; height:42px; border-radius:8px; overflow:hidden; position:relative; background:linear-gradient(145deg,#e5f7ff,#84b6ef 60%,#ccc4f2); }
-  .display-sample:before,.display-sample:after { content:""; position:absolute; border-radius:4px; }
-  .display-sample:before { inset:8px 14% 5px 12%; background:linear-gradient(160deg,#fffffff5,#edf3ffd4); box-shadow:0 2px 5px #17294c38; }
-  .display-sample:after { left:20%; top:16px; width:48%; height:3px; background:#7593b3; box-shadow:0 6px #9cbbd2; }
-  .sample-dark { background:linear-gradient(135deg,#102039,#2e4779 65%,#584879); }
-  .sample-dark:before { background:linear-gradient(160deg,#3f5476,#1a2947); box-shadow:inset 0 1px #d1edff70,0 2px 6px #071224; }
-  .sample-dark:after { background:#d0eaff; box-shadow:0 6px #839cc2; }
-  .sample-system { background:linear-gradient(135deg,#b9ddfa 49.7%,#263653 50%); }
-  .sample-system:before { background:linear-gradient(135deg,#f3f9ff 49%,#2c415d 50%); }
-  .sample-system:after { background:linear-gradient(135deg,#7896b5,#b9d0e5); box-shadow:none; }
-  .sample-glass,.sample-solid { background:linear-gradient(120deg,#193b62 0% 25%,#5b9bca 30%,#b9ecf9 50%,#7a82c1 70%,#313f71); }
-  .sample-glass:before,.sample-solid:before { inset:7px 16%; border:1px solid #ffffffac; border-radius:7px; background:#d7edff43; box-shadow:inset 0 1px 2px #fff8,0 2px 4px #15325942; }
-  .sample-solid:before { background:#d4e5f4; box-shadow:0 2px 4px #15325942; }
-  .sample-solid:after,.sample-glass:after { display:none; }
-  .display-panel .display-hint { margin:3px 0 0; color:var(--ui-secondary); font-size:.79rem; line-height:1.48; }
+  html body .display-choice input {
+    position:absolute; width:1px; height:1px; min-width:0; min-height:0;
+    padding:0; margin:0; overflow:hidden; clip-path:inset(50%);
+  }
+  .display-option {
+    display:flex; flex-direction:column; gap:8px; align-items:center; justify-content:center;
+    padding:3px 0 6px; border-radius:16px; color:var(--ui-ink); font:580 .84rem/1.25 var(--ui-font);
+    text-align:center; overflow-wrap:anywhere;
+  }
+  .display-choice input:checked + .display-option { color:var(--lens-blue); font-weight:700; }
+  .display-choice input:focus-visible + .display-option, .display-panel .display-close:focus-visible { outline:2px dashed var(--ui-focus); outline-offset:3px; }
+  .display-tick {
+    display:none; position:absolute; top:9px; right:6px; font:700 .75rem/1 var(--ui-font);
+    width:20px; height:20px; border-radius:50%; border:1px solid white; color:white; background:#0063dc;
+  }
+  .display-choice input:checked + .display-option .display-tick { display:grid; place-items:center; }
+  /* Small, self-contained swatches also work on Wallet's separate public origin. */
+  .display-sample {
+    position:relative; overflow:hidden; width:100%; height:64px; border-radius:14px;
+    background:radial-gradient(ellipse 65% 105% at 78% 0,#fff8e8,#ffb49d 44%,transparent 46%),
+      radial-gradient(ellipse 120% 105% at 108% 125%,#203ac0 28%,#829aff 68%,transparent 69%),
+      linear-gradient(125deg,#8edfff,#b5b7fd 53%,#cb91ee);
+    box-shadow:inset 0 1px 0 #ffffff57,0 3px 7px -4px #182c5759;
+  }
+  .sample-dark { background:radial-gradient(ellipse 86% 116% at 0 0,#1a638a,#163372 60%,transparent 62%),
+      radial-gradient(ellipse 120% 99% at 80% 118%,#2838ba 19%,#b373f8 57%,#341c64 59%,#070f2b 96%); }
+  .sample-system:before { content:""; position:absolute; inset:0; background:linear-gradient(135deg,transparent 49.5%,#07153f 50%,#423db8 77%,#b282ff); }
+  .display-sample:after {
+    content:""; position:absolute; inset:auto 12% 11%; height:24%; border-radius:99px;
+    background:rgb(255 255 255 / 42%); box-shadow:inset 0 1px 1px #fff9,0 2px 6px #050f3433;
+  }
+  .sample-dark:after { background:#06113280; }
+  .display-choice input:checked + .display-option .display-sample { outline:2.5px solid var(--ui-focus); outline-offset:2px; }
+  .display-finishes {
+    position:relative; isolation:isolate; gap:0; padding:4px; border-radius:28px; background:#13284d17;
+    background:color-mix(in srgb,var(--ui-ink) 9%,transparent); box-shadow:inset 0 1px 3px #031d420f;
+  }
+  .display-finishes .display-option { box-sizing:border-box; min-height:44px; height:100%; padding:4px; border-radius:24px; }
+  .display-finishes input:checked + .display-option { background:var(--lens-selected); box-shadow:var(--lens-button); }
+  .display-finishes .display-choice input:checked + .display-option .display-tick { display:none; }
+  @supports selector(:has(:checked)) {
+    .display-finishes:has([value=tinted]:checked) { --choice:1; }
+    .display-finishes:has([value=solid]:checked) { --choice:2; }
+    .display-finishes::before {
+      content:""; position:absolute; z-index:-1; inset:4px auto 4px 4px; width:calc((100% - 8px)/3);
+      border-radius:24px; background:var(--lens-selected); box-shadow:var(--lens-button);
+      transform:translateX(calc(var(--choice,0) * 100%));
+    }
+    .display-finishes input:checked + .display-option { background:none; box-shadow:none; }
+  }
+  html body .display-panel .display-hint { margin:0; color:var(--ui-secondary); font:400 .83rem/1.45 var(--ui-font); text-wrap:pretty; }
+  .display-panel [data-finish-hint] { min-height:2.9em; }
+  .display-panel fieldset:disabled label.display-choice { cursor:default; }
+  @media (prefers-reduced-motion:no-preference) {
+    dialog.display-panel[open] { animation:open-panel .32s cubic-bezier(.21,.92,.29,1.13); }
+    @keyframes open-panel { from { opacity:0; transform:scale(.87); } }
+    .display-finishes::before { transition:transform .36s cubic-bezier(.22,.94,.27,1.16); }
+    .display-sample,.display-close { transition:transform .23s ease-out; }
+    .display-choice:active .display-sample,.display-close:active { transform:scale(.94); }
+  }
   html body .display-panel [hidden] { display:none; }
 
   /* The accent belongs to the service icon. Status and commercial actions keep their own colours. */
@@ -322,6 +482,10 @@
   .service-index a:focus-visible { outline:3px solid var(--ui-focus); outline-offset:2px; }
   .service-center .service-group { scroll-margin-top:6.5rem; }
   :root[data-material="solid"] { --crystal-panel:var(--ui-surface); --crystal-frost:var(--ui-surface); --crystal-glint:transparent; --crystal-rim:var(--ui-rule); --work-sheen:none; --work-edge:none; --glass-bevel:none; }
+  :root[data-material="solid"] {
+    --lens-control:var(--ui-raised); --lens-selected:var(--ui-active); --lens-edge:var(--ui-rule);
+    --lens-button:none; --lens-spark:transparent; --lens-bevel:none; --lens-depth:none;
+  }
   html[data-material="solid"] body :is(.public-header,.site-header,.workspace-topbar,.content-sidebar,.content-header,.mobile-shortcuts,.workspace-sidebar,.lumina-sidebar-nav,.appearance-control,.display-panel,.access-panel,.glass-pane,.service-roster,.service-index a,.management-card,.home-module,.module-card,.page-title,.content-title,.workspace-heading,.modal-panel,.wallet-dialog),
   html[data-material="solid"] body:is(.lumina-loyalty,.wallet-native) > header {
     background:var(--ui-surface); color:var(--ui-ink); border-color:var(--ui-rule); box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none;
@@ -331,7 +495,16 @@
   html[data-material="solid"] .agency-home .hero-copy { background:#102035; border-radius:12px; padding:16px; -webkit-backdrop-filter:none; backdrop-filter:none; }
   html[data-material="solid"] .signed-in .daybook .task-panel[data-area="wallet"]::before,
   html[data-material="solid"] .signed-in .daybook .task-panel[data-area="wallet"]::after { display:none; }
-  html[data-material="solid"] .display-panel::backdrop { background:#101c2e; }
+  html[data-material="solid"] .agency-home .mobile-menu nav,
+  html[data-material="solid"] body :is(.entry-link,.display-close,.access-submit,.desktop-nav a:hover,.hero-actions a) {
+    box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none;
+  }
+  html[data-material="solid"] .agency-home .mobile-menu nav { background:var(--ui-surface); }
+  html[data-material="solid"] .agency-home .desktop-nav a:hover { background:var(--ui-active); }
+  html[data-material="solid"] body dialog.display-panel { background:var(--ui-surface); box-shadow:0 6px 18px #081b3133; -webkit-backdrop-filter:none; backdrop-filter:none; }
+  html[data-material="solid"] body dialog.display-panel :is(button.display-close,.display-finishes) { background:var(--ui-raised); box-shadow:none; }
+  html[data-material="solid"] .display-finishes::before { background:var(--ui-active); box-shadow:none; }
+  html[data-material="solid"] .display-finishes input:checked + .display-option { outline:2px solid var(--ui-focus); }
   html[data-material="solid"] :is(.page-title[data-glass-cover],.service-symbol)::before,
   html[data-material="solid"] .page-title[data-glass-cover]::after { display:none; }
   html[data-material="solid"] .page-title[data-glass-cover] > * { max-width:100%; }
@@ -354,11 +527,22 @@
 @media screen and (max-width:760px) {
   html body button.display-trigger.appearance-control { display:grid; place-items:center; padding:0; min-width:44px; width:44px; height:44px; }
   html body button.display-trigger :is(.display-trigger-name), html body button.display-trigger::after { display:none; }
-  html body dialog.display-panel { border-radius:22px; }
+  html body dialog.display-panel {
+    inset:auto 0 max(10px,env(safe-area-inset-bottom)) 0; margin-inline:auto;
+    max-height:calc(100dvh - max(10px,env(safe-area-inset-bottom)) - max(14px,env(safe-area-inset-top)));
+    transform-origin:bottom; border-radius:30px;
+  }
+  html body .display-panel::backdrop { background:rgb(4 15 35 / 29%); }
+  @media (prefers-reduced-motion:no-preference) {
+    dialog.display-panel[open] { animation-name:lift-panel; }
+    @keyframes lift-panel { from { opacity:0; transform:translateY(35px) scale(.965); } }
+  }
   .service-center .service-group { scroll-margin-top:7rem; }
 }
 @media (forced-colors:active) {
-  .display-choice input:checked + .display-option, .display-choice input:focus-visible + .display-option { outline-color:Highlight; }
+  html body .display-choice input:checked + .display-option { outline:2px solid Highlight; }
+  .display-choice input:focus-visible + .display-option { outline-color:Highlight; }
+  .display-finishes::before { display:none; }
   .display-choice input:checked + .display-option .display-tick { color:Highlight; }
   html body button.display-trigger.appearance-control .appearance-symbol {
     display: block; border: 2px solid ButtonText; background: linear-gradient(90deg, ButtonText 50%, ButtonFace 50%);

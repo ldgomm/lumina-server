@@ -48,6 +48,13 @@ try {
   assert.ok(bounds.width >= 44 && bounds.height >= 44);
   assert.ok(bounds.x >= brand.x + brand.width - 1 && bounds.x + bounds.width <= header.x + header.width + 1);
   await trigger.click();
+  const picker = page.getByRole('dialog', {name: 'Apariencia'});
+  await picker.locator('label:has(input[value="tinted"])').click();
+  assert.equal(await page.locator('html').getAttribute('data-material'),'tinted');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.locator('html').getAttribute('data-material'),'solid');
+  await picker.locator('label:has(input[value="glass"])').click();
+  assert.equal(await page.locator('html').getAttribute('data-material'),'glass');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.activeElement?.matches('.site-header .display-trigger'));
   for(const path of ['/home','/content?view=requests','/requests/new','/plans','/requests']) {
@@ -61,6 +68,13 @@ try {
    await page.goto(w.origin+'/wallet/management?section=programs');await page.locator('.workspace-sidebar').waitFor();const wallet=await page.locator('.workspace-sidebar').boundingBox(),walletRow=await page.locator('.workspace-nav button').first().boundingBox();assert.equal(wallet.width,principal.width,'Wallet sidebar width');assert.equal(walletRow.height,row.height,'Wallet navigation row height');assert.ok(Math.abs(walletRow.width-row.width)<=1,'Wallet navigation insets');await fit();
   }
   await page.goto(w.origin+'/content?view=requests');
+  assert.ok(await page.locator('.content-header').evaluate(bar=>{
+    const r=bar.getBoundingClientRect();
+    return [...bar.querySelectorAll('.content-brand,.content-header-actions > *')].every(el=>{
+      const b=el.getBoundingClientRect();
+      return !b.width || (b.left>=r.left-1 && b.right<=r.right+1 && b.top>=r.top-1 && b.bottom<=r.bottom+1);
+    });
+  }),'Content controls must stay inside the navigation bar');
   if(width<760){await page.getByRole('button',{name:'Abrir menú de Contenido'}).click();assert.equal(await page.locator('.content-sidebar').isVisible(),true);await page.getByRole('button',{name:'Cerrar navegación',exact:true}).first().focus();await page.keyboard.press('Escape');assert.equal(await page.locator('.content-sidebar').isVisible(),false);}
   await page.getByLabel('Diseño para redes',{exact:false}).check();assert.equal(await page.locator('[data-price-service=VIDEO]').isVisible(),false);assert.equal(await page.locator('[data-price-service=GRAPHIC]').isVisible(),true);
   await page.goto(w.origin+'/plans');
