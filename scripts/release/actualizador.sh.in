@@ -212,7 +212,7 @@ def verify_homepage():
                    'content="Lúmina @VERSION@"'.encode())
         fail_unless(all(marker in page for marker in markers), 'La página pública '+path+' aún no confirma esta versión.')
     for path, digest in @ASSETS@.items():
-        types = ('text/javascript','application/javascript') if path.endswith('.js') else ('image/webp',) if path.endswith('.webp') else ('text/css',)
+        types = ('text/javascript','application/javascript') if path.endswith(('.js','.mjs')) else ('image/webp',) if path.endswith('.webp') else ('text/css',)
         data = read_public('/assets/'+path, types, 512*1024)
         fail_unless(hashlib.sha256(data).hexdigest() == digest, 'La versión pública de '+path+' todavía no coincide.')
         if path in {'appearance.css','appearance-dark.css','appearance.js','workspace-surfaces.css'}:

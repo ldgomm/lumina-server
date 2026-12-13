@@ -4,7 +4,7 @@ import { trialDate } from '../../memberships/trial.mjs';
 import { walletStatusView } from './subscription-status.mjs';
 import { rankTasks } from '../assets/task-search.mjs';
 import { esc, form, hidden, localLink } from './components.mjs';
-import { icon } from './icons.mjs';
+import { icon, iconPath } from './icons.mjs';
 
 export function taskFilters(params) {
   const group=params.get('group')||'';
@@ -20,6 +20,17 @@ export function taskUrl({q='',group=''}={}) {
 export function personalShortcuts(pinned=[]) {
   return `<section class="personal-tasks" aria-label="Mis atajos"><div class="personal-tasks-head"><h2>${icon('pin')} Mis atajos</h2>${localLink('/actions',pinned.length?'Editar atajos':'Elegir atajos','personal-edit')}</div>
     ${pinned.length?`<ul class="personal-links">${pinned.map(task=>`<li><a href="${esc(task.href)}" data-group="${esc(task.group)}"><span class="task-mark">${icon(task.mark)}</span><span>${esc(task.title)}</span>${icon('arrow')}</a></li>`).join('')}</ul>`:'<p>Fija las tareas que usas a diario para abrirlas desde aquí.</p>'}</section>`;
+}
+
+export function quickTasks(actor,catalog) {
+  return {
+    canPin:!actor.businessBlocked,
+    pins:catalog.pinned.map(task=>task.key),
+    tasks:catalog.tasks.map(({key,title,href,group,terms,detail,mark})=>({
+      key,title,href,group,terms,detail,groupLabel:taskGroups[group],icon:iconPath(mark)
+    })),
+    icons:{pin:iconPath('pin'),arrow:iconPath('arrow')}
+  };
 }
 
 export function taskDirectory(actor,catalog,params,wallet=null) {

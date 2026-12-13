@@ -59,7 +59,7 @@ import { agendaData } from '../production/agenda.mjs';
 import { agencyProductionData } from '../production/agency-work.mjs';
 import { attentionPage, workdayAgenda } from '../presentation/pages/workday-pages.mjs';
 import { workspaceTasks, setTaskPin } from '../production/workspace-tasks.mjs';
-import { taskDirectory, taskFilters, taskUrl } from '../presentation/pages/task-directory.mjs';
+import { quickTasks, taskDirectory, taskFilters, taskUrl } from '../presentation/pages/task-directory.mjs';
 import { businessOverview, attentionData } from '../production/overview.mjs';
 import { requestAccessSql } from '../access/content-policy.mjs';
 import { walletSections } from '../wallet/access-policy.mjs';
@@ -117,6 +117,7 @@ const assets = {
   '/assets/studio.webp':['studio.webp','image/webp'],
   '/assets/studio-small.webp':['studio-small.webp','image/webp'],
   '/assets/workspace-4.css':['workspace-4.css','text/css; charset=utf-8'],
+  '/assets/quick-tasks.mjs':['quick-tasks.mjs','text/javascript; charset=utf-8'],
   '/assets/workspace-tasks.mjs':['workspace-tasks.mjs','text/javascript; charset=utf-8'],
   '/assets/task-search.mjs':['task-search.mjs','text/javascript; charset=utf-8'],
   '/assets/lumina-2.css':['lumina-2.css','text/css; charset=utf-8'],
@@ -479,24 +480,32 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       const tasksFor=(viewer,grant=cash)=>workspaceTasks(db,viewer,{cash:grant,wallet:ownerWallet});
       if(path==='/actions'||path==='/actions/pins') {
         const mutation=path==='/actions/pins';
+        const quick=target.searchParams.get('view')==='quick' && req.headers.accept==='application/json';
+        if(quick) {
+          api=true;
+          requireThat(equal(actor.csrf,req.headers['x-lumina-csrf']),'Tu sesión cambió. Vuelve a abrir las tareas.',403);
+        }
         requireThat(method===(mutation?'POST':'GET'),'Acción no disponible.',405);
         requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre tus tareas desde tu propio inicio.',403);
         if(actor.kind!=='AGENCY')company=companyFor(db,actor);
         if(mutation) {
           if(actor.kind==='OWNER')await readOwnerWallet();
           const filter=taskFilters(new URLSearchParams(data));
-          db.transaction(()=>{
+          const updated=db.transaction(()=>{
             const fresh=getSession(db,cookie);
             requireThat(fresh && fresh.id===actor.id && fresh.company_id===actor.company_id && equal(fresh.csrf,data._csrf),'Tu sesión cambió. Vuelve a abrir las tareas.',403);
             if(fresh.company_id)requireOperating(db,fresh.company_id);
             const grant=fresh.kind==='COLLABORATOR'?cashGrant(fresh):null;
             setTaskPin(db,fresh,tasksFor(fresh,grant),data.key,data.intent);
+            if(quick)return quickTasks(fresh,tasksFor(fresh,grant));
           });
+          if(quick)return json(res,200,updated);
           const dest=new URL(taskUrl(filter),origin);
           dest.searchParams.set('pin',data.intent==='pin'?'added':'removed');
           dest.searchParams.set('task',data.key);
           return redirect(res,dest.pathname+dest.search);
         }
+        if(quick)return json(res,200,quickTasks(actor,tasksFor(actor)));
         return render({title:'Buscar tareas',omitCourtesy:true,body:taskDirectory(actor,tasksFor(actor),target.searchParams,ownerWallet)});
       }
       if (path==='/logout' && method==='POST') {

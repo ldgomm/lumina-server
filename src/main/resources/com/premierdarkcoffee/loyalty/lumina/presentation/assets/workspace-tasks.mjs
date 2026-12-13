@@ -1,3 +1,4 @@
+import { initQuickTasks } from './quick-tasks.mjs';
 import { rankTasks } from './task-search.mjs';
 
 export function initWorkspaceTasks(window) {
@@ -18,6 +19,7 @@ export function initWorkspaceTasks(window) {
   });
 
   const directory=document.querySelector('[data-task-directory]');
+  if(!directory)initQuickTasks(window);
   if(directory) {
     const finder=directory.querySelector('.task-finder');
     const input=finder.elements.q, group=finder.elements.group;

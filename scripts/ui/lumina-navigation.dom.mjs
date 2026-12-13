@@ -34,6 +34,38 @@ try{
  nd.addEventListener('click',event=>{const link=event.target.closest('a');if(link){chosen=link.getAttribute('href');event.preventDefault();}});
  input.value='equipos';input.dispatchEvent(new nav.Event('input'));input.dispatchEvent(new nav.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));assert.equal(nd.activeElement.getAttribute('href'),'/team');input.focus();input.dispatchEvent(new nav.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));assert.equal(chosen,'/team');
  chosen=null;input.value='inexistente';input.dispatchEvent(new nav.Event('input'));input.dispatchEvent(new nav.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));assert.equal(chosen,null);input.dispatchEvent(new nav.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));assert.equal(input.value,'');assert.equal(nd.activeElement,input);
+ const quick=render((await a.client.get('/home')).body),qd=quick.document,events=[];
+ quick.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+ quick.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new quick.Event('close'));};
+ quick.HTMLElement.prototype.scrollIntoView=function(){};
+ quick.fetch=async(path,options)=>{
+   events.push(path);
+   const {headers,body}=options;
+   const reply=body?await a.client.post(path,Object.fromEntries(body),{headers}):await a.client.get(path,{headers});
+   return {ok:reply.status===200,json:async()=>JSON.parse(reply.body)};
+ };
+ const until=async predicate=>{
+   for(let n=0;n<100;n++){if(predicate())return;await new Promise(r=>setTimeout(r,10));}
+   assert.fail('El buscador no alcanzó el estado esperado');
+ };
+ initWorkspaceTasks(quick);
+ qd.body.dispatchEvent(new quick.KeyboardEvent('keydown',{key:'k',metaKey:true,bubbles:true,cancelable:true}));
+ await until(()=>qd.querySelector('#qt-items li'));
+ const picker=qd.querySelector('#quick-tasks'),fieldQuick=picker.querySelector('input');
+ assert.ok(picker.open);
+ assert.equal(qd.activeElement,fieldQuick);
+ fieldQuick.value='equípo';fieldQuick.dispatchEvent(new quick.Event('input'));
+ assert.equal(qd.querySelectorAll('#qt-items li').length,1);
+ assert.equal(qd.querySelector('#qt-items a').getAttribute('href'),'/team');
+ qd.querySelector('#qt-items .qt-pin').click();
+ await until(()=>qd.querySelector('.personal-links a[href="/team"]'));
+ qd.querySelector('#qt-items .qt-pin').click();
+ await until(()=>!qd.querySelector('.personal-links a[href="/team"]'));
+ fieldQuick.dispatchEvent(new quick.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+ assert.ok(!picker.open);
+ assert.equal(fieldQuick.value,'');
+ assert.deepEqual(events,['/actions?view=quick','/actions/pins?view=quick','/actions/pins?view=quick']);
+ assert.equal(quick.location.href,'https://lumina.test/login');
  const directory=render((await a.client.get('/actions?q=revisar')).body),doc=directory.document,query=doc.querySelector('#task-query');
  initWorkspaceTasks(directory);
  const visibleKeys=()=>[...doc.querySelectorAll('[data-task]:not([hidden])')].map(row=>row.dataset.task);

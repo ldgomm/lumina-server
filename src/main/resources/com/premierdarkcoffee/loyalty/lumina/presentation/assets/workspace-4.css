@@ -94,3 +94,95 @@
   .lumina-loyalty>header {flex-wrap:wrap;gap:8px}
   .lumina-loyalty>header:has([data-lumina-back]) #exit {display:none}
 }
+
+/* The task picker sits above every private shell, including Wallet and Cashier. */
+@media screen {
+  html:has(#quick-tasks[open]) {overflow:hidden;scrollbar-gutter:stable}
+  #quick-tasks:not([open]),#quick-tasks [hidden] {display:none!important}
+  #quick-tasks[open] {
+    --qt-gap:clamp(12px,calc(var(--qt-view) * .115),116px);
+    position:fixed;inset:calc(var(--qt-top) + var(--qt-gap)) 0 auto;
+    width:min(600px,calc(100vw - 28px));max-width:none;
+    max-height:min(640px,calc(var(--qt-view) - var(--qt-gap) - 20px));
+    padding:10px 10px 0;margin:0 auto;box-sizing:border-box;
+    display:flex;flex-direction:column;gap:0;overflow:hidden;
+    border-radius:32px;border:1px solid var(--lens-edge);color:var(--ui-ink);
+    background:var(--ui-glass-solid);box-shadow:var(--lens-bevel),0 36px 94px -16px #091a3e66,0 8px 26px -8px #13245038;
+    font:inherit;text-align:left;
+  }
+  #quick-tasks[open]::backdrop {background:rgb(8 20 45 / 25%)}
+  @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+    html:is([data-material=glass],[data-material=tinted]) #quick-tasks[open] {
+      background:radial-gradient(110% 65% at 0 0,var(--lens-spark),transparent 78%),
+        radial-gradient(70% 54% at 100% 0,color-mix(in srgb,var(--prism-horizon) 40%,transparent),transparent),
+        linear-gradient(145deg,var(--crystal-panel),var(--ui-glass)),
+        linear-gradient(var(--ui-glass),var(--ui-glass));
+      backdrop-filter:saturate(165%) blur(33px);-webkit-backdrop-filter:saturate(165%) blur(33px);
+    }
+    html:is([data-material=glass],[data-material=tinted]) #quick-tasks[open]::backdrop {
+      backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);
+    }
+  }
+  #quick-tasks .qt-bar {display:flex;align-items:center;gap:12px;flex:none;padding:6px 7px 6px 17px;border-radius:24px;
+    background:var(--lens-selected);border:1px solid var(--lens-edge);box-shadow:var(--lens-bevel)}
+  #quick-tasks .qt-bar:focus-within {box-shadow:var(--lens-bevel),0 0 0 1.5px var(--ui-focus)}
+  #quick-tasks .qt-bar>.icon {width:23px;height:23px;flex:none;color:var(--ui-link)}
+  #quick-tasks input[type=search] {min-width:0;flex:1;width:100%;margin:0;min-height:44px;height:auto;padding:0;background:none;
+    border:none;outline:none;box-shadow:none;appearance:none;color:var(--ui-ink);font:inherit;font-size:1.16rem;font-weight:500}
+  #quick-tasks input::placeholder {opacity:1;color:var(--ui-secondary)}
+  #quick-tasks button {appearance:none;display:inline-grid;place-items:center;margin:0;cursor:pointer;flex:none;width:44px;height:44px;
+    min-height:44px;padding:0;color:var(--ui-secondary);background:none;border:none;box-shadow:none;border-radius:50%;font:inherit;transform:none}
+  #quick-tasks .qt-close {background:var(--lens-control);box-shadow:var(--lens-button);color:var(--ui-ink)}
+  #quick-tasks .qt-close .icon {width:20px;height:20px}
+  #quick-tasks .qt-body {flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;margin:4px 0}
+  #quick-tasks .qt-status {padding:12px 16px 8px;font-size:.82rem;line-height:1.4;overflow-wrap:anywhere;color:var(--ui-secondary);font-weight:600}
+  #quick-tasks ul {margin:0;padding:0;list-style:none}
+  #quick-tasks li {display:flex;align-items:center;margin:2px 0;gap:4px;border-radius:20px;padding:2px 7px 2px 3px;min-width:0}
+  #quick-tasks li[data-selected],#quick-tasks li:focus-within {background:var(--ui-active);box-shadow:var(--lens-button)}
+  #quick-tasks li>a {display:flex;align-items:center;gap:14px;padding:8px;flex:1;min-width:0;text-decoration:none;
+    border-radius:17px;color:var(--ui-ink);font:inherit;overflow-wrap:anywhere}
+  #quick-tasks li strong {display:block;font-size:1rem;font-weight:640;line-height:1.26;letter-spacing:-.015em}
+  #quick-tasks li small {display:block;font-size:.79rem;line-height:1.3;margin-top:3px;color:var(--ui-secondary)}
+  #quick-tasks .qt-mark {display:grid;place-items:center;flex:none;width:39px;height:39px;border-radius:14px;color:var(--lens-blue);
+    background:var(--lens-selected);box-shadow:var(--lens-button)}
+  #quick-tasks [data-group=wallet] .qt-mark {color:var(--ui-good);background:var(--ui-good-bg)}
+  #quick-tasks [data-group=studio] .qt-mark {color:var(--ui-link);background:color-mix(in srgb,var(--prism-bloom) 60%,var(--ui-surface))}
+  #quick-tasks [data-group=account] .qt-mark {color:var(--ui-warn);background:var(--ui-warn-bg)}
+  #quick-tasks .qt-pin .icon {width:18px;height:18px;transform:rotate(35deg)}
+  #quick-tasks .qt-pin[aria-pressed=true] {color:var(--lens-blue);background:var(--lens-selected);box-shadow:var(--lens-button)}
+  #quick-tasks .qt-pin[aria-pressed=true] .icon {transform:none;fill:currentColor}
+  #quick-tasks .qt-retry {width:auto;padding:0 14px;margin:4px 12px 10px;background:var(--ui-action);color:var(--ui-action-text);border-radius:24px}
+  #quick-tasks .qt-foot {display:flex;align-items:center;justify-content:space-between;flex:none;gap:8px;padding:2px 14px 5px;
+    font-size:.81rem;line-height:1.3;color:var(--ui-secondary);border-top:1px solid var(--ui-glass-edge)}
+  #quick-tasks .qt-foot a {display:flex;align-items:center;gap:6px;min-height:44px;border-radius:10px;font-weight:650;text-decoration:none;color:var(--ui-link)}
+  #quick-tasks :is(a,button):focus-visible {outline:2px solid var(--ui-focus);outline-offset:-2px}
+  @media(hover:hover) {
+    #quick-tasks button:not(.qt-retry):hover,#quick-tasks li:not([data-selected]):hover {background:var(--lens-selected);color:var(--ui-ink)}
+    #quick-tasks .qt-foot a:hover {text-decoration:underline}
+  }
+  @media(prefers-reduced-motion:no-preference) {
+    #quick-tasks[open] {animation:open-quick-tasks .2s cubic-bezier(.16,.86,.24,1)}
+    #quick-tasks .qt-pin .icon {transition:transform .18s ease-out}
+    @keyframes open-quick-tasks {from {opacity:.45;transform:translateY(-7px) scale(.985)}}
+  }
+  @media(max-width:640px),(max-height:540px) {
+    #quick-tasks[open] {--qt-gap:calc(9px + env(safe-area-inset-top));width:min(540px,calc(100vw - 16px));
+      max-height:calc(var(--qt-view) - var(--qt-gap) - 12px - env(safe-area-inset-bottom));border-radius:27px;padding:7px 7px 0}
+    #quick-tasks .qt-bar {padding:3px 4px 3px 12px;gap:8px;border-radius:21px}
+    #quick-tasks input[type=search] {font-size:1rem}
+    #quick-tasks .qt-bar>.icon {width:20px;height:20px}
+    #quick-tasks li>a {gap:10px;padding:8px 3px 8px 6px}
+    #quick-tasks li strong {font-size:.94rem}
+    #quick-tasks .qt-mark {width:35px;height:35px;border-radius:12px}
+    #quick-tasks .qt-foot {justify-content:center;padding:0 8px 2px}
+    #quick-tasks .qt-foot>span {display:none}
+  }
+  @media(prefers-reduced-transparency:reduce),(forced-colors:active) {
+    html body #quick-tasks.quick-tasks[open] {background:var(--ui-surface);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
+    #quick-tasks li[data-selected] {outline:2px solid currentColor;outline-offset:-2px}
+  }
+  @media(forced-colors:active) {
+    #quick-tasks input[type=search]:focus-visible {outline:2px solid Highlight;outline-offset:-2px}
+    #quick-tasks .qt-pin[aria-pressed=true] {outline:1px solid Highlight;outline-offset:-2px}
+  }
+}

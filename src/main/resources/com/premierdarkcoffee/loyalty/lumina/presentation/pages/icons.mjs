@@ -18,7 +18,9 @@ const paths={
   pin:'m8 3 8 0-1 5 4 4v2H5v-2l4-4-1-5 M12 14v7',
   qr:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h3v3h4v4h-4 M14 19v2 M20 14h1',
   help:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M9.5 9a2.5 2.5 0 1 1 4 2c-1.3 1-1.5 1.5-1.5 3 M12 17h.01',
+  conversation:'M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2 M7 9h10 M7 13h6',
   search:'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M15 15l6 6',
   menu:'M3 6h18 M3 12h18 M3 18h18',
 };
-export const icon=(name,css='')=>`<svg class="icon ${css}" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.content}"/></svg>`;
+export const iconPath=name=>paths[name]||paths.content;
+export const icon=(name,css='')=>`<svg class="icon ${css}" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${iconPath(name)}"/></svg>`;

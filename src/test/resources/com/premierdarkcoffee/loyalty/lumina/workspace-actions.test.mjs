@@ -162,3 +162,32 @@ test('existing portal databases gain an empty personal workspace and retain acco
     assert.equal(db.get("SELECT checksum FROM lumina_extensions WHERE name='wallet-after-trial'").checksum,stamp);db.close();
   } finally {rmSync(dir,{recursive:true,force:true});}
 });
+
+test('quick search uses fresh account permissions, isolated pins and same-session JSON',async t=>{
+  const w=await portal(t),admin=await agency(w),b=await owner(w,'Taller Prueba','quick-actions');
+  const opt={headers:{Accept:'application/json'}},path='/actions?view=quick';
+  const show=async client=>{
+    const reply=await client.get(path,opt);
+    assert.equal(reply.status,200);
+    assert.match(reply.headers.get('cache-control'),/no-store/);
+    return JSON.parse(reply.body);
+  };
+  const first=await show(b.client);
+  assert.equal(first.canPin,true);
+  assert.ok(first.tasks.every(t=>t.icon && t.groupLabel && t.href.startsWith('/') && !t.href.startsWith('//')));
+  assert.ok(!first.tasks.some(t=>t.key==='assistant'||t.group==='agency'));
+  assert.ok((await show(admin)).tasks.some(t=>t.key==='inbox'));
+  assert.equal((await b.client.get(path,{headers:{...opt.headers,'X-Lumina-CSRF':admin.csrf}})).status,403);
+  assert.equal((await admin.get(path+'&company='+b.id,opt)).status,403);
+  const set=async (key,intent)=>b.client.post('/actions/pins?view=quick',{key,intent},opt);
+  assert.equal((await set('inbox','pin')).status,403);
+  const reply=await set('team','pin');
+  assert.equal(reply.status,200);
+  assert.deepEqual(JSON.parse(reply.body).pins,['team']);
+  assert.deepEqual((await show(admin)).pins,[]);
+  assert.deepEqual((await show(b.client)).pins,['team']);
+  assert.deepEqual(JSON.parse((await set('team','unpin')).body).pins,[]);
+  await b.client.post('/services/activate',{service:'AI'});
+  assert.ok((await show(b.client)).tasks.some(t=>t.href==='/assistant'));
+  assert.equal((await b.client.get('/assistant')).status,200);
+});

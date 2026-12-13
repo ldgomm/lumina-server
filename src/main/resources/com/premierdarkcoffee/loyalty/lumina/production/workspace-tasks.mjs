@@ -21,6 +21,7 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
   }
   if(actor.kind==='AGENCY') {
     add('clients','agency','Buscar un negocio','Abre su ficha, sus servicios y su equipo.','clients','/businesses','clientes locales tienda empresa verificar');
+    add('inbox','agency','Responder solicitudes','Abre la bandeja de los negocios por servicio.','conversation','/requests','mensajes pendientes conversaciones whatsapp ia');
     add('work','agency','Revisar producción','Sigue los trabajos por negocio y etapa.','social','/production','videos piezas contenido proyectos solicitudes');
     add('agenda','agency','Ver la agenda de grabaciones','Consulta las visitas programadas de la agencia.','calendar','/agency-calendar','calendario rodajes fechas');
     add('collect','agency','Revisar cobros de Wallet','Consulta saldos y pagos pendientes por negocio.','plans','/businesses/wallet-collections','cobranza cobrar pago deuda transferencias');
@@ -30,6 +31,12 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
   } else {
     const owner=actor.kind==='OWNER';
     if(!actor.businessBlocked) {
+      if(owner || can(actor,'AI')) {
+        const profile=db.get('SELECT enabled_since FROM assistant_profiles WHERE company_id=?',actor.company_id);
+        if(profile && (owner || profile.enabled_since!==null))
+          add('assistant','services','Abrir Lúmina IA',owner?'Revisa la ficha y la conexión de WhatsApp.':'Consulta las conversaciones del negocio.',
+            'conversation','/assistant','whatsapp mensajes chat conversaciones asistente inteligencia artificial');
+      }
       const walletService=actor.services?.includes('WALLET');
       const walletAccess=walletService && (owner?wallet?.canOpen:true);
       const canManageWallet=walletAccess && can(actor,'WALLET') &&
