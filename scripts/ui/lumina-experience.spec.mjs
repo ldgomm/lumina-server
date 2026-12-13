@@ -45,6 +45,22 @@ try {
    await deck.getByRole('radio',{name:'Suscripciones'}).check();
    await deck.getByRole('radio',{name:'Mensual'}).check();
    assert.equal(await deck.locator('[data-cycle="1"] [data-plan="MAPS"] .rate-fig strong').textContent(),'$5');
+   await deck.getByRole('radio',{name:'Combinar'}).check();
+   const mix=deck.locator('[data-combination]');
+   await mix.locator('[data-mix="WEB"]').click();
+   await mix.locator('[data-mix="MAPS"]').click();
+   assert.equal(await mix.locator('[data-mix-full]').textContent(),'$25');
+   await mix.getByRole('radio',{name:'Anual'}).check();
+   assert.equal(await mix.locator('[data-mix-full]').textContent(),'$250');
+   assert.match(await mix.locator('[data-mix-saving]').textContent(),/\$50/);
+   await mix.getByRole('button',{name:'Sumar un video'}).click();
+   assert.equal(await mix.locator('[data-mix-once]').textContent(),'$10');
+   assert.equal(await mix.locator('[data-mix-go]').getAttribute('href'),'/plans?kind=mix&pick=12-110-1#prices');
+   await fit();
+   await mix.getByRole('button',{name:'Limpiar selección'}).click();
+   assert.equal(await mix.locator('[data-mix-go]').getAttribute('href'),null);
+   await deck.getByRole('radio',{name:'Suscripciones'}).check();
+   await deck.getByRole('radio',{name:'Mensual'}).check();
    await fit();
   }
   const question = page.locator('.faq-list summary').first();

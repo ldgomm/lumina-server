@@ -150,3 +150,184 @@ html[data-material="solid"] body .rate-ui .rate-ribbon{background:#1761cc}
   body .rate-ui .rate-ribbon{background:#1761cc}
   body .rate-ui .rate-switch input:checked+span{outline:2px solid currentColor}
 }
+
+/* One set of service marks for the catalog, confirmation and signed agreements. */
+body .rate-ui [hidden]{display:none!important}
+body .rate-ui .rate-mark {
+  --tint:#2982f7;
+  display:inline-grid;place-items:center;flex:none;width:42px;height:42px;border-radius:14px;
+  color:color-mix(in srgb,var(--tint) 63%,var(--ui-ink));
+  background:linear-gradient(140deg,color-mix(in srgb,var(--tint) 25%,var(--ui-surface)),color-mix(in srgb,var(--tint) 9%,var(--ui-surface)));
+  border:1px solid color-mix(in srgb,var(--tint) 34%,transparent);
+  box-shadow:inset 0 1px 1px #ffffff70,0 4px 9px -6px var(--tint)
+}
+body .rate-ui .rate-mark svg{width:23px;height:23px;color:inherit}
+body .rate-ui [data-mark="MAPS"]{--tint:#08aa8c}
+body .rate-ui [data-mark="SOCIAL"]{--tint:#f76157}
+body .rate-ui [data-mark="BRAND"]{--tint:#a071fa}
+body .rate-ui [data-mark="WALLET"]{--tint:#42bffa}
+body .rate-ui .mix-wrap,body .rate-ui:has([name="rate-kind"][value="mix"]:checked) .rate-periods{display:none}
+body .rate-ui:has([name="rate-kind"][value="mix"]:checked) .mix-wrap{display:block}
+body .rate-public:not(:has(.mix-ready)) .rate-top label:has([value=mix]){display:none}
+body .rate-ui .mix-panel{
+  display:grid;grid-template-columns:minmax(0,1.32fr) minmax(0,1fr);gap:clamp(16px,2cqi,25px);align-items:start;
+  margin:20px 0 0;padding:0;border:0;box-shadow:none;background:none;min-width:0
+}
+body .rate-ui :is(.mix-bill,.mix-select,.due-block,.due-item){
+  padding:var(--r-space);border-radius:28px;background:linear-gradient(136deg,#ffffff09,transparent),var(--r-wash);
+  border:1px solid var(--r-edge);box-shadow:var(--r-shadow);min-width:0;
+  -webkit-backdrop-filter:blur(22px) saturate(155%);backdrop-filter:blur(22px) saturate(155%)
+}
+body .rate-ui :is(.mix-head,.mix-line,.mix-choice,.mix-event,.mix-qty label,.mix-title,.mix-wallet,.due-actions,.due-block b,.due-block li){
+  display:flex;align-items:center;gap:12px
+}
+body .rate-ui .mix-head{justify-content:space-between;flex-wrap:wrap;min-height:45px;margin:0 0 14px}
+body .rate-ui .mix-head h3{font-size:1.15rem;letter-spacing:-.023em}
+body .rate-ui .mix-choice+.mix-head{margin:18px 0 8px}
+body .rate-ui .mix-head .rate-switch{max-width:210px}
+body .rate-ui .mix-head .rate-switch span{padding:6px 16px;min-height:34px;font-size:.9rem}
+body .rate-ui :is(.mix-clear,.mix-counter button){
+  min-width:0;min-height:40px;padding:0;color:var(--ui-link);font-size:.875rem;font-weight:600;
+  box-shadow:none;cursor:pointer;background:none;border:0;width:auto;white-space:normal
+}
+body .rate-ui .mix-choice {
+  position:relative;isolation:isolate;cursor:pointer;margin-top:10px;min-height:78px;
+  border-radius:19px;border:1px solid var(--r-edge);padding:14px;
+  background:color-mix(in srgb,var(--ui-surface) 50%,transparent);
+  transition:background .2s,border-color .2s,box-shadow .2s
+}
+body .rate-ui .mix-choice input[type=checkbox] {
+  display:block;appearance:auto;position:absolute;inset:0;width:100%;height:100%;max-width:none;
+  cursor:pointer;opacity:0;z-index:1;min-height:0
+}
+body .rate-ui .mix-choice:has(:disabled[type=checkbox]) input{cursor:default}
+body .rate-ui .mix-choice:has(:disabled[type=checkbox]) .mix-check{visibility:hidden}
+body .rate-ui .mix-choice:has(:focus-visible[type=checkbox]){outline:3px solid var(--ui-focus);outline-offset:2px}
+body .rate-ui .mix-choice:has(input:checked),body .rate-ui .mix-qty[data-selected]{
+  border-color:color-mix(in srgb,var(--ui-link) 72%,transparent);background:color-mix(in srgb,var(--r-sky) 75%,var(--ui-surface));
+  box-shadow:inset 0 1px 1px #ffffff42,0 2px 12px #005bef0b
+}
+body .rate-ui .mix-info{display:grid;gap:4px;flex:1;min-width:0;line-height:1.28}
+body .rate-ui .mix-info b{font-size:1.02rem;font-weight:635;letter-spacing:-.015em}
+body .rate-ui :is(.mix-info small,.mix-event span,.mix-wallet,.mix-safe,.due-notes p,.due-hint,[data-mix-empty]){
+  color:var(--ui-secondary);font-size:.89rem;line-height:1.4;text-wrap:pretty
+}
+body .rate-ui :is(.mix-choice,.mix-line,.mix-event) strong{flex:none;font-size:1.03rem;font-weight:620;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+body .rate-ui .mix-check{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--r-edge)}
+body .rate-ui .mix-check svg{visibility:hidden;width:17px;height:17px}
+body .rate-ui input:checked~.mix-check{background:#0968d9;color:white;border-color:transparent;box-shadow:0 2px 5px #0366d933,inset 0 1px 0 #ffffff69}
+body .rate-ui input:checked~.mix-check svg{visibility:visible;stroke-width:2.6}
+body .rate-ui .mix-qty{cursor:default}
+body .rate-ui .mix-qty label{flex:1}
+body .rate-ui .mix-qty strong{min-width:3.3em;text-align:right}
+body .rate-ui .mix-counter{display:flex;align-items:center;justify-content:space-between;border-radius:99px;background:var(--r-wash);box-shadow:inset 0 0 0 1px var(--r-edge)}
+body .rate-ui .mix-counter button{width:42px;height:42px;border-radius:50%;font-size:1.32rem;font-weight:500;line-height:1}
+body .rate-ui .mix-counter button:disabled{opacity:.46;cursor:default}
+body .rate-ui .mix-counter input[type=number]{
+  appearance:textfield;min-width:0;width:43px;height:42px;min-height:0;border:0;background:transparent;
+  font-size:1rem;text-align:center;box-shadow:none;font-variant-numeric:tabular-nums;color:var(--ui-ink)
+}
+body .rate-ui .mix-counter input::-webkit-inner-spin-button{appearance:none}
+body .rate-ui .mix-wallet{margin-top:21px;gap:9px}
+body .rate-ui .mix-wallet svg,body .rate-ui .mix-event svg{color:var(--ui-link)}
+body .rate-ui .mix-bill{padding:0;overflow:hidden;background:linear-gradient(145deg,var(--r-sky),var(--r-wash) 76%);border-color:color-mix(in srgb,var(--ui-link) 29%,transparent)}
+body .rate-ui form[data-combination]:not(.mix-ready) :is(.mix-hero,[data-mix-empty]){display:none}
+body .rate-ui form[data-combination]:not(.mix-ready) .mix-account{padding-top:12px}
+body .rate-ui .mix-hero{
+  display:grid;text-align:left;gap:8px;padding:var(--r-space);color:#fff;
+  background:linear-gradient(105deg,#071c46 2%,#093579c9 54%,#0254e520),#0b3c89 url("/assets/crystal-night.webp") center 55% /cover;
+  box-shadow:inset 0 1px 1px #ffffff5e;border-radius:27px 27px 0 0
+}
+body .rate-ui .mix-title{font-size:1rem;font-weight:550;gap:9px}
+body .rate-ui .mix-hero strong{font-size:clamp(2.6rem,5.2cqi,3.8rem);font-weight:565;line-height:1.12;letter-spacing:-.052em}
+body .rate-ui .mix-hero span{font-size:.96rem;line-height:1.4}
+body .rate-ui .mix-account{padding:8px var(--r-space) 22px}
+body .rate-ui .mix-event{padding:15px 0}
+body .rate-ui .mix-event+ .mix-event:not([hidden]){border-top:1px solid var(--r-edge)}
+body .rate-ui .mix-event>div{flex:1;display:grid;gap:2px}
+body .rate-ui .mix-event b{font-size:.97rem;font-weight:590}
+body .rate-ui [data-mix-empty]{padding:20px 0}
+body .rate-ui .mix-saving{color:var(--ui-good);font-size:.9rem;font-weight:580;margin:3px 0 8px}
+body .rate-ui .mix-account .rate-cta{
+  margin-top:14px;background:linear-gradient(#116cda,#095cc8);color:#fff;
+  box-shadow:inset 0 1px 1px #ffffff90,0 4px 12px #006cff29;border:1px solid #0861ceab;min-height:49px
+}
+body .rate-ui .mix-account .rate-cta:is(:disabled,[aria-disabled=true]){
+  background:var(--r-wash);color:var(--ui-secondary);box-shadow:none;opacity:1;border:1px solid var(--r-edge);
+  transform:none;cursor:default
+}
+body .rate-ui .mix-safe{margin-top:12px;font-size:.84rem;text-align:center;text-wrap:balance}
+body .mix-review .mix-select h2{font-size:1.45rem;margin-bottom:10px;overflow-wrap:anywhere}
+body .mix-review .mix-reviewed{padding:16px 0;border-bottom:1px solid var(--r-edge)}
+body .mix-review .mix-reviewed details{margin:8px 0 0 54px;border:0;box-shadow:none;padding:0;background:none}
+body .rate-ui :is(.mix-reviewed,.due-actions,.due-archive) summary{
+  padding:5px 0;min-height:0;font-weight:550;font-size:.91rem;color:var(--ui-link);cursor:pointer
+}
+body .mix-review .mix-reviewed textarea{width:100%;min-height:74px;resize:vertical}
+body .mix-review .mix-account .check,body .rate-history .due-stop .check{display:flex;gap:10px;align-items:flex-start;font-size:.91rem;padding-top:15px;overflow-wrap:anywhere}
+body .mix-review .mix-account .check input,body .rate-history .due-stop .check input{flex:none;margin-top:2px;width:19px;height:19px;min-height:0}
+body .rate-history .due-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px;margin:16px 0 24px}
+body .rate-history .due-block{background:linear-gradient(142deg,var(--r-sky),var(--r-wash));border-color:color-mix(in srgb,var(--ui-link) 25%,transparent)}
+body .rate-history .due-block b{font-size:1rem;font-weight:595;gap:8px;color:var(--ui-link)}
+body .rate-history .due-block strong{display:block;font-size:2.3rem;font-weight:570;letter-spacing:-.05em;margin:6px 0 12px}
+body .rate-history .due-block li{justify-content:space-between;padding-top:5px;font-size:.95rem}
+body .rate-history .due-block ul{list-style:none;border-top:1px solid var(--r-edge);padding-top:9px}
+body .rate-history .due-item{
+  display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr) auto;gap:16px;align-items:center;
+  padding:18px 20px;border-radius:20px;margin-bottom:12px;scroll-margin-block-start:110px
+}
+body .rate-history .due-state{font-size:.8rem;color:var(--ui-good);font-weight:555;background:color-mix(in srgb,var(--ui-good) 10%,transparent);padding:6px 10px;border-radius:14px}
+body .rate-history .due-notes b{display:block;font-weight:565;font-size:.95rem;margin-top:3px}
+body .rate-history .due-actions{font-size:.91rem;flex-direction:column;gap:4px;align-items:flex-end}
+body .rate-history .due-stop,body .rate-history .due-archive{border:0;background:none;padding:0;margin:0;box-shadow:none}
+body .rate-history .due-stop summary{font-size:.86rem;color:var(--ui-secondary);text-align:right}
+body .rate-history .due-archive{max-width:none;margin-top:16px}
+body .rate-history .due-archive>summary{margin-bottom:10px}
+body .rate-history .due-stop[open]{max-width:320px}
+body .rate-history .due-item:has(.due-stop[open]){grid-template-columns:1fr 1fr}
+body .rate-history .due-item:has(.due-stop[open]) .due-actions{grid-column:1/-1;align-items:start}
+body .rate-history .due-stop[open] summary{text-align:left}
+@container (max-width:900px){
+  body .rate-history .due-item,body .rate-history .due-item:has(.due-stop[open]){grid-template-columns:minmax(0,1fr);gap:12px}
+  body .rate-history .due-actions{flex-wrap:wrap;flex-direction:row;align-items:start;justify-content:space-between;gap:8px}
+  body .rate-history .due-stop summary{padding:0;text-align:left}
+}
+@container (max-width:799px){
+  body .rate-ui .mix-panel{grid-template-columns:100%;max-width:580px;margin:16px auto}
+}
+@container (max-width:495px){
+  body .rate-ui .rate-top .rate-switch span{font-size:clamp(.76rem,3.95cqi,.9rem);padding-inline:3px;letter-spacing:-.013em}
+  body .rate-ui .rate-mark{width:36px;height:36px;border-radius:12px}
+  body .rate-ui .rate-mark svg{width:20px;height:20px}
+  body .rate-ui .mix-head{gap:7px;margin-bottom:10px}
+  body .rate-ui .mix-head:has(.rate-switch){display:grid;grid-template-columns:100%;gap:12px}
+  body .rate-ui .mix-head .rate-switch{max-width:none}
+  body .rate-ui .mix-head h3{font-size:1rem}
+  body .rate-ui .mix-clear{font-size:.79rem}
+  body .rate-ui :is(.mix-select,.due-item){padding:14px}
+  body .rate-ui :is(.mix-line,.mix-choice,.mix-event,.mix-qty label){gap:8px}
+  body .rate-ui .mix-select .mix-choice{padding:12px 10px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 9px}
+  body .rate-ui .mix-choice :is(.rate-mark,.mix-check){grid-row:1/3}
+  body .rate-ui .mix-choice .mix-check{grid-column:3}
+  body .rate-ui .mix-choice strong{grid-column:2;font-size:1rem}
+  body .rate-ui .mix-info b{font-size:.97rem}
+  body .rate-ui .mix-info small{font-size:.85rem}
+  body .rate-ui .mix-select .mix-qty{grid-template-columns:minmax(0,1fr) auto;gap:9px}
+  body .rate-ui .mix-qty label{grid-column:1/-1}
+  body .rate-ui .mix-qty .mix-counter{max-width:160px}
+  body .rate-ui .mix-qty strong{min-width:0}
+  body .rate-ui .mix-head:has(.mix-clear:not([hidden])){margin-top:8px}
+  body .mix-review .mix-reviewed details{margin-left:0}
+  body .rate-history .due-state{margin-left:auto}
+}
+@container (max-width:345px){
+  body .rate-ui .rate-heading .rate-mark{display:none}
+  body .rate-ui .mix-qty .mix-counter button{width:37px}
+  body .rate-history .mix-line{flex-wrap:wrap}
+  body .rate-history .mix-line .mix-info{min-width:112px}
+}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active){
+  body .rate-ui :is(.mix-bill,.mix-select,.due-block,.due-item){background:var(--ui-surface);backdrop-filter:none}
+  body .rate-ui .mix-hero{background:#0b3272}
+  body .rate-ui .mix-check{border-color:currentColor}
+}

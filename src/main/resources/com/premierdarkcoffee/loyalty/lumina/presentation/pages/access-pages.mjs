@@ -1,3 +1,5 @@
+import { selectionNotice } from './selection-pages.mjs';
+import { decodePick } from '../../memberships/service-selection.mjs';
 import { businessCategories } from '../../businesses/categories.mjs';
 import { check, esc, form, input, localLink, passwordField as password } from './components.mjs';
 
@@ -8,6 +10,7 @@ const hint = text => `<p class="field-hint">${text}</p>`;
 
 export function publicPage(path,setupAvailable,{values={},error=''}={}) {
   let view;
+  const pick=values.service!=='WALLET'&&decodePick(values.pick)?.pick,query=pick?'?pick='+pick:'';
   if(path==='/register') {
     const business=group('Tu negocio',
       input('company','Nombre del negocio','text','required maxlength="100" autocomplete="organization"',values.company||'')+
@@ -19,10 +22,10 @@ export function publicPage(path,setupAvailable,{values={},error=''}={}) {
       input('document','Tu cédula','text','required inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="username" data-identity="document"',values.document||'')+
       `<div class="access-wide">${password('password','Crea una contraseña','required minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="password-hint"')}<p class="field-hint" id="password-hint">Usa al menos 12 caracteres.</p></div>`,'02');
     view={title:'Dale espacio a tu negocio.',description:'Crea tu cuenta y elige con qué quieres empezar.',mode:'register',
-      body:form('/register',null,(values.service==='WALLET'?'<input type="hidden" name="service" value="WALLET"><p class="access-help"><strong>Tu primer mes de Wallet es gratis.</strong> Una vez creada la cuenta, tú eliges cuándo activar la prueba.</p>':'')+business+personal+
+      body:form('/register',null,selectionNotice(pick)+(values.service==='WALLET'?'<input type="hidden" name="service" value="WALLET"><p class="access-help"><strong>Tu primer mes de Wallet es gratis.</strong> Una vez creada la cuenta, tú eliges cuándo activar la prueba.</p>':'')+business+personal+
         `<p class="registration-note">Tu cédula identifica tu cuenta; el RUC, al negocio. Comprobamos el formato, sin certificar identidad ni estado tributario.</p>`+
         check('consent','Autorizo el registro de estos datos para gestionar mi cuenta.',values.consent==='yes',true)+
-        submit('Crear mi cuenta','Creando tu cuenta…'),'access-form')+foot('¿Ya tienes una cuenta?','/login','Ingresar')};
+        submit('Crear mi cuenta','Creando tu cuenta…'),'access-form')+foot('¿Ya tienes una cuenta?','/login'+query,'Ingresar')};
   } else if(path==='/activate') {
     view={title:'Tu equipo te espera.',description:'Usa la cédula y el teléfono que registró el dueño del negocio.',mode:'activate',
       body:form('/activate',null,
@@ -51,14 +54,14 @@ export function publicPage(path,setupAvailable,{values={},error=''}={}) {
         submit('Crear cuenta de agencia','Configurando la agencia…'),'access-form')+foot('¿Ya configuraste la agencia?','/login','Ingresar')};
   } else {
     view={title:'Qué bueno verte de nuevo.',description:'Ingresa a tu espacio de trabajo.',mode:'login',
-      body:form('/login',null,
+      body:form('/login',null,selectionNotice(pick)+
         input('document','Cédula o RUC','text','required inputmode="numeric" pattern="[0-9]{10}([0-9]{3})?" maxlength="13" autocomplete="username" aria-describedby="document-hint"',values.document||'')+
         '<p class="field-hint" id="document-hint">Usa tu cédula. Si eres dueño, también puedes usar el RUC del negocio.</p>'+
         password('password','Contraseña','required maxlength="128" autocomplete="current-password"')+
         submit('Ingresar','Ingresando…'),'access-form')+
         `<p class="access-switch">${localLink('/legacy-login','Ya tenía una cuenta con correo','legacy-access')}</p>`+
         `<div class="access-help"><details><summary>¿Necesitas ayuda para ingresar?</summary><p>Comprueba tu cédula y contraseña. Si eres colaborador y es tu primera vez, activa el código que te entregó el negocio.</p></details></div>`+
-        `<div class="access-choices"><a class="access-choice" href="/register"><span>¿Tienes un negocio?</span><strong>Crear mi cuenta <span aria-hidden="true">→</span></strong></a><a class="access-choice" href="/activate"><span>¿Te invitaron a un equipo?</span><strong>Activar mi acceso <span aria-hidden="true">→</span></strong></a></div>`+
+        `<div class="access-choices"><a class="access-choice" href="/register${query}"><span>¿Tienes un negocio?</span><strong>Crear mi cuenta <span aria-hidden="true">→</span></strong></a><a class="access-choice" href="/activate"><span>¿Te invitaron a un equipo?</span><strong>Activar mi acceso <span aria-hidden="true">→</span></strong></a></div>`+
         (setupAvailable?`<div class="agency-setup-link">${localLink('/setup','Configurar la agencia')}</div>`:'')};
   }
   if(error)view.body=`<div class="feedback-error" role="alert"><strong>Revisa estos datos</strong><p>${esc(error)}</p></div>`+view.body;

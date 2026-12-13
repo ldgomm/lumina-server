@@ -32,3 +32,11 @@ const fmt=new Intl.DateTimeFormat('es-EC',{day:'numeric',month:'short',year:'num
 export const readableDay=day=>fmt.format(new Date(day)).replaceAll('.','');
 export function videoRate(quantity){return rates.SOCIAL.unit*quantity;}
 export const videoPriceTerms='Cada video cuesta $10, en cualquier fecha.';
+
+// A contract accrues from its actual start, never from the day the customer reads the statement.
+export function activePeriod(row,today=localDay()) {
+  if(!row.months||row.status==='CANCELLED'||row.starts_on>today||row.stops_before&&row.stops_before<=today)return null;
+  const boundary=row.months===12?today.slice(0,4)+'-01-01':today.slice(0,7)+'-01';
+  const start=boundary<row.starts_on?row.starts_on:boundary;
+  return calendarPrice(start,row.months,row.rate_minor,row.stops_before);
+}

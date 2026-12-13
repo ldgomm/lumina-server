@@ -1,3 +1,5 @@
+import { decodePick, acceptSelection, reviewSelection } from '../memberships/service-selection.mjs';
+import { selectionReview, resumeSelection } from '../presentation/pages/selection-pages.mjs';
 import { serviceQuote, acceptService, stopService, serviceHistory } from '../memberships/service-checkout.mjs';
 import { syncServiceRates } from '../memberships/service-charges.mjs';
 import { servicePanel, serviceReview } from '../presentation/pages/rate-pages.mjs';
@@ -289,7 +291,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         if (actor) return redirect(res,!actor.document&&['/login','/legacy-login'].includes(path)?'/account/identity':'/home');
         const setupAvailable = !db.get("SELECT id FROM accounts WHERE kind='AGENCY'");
         if (path==='/setup') requireThat(setupAvailable,'La cuenta de agencia ya está configurada.',404);
-        return render(publicPage(path,setupAvailable,{values:{service:target.searchParams.get('service')}}));
+        return render(publicPage(path,setupAvailable,{values:{service:target.searchParams.get('service'),pick:target.searchParams.get('pick')}}));
       }
       if (method==='POST' && ['/login','/register','/activate','/setup','/legacy-login'].includes(path)) {
         requireThat(!actor,'Cierra la sesión actual para usar otra cuenta.',409);
@@ -298,12 +300,15 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         try {
           if (path==='/login') {
             const id=await authenticate(db,data),account=db.get('SELECT kind,document,welcome_done FROM accounts WHERE id=?',id);
-            return startSession(id,!account.document?'/account/identity':account.kind==='AGENCY'?'/dashboard':account.welcome_done?'/home':'/welcome');
+            const pick=account.kind==='OWNER'&&decodePick(data.pick)?.pick;
+            return startSession(id,!account.document?'/account/identity':account.kind==='AGENCY'?'/dashboard':
+              pick?(account.welcome_done?'/plans?kind=mix&pick='+pick+'#prices':'/welcome?pick='+pick):account.welcome_done?'/home':'/welcome');
           }
           if(path==='/legacy-login')return startSession(await authenticateLegacy(db,data),'/account/identity');
           if (path==='/register') {
             const account=await register(db,key,data);
-            return startSession(account,data.service==='WALLET'?'/welcome?service=WALLET':'/welcome');
+            const pick=decodePick(data.pick)?.pick;
+            return startSession(account,data.service==='WALLET'?'/welcome?service=WALLET':pick?'/welcome?pick='+pick:'/welcome');
           }
           if (path==='/activate') return startSession(await activate(db,data),'/welcome');
           return startSession(await createAgency(db,data));
@@ -557,9 +562,13 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         requireThat(actor.kind!=='AGENCY','Esta bienvenida pertenece al negocio y su equipo.',403);
         company=companyFor(db,actor);
         if(path==='/welcome') {
-          if(method==='GET')return render({title:'Bienvenido a Lúmina',body:welcomePage(actor,{cash,trial:actor.kind==='OWNER'?trialChoice(db,company.id):null,wantsWallet:target.searchParams.get('service')==='WALLET'})});
+          if(method==='GET')return render({title:'Bienvenido a Lúmina',body:resumeSelection(actor,target.searchParams.get('pick'))+welcomePage(actor,{cash,trial:actor.kind==='OWNER'?trialChoice(db,company.id):null,wantsWallet:target.searchParams.get('service')==='WALLET'})});
           if(actor.kind==='COLLABORATOR'){requireThat(!data.service,'Solo el dueño activa servicios.',403);finishWelcome(db,actor);return redirect(res,'/home');}
-          if(data.service==='LATER'){finishWelcome(db,actor);return redirect(res,'/home');}
+          if(data.service==='LATER'){
+            const pick=decodePick(data.pick)?.pick;
+            finishWelcome(db,actor);
+            return redirect(res,pick?'/plans?kind=mix&pick='+pick+'#prices':'/home');
+          }
           beginService(db,actor,data.service);finishWelcome(db,actor);
           return redirect(res,data.service==='WALLET'?'/plans/wallet':serviceCatalog[data.service].path);
         }
@@ -1135,6 +1144,24 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       }
       if (path.startsWith('/plans')) {
         requireThat(actor.kind!=='COLLABORATOR','Tu acceso no incluye contratos ni precios.',403);
+        if(path==='/plans/combine'){
+          requireOwner(actor);
+          const input=method==='GET'?Object.fromEntries(target.searchParams):data;
+          try {
+            if(method==='POST'){
+              acceptSelection(db,actor,company,input);
+              return redirect(res,'/plans?view=agreements#service-payments');
+            }
+            const review=reviewSelection(db,actor,company,input);
+            return render({title:'Revisa tu selección',omitCourtesy:true,walletStatusBelow:true,body:selectionReview(actor,company,review)});
+          } catch(issue){
+            if(!(issue instanceof Problem)||![400,409].includes(issue.status))throw issue;
+            const pick=decodePick(input.pick)?.pick;
+            const back='/plans?kind=mix'+(pick?'&pick='+pick:'')+'#prices';
+            return render({title:'Revisa tu selección',body:card('Revisa tu selección','<p role="alert">'+esc(issue.message)+'</p>'+
+              localLink(back,'Volver a mi selección','btn'))},issue.status);
+          }
+        }
         if(path==='/plans/service' || path==='/plans/service/stop'){
           requireOwner(actor);
           if(method==='GET'&&path==='/plans/service'){

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { agency, colleague, documentFor, owner, portal } from './helpers.mjs';
-import { calendarPrice, rates } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/rates.mjs';
+import { agency, colleague, documentFor, owner, portal, password } from './helpers.mjs';
+import { calendarPrice, rates, activePeriod } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/rates.mjs';
 import { closeServicePeriods, syncServiceRates } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/service-charges.mjs';
 
 const noon=day=>Date.parse(day+'T17:00:00Z');
@@ -131,4 +131,111 @@ test('una respuesta perdida de facturación reintenta la misma clave sin duplica
   assert.equal(calls.length,2);assert.deepEqual(calls[0],calls[1]);
   assert.equal(calls[0][2].body.amountMinor,323);
   assert.equal(w.db.get('SELECT invoice_id FROM service_charges').invoice_id,invoice);
+});
+
+async function combined(w,query='cycle=1&web=yes&maps=yes&brand=yes&videos=3'){
+  const page=await w.client.get('/plans/combine?'+query);
+  assert.equal(page.status,200);
+  const data=Object.fromEntries([...page.body.matchAll(/name="(pick|selection_key|version)" value="([^"]+)"/g)].map(m=>[m[1],m[2]]));
+  assert.ok(data.pick&&data.selection_key&&data.version);
+  return {body:page.body,form:{...data,consent:'yes',brief_WEB:'Menú del negocio.'}};
+}
+test('el saldo del período en curso no baja al consultar el contrato más tarde',async t=>{
+  const w=await setup(t);
+  await buy(w,'area=WEB&months=1');
+  w.db.run("UPDATE sessions SET expires_at='2028-01-01T00:00:00.000Z'");
+  t.mock.timers.setTime(noon('2026-12-29'));
+  for(const path of ['/plans?view=agreements','/billing']){
+    const page=await w.client.get(path);
+    assert.equal(page.status,200);
+    assert.ok(page.body.includes('<strong>$12.90</strong>'),path);
+    assert.ok(!page.body.includes('<strong>$1.94</strong>'));
+  }
+  const row=w.db.get("SELECT * FROM service_agreements WHERE area='WEB'");
+  assert.equal(activePeriod(row,'2027-02-26').amount,2000);
+  assert.equal(activePeriod({...row,months:12,rate_minor:20000},'2028-02-29').total,366);
+  assert.equal(activePeriod({...row,stops_before:'2027-01-01'},'2027-01-01'),null);
+});
+test('Combinar separa el primer período, la renovación y el pago por entrega sin incluir Wallet',async t=>{
+  const w=await setup(t),{form,body}=await combined(w);
+  assert.equal(form.pick,'1-111-3');
+  assert.ok(body.includes('Desde el 1 feb 2027')&&body.includes('renovación automática mensual'));
+  assert.ok(body.includes('data-mix-first>$16.13')&&body.includes('data-mix-full>$25')&&body.includes('data-mix-once>$80'));
+  assert.equal(w.db.get('SELECT COUNT(*) n FROM service_agreements').n,0);
+  const res=await w.client.post('/plans/combine',{...form,amount:'1',rate:'1'});
+  assert.equal(res.status,303);
+  assert.equal(res.location,'/plans?view=agreements#service-payments');
+  const rows=w.db.all('SELECT * FROM service_agreements ORDER BY area');
+  assert.deepEqual(rows.map(r=>[r.area,r.units,r.rate_minor,r.months]),[['BRAND',1,5000,0],['MAPS',1,500,1],['SOCIAL',3,1000,0],['WEB',1,2000,1]]);
+  const summary=await w.client.get(res.location.split('#')[0]);
+  assert.ok(summary.body.includes('<strong>$16.13</strong>')&&summary.body.includes('<strong>$80</strong>'));
+  for(const row of rows)assert.ok(summary.body.includes('id="rate-'+row.id+'"'));
+  closeServicePeriods(w.db,'2027-02-01');
+  assert.deepEqual(w.db.all('SELECT due_on,sum(amount_minor) AS cents FROM service_charges GROUP BY due_on ORDER BY due_on')
+    .map(r=>[r.due_on,r.cents]),[['2027-01-01',1613],['2027-02-01',2500]]);
+});
+test('reintentar el mismo pedido incluso al día siguiente no duplica solicitudes ni contratos',async t=>{
+  const w=await setup(t),{form,body}=await combined(w,'pick=12-111-3');
+  assert.ok(body.includes('Desde el 1 ene 2028')&&body.includes('renovación automática anual'));
+  assert.ok(body.includes('data-mix-first>$13.70')&&body.includes('data-mix-full>$250')&&body.includes('Ahorras $50'));
+  w.db.run("UPDATE sessions SET expires_at='2027-01-01T05:00:00.000Z'");
+  for(const day of ['2026-12-12','2026-12-12','2026-12-13']){
+    t.mock.timers.setTime(noon(day));
+    assert.equal((await w.client.post('/plans/combine',form)).status,303);
+  }
+  assert.equal((await w.client.post('/plans/combine',{...form,brief_WEB:'Otro texto'})).status,409);
+  assert.equal(w.db.get('SELECT COUNT(*) n FROM service_agreements').n,4);
+  assert.equal(w.db.get('SELECT COUNT(*) n FROM requests WHERE company_id=?',w.id).n,4);
+});
+test('una última línea inválida revierte las altas anteriores y permite corregir el pedido',async t=>{
+  const w=await setup(t),{form}=await combined(w);
+  w.db.run("DELETE FROM company_services WHERE company_id=? AND service='WEB'",w.id);
+  const bad=await w.client.post('/plans/combine',{...form,brief_SOCIAL:'x'.repeat(2001)});
+  assert.equal(bad.status,400);
+  for(const table of ['service_agreements','requests','quotes'])
+    assert.equal(w.db.get('SELECT count(*) n FROM '+table).n,0);
+  assert.equal(w.db.get("SELECT count(*) n FROM company_services WHERE company_id=? AND service='WEB'",w.id).n,0);
+  assert.equal((await w.client.post('/plans/combine',form)).status,303);
+});
+test('solo el dueño del negocio puede aceptar la selección exacta y vigente',async t=>{
+  const w=await setup(t),{form}=await combined(w);
+  const team=await colleague(w,w.client,{name:'Ayudante',document:documentFor('412'), 'SOCIAL.VIEW':'yes'});
+  const second=await owner(w,'Otro comercio','412');
+  await w.admin.post('/agency/businesses/verify?company='+second.id);
+  assert.equal((await team.session.get('/plans/combine?pick=1-111-3')).status,403);
+  assert.equal((await team.session.post('/plans/combine',form)).status,403);
+  assert.equal((await second.client.post('/plans/combine',form)).status,409);
+  assert.equal((await w.client.post('/plans/combine',{...form,consent:''})).status,400);
+  for(const patch of [{pick:'1-111-4'},{pick:'12-111-3'},{selection_key:randomUUID()},{version:'0'}])
+    assert.equal((await w.client.post('/plans/combine',{...form,...patch})).status,409);
+  w.db.run("UPDATE sessions SET expires_at='2027-01-01T05:00:00.000Z'");
+  t.mock.timers.setTime(Date.parse('2026-12-13T05:00:00Z'));
+  assert.equal((await w.client.post('/plans/combine',form)).status,409);
+  assert.equal(w.db.get('SELECT COUNT(*) n FROM service_agreements').n,0);
+});
+test('se rechazan combinaciones vacías, cantidades inválidas y suscripciones que se solapan',async t=>{
+  const w=await setup(t);
+  for(const query of ['pick=1-000-0','pick=12-111-101','pick=6-100-0','cycle=1&videos=-1','cycle=1&web=yes&videos=1.5','pick=https://example.org/'])
+    assert.equal((await w.client.get('/plans/combine?'+query)).status,400);
+  const {form}=await combined(w);
+  await buy(w,'area=MAPS&months=12');
+  assert.equal((await w.client.post('/plans/combine',form)).status,409);
+  assert.equal(w.db.get('SELECT COUNT(*) n FROM service_agreements').n,1);
+});
+test('el registro y el ingreso conservan solo servicios y cantidades, sin contratar ni redirigir a terceros',async t=>{
+  const w=await setup(t),client=w.session(),pick='12-101-2';
+  for(const [path,next] of [['/register','/login'],['/login','/register']]){
+    const page=await client.get(path+'?pick='+pick);
+    assert.ok(page.body.includes('href="'+next+'?pick='+pick+'"'));
+    assert.ok(page.body.includes('Web anual · Diseño de marca · 2 videos'));
+    assert.ok(!(await client.get(path+'?pick=//example.org')).body.includes('example.org'));
+  }
+  const document=w.db.get("SELECT document FROM accounts WHERE company_id=? AND kind='OWNER'",w.id).document;
+  assert.equal((await client.post('/login',{document,password,pick})).location,'/plans?kind=mix&pick='+pick+'#prices');
+  const fresh=w.session(),id=documentFor('alta412');
+  const register=await fresh.post('/register',{company:'Tienda de prueba',name:'Dueña de Tienda',document:id,ruc:id+'001',phone:'0981234567',password,consent:'yes',pick});
+  assert.equal(register.location,'/welcome?pick='+pick);
+  assert.ok((await fresh.get(register.location)).body.includes('Revisar mi selección'));
+  assert.equal((await fresh.post('/welcome',{service:'LATER',pick})).location,'/plans?kind=mix&pick='+pick+'#prices');
+  assert.equal(w.db.get('SELECT COUNT(*) n FROM service_agreements').n,0);
 });

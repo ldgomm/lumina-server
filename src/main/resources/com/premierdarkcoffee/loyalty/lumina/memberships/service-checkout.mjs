@@ -79,7 +79,8 @@ export function serviceHistory(db,company) {
   if(!company)return [];
   return db.all(`SELECT a.*,r.status,
     (SELECT due_on FROM service_charges WHERE agreement_id=a.id AND invoice_id IS NULL ORDER BY due_on LIMIT 1) AS pending,
-    (SELECT count(*) FROM service_charges WHERE agreement_id=a.id AND invoice_id IS NOT NULL) AS issued
+    (SELECT count(*) FROM service_charges WHERE agreement_id=a.id AND invoice_id IS NOT NULL) AS issued,
+    (SELECT sum(amount_minor) FROM service_charges WHERE agreement_id=a.id AND invoice_id IS NULL) AS pending_minor
     FROM service_agreements a JOIN requests r ON r.id=a.id WHERE a.company_id=?
     ORDER BY a.months>0 AND a.stops_before IS NULL DESC,a.accepted_at DESC`,company.id);
 }
