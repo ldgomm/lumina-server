@@ -1,3 +1,4 @@
+import { replyLane } from './inbox-pages.mjs';
 import { personalShortcuts } from './task-directory.mjs';
 import { taskPanel } from './task-panel.mjs';
 import { paging } from './workday-pages.mjs';
@@ -22,12 +23,11 @@ export function agencyOverview({counts,pipeline,visits,recent=[],inboxRecent,pin
       description:'La hora programada ya pasó. Revisa la visita y registra lo ocurrido.',action:'Revisar visitas',href:'/agency-calendar?view=pending'},
     counts.pending>0 && {label:'Verificación',mark:'clients',title:counts.pending===1?'Un negocio pendiente de verificación':counts.pending+' negocios pendientes de verificación',
       description:'Abre la ficha del negocio para revisar su registro.',action:'Revisar registros',href:'/businesses?verification=PENDING&state=ACTIVE'},
-    counts.inbox?.mine>0 && {label:'Solicitudes',mark:'chat',title:counts.inbox.mine===1?'Una solicitud espera tu respuesta':counts.inbox.mine+' solicitudes esperan tu respuesta',
-      description:'Consulta las solicitudes de los negocios y responde desde la conversación.',action:'Ver solicitudes',href:'/requests?waiting=mine'},
     time?.relative!=='Hoy' && appointment,
   ].filter(Boolean);
   const first=queue.shift() || {label:'Producción',mark:'social',title:counts.open?'Trabajos en curso':'La jornada del estudio',description:counts.open?'Consulta el avance de los trabajos del estudio.':'Consulta tu cartera de clientes y sus proyectos.',action:counts.open?'Ver producción':'Gestionar clientes',href:counts.open?'/production':'/businesses'};
   return `<div class="daybook">${taskPanel({area:'work',...first})}${queue.length?`<nav class="daybook-tools" aria-label="También por atender">${queue.map(item=>`<a href="${esc(item.href)}">${icon(item.mark)}<span>${esc(item.title)}</span>${icon('arrow')}</a>`).join('')}</nav>`:''}</div>
+    ${replyLane(counts.inbox,pathFor(null,null),{agency:true})}
     ${personalShortcuts(pinned)}<div class="workspace-tools">${localLink('/businesses','Clientes','btn secondary')}${localLink('/production','Producción','btn secondary')}${localLink('/teams','Equipos y roles','btn secondary')}${localLink('/wallet','Centro de Wallet','btn secondary')}</div>
     <section class="metric-grid" aria-label="Resumen de la agencia">${stat('Negocios en operación',counts.companies,counts.pending+' pendientes de verificación','clients')}${stat('Solicitudes abiertas',counts.inbox?.open??counts.open,'Todos los servicios','content')}${stat('Piezas entregadas',counts.delivered,'Entregas registradas en el historial','check')}${stat('Visitas programadas',counts.visits,'Próximas grabaciones por realizar','calendar')}</section>
     ${counts.blocked?`<p class="notice">${counts.blocked} solicitudes detenidas por el estado del negocio. ${localLink('/production?scope=blocked','Consultar registros →')}</p>`:''}<div class="overview-columns"><section class="card"><div class="section-heading"><div><p class="eyebrow">PRODUCCIÓN</p><h2>Del pedido a la entrega</h2></div>${localLink('/production','Ver todas →')}</div>

@@ -20,11 +20,27 @@ export function canRequest(actor,request,action='VIEW') {
 export function requestAccessSql(actor,alias='r') {
   if(actor.kind==='AGENCY')return {sql:'1=1',params:[]};
   if(actor.kind==='OWNER')return {sql:`${alias}.company_id=?`,params:[actor.company_id]};
-  const areasAllowed=Object.keys(areas).filter(scope=>scope!=='SOCIAL'&&can(actor,scope));
-  const platforms=socialChannels.filter(scope=>can(actor,scope));
-  const whole=can(actor,'SOCIAL')&&actor.grants.some(g=>g.scope==='SOCIAL'&&g.action==='VIEW');
+  return collaboratorSql(actor,alias,'VIEW');
+}
+
+// Applied to rows that already passed requestAccessSql. Reading one target is
+// sufficient for visibility, but a response covers the whole request.
+export function replyAccessSql(actor,alias) {
+  if(actor.readOnlyCompany)return {sql:'0',params:[]};
+  if(actor.kind!=='COLLABORATOR')return {sql:'1',params:[]};
+  return collaboratorSql(actor,alias,'REQUEST');
+}
+function collaboratorSql(actor,alias,action) {
+  const areasAllowed=Object.keys(areas).filter(scope=>scope!=='SOCIAL'&&can(actor,scope,action));
+  const platforms=socialChannels.filter(scope=>can(actor,scope,action));
+  const whole=can(actor,'SOCIAL',action)&&actor.grants.some(g=>g.scope==='SOCIAL'&&g.action===action);
+  const targets=`rp.company_id=${alias}.company_id AND rp.request_id=${alias}.id`;
+  const list=platforms.map(()=>'?').join(',');
+  const permitted=action==='VIEW'
+    ? `NOT EXISTS(SELECT 1 FROM request_platforms rp WHERE ${targets}) OR EXISTS(SELECT 1 FROM request_platforms rp WHERE ${targets} AND rp.platform IN (${list}))`
+    : `NOT EXISTS(SELECT 1 FROM request_platforms rp WHERE ${targets} AND rp.platform NOT IN (${list}))`;
   const social=whole ? `${alias}.channel='SOCIAL'` : platforms.length ?
-    `(${alias}.channel='SOCIAL' AND (NOT EXISTS(SELECT 1 FROM request_platforms old WHERE old.company_id=${alias}.company_id AND old.request_id=${alias}.id) OR EXISTS(SELECT 1 FROM request_platforms rp WHERE rp.company_id=${alias}.company_id AND rp.request_id=${alias}.id AND rp.platform IN (${platforms.map(()=>'?').join(',')}))))` : '0=1';
+    `(${alias}.channel='SOCIAL' AND (${permitted}))` : '0=1';
   const ordinary=areasAllowed.length?`${alias}.channel IN (${areasAllowed.map(()=>'?').join(',')})`:'0=1';
   return {sql:`(${alias}.company_id=? AND ${alias}.type NOT IN ('PLAN','QUOTE','COURTESY') AND (${ordinary} OR ${social}))`,params:[actor.company_id,...areasAllowed,...(whole?[]:platforms)]};
 }

@@ -8,13 +8,14 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import sys
 import textwrap
 
 HERE=Path(__file__).resolve().parent
 SOURCE=HERE.parents[1]
 ASSETS=SOURCE/'src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/assets'
 FILES=('inbox.css','legal.css','portada.css','appearance.css','appearance-dark.css','appearance.js','liquid-glass.css','workspace-surfaces.css',
-       'workspace-4.css','workspace-tasks.mjs','quick-tasks.mjs','task-search.mjs',
+       'workspace-4.css','requests.js','wallet-status.js','workspace-tasks.mjs','quick-tasks.mjs','task-search.mjs',
        'crystal-pearl.webp','crystal-night.webp','lumina-prism.webp')
 
 def git(*args):
@@ -33,6 +34,11 @@ def build(destination,ssh_target):
     if git('show','-s','--format=%an%n%ae%n%cn%n%ce',oid)!=maintainer:
         raise ValueError('La identidad del lanzamiento no coincide con la del mantenedor.')
     git('merge-base','--is-ancestor',base,oid)
+    # Exercise the same strict TAP check as FULL_CHECKPOINT before distributing a bundle.
+    print('Verificando las pruebas del portal antes de preparar la actualización…',flush=True)
+    subprocess.run([sys.executable,'-B',str(SOURCE/'scripts/test_lumina.py')],cwd=SOURCE,check=True)
+    if git('status','--porcelain') or git('rev-parse','HEAD')!=oid or git('branch','--show-current')!=branch:
+        raise ValueError('La revisión cambió durante las pruebas. Vuelve a preparar la actualización.')
     rows=[line.split() for line in git('rev-list','--parents',base+'..'+oid).splitlines()]
     assets={name:hashlib.sha256((ASSETS/name).read_bytes()).hexdigest() for name in FILES}
     version=re.search(r"export const portalVersion = '(\d+\.\d+\.\d+)';",(ASSETS.parents[1]/'shared/domain.mjs').read_text())[1]

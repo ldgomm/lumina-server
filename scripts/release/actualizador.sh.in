@@ -286,12 +286,43 @@ def tail(path):
         stream.seek(max(0,os.fstat(stream.fileno()).st_size-16384))
         return stream.read().decode('utf-8','replace')
 
-def postgres_note(latest_only=True):
+def checkpoint_logs():
     records = re.findall(r'^CHECKPOINT_RUN=(loyalty_v075_resultado_[0-9]{8}T[0-9]{12}Z_[a-f0-9]{6})$',
                          tail(EVIDENCE/'checkpoint.log'), re.M)
     if not records:
         return ''
-    path = EVIDENCE/'tests'/records[-1]/'logs'/'progress.log'
+    path = EVIDENCE/'tests'/records[-1]/'logs'
+    return path if path.resolve()==path else None
+
+
+def portal_failure():
+    folder = checkpoint_logs()
+    if not folder:
+        return ''
+    # Only return numeric test counters, never raw logs or payloads.
+    for attempt in (2, 1):
+        path = folder/('attempt_'+str(attempt)+'_lumina_http.log')
+        if path.resolve()!=path or not path.is_file():
+            continue
+        data = tail(path)
+        pattern = (r'^LUMINA_HTTP expected=([0-9]{1,6}) tests=(-?[0-9]{1,6}) pass=(-?[0-9]{1,6}) '
+                   r'fail=(-?[0-9]{1,6}) cancelled=(-?[0-9]{1,6}) skipped=(-?[0-9]{1,6}) todo=(-?[0-9]{1,6}) exit=(-?[0-9]{1,5})$')
+        match = re.search(pattern,data,re.M)
+        if match:
+            keys=('ESPERADAS','EJECUTADAS','APROBADAS','FALLIDAS','CANCELADAS','OMITIDAS','PENDIENTES','SALIDA')
+            counts=' · '.join(k+'='+('SIN_DATO' if v=='-1' else v) for k,v in zip(keys,match.groups()))
+            return 'PRUEBAS_PORTAL · '+counts
+        if re.search(r'^LUMINA_TEST_TIMEOUT seconds=[0-9]{1,6}$',data,re.M):
+            return 'PRUEBAS_PORTAL=TIEMPO_LIMITE'
+        return 'PRUEBAS_PORTAL=INCOMPLETAS'
+    return ''
+
+
+def checkpoint_note(latest_only=True):
+    folder = checkpoint_logs()
+    if not folder:
+        return ''
+    path = folder/'progress.log'
     if path.resolve() != path:
         return ''
     lines = tail(path).splitlines()
@@ -301,6 +332,10 @@ def postgres_note(latest_only=True):
                r'\(([0-9]{1,6}) s\) LIMITE_S=([0-9]{1,6}) TAREA=([:A-Za-z0-9_-]{1,90}) '
                r'PRUEBAS_TERMINADAS=([0-9]{1,5})')
     for line in reversed(lines):
+        if latest_only:
+            portal = re.fullmatch(r'attempt_[12]_lumina_http: trabajando \(([0-9]{1,6}) s\)',line)
+            if portal:
+                return 'PRUEBAS_PORTAL=EN_CURSO · '+portal[1]+' s'
         match = re.fullmatch(pattern, line)
         if match:
             state, elapsed, limit, task, count = match.groups()
@@ -432,7 +467,7 @@ def report(state, detail):
         if stage and detail != 'otra operación':
             say('ULTIMA_ETAPA_REGISTRADA='+stage)
             if stage in ('PREFLIGHT','FULL_CHECKPOINT'):
-                note = preflight_note() if stage == 'PREFLIGHT' else postgres_note()
+                note = preflight_note() if stage == 'PREFLIGHT' else checkpoint_note()
                 if note:
                     say(note)
         say('RESULTADO=OPERACION_EN_CURSO')
@@ -444,8 +479,12 @@ def report(state, detail):
     failure = last_failure()
     if failure:
         say(failure)
+        if 'LUMINA_TESTS_FAILED' in failure:
+            note = portal_failure()
+            if note:
+                say(note)
         if 'POSTGRES' in failure:
-            note = postgres_note(False)
+            note = checkpoint_note(False)
             if note:
                 say(note)
         if 'BUILD_DISK_SPACE_REQUIRED' in failure:
@@ -478,7 +517,7 @@ def monitor(mode):
         if detail == 'despliegue':
             started = True
         stage = '' if detail == 'otra operación' else last_stage()
-        progress = preflight_note() if stage == 'PREFLIGHT' else postgres_note() if stage == 'FULL_CHECKPOINT' else ''
+        progress = preflight_note() if stage == 'PREFLIGHT' else checkpoint_note() if stage == 'FULL_CHECKPOINT' else ''
         note = (detail,stage,progress)
         if note != last:
             if last is None or last[:2] != note[:2]:

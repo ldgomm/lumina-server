@@ -28,11 +28,18 @@ export function inboxRoutes({db,actor,company,query,method,data,match,render,red
   const show=(error='',draft={},status=200)=>{
     const page=integer(query.get('page')||'0','página',{max:100000});
     const message=!action&&query.has('message')?integer(query.get('message'),'mensaje',{min:1,max:Number.MAX_SAFE_INTEGER}):null;
-    const {row,thread}=db.readSnapshot(()=>{
+    const {row,thread,continuation}=db.readSnapshot(()=>{
       const row=findCase(db,actor,company?.id,kind,id);
-      return {row,thread:caseMessages(db,row,page,message)};
+      let continuation=null;
+      if(!action&&saved==='sent'&&mayReply(actor,row)&&(!list||list.folder==='inbox')) {
+        const filters={...(list||inboxFilters(actor,new URLSearchParams())),waiting:'mine',page:0};
+        const {rows,total}=listCases(db,actor,company?.id,filters);
+        const current=rows.some(item=>item.id===id&&item.kind===kind);
+        continuation={filters,mine:total-Number(current),next:rows.find(item=>item.id!==id||item.kind!==kind)};
+      }
+      return {row,thread:caseMessages(db,row,page,message),continuation};
     });
-    return render(conversationPage({actor,company,url,list,row,thread,canWrite:mayReply(actor,row),notice,error,draft}),status);
+    return render(conversationPage({actor,company,url,list,row,thread,continuation,canWrite:mayReply(actor,row),notice,error,draft}),status);
   };
   if(!action){requireThat(method==='GET','Acción no disponible.',405);return show();}
   requireThat(method==='POST','Esta acción requiere un formulario.',405);

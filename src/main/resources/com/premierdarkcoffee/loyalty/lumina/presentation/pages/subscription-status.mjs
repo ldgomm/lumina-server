@@ -90,6 +90,22 @@ export function walletStatusView(status) {
   if(k==='ACCESS_PAUSED' && isTrial)title=titles.TRIAL_PAUSED;
   return {key:k,companyId:status.companyId,title,plan:status.planName||'',facts,note,action,href,attention:status.attention||Boolean(deadline),canOpen:status.canOpen};
 }
+// Keep the current task first. Payment or access problems stay visible.
+export function journeyNotices({body,status,promotion,below,overview}) {
+  const panel=walletStatusPanel(status,{trialCard:overview});
+  if(below)return body+panel+promotion;
+  const info=status&&walletStatusView(status);
+  const important=info?.attention?panel:'';
+  const extra=(important?'':panel)+promotion;
+  if(!extra)return important+body;
+  const labels=[
+    info&&!important?`<span>${icon('wallet')}<span data-plan-summary>${esc(info.title.includes('Wallet')?info.title:'Wallet · '+info.title)}</span></span>`:'',
+    promotion?`<span>${icon('social')}Videos a $10 · Diciembre</span>`:''
+  ].join('');
+  const details=`<details class="journey-info"><summary>${labels}</summary><div>${extra}</div></details>`;
+  return important+(overview?details+body:body+details);
+}
+
 export function walletStatusPanel(status,{admin=false,detail=false,trialCard=false,workspace=false}={}) {
   if(!status)return '';
   const v=walletStatusView(status);

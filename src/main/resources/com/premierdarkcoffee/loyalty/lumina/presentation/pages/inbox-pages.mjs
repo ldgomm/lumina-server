@@ -15,6 +15,7 @@ function progress(row,actor) {
   const hold=workHold(row);
   if(hold)return hold.title;
   if(row.overdue)return 'Sin respuesta · le toca a '+sideName(row.waiting_for,row.company_name);
+  if(row.waiting_for===inboxSide(actor)&&!mayReply(actor,row))return 'Le toca responder al equipo';
   if(row.waiting_for)return inboxSide(actor)===row.waiting_for?'Te toca responder':'Esperando a '+sideName(row.waiting_for,row.company_name);
   return '';
 }
@@ -92,7 +93,7 @@ export function inboxPage({actor,company,url,filters,result,notice=''}) {
   const folders=Object.entries(folderNames).map(([key,title])=>link(listUrl({folder:key}),title,folder===key)).join('');
   const tabs=[['','Todas'],...baseAreas].map(([key,title])=>link(listUrl({area:key,state:''}),title,area===key)).join('');
   const companyField=actor.kind==='AGENCY'&&company?hidden('company',company.id):'';
-  const responseFilters=[['','Todas'],['mine','Me toca responder'],['late','Sin respuesta · '+replyHours+' h']];
+  const responseFilters=[['','Todas'],['mine','Me toca responder'],['theirs','Espero respuesta'],['late','Sin respuesta · '+replyHours+' h']];
   const responseLinks=responseFilters.map(([key,title])=>link(listUrl({waiting:key}),title,waiting===key)).join('');
   const moreOpen=state||view!=='all'||(area&&!['AI','WALLET','SOCIAL'].includes(area));
   const filterFields=companyField+hidden('folder',folder)+hidden('waiting',waiting)+(state?hidden('state',state):'')+
@@ -104,7 +105,7 @@ export function inboxPage({actor,company,url,filters,result,notice=''}) {
   const records=inboxRows(rows,actor,company,url,{...filters,page});
   const create=actor.kind==='OWNER'||actor.kind==='COLLABORATOR'&&Object.keys(areas).some(scope=>can(actor,scope,'REQUEST'));
   const filtered=Boolean(q||area||waiting||state||view!=='all');
-  const empty=q?'No encontramos solicitudes con estos filtros. Prueba otra palabra del título o de la conversación.':waiting==='mine'?'No tienes solicitudes por responder con estos filtros.':waiting==='late'?'Ninguna solicitud de esta vista lleva 24 horas esperando respuesta.':filtered?'No encontramos solicitudes con estos filtros.':folder==='archive'?'Aquí aparecerán las solicitudes que archives.':folder==='trash'?'La papelera está vacía.':'Aquí aparecerán las solicitudes cuando se envíen.';
+  const empty=q?'No encontramos solicitudes con estos filtros. Prueba otra palabra del título o de la conversación.':waiting==='mine'?'No tienes solicitudes por responder con estos filtros.':waiting==='theirs'?'Con estos filtros no hay respuestas pendientes de la otra parte.':waiting==='late'?'Ninguna solicitud de esta vista lleva 24 horas esperando respuesta.':filtered?'No encontramos solicitudes con estos filtros.':folder==='archive'?'Aquí aparecerán las solicitudes que archives.':folder==='trash'?'La papelera está vacía.':'Aquí aparecerán las solicitudes cuando se envíen.';
   const countText=counts.open+' en curso'+(counts.blocked?' · '+counts.blocked+' detenidas':'')+' · '+counts.closed+(counts.closed===1?' cerrada':' cerradas');
   return {title:'Solicitudes',notice,omitCourtesy:true,walletStatusBelow:true,body:'<div class="case-inbox"><div class="inbox-heading"><nav class="inbox-folders" aria-label="Carpetas">'+folders+'</nav>'+
     (create?localLink(url('/requests/new'),'Nueva solicitud','btn'):'')+'</div><section class="card inbox-list"><nav class="inbox-tabs" aria-label="Servicios">'+tabs+'</nav>'+
@@ -125,23 +126,40 @@ function manageFolder(actor,row,url,path,origin) {
   return '<div class="inbox-manage" aria-label="Administrar solicitud">'+moves+remove+'</div>';
 }
 
-export function conversationPage({actor,company,url,row,thread,canWrite,list=null,notice='',error='',draft={}}) {
+export function replyLane(summary,url,{agency=false}={}) {
+  if(!summary?.next)return '';
+  const {mine,next,filters={waiting:'mine'}}=summary;
+  const list=url('/requests',listParams(filters));
+  const href=url(casePath(next.kind,next.id),caseListParams(filters))+'#case-reply';
+  const label=agency?(mine===1?'Una solicitud espera tu respuesta':mine+' solicitudes esperan tu respuesta')
+    :mine+' por responder';
+  return `<section class="reply-lane" aria-label="Respuestas pendientes">
+    <div><a class="reply-count" href="${esc(list)}">${icon('chat')}${esc(label)}${icon('arrow')}</a>
+    <small>${next.overdue?'24 h o más · ':''}${esc(inboxAreas[next.channel]||next.channel)} · ${esc(next.company_name)}</small>
+    <strong>${esc(next.title)}</strong></div>
+    ${localLink(href,summary.filters?'Siguiente por responder':'Responder','btn')}</section>`;
+}
+export function conversationPage({actor,company,url,row,thread,continuation,canWrite,list=null,notice='',error='',draft={}}) {
   const path=casePath(row.kind,row.id),next=serviceLink(row,actor,company,url),status=progress(row,actor);
   const origin=caseListParams(list);
-  const back=url('/requests',listParams(list||{folder:row.folder}))+(list?'#solicitud-'+row.kind+'-'+row.id:'');
+  const keepAnchor=list&&!(continuation&&['mine','late'].includes(list.waiting)&&row.waiting_for!==inboxSide(actor));
+  const back=url('/requests',listParams(list||{folder:row.folder}))+(keepAnchor?'#solicitud-'+row.kind+'-'+row.id:'');
+  const sent=continuation?'<p class="reply-sent" role="status">'+icon('check')+esc(notice)+'</p>':'';
+  const follow=continuation?(replyLane(continuation,url)||
+    '<p class="reply-complete">Sin más respuestas pendientes en esta vista. '+localLink(url('/requests',listParams(continuation.filters)),'Ver bandeja')+'</p>'):'';
   const messages=thread.rows.map(m=>'<li class="inbox-message'+(m.side===inboxSide(actor)?' mine':'')+(m.seq===thread.message?' is-match':'')+'" id="mensaje-'+m.seq+'" tabindex="-1"><div><strong>'+esc(m.actor_name)+'</strong><span>'+
     esc(sideName(m.side,row.company_name))+'</span><time datetime="'+esc(m.sent_at)+'">'+esc(timestamp(m.sent_at))+'</time></div><p>'+esc(m.body)+'</p></li>').join('');
   const pagination=[thread.older?localLink(url(path,{...origin,page:thread.current+1})+'#conversation','← Mensajes anteriores'):'',thread.current?localLink(url(path,{...origin,page:thread.current-1})+'#conversation','Más recientes →'):''].join('');
-  const composer=canWrite?form(url(path+'/reply',origin),actor,hidden('key',draft.key||uuid())+
+  const composer=canWrite?form(url(path+'/reply',origin),actor,hidden('key',draft.key||uuid())+hidden('reply_version',folderToken(row))+
     textarea('body','Tu respuesta','id="case-reply" required rows="3" maxlength="4000"',draft.body||'')+
     '<div class="inbox-send">'+check('needs_reply','Espero respuesta',draft.key?draft.needs_reply==='yes':true)+button('Enviar respuesta')+'</div>','inbox-composer'):'';
-  return {title:row.title,omitCourtesy:true,walletStatusBelow:true,notice,body:'<div class="case-inbox">'+localLink(back,list?'← Volver a los resultados':'← Solicitudes','inbox-back')+
+  return {title:row.title,omitCourtesy:true,walletStatusBelow:true,notice:continuation?'':notice,body:'<div class="case-inbox">'+localLink(back,list?'← Volver a los resultados':'← Solicitudes','inbox-back')+
     '<section class="card inbox-case"><div class="inbox-meta">'+tag(row)+badge(inboxStates[row.state])+'</div><h2>'+esc(row.company_name)+'</h2>'+
     (row.summary?'<p class="inbox-brief">'+esc(row.summary)+'</p>':'')+
     (status?'<p class="inbox-turn'+(row.overdue?' overdue':'')+'">'+esc(status)+(row.waiting_for?' · Desde '+esc(timestamp(row.waiting_since)):'')+'</p>':'')+
     (row.folder==='trash'?'<p>Esta solicitud está en tu papelera.</p>':localLink(next.href,next.caption,'btn secondary'))+
     (canWrite&&thread.rows.length?localLink((thread.current?url(path,origin):'')+'#case-reply','Escribir respuesta','inbox-reply'):'')+
     manageFolder(actor,row,url,path,origin)+'</section>'+
-    '<div id="conversation">'+card('Conversación',((error?'<p role="alert" class="notice">'+esc(error)+'</p>':'')+(messages?'<ol class="inbox-messages">'+messages+'</ol>':'<p>Aún no hay mensajes entre el negocio y Lúmina.</p>')+
+    '<div id="conversation">'+sent+follow+card('Conversación',((error?'<p role="alert" class="notice">'+esc(error)+'</p>':'')+(messages?'<ol class="inbox-messages">'+messages+'</ol>':'<p>Aún no hay mensajes entre el negocio y Lúmina.</p>')+
     (pagination?'<nav class="actions" aria-label="Mensajes">'+pagination+'</nav>':'')+composer))+'</div></div>'};
 }

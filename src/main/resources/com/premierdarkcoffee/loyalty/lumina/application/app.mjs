@@ -31,7 +31,7 @@ import { serviceStatus } from '../businesses/service-status.mjs';
 import { businessStatusPage, collaboratorServicesPage } from '../presentation/pages/service-status-pages.mjs';
 import { walletCalendar } from '../memberships/wallet-dates.mjs';
 import { subscriptionStatus } from '../memberships/subscription-status.mjs';
-import { walletStatusPanel, walletStatusView } from '../presentation/pages/subscription-status.mjs';
+import { journeyNotices, walletStatusView } from '../presentation/pages/subscription-status.mjs';
 import { walletHomeEntry, walletPaymentReminder, walletTrialReminder } from '../presentation/pages/wallet-reminders.mjs';
 import { assistantStatusNotice, welcomePage, servicesPage, inactiveServicePage } from '../presentation/pages/welcome-pages.mjs';
 import { promoUnits, videoPromotionOpen } from '../campaigns/december-video.mjs';
@@ -216,15 +216,16 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       const blocked=Boolean(businessState&&businessState!=='ACTIVE');
       const viewer=actor?{...actor,agencyWork,businessState,businessBlocked:blocked,
         readOnlyCompany:actor.kind==='AGENCY'&&Boolean(company)&&(!agencyWork||blocked)}:null;
+      let promotion='';
       if(status===200 && videoPromotionOpen() && viewer?.kind==='OWNER' && viewer.document && !blocked && !view.omitCourtesy && !path.startsWith('/plans/wallet') && view.layout!=='access') {
         const state=courtesyState(db,viewer.company_id,viewer.id);
-        view={...view,body:courtesyNotice(viewer,state,req.url)+view.body};
+        promotion=courtesyNotice(viewer,state,req.url);
       }
-      if(ownerWallet && viewer?.kind==='OWNER' && ![401,403,404].includes(status) && view.layout!=='access' && path!=='/plans/wallet' && path!=='/actions') {
-        const firstLook=['/home','/services','/plans'].includes(path);
-        const panel=walletStatusPanel(ownerWallet,{trialCard:firstLook});
-        view={...view,body:view.walletStatusBelow?view.body+panel:panel+view.body};
-      }
+      const showPlan=ownerWallet && viewer?.kind==='OWNER' && ![401,403,404].includes(status) && view.layout!=='access' && path!=='/plans/wallet' && path!=='/actions';
+      if(showPlan||promotion)view={...view,body:journeyNotices({
+        body:view.body,status:showPlan?ownerWallet:null,promotion,below:view.walletStatusBelow,
+        overview:['/home','/services','/plans'].includes(path)
+      })};
       if (view.assistantStatus?.title && !blocked) view={...view,body:assistantStatusNotice(view.assistantStatus)+view.body};
       if(view.requestSummary?.due && !blocked)view={...view,body:inboxNotice(view.requestSummary)+view.body};
       return send(res,status,(view.layout==='content'?contentShell:view.layout==='access'?accessShell:page)({actor:viewer,company,path,cash,...view}));
@@ -1075,7 +1076,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         }
         requireThat(!area||Object.hasOwn(areas,area),'Servicio no disponible.',404);
         if(area)requireAccess(actor,area,'REQUEST');
-        return render({layout:area==='SOCIAL'?'content':undefined,contentView:'requests',title:'Nueva solicitud',description:'Elige un servicio y cuéntanos tu idea.',body:newRequestPage({actor,url,area,values:{phone:company.phone},plans:actor.kind==='OWNER'?listPlans(db,false,company?.id):[],contracts:actor.kind==='OWNER'?contractsFor(db,company.id):[]})});
+        return render({layout:area==='SOCIAL'?'content':undefined,contentView:'requests',title:'Nueva solicitud',body:newRequestPage({actor,url,area,values:{phone:company.phone},plans:actor.kind==='OWNER'?listPlans(db,false,company?.id):[],contracts:actor.kind==='OWNER'?contractsFor(db,company.id):[]})});
       }
       if (path==='/requests'&&method==='POST') {
           try {

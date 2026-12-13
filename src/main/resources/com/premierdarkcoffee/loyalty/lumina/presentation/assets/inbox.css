@@ -46,7 +46,7 @@
 @media(max-width:650px){.inbox-work-action{justify-items:start;}}
 
 .case-inbox .inbox-response {
-  display: grid; grid-template-columns: auto minmax(0,1fr) minmax(0,1fr); align-items: stretch; gap: .2rem;
+  display: grid; grid-template-columns: auto repeat(3,minmax(0,1fr)); align-items: stretch; gap: .2rem;
   width: fit-content; max-width: 100%; padding: .25rem; margin: .5rem 0 1rem;
   border: 1px solid var(--crystal-stroke, var(--ui-rule)); border-radius: 1.15rem;
   background: var(--ui-raised); background: var(--work-sheen), var(--crystal-panel); box-shadow: var(--work-edge);
@@ -98,7 +98,7 @@
 @media (max-width: 650px) {
   .inbox-search { grid-template-columns: minmax(0,1fr) auto; }
   .inbox-fields { grid-template-columns: minmax(0,1fr); }
-  .case-inbox .inbox-response { width: 100%; }
+  .case-inbox .inbox-response { width: 100%; grid-template-columns:repeat(2,minmax(0,1fr)); }
   .signed-in .case-inbox .inbox-response a { padding-inline: .3rem; }
   .case-inbox .inbox-row-actions { width: 100%; align-items: center; justify-content: space-between; }
 }

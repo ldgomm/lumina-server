@@ -103,14 +103,14 @@ export function page({actor,company,path='/',title,description='',body,cash=fals
   const navBase=href=>href.split('?')[0].replace(/^\/agency(?=\/)/,'');
   const activePath=actor?.kind==='AGENCY'&&company&&path==='/teams'?'/admin/businesses/'+company.id+'/team':path;
   const activeBase=links.map(([href])=>navBase(href)).filter(base=>activePath===base||activePath.startsWith(base+'/')).sort((a,b)=>b.length-a.length)[0];
-  const shortcutPages=['/home','/dashboard','/services','/services/web','/services/maps','/services/brand'];
+  const shortcutPages=['/home','/dashboard','/requests','/services','/services/web','/services/maps','/services/brand'];
   const isOverview = Boolean(actor && ['/home','/dashboard'].includes(path));
   let shortcuts='';
-  if(actor&&shortcutPages.includes(path)) {
-    const routes=actor.kind==='AGENCY'?['/dashboard','/businesses','/production','/agency-calendar']:['/home','/wallet','/content','/services'];
-    const names={'/dashboard':'Inicio','/home':'Inicio','/businesses':'Clientes','/production':'Producción','/agency-calendar':'Agenda','/wallet':'Wallet','/content':'Contenido','/services':'Servicios'};
+  if(actor&&shortcutPages.includes(path)&&!(actor.kind==='AGENCY'&&company&&path==='/requests')) {
+    const routes=actor.kind==='AGENCY'?['/dashboard','/businesses','/requests','/production','/agency-calendar']:['/home','/wallet','/requests','/content','/services'];
+    const names={'/requests':'Bandeja','/dashboard':'Inicio','/home':'Inicio','/businesses':'Clientes','/production':'Producción','/agency-calendar':'Agenda','/wallet':'Wallet','/content':'Contenido','/services':'Servicios'};
     const items=routes.map(route=>links.find(([href])=>navBase(href)===route)).filter(Boolean);
-    shortcuts=mobileShortcuts(items.map(([href,,mark])=>[href,names[navBase(href)],mark]),items.find(([href])=>path===navBase(href)||path.startsWith(navBase(href)+'/'))?.[0]);
+    shortcuts=mobileShortcuts(items.map(([href,,mark])=>[href,names[navBase(href)],navBase(href)==='/requests'?'chat':mark]),items.find(([href])=>path===navBase(href)||path.startsWith(navBase(href)+'/'))?.[0]);
   }
   const menu=actor?links.map(([href,name,mark,group])=>{
     const base=navBase(href),active=base===activeBase;

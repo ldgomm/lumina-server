@@ -72,6 +72,16 @@ class LuminaRunnerTests(unittest.TestCase):
             with self.subTest(count=count), self.assertRaises(SystemExit):
                 self.invoke(output=self.output(tests=count, passed=count))
 
+    def test_count_drift_reports_totals_without_echoing_test_text_in_the_diagnostic(self):
+        actual=runner.EXPECTED_TESTS+1
+        output='mensaje privado de prueba\n'+self.output(tests=actual, passed=actual)
+        result=subprocess.CompletedProcess(['node'],0,output)
+        with patch.object(runner,'run_node',return_value=result), contextlib.redirect_stdout(io.StringIO()) as printed:
+            with self.assertRaises(SystemExit):
+                runner.main(self.root)
+        self.assertEqual(printed.getvalue().splitlines()[-1],
+                         f'LUMINA_HTTP expected={runner.EXPECTED_TESTS} tests={actual} pass={actual} fail=0 cancelled=0 skipped=0 todo=0 exit=0')
+
     def test_success_count_must_match_the_complete_run(self):
         with self.assertRaises(SystemExit):
             self.invoke(output=self.output(passed=runner.EXPECTED_TESTS-1))

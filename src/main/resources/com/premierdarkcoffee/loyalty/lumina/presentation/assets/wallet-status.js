@@ -26,6 +26,9 @@
     panel.dataset.attention=String(data.attention);
     panel.classList.toggle('trial-invitation',trialCard&&['TRIAL_AVAILABLE','TRIAL_ACTIVE','TRIAL_PAUSED'].includes(data.key));
     title.textContent=data.title;
+    const info=panel.closest('.journey-info'),summary=info?.querySelector('[data-plan-summary]');
+    if(summary)summary.textContent=data.title.includes('Wallet')?data.title:'Wallet · '+data.title;
+    if(info&&data.attention)info.open=true;
     plan.hidden=!data.plan;plan.textContent=data.plan;
     note.hidden=!data.note;note.textContent=data.note;
     action.href=data.href;action.textContent=data.action;
@@ -48,6 +51,7 @@
       if(!res.ok)throw Error();
       draw(await res.json());
     }catch{
+      const info=panel.closest('.journey-info');if(info)info.open=true;
       lastResult='';note.hidden=false;note.textContent='No pudimos actualizar el estado. Se muestra la última consulta.';
     }finally{pending=false;}
   }

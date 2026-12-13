@@ -11,7 +11,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 SUITE_PATH = Path('src/test/resources/com/premierdarkcoffee/loyalty/lumina')
 EXPECTED_SUITES = 46
-EXPECTED_TESTS = 651
+EXPECTED_TESTS = 656
 TEST_TIMEOUT_SECONDS = 900
 CLEANUP_TIMEOUT_SECONDS = 10
 
@@ -86,6 +86,8 @@ def main(root=ROOT):
     print(result.stdout, end='')
     counts = {key:int(value) for key,value in re.findall(r'^# (tests|pass|fail|cancelled|skipped|todo) (\d+)\s*$',result.stdout,re.M)}
     if result.returncode or counts.get('tests') != EXPECTED_TESTS or counts.get('pass') != EXPECTED_TESTS or any(counts.get(k) != 0 for k in ['fail','cancelled','skipped','todo']):
+        fields = ' '.join(f'{name}={counts.get(name, -1)}' for name in ('tests','pass','fail','cancelled','skipped','todo'))
+        print(f'LUMINA_HTTP expected={EXPECTED_TESTS} {fields} exit={result.returncode}', flush=True)
         raise SystemExit('Las pruebas de Lúmina no terminaron completas.')
 
 

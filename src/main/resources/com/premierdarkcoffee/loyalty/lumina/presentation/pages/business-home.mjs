@@ -1,3 +1,4 @@
+import { replyLane } from './inbox-pages.mjs';
 import { personalShortcuts } from './task-directory.mjs';
 import { taskPanel } from './task-panel.mjs';
 import { attentionRows, attentionKinds, attentionDestination } from '../../production/overview.mjs';
@@ -67,6 +68,7 @@ export function businessHome({actor,url,groups,upcoming,videoRequested,videoDeli
   return `${walletEntry?.checkPayment&&!walletEntry?.hasStatus?'<aside class="card notice" data-wallet-reminder="home" role="status" aria-label="Pago de Wallet" hidden></aside><script defer src="/assets/wallet-subscription.js"></script>':''}
     ${update?.priority===0?payment:''}
     <div class="daybook">${focus?taskPanel(focus):''}${shortcuts.length?`<nav class="daybook-tools" aria-label="Acciones frecuentes">${shortcuts.map(([href,title,mark,attr])=>`<a ${attr} href="${esc(href)}">${icon(mark)}<span>${esc(title)}</span>${icon('arrow')}</a>`).join('')}</nav>`:''}</div>
+    ${replyLane(summary,url)}
     ${update?.priority===0?'':payment}${personalShortcuts(pinned)}${pending||schedule?`<div class="home-overview">${pending}${schedule}</div>`:''}
     ${modules.length?`<section class="service-launcher" aria-label="Accesos a tus servicios"><div class="launcher-heading"><h2>Tu espacio de trabajo</h2>${actor.kind==='OWNER'?localLink('/services','Gestionar servicios →'):''}</div><div class="home-modules">${modules.map(([mark,title,hint,path])=>`<a class="home-module" data-area="${mark}" aria-label="Abrir ${esc(title)}" href="${esc(url(path))}"><span class="service-symbol" aria-hidden="true">${icon(mark)}</span><div><h3>${esc(title)}</h3><p>${esc(hint)}</p></div>${icon('arrow')}</a>`).join('')}</div></section>`:''}
     ${accessible?`<section class="home-activity" aria-label="Resumen de actividad">${[['Solicitudes abiertas',open,url('/requests',{view:'open'})],...(can(actor,'SOCIAL')?[['Videos solicitados',videoRequested],['Videos entregados',videoDelivered],['Próximas visitas',upcoming,url('/calendar',{view:'upcoming'})]]:[])].map(([label,n,href])=>`<div>${href?`<a href="${esc(href)}">`:''}<strong>${n}</strong><span>${label}</span>${href?'</a>':''}</div>`).join('')}</section>`:''}

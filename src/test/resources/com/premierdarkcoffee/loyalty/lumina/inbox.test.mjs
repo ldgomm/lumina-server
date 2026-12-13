@@ -246,6 +246,8 @@ test('searching replies respects company, service grants, the selected agency co
   assert.doesNotMatch(allowed,/class="inbox-reply"/);
   const partial=await colleague(w,w.client,{name:'Instagram',document:documentFor('inbox-writer-platform'),'INSTAGRAM.VIEW':'yes','INSTAGRAM.REQUEST':'yes'});
   for(const platform of ['INSTAGRAM','TIKTOK'])w.db.run('INSERT INTO request_platforms(company_id,request_id,platform) VALUES(?,?,?)',w.id,native.id,platform);
+  assert.ok(!records((await partial.session.get('/requests?waiting=mine')).body).includes(native.path));
+  assert.doesNotMatch((await partial.session.get('/home')).body,/class="reply-lane"/);
   const partialList=records((await partial.session.get('/requests?q=seguimiento')).body);assert.ok(partialList.includes(native.path));assert.doesNotMatch(partialList,/class="inbox-reply"/);
   assert.equal((await reply(partial.session,native.path,'Prueba de alcance')).status,403);
   w.db.run("DELETE FROM request_platforms WHERE company_id=? AND request_id=? AND platform='TIKTOK'",w.id,native.id);
@@ -276,4 +278,76 @@ test('one-tap response filters are real GET links that compose with search and c
   await reply(w.client,work.path,'Confirmado');const done=await w.client.get(mine);
   assert.equal(records(done.body),'');assert.match(done.body,/Prueba otra palabra del título o de la conversación/);
   assert.ok(records((await w.admin.get('/requests?waiting=mine&q=confirmar')).body).includes(work.path));
+});
+test('a reader can follow a conversation without inheriting responsibility for a reply',async t=>{
+  const w=await setup(t),first=await job(w.client,'Entrega del miércoles');
+  await reply(w.admin,first.path,'¿Te sirve el miércoles?');
+  const reader=await colleague(w,w.client,{name:'Lectura',document:documentFor('reader-only-410'),'SOCIAL.VIEW':'yes'});
+  const list=records((await reader.session.get('/requests')).body);
+  assert.ok(list.includes(first.path));
+  assert.match(list,/Le toca responder al equipo/);
+  assert.doesNotMatch(list,/Te toca responder|#case-reply/);
+  assert.equal(records((await reader.session.get('/requests?waiting=mine')).body),'');
+  assert.doesNotMatch((await reader.session.get('/home')).body,/class="reply-lane"/);
+  assert.ok(records((await w.client.get('/requests?waiting=mine')).body).includes(first.path));
+  assert.ok(records((await w.admin.get('/requests?waiting=theirs')).body).includes(first.path));
+  assert.equal(records((await w.client.get('/requests?waiting=theirs')).body),'');
+});
+
+test('the oldest actionable message comes first and the next link respects the service and text filters',async t=>{
+  const w=await setup(t),first=await job(w.client,'Novedades A'),second=await job(w.client,'Novedades B');
+  const unrelated=await job(w.client,'Tienda nueva','WEB','WEBSITE');
+  for(const [i,r] of [first,unrelated,second].entries()) {
+    await reply(w.admin,r.path,'¿Confirmas la fecha?');
+    w.db.run('UPDATE inbox_messages SET waiting_since=? WHERE item_id=?',new Date(Date.now()-(3-i)*3600000).toISOString(),r.id);
+  }
+  const lane=body=>body.match(/<section class="reply-lane"[\s\S]*?<\/section>/)?.[0]||'';
+  const home=lane((await w.client.get('/home')).body);
+  assert.ok(home.includes(first.path)&&home.includes('3 por responder'));
+  const list=records((await w.client.get('/requests?waiting=mine')).body);
+  assert.ok(list.indexOf(first.path)<list.indexOf(second.path));
+  const origin='?from=inbox&area=SOCIAL&waiting=mine&q=Novedades';
+  const post=await w.client.post(first.path+'/reply'+origin,{key:randomUUID(),body:'Confirmado',needs_reply:'yes'});
+  assert.equal(post.status,303);
+  const after=(await w.client.get(post.location)).body;
+  assert.match(after,/id="conversation"><p class="reply-sent" role="status">[\s\S]*?Respuesta enviada/);
+  assert.ok(!backLink(after).includes('#solicitud-'));
+  const next=lane(after);
+  assert.ok(next.includes(second.path)&&next.includes('1 por responder'));
+  assert.match(next,/area=SOCIAL&amp;waiting=mine&amp;q=Novedades#case-reply/);
+  assert.ok(!next.includes(unrelated.path));
+  assert.ok(records((await w.client.get('/requests?waiting=theirs')).body).includes(first.path));
+  assert.ok(lane((await w.admin.get('/dashboard')).body).includes(first.path));
+  assert.ok(!records((await w.admin.get('/requests?company='+w.id+'&waiting=mine')).body).includes(first.path));
+  const done=await w.client.post(second.path+'/reply'+origin,{key:randomUUID(),body:'Confirmado'});
+  assert.match((await w.client.get(done.location)).body,/Sin más respuestas pendientes en esta vista/);
+});
+
+test('a new message in another tab keeps the draft and requires review, while a network retry is idempotent',async t=>{
+  const w=await setup(t),item=await job(w.client);
+  const page=(await w.client.get(item.path)).body;
+  const draft={key:field(page,'key'),reply_version:field(page,'reply_version'),body:'Antes de las 10 <por favor>',needs_reply:'yes'};
+  assert.ok(draft.key&&draft.reply_version);
+  assert.equal((await reply(w.admin,item.path,'Podemos ir a las nueve.')).status,303);
+  const stale=await w.client.post(item.path+'/reply',draft);
+  assert.equal(stale.status,409);
+  assert.match(stale.body,/La conversación cambió/);
+  assert.match(stale.body,/Podemos ir a las nueve/);
+  assert.match(stale.body,/Antes de las 10 &lt;por favor&gt;/);
+  assert.equal(field(stale.body,'key'),draft.key);
+  assert.equal(w.db.get('SELECT count(*) n FROM inbox_messages').n,1);
+  draft.reply_version=field(stale.body,'reply_version');
+  for(let i=0;i<2;i++)assert.equal((await w.client.post(item.path+'/reply',draft)).status,303);
+  assert.equal(w.db.get('SELECT count(*) n FROM inbox_messages').n,2);
+});
+
+test('non-urgent notices leave the request task visible and the owner can navigate without scripts',async t=>{
+  const w=await setup(t),choices=(await w.client.get('/requests/new')).body;
+  assert.match(choices,/class="service-choice" href="\/requests\/new\?area=AI"><span class="service-symbol">/);
+  assert.equal(choices.split('Elige un servicio y cuéntanos tu idea.').length,2);
+  assert.ok(choices.indexOf('service-choice-grid')<choices.indexOf('data-wallet-status='));
+  const form=(await w.client.get('/requests/new?area=SOCIAL')).body;
+  assert.ok(form.includes('data-request-preview')&&form.includes('name="quantity"'));
+  assert.ok(form.includes('name="preferred"')&&form.includes('Enviar solicitud'));
+  assert.match((await w.client.get('/home')).body,/class="mobile-shortcuts"[^>]*>[\s\S]*?href="\/requests"[\s\S]*?>Bandeja<\/span>/);
 });

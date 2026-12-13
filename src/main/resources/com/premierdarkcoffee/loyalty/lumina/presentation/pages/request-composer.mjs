@@ -9,7 +9,10 @@ import { badge, button, card, displayAmount, esc, form, hidden, input, localLink
 import { icon } from './icons.mjs';
 const details={SOCIAL:['social','Videos, fotografías y diseños para comunicar tu negocio.'],WALLET:['wallet','Diseño de tarjetas, promociones y programa de fidelización.'],MAPS:['maps','Información, fotografías, reseñas y presencia en Google Maps.'],WEB:['web','Páginas, tiendas, catálogos y mantenimiento.'],BRAND:['plans','Logo e identidad visual para tu negocio.']};
 export function serviceChoices(actor,url) {
-  return `<div class="service-choice-grid">${actor.kind==='OWNER'?localLink('/requests/new?area=AI','Lúmina IA · Atención por WhatsApp','service-choice'):''}${Object.entries(areas).filter(([scope])=>can(actor,scope,'REQUEST')).map(([scope,name])=>`<a class="service-choice" href="${esc(url('/requests/new',{area:scope}))}"><span class="service-symbol">${icon(details[scope][0])}</span><h3>${esc(name)}</h3><p>${details[scope][1]}</p><span class="choice-action">Elegir servicio ${icon('arrow')}</span></a>`).join('')}</div>`;
+  const options=Object.entries(areas).filter(([scope])=>can(actor,scope,'REQUEST'))
+    .map(([scope,name])=>[scope,name,...details[scope]]);
+  if(actor.kind==='OWNER')options.unshift(['AI','Lúmina IA','chat','Atención por WhatsApp con la información de tu negocio.']);
+  return `<div class="service-choice-grid">${options.map(([scope,name,mark,description])=>`<a class="service-choice" href="${esc(url('/requests/new',{area:scope}))}"><span class="service-symbol">${icon(mark)}</span><h3>${esc(name)}</h3><p>${esc(description)}</p><span class="choice-action">Elegir servicio ${icon('arrow')}</span></a>`).join('')}</div>`;
 }
 export function priceGuide(actor,url,area,plans=[],contracts=[]) {
   if(actor.kind!=='OWNER')return '';
@@ -29,7 +32,7 @@ export function composer(actor,url,{area='SOCIAL',onlySocial=false,values={}}={}
   const serviceControl=choices.length===1?hidden('service',choices[0][0]):`<fieldset class="choice-field"><legend>¿Qué necesitas?</legend><div class="format-choices">${choices.map(([value,name],i)=>`<label class="format-choice"><input type="radio" name="service" value="${value}"${(values.service?values.service===value:i===0)?' checked':''} required><span><strong>${esc(name)}</strong><small>${hints[value]||'Describe los detalles de este trabajo.'}</small></span></label>`).join('')}</div></fieldset>`;
   const extraOpen=!!values.type&&values.type!=='CONTENT'||!!values.quantity&&values.quantity!=='1'||!!values.preferred;
   const examples={SOCIAL:'Por ejemplo: presentar nuestro nuevo menú',WEB:'Por ejemplo: un catálogo con nuestros productos',MAPS:'Por ejemplo: actualizar horarios y fotografías',BRAND:'Por ejemplo: renovar el logo de mi negocio',WALLET:'Por ejemplo: premiar a quienes regresan'};
-  return form(url('/requests'),actor,`<div data-request-composer>
+  return form(url('/requests'),actor,`<div data-request-composer data-format-label="${esc(choices[0][1])}">
     ${hidden('request_key',values.request_key||uuid())}${hidden('channel',area)}${hidden('composer',onlySocial?'content':'service')}${onlySocial?hidden('type','CONTENT'):''}
     ${serviceControl}
     ${input('title','¿Qué quieres lograr?','text',`required minlength="2" maxlength="150" placeholder="${examples[area]}"`,values.title||'')}
@@ -39,7 +42,7 @@ export function composer(actor,url,{area='SOCIAL',onlySocial=false,values={}}={}
     ${!onlySocial?select('type','Tipo de solicitud',[['CONTENT','Solicitar el servicio'],...(actor.kind==='OWNER'?[['QUOTE','Pedir una cotización']]:[]),...(area==='SOCIAL'?[['VISIT','Coordinar una grabación']]:[])],values.type):''}
     <div class="composer-details" data-quantity>${input('quantity','Cantidad','number','min="1" max="100" required',values.quantity||'1')}<p>Solicita una pieza o varias. ${area==='SOCIAL'?'La misma pieza puede usarse en todas tus redes.':'Coordinaremos el alcance antes de comenzar.'}</p></div>
     ${!onlySocial&&area==='SOCIAL'?`<div data-visit>${input('preferred','Fecha y hora que te conviene (opcional)','datetime-local','',values.preferred||'')}<p class="muted">Te confirmaremos la disponibilidad. Esta fecha es una sugerencia.</p></div>`:''}
-    </div></details><div class="request-submit"><p>Te contactaremos para coordinar. Cualquier costo se confirma contigo.</p>${button('Enviar solicitud')}</div></div>`,'request-composer');
+    </div></details><div class="request-submit"><div><strong data-request-preview aria-live="polite" aria-atomic="true" hidden></strong><p>Te contactaremos para coordinar. Cualquier costo se confirma contigo.</p></div>${button('Enviar solicitud')}</div></div>`,'request-composer');
 }
 export function newRequestPage({actor,url,area,plans,contracts,values={},error=''}) {
   if(!area)return `<div class="request-intro"><p class="eyebrow">PASO 1 DE 2</p><h2>¿En qué te ayudamos?</h2><p>Elige un servicio y cuéntanos tu idea.</p></div>${serviceChoices(actor,url)}`;
