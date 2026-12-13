@@ -1,0 +1,152 @@
+/* Shared by the public price list, the owner checkout and the signed agreements. */
+body .rate-ui {
+  --r-edge:color-mix(in srgb,var(--ui-ink) 16%,transparent);
+  --r-wash:color-mix(in srgb,var(--ui-surface) 80%,transparent);
+  --r-sky:color-mix(in srgb,#3384ff 16%,var(--ui-surface));
+  --r-shadow:0 13px 35px -18px rgb(9 35 74/.26),inset 0 1px 0 #fff3;
+  --r-space:clamp(18px,2.1cqi,30px);
+  isolation:isolate;container-type:inline-size;
+  margin:26px auto 50px;padding:0;max-width:1140px;min-width:0;width:100%;
+  color:var(--ui-ink);font:400 16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  letter-spacing:normal;scroll-margin-block-start:110px;text-align:left;
+}
+body .rate-ui.rate-public {width:min(91%,1140px);margin:clamp(58px,7vw,102px) auto}
+body .rate-ui :is(h2,h3,p,ul,li,dl,dd,dt,form,output,label,input){margin:0;min-width:0;padding:0;font:inherit;letter-spacing:inherit;color:inherit}
+body .rate-ui :is(h2,h3){font-weight:645;line-height:1.15;letter-spacing:-.035em;text-wrap:balance}
+body .rate-ui h2{font-size:clamp(1.5rem,3.1cqi,2.25rem)}
+body .rate-ui h3{font-size:clamp(1.22rem,2.25cqi,1.52rem)}
+body .rate-ui svg{display:block;flex:none;color:inherit;width:1.3em;height:1.3em}
+body .rate-ui :is(.rate-top,.rate-tools,.rate-heading,.rate-fig,.rate-switch,.rate-help,.rate-quantity,.rate-step){display:flex;align-items:center;gap:12px}
+body .rate-ui .rate-top {justify-content:space-between;flex-wrap:wrap;gap:18px;margin:0 0 20px}
+body .rate-ui .rate-tools{justify-content:center;margin:24px 0 18px;flex-wrap:wrap;gap:10px 16px}
+body .rate-ui .rate-tools>span{color:var(--ui-link);font-size:.875rem;font-weight:580}
+body .rate-ui .rate-switch {
+  border-radius:99px;gap:0;padding:4px;max-width:100%;width:max-content;
+  background:color-mix(in srgb,var(--ui-ink) 8%,var(--r-wash));border:1px solid var(--r-edge);
+  box-shadow:inset 0 2px 4px #041f4210,0 1px 0 #fff2;
+}
+body .rate-ui .rate-switch label{position:relative;min-height:0;cursor:pointer;display:block;flex:1 1 auto;min-width:0;text-align:center}
+body .rate-ui .rate-switch input{position:absolute;z-index:1;opacity:0;width:100%;height:100%;inset:0;cursor:pointer;appearance:auto}
+body .rate-ui .rate-switch span {
+  display:flex;align-items:center;justify-content:center;min-height:40px;padding:8px 20px;
+  color:var(--ui-secondary);border-radius:99px;font-size:.935rem;line-height:1.25;font-weight:540;
+  box-shadow:none;transition:background .18s,color .18s,box-shadow .18s
+}
+body .rate-ui .rate-switch input:checked+span{color:var(--ui-ink);background:color-mix(in srgb,var(--ui-raised) 52%,var(--ui-surface));box-shadow:0 1px 4px #03173425,inset 0 1px 1px #fff4}
+body .rate-ui .rate-switch input:focus-visible+span,body .rate-ui :is(button,a,input,summary,textarea):focus-visible{outline:3px solid var(--ui-focus);outline-offset:3px}
+body:has(#prices) .page-title{padding-block:18px}
+body:has(#prices) .page-title h1{font-size:clamp(1.7rem,3vw,2.3rem)}
+body .rate-ui .rate-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,1.85cqi,24px);align-items:stretch}
+body .rate-ui :is(.rate-singles,.rate-grid[data-cycle="12"]){display:none}
+body .rate-ui:has([name="rate-kind"][value="once"]:checked) .rate-singles{display:block}
+body .rate-ui:has([name="rate-kind"][value="once"]:checked) .rate-periods,
+body .rate-ui:has([name="rate-term"][value="12"]:checked) .rate-grid[data-cycle="1"]{display:none}
+body .rate-ui:has([name="rate-term"][value="12"]:checked) .rate-grid[data-cycle="12"]{display:grid}
+body .rate-ui .rate-card{
+  display:flex;flex-direction:column;min-width:0;overflow:hidden;position:relative;
+  border:1px solid var(--r-edge);border-radius:26px;box-shadow:var(--r-shadow);
+  background:linear-gradient(150deg,#fff1,transparent 46%),var(--r-wash);
+  -webkit-backdrop-filter:blur(24px) saturate(1.35);backdrop-filter:blur(24px) saturate(1.35);
+}
+body .rate-ui .rate-inside{flex:1;display:flex;flex-direction:column;gap:10px;padding:var(--r-space);min-width:0}
+body .rate-ui .rate-card p{line-height:1.45;color:var(--ui-secondary);font-size:.955rem;text-wrap:pretty}
+body .rate-ui .rate-heading{gap:10px}
+body .rate-ui .rate-heading svg{color:var(--ui-link);width:25px;height:25px}
+body .rate-ui .rate-fig{align-items:baseline;gap:8px;margin-top:10px;color:var(--ui-secondary);flex-wrap:wrap;font-variant-numeric:tabular-nums}
+body .rate-ui .rate-fig strong{font-size:clamp(2.45rem,4.4cqi,3.35rem);letter-spacing:-.06em;font-weight:545;line-height:1.1;color:var(--ui-ink)}
+body .rate-ui .rate-fig span{font-size:.97rem}
+body .rate-ui .rate-card .rate-save{font-size:.9rem;font-weight:520;margin:-3px 0 10px}
+body .rate-ui .rate-grid[data-cycle="12"] .rate-save{color:var(--ui-good)}
+body .rate-ui .rate-cta,body .rate-ui .rate-card form button.rate-cta{
+  display:flex;align-items:center;justify-content:center;min-height:46px;min-width:0;width:100%;height:auto;
+  border-radius:99px;padding:11px 14px;margin:0;line-height:1.35;
+  font-size:1rem;font-weight:620;letter-spacing:-.012em;text-decoration:none;text-align:center;
+  color:var(--ui-action-text);background:var(--ui-action);box-shadow:0 2px 5px #04193c12,inset 0 1px 0 #fff4;border:1px solid transparent;
+  white-space:normal;cursor:pointer;transition:transform .15s,filter .15s
+}
+body .rate-ui .rate-card ul{list-style:none;display:grid;gap:11px;margin:10px 0 14px}
+body .rate-ui .rate-card li{display:flex;gap:9px;align-items:flex-start;font-size:.925rem;line-height:1.38}
+body .rate-ui .rate-card li svg{width:18px;height:18px;color:var(--ui-link);margin-top:1px}
+body .rate-ui .rate-note{display:grid;gap:4px;padding-top:15px;margin-top:auto;border-top:1px solid var(--r-edge);font-size:.845rem;color:var(--ui-secondary)}
+body .rate-ui .rate-note b{color:var(--ui-ink);font-size:.936rem;font-weight:590}
+body .rate-ui .rate-highlight{background:#1761cc;border-color:#286dd3;box-shadow:0 14px 32px -17px #035ce480,inset 0 1px 2px #ffffff40}
+body .rate-ui .rate-ribbon{padding:10px 8px;color:white;font-size:.825rem;line-height:1.28;text-align:center;font-weight:570;text-wrap:balance}
+body .rate-ui .rate-highlight .rate-inside{
+  background:radial-gradient(ellipse at 95% 100%,#308bfa2b,transparent 70%),linear-gradient(150deg,var(--ui-surface),var(--r-sky));
+  border-radius:23px;box-shadow:inset 0 1px 1px #fff4;
+}
+body .rate-ui .rate-highlight .rate-cta,body .rate-ui .rate-card form.rate-confirm .rate-cta{
+  color:white;background:linear-gradient(#0873ed,#005dd2);border-color:#005ed9;box-shadow:inset 0 1px 1px #fff5,0 5px 14px -5px #00419c80
+}
+body .rate-ui .rate-help{max-width:750px;align-items:flex-start;font-size:.9rem;line-height:1.5;color:var(--ui-secondary);margin:23px auto 0;text-wrap:pretty}
+body .rate-ui .rate-help svg{margin-top:1px}
+body .rate-ui .rate-singles{margin-top:30px}
+body .rate-ui .rate-singles .rate-grid,body .rate-review .rate-grid{grid-template-columns:repeat(2,minmax(0,1fr));max-width:880px;margin:0 auto}
+body .rate-ui .rate-order,body .rate-ui .rate-confirm{display:grid;gap:16px;margin-top:auto;align-items:start}
+body .rate-ui .rate-quantity{min-height:70px;margin-top:8px;flex-wrap:wrap;justify-content:space-between;gap:7px;padding:10px 0;border-top:1px solid var(--r-edge);font-size:.93rem}
+body .rate-ui .rate-include{justify-content:flex-start}
+body .rate-ui .rate-step{gap:0;border:1px solid var(--r-edge);background:var(--r-wash);border-radius:99px}
+body .rate-ui .rate-step button{font:500 1.3rem/1 system-ui;background:none;border:0;box-shadow:none;padding:0;border-radius:50%;width:42px;height:42px;min-width:0;color:var(--ui-link)}
+body .rate-ui .rate-step button[hidden]{display:none}
+body .rate-ui .rate-step button:disabled{opacity:.42}
+body .rate-ui .rate-step input{width:54px;min-height:38px;height:38px;appearance:textfield;background:none;text-align:center;border:0;box-shadow:none;font-size:1rem}
+body .rate-step input::-webkit-inner-spin-button{appearance:none}
+body .rate-ui output{font-size:1.17rem;font-weight:630;font-variant-numeric:tabular-nums}
+body .rate-review{max-width:880px}
+body .rate-review .rate-grid{margin-top:18px}
+body .rate-review .rate-inside{gap:20px}
+body .rate-review dl{display:grid;grid-template-columns:auto 1fr;gap:12px;padding:18px 0;border-block:1px solid var(--r-edge);font-size:.95rem}
+body .rate-review dt{color:var(--ui-secondary)}
+body .rate-review dd{text-align:right;font-weight:590}
+body .rate-review .rate-confirm label{font-size:.95rem;line-height:1.4;display:grid;gap:7px}
+body .rate-review .rate-confirm textarea{border-radius:15px;padding:10px;font-size:1rem;width:100%;resize:vertical}
+body .rate-ui .rate-confirm .check{display:flex;align-items:flex-start;gap:9px;font-size:.92rem}
+body .rate-ui .rate-confirm [type="checkbox"]{width:19px;height:19px;min-height:0;flex:none;margin-top:1px}
+body .rate-history .rate-record{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:16px;padding:18px 0;border-bottom:1px solid var(--r-edge);scroll-margin-top:120px}
+body .rate-history .rate-record h3{font-size:1.1rem}
+body .rate-history .rate-record p{font-size:.95rem;margin-top:5px}
+body .rate-history details{max-width:24rem;padding:12px;border-radius:16px;background:var(--r-wash)}
+body .rate-history .rate-confirm{margin-top:12px}
+@container (min-width:860px){
+  body .rate-ui .rate-periods .rate-heading+p{min-height:2.9em}
+  body .rate-ui .rate-periods .rate-grid{align-items:end;grid-template-rows:auto 1fr;row-gap:0}
+  body .rate-ui .rate-periods .rate-card{align-self:stretch;grid-row:2}
+  body .rate-ui .rate-periods .rate-highlight{grid-row:1/3;grid-column:2;display:grid;grid-template-rows:subgrid}
+}
+@container (max-width:859px){
+  body .rate-ui .rate-periods .rate-grid{grid-template-columns:1fr;max-width:580px;margin:auto}
+  body .rate-ui .rate-periods .rate-inside{display:grid;grid-template-columns:1fr auto;gap:9px;align-items:center}
+  body .rate-ui .rate-periods .rate-heading{grid-column:1;grid-row:1}
+  body .rate-ui .rate-periods .rate-fig{grid-column:2;grid-row:1/3;display:grid;text-align:right;gap:1px;margin-top:0}
+  body .rate-ui .rate-periods .rate-fig strong{font-size:2.25rem}
+  body .rate-ui .rate-periods .rate-fig span{max-width:7.4em;font-size:.92rem;justify-self:end}
+  body .rate-ui .rate-periods .rate-inside>:is(.rate-save,.rate-cta,ul,.rate-note){grid-column:1/-1}
+  body .rate-ui .rate-periods .rate-save{margin:0}
+  body .rate-ui .rate-periods ul{margin:5px 0;gap:7px}
+  body .rate-ui .rate-top{justify-content:center;text-align:center;flex-direction:column;gap:14px}
+  body .rate-ui .rate-tools{margin:15px 0}
+}
+@container (max-width:675px){
+  body .rate-ui .rate-singles .rate-grid,body .rate-review .rate-grid{grid-template-columns:1fr}
+  body .rate-ui .rate-switch{width:100%;max-width:340px}
+  body .rate-ui .rate-switch span{padding-inline:6px;font-size:.91rem}
+  body .rate-ui .rate-tools{flex-direction:column}
+  body .rate-ui .rate-tools .rate-switch{max-width:250px}
+  body .rate-ui .rate-heading{gap:6px}
+  body .rate-ui .rate-heading svg{width:21px;height:21px}
+  body .rate-ui .rate-note{padding-top:10px}
+  body .rate-ui .rate-order{gap:10px}
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+  body .rate-ui .rate-cta:hover{filter:brightness(1.08);transform:translateY(-1px)}
+}
+@media (prefers-reduced-motion:reduce){
+  body .rate-ui *{transition:none!important}
+}
+html[data-material="solid"] body .rate-ui .rate-card{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--ui-surface)}
+html[data-material="solid"] body .rate-ui .rate-ribbon{background:#1761cc}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active){
+  body .rate-ui .rate-card{background:var(--ui-surface);-webkit-backdrop-filter:none;backdrop-filter:none}
+  body .rate-ui .rate-ribbon{background:#1761cc}
+  body .rate-ui .rate-switch input:checked+span{outline:2px solid currentColor}
+}

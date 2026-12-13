@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
 export const uuid = randomUUID;
-export const portalVersion = '4.10.0';
+export const portalVersion = '4.11.0';
 export const searchText = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 export const now = () => new Date().toISOString();
 export const zone = 'America/Guayaquil';
-export const areas = Object.freeze({ SOCIAL: 'Contenido para redes', WALLET: 'Fidelización digital · Wallet', MAPS: 'Google Maps', WEB: 'Web', BRAND: 'Diseño de marca' });
+export const areas = Object.freeze({ SOCIAL: 'Contenido para redes', WALLET: 'Wallet', MAPS: 'Google Maps', WEB: 'Web', BRAND: 'Diseño de marca' });
 export const walletScopes = Object.freeze({ WALLET_DESIGN: 'Diseño de tarjetas', WALLET_PROGRAMS: 'Promociones y premios', WALLET_CUSTOMERS: 'Clientes y recuperación', WALLET_REPORTS: 'Informes y estado de tarjetas' });
 export const channels = Object.freeze({ ...areas,
   INSTAGRAM: 'Instagram', TIKTOK: 'TikTok', FACEBOOK: 'Facebook', YOUTUBE: 'YouTube',

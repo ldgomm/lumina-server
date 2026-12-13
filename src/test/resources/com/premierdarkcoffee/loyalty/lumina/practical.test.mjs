@@ -130,12 +130,12 @@ test('navegación selecciona solo la página más específica y no ofrece activa
  const p=await offer(w),r=await request(w,{type:'PLAN',plan:p});await w.admin.post(work(w,r.location+'/state'),{status:'APPROVED'});const detail=await w.admin.get(work(w,r.location));assert.equal(detail.status,200);assert.doesNotMatch(detail.body,/action="[^\"]*\/plans\/activate|Activar este plan/);assert.match(detail.body,/mediante una propuesta aceptada por el dueño/);
 });
 
-test('el catálogo usa la fecha de realización para el precio de diciembre y conserva la tarifa de enero',async t=>{
+test('el catálogo cobra $10 por cada video tanto en diciembre como en enero',async t=>{
  t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-05T15:00:00Z')});
  const w=await setup(t),id=await offer(w);
  const catalog=(await w.client.get('/plans')).body;
- assert.match(catalog,new RegExp('id="offer-'+id+'"[^>]*data-price="1000" data-price-next="2550"'));
- for(const [when,day,minor] of [['TODAY','2026-12-20',1000],['NEXT_MONTH','2027-01-10',2550]]){
+ assert.match(catalog,new RegExp('id="offer-'+id+'"[^>]*data-price="1000" data-price-next="1000"'));
+ for(const [when,day,minor] of [['TODAY','2026-12-20',1000],['NEXT_MONTH','2027-01-10',1000]]){
    const sent=await w.client.post('/plans/request',{key:uuid(),['qty_'+id]:'2',start_when:when,phone:'0991234567'});
    assert.equal(sent.status,303);
    const order=sent.location.split('/').pop();

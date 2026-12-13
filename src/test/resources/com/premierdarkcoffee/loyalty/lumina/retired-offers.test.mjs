@@ -88,7 +88,7 @@ test('portada muestra el mes gratis junto a los videos en diciembre y después d
     const page=await w.session().get('/');
     assert.equal(page.status,200);assert.match(page.body,/<a class="hero-secondary" href="#loyalty">Wallet · Primer mes gratis/);
     assert.match(page.body,/href="\/register\?service=WALLET">Probar Wallet gratis/);assert.doesNotMatch(page.body,noSeason);
-    assert.equal(page.body.includes('$10 por video'),day==='2026-12-01');
+    assert.ok(page.body.includes('$10 por video'));assert.doesNotMatch(page.body,/videos de diciembre/i);
   }
 });
 test('la portada conduce al registro y preselecciona Wallet sin activar la prueba',async t=>{

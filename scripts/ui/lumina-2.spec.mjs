@@ -51,6 +51,10 @@ try {
     return {context,page};
   };
   const go=async(page,path)=>{assert.equal((await page.goto(world.origin+path)).status(),200,path);};
+  const showNotices=async page=>{
+    const summary=page.locator('.journey-info:not([open]) > summary');
+    if(await summary.count())await summary.click();
+  };
   const fits=async page=>{
     const dimensions=await page.evaluate(()=>[document.documentElement.scrollWidth,innerWidth]);
     if(dimensions[0]>dimensions[1]+1){
@@ -94,7 +98,8 @@ try {
       if(path==='/wallet'){await page.locator('.wallet-desk').waitFor();await page.locator('.overview-metrics').waitFor();}
       await fits(page);if(['negocio','contenido','wallet'].includes(name))await snap(page,name,width);
       if(path==='/home' || path==='/content') {
-        const notice=page.getByRole('complementary',{name:'Promoción de videos de diciembre'});
+        await showNotices(page);
+        const notice=page.getByRole('complementary',{name:'Precio de videos'});
         const details=notice.locator('#courtesy-description'),toggle=notice.getByRole('button');
         const action=notice.getByRole('link',{name:'Solicitar videos'});
         const expanded=await notice.boundingBox();
@@ -109,6 +114,7 @@ try {
         assert.ok(button.height>=44 && link.height>=44);
         await fits(page);
         await page.reload();
+        await showNotices(page);
         assert.equal(await details.isVisible(),false);
         await toggle.focus();
         await page.keyboard.press('Enter');
@@ -160,13 +166,18 @@ try {
   await off.page.setViewportSize({width:320,height:750});
   for(const path of ['/','/home','/content','/services/brand']){await go(off.page,path);await fits(off.page);}
   await go(off.page,'/home');
-  const gift=off.page.getByRole('complementary',{name:'Promoción de videos de diciembre'});
+  await showNotices(off.page);
+  const gift=off.page.getByRole('complementary',{name:'Precio de videos'});
   await gift.getByRole('button',{name:/Minimizar/}).click();
+  await showNotices(off.page);
   await gift.getByRole('button',{name:/Videos a \$10/}).waitFor();
   await go(off.page,'/content');
+  await showNotices(off.page);
   assert.equal(await gift.getByRole('heading').count(),0);
   await gift.getByRole('link',{name:'Solicitar videos'}).click();
-  assert.equal(new URL(off.page.url()).pathname,'/december-videos');
+  assert.equal(new URL(off.page.url()).pathname,'/plans');
+  assert.equal(new URL(off.page.url()).searchParams.get('kind'),'once');
+  assert.ok(await off.page.locator('#prices [data-plan="SOCIAL"]').isVisible());
   assert.deepEqual(errors,[]);
   console.log('RESULTADO=LUMINA_2_BROWSER_PASS');
 } finally {

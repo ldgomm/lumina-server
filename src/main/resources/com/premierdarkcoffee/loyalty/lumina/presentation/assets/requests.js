@@ -39,6 +39,8 @@ for(const panel of document.querySelectorAll('[data-request-composer]')) {
       }else info.push('Fecha por coordinar');
     }else{
       if(type.value==='QUOTE')info.unshift('Cotización');
+      const rate=workspace?.querySelector('.request-price-guide')&&({VIDEO:10,IDENTITY:50})[service?.value];
+      if(rate&&count.validity.valid)info.push('$'+rate*count.valueAsNumber+' en total');
       info.push(count.validity.valid?'Cantidad '+count.valueAsNumber:'Elige entre 1 y 100');
     }
     const text=info.join(' · ');

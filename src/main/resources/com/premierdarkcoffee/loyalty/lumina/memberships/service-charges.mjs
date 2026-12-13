@@ -1,0 +1,65 @@
+import { localDay, now, uuid, isId, requireThat } from '../shared/domain.mjs';
+import { requireOperating } from '../businesses/control.mjs';
+import { rates, calendarPrice } from './rates.mjs';
+
+function queue(db,row,from,through,due,amount) {
+  const description=rates[row.area].name+' · '+(row.months?from+' – '+through:
+    row.units+(row.area==='SOCIAL'?' video'+(row.units===1?'':'s'):' diseño'))+' · '+row.id.slice(0,8);
+  db.run(`INSERT INTO service_charges(id,company_id,agreement_id,service_from,through_day,due_on,amount_minor,description)
+     VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(agreement_id,service_from) DO NOTHING`,
+    uuid(),row.company_id,row.id,from,through,due,amount,description);
+}
+// The cursor and its outbox entry commit together. Only explicit, accepted service orders participate.
+export function closeServicePeriods(db,today=localDay()) {
+  db.transaction(()=>{
+    const due=db.all(`SELECT a.* FROM service_agreements a JOIN requests r ON r.id=a.id
+      LEFT JOIN business_controls b ON b.company_id=a.company_id
+      WHERE coalesce(b.state,'ACTIVE')='ACTIVE' AND b.pending_id IS NULL AND b.archived_at IS NULL
+        AND r.status<>'CANCELLED' AND (
+          (a.months>0 AND a.next_start<? AND (a.stops_before IS NULL OR a.next_start<a.stops_before))
+          OR (a.months=0 AND r.status='DELIVERED' AND NOT EXISTS(SELECT 1 FROM service_charges WHERE agreement_id=a.id)))`,
+        today.slice(0,7)+'-01');
+    for(const row of due){
+      if(!row.months){
+        queue(db,row,row.starts_on,today,today,row.units*row.rate_minor);
+        continue;
+      }
+      let start=row.next_start;
+      while(!row.stops_before||start<row.stops_before){
+        const p=calendarPrice(start,row.months,row.rate_minor,row.stops_before);
+        if(p.cut>today)break;
+        queue(db,row,start,p.through,p.cut,p.amount);
+        start=p.end;
+      }
+      if(start!==row.next_start)db.run('UPDATE service_agreements SET next_start=? WHERE id=?',start,row.id);
+    }
+  });
+}
+export async function syncServiceRates(db,wallets,today=localDay()) {
+  closeServicePeriods(db,today);
+  const rows=db.all(`SELECT s.* FROM service_charges s LEFT JOIN business_controls b ON b.company_id=s.company_id
+    WHERE s.invoice_id IS NULL AND (s.retry_after IS NULL OR s.retry_after<=?) AND s.due_on<=?
+    AND coalesce(b.state,'ACTIVE')='ACTIVE' AND b.pending_id IS NULL AND b.archived_at IS NULL
+    ORDER BY s.due_on,s.id LIMIT 20`,now(),today);
+  for(const row of rows){
+    try{
+      requireOperating(db,row.company_id);
+      const company=await wallets.ensureBillingAccount(row.company_id);
+      const tenant=company.loyalty_tenant;
+      requireOperating(db,row.company_id);
+      requireThat(isId(tenant)&&company.id===row.company_id,'No se pudo verificar la cuenta de cobro.');
+      // Bind the destination before sending. A lost response must retry the same key on the same account.
+      const claim=db.run(`UPDATE service_charges SET tenant_id=? WHERE id=? AND invoice_id IS NULL
+        AND (tenant_id IS NULL OR tenant_id=?) AND EXISTS(SELECT 1 FROM companies WHERE id=? AND loyalty_tenant=?)`,
+        tenant,row.id,tenant,row.company_id,tenant);
+      requireThat(claim.changes===1,'Revisa la cuenta de cobro.');
+      const invoice=await wallets.controlRemote(tenant,'charges',{method:'POST',key:row.id,
+        body:{amountMinor:row.amount_minor,description:row.description,dueOn:row.due_on}});
+      requireThat(isId(invoice?.id),'El cargo quedó pendiente de verificación.');
+      db.run('UPDATE service_charges SET invoice_id=?,retry_after=NULL WHERE id=? AND tenant_id=? AND invoice_id IS NULL',invoice.id,row.id,tenant);
+    }catch{
+      const backoff=Math.min(3600,30*2**Math.min(7,row.attempts));
+      db.run('UPDATE service_charges SET attempts=attempts+1,retry_after=? WHERE id=? AND invoice_id IS NULL',new Date(Date.now()+backoff*1000).toISOString(),row.id);
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { rates } from './rates.mjs';
 import { contentKind } from '../content/service-options.mjs';
 import { localDay, requireThat } from '../shared/domain.mjs';
 import { serviceName } from './catalog.mjs';
@@ -53,6 +54,12 @@ export function coverageFor(db,company,today=localDay()) {
     if(r.ends_before && r.ends_before<=today)continue;
     const line={...r,items:JSON.parse(r.items_json)};
     current.push({...line,...windowFor(db,r,line,today)});
+  }
+  for(const item of db.all(`SELECT area,starts_on,stops_before,months FROM service_agreements
+      WHERE company_id=? AND months>0 AND (stops_before IS NULL OR stops_before>?)`,company,today)){
+    const service=rates[item.area];
+    current.push({start:item.starts_on,end:item.stops_before||openEnd,months:item.months,term:'MONTHLY',wallet:'NONE',
+      name:service.name,items:[{service:service.service,quantity:1}]});
   }
   return current;
 }

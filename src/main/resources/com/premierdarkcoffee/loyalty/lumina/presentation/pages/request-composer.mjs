@@ -18,10 +18,12 @@ export function priceGuide(actor,url,area,plans=[],contracts=[]) {
   if(actor.kind!=='OWNER')return '';
   const entries=requestCommercial(plans,visibleContracts(contracts),area);
   return `<aside class="request-price-guide"><p class="eyebrow">PRECIOS Y CUPOS</p><h2>Antes de solicitar</h2>${entries.map(entry=>{
+    const standard={WEBSITE:'Web · $20 al mes o $200 al año',MAPS_PROFILE:'Google Maps · $5 al mes o $50 al año',
+      VIDEO:'$10 por video, todo el año',IDENTITY:'$50 por diseño de marca · Logos y tipografías'}[entry.service];
     const priced=entry.offers.filter(o=>o.price!==null);
     const offers=priced.slice(0,4).map(o=>`<li><span>${esc(o.name)} · ${o.quantity} ${esc(serviceName(entry.service))}</span><strong>${esc(displayAmount(o.price))}<small>${o.months===12?' / año':o.term==='MONTHLY'?' / mes':' · pago único'}</small></strong></li>`).join('');
     const quotas=entry.available.filter(i=>i.remaining>0);
-    return `<section data-price-service="${esc(entry.service)}"><h3>${esc(serviceName(entry.service))}</h3>${offers?`<ul>${offers}</ul>`:'<p class="muted">Precio a cotizar según lo que necesites.</p>'}${quotas.length?`<p class="available-quota">${quotas.reduce((n,q)=>n+q.remaining,0)} cupo(s) disponibles en tus acuerdos.</p>`:''}</section>`;
+    return `<section data-price-service="${esc(entry.service)}"><h3>${esc(serviceName(entry.service))}</h3>${standard?'<p>'+standard+'</p>':''}${offers?`<ul>${offers}</ul>`:standard?'':'<p class="muted">Precio a cotizar según lo que necesites.</p>'}${quotas.length?`<p class="available-quota">${quotas.reduce((n,q)=>n+q.remaining,0)} cupo(s) disponibles en tus acuerdos.</p>`:''}</section>`;
   }).join('')}<p class="muted">Enviar una solicitud no reserva cupos ni realiza un cobro.</p>${localLink(url('/plans'),'Comparar precios y paquetes →')}</aside>`;
 }
 export function composer(actor,url,{area='SOCIAL',onlySocial=false,values={}}={}) {

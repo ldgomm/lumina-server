@@ -41,6 +41,7 @@ export function getRequest(db, actor, companyId, id) {
   const request=db.get(`SELECT r.*,${promoUnits} AS quantity,${requestBusinessSql} FROM requests r WHERE company_id=? AND id=?`,companyId,id||'');
   if(request){
     request.platforms=platformTargets(db,request);
+    request.directRate=Boolean(db.get('SELECT id FROM service_agreements WHERE company_id=? AND id=?',companyId,id));
     request.videoOrder=db.get('SELECT production_on,units FROM december_video_orders WHERE request_id=?',request.id);
   }
   requireThat(request && canRequest(actor,request),'Solicitud no encontrada.',404);
@@ -131,6 +132,8 @@ export function updateRequest(db, actor, company, request, data) {
     if (target === 'CANCELLED') {
       requireThat(!db.get("SELECT id FROM pieces WHERE request_id=? AND status='DELIVERED'",request.id),
         'Ya hay entregas. Conserva la solicitud y gestiona las piezas pendientes.',409);
+      db.run(`UPDATE service_agreements SET stops_before=max(starts_on,?) WHERE id=? AND months>0
+        AND (stops_before IS NULL OR stops_before>?)`,localDay(),request.id,localDay());
       db.run("UPDATE pieces SET status='CANCELLED',revision=revision+1 WHERE request_id=? AND status<>'CANCELLED'",request.id);
       db.run("UPDATE visits SET status='CANCELLED',revision=revision+1 WHERE request_id=? AND status='SCHEDULED'",request.id);
       db.run("UPDATE quotes SET status='SUPERSEDED' WHERE request_id=? AND status='OFFERED'",request.id);
@@ -191,6 +194,7 @@ export function addPiece(db, actor, company, request, data) {
   const contract = allocation[0] || data.contract || null;
   const service = allocation[1] || request.service;
   requireThat(!allocation[2] && (request.channel==='SOCIAL' ? compatibleContentQuota(request.service,service) : service===request.service),'El cupo no corresponde al contenido solicitado.',400);
+  requireThat(!contract||!request.directRate,'Este trabajo ya tiene tarifa propia. No puede consumir además un cupo.',409);
   requireThat(request.type !== 'COURTESY' || !contract,'La cortesía se gestiona por separado de los cupos del plan.');
   db.transaction(() => {
     const existing = db.get("SELECT count(*) AS total FROM pieces WHERE request_id=? AND status<>'CANCELLED'",request.id).total;

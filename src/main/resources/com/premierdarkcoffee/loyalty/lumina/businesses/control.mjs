@@ -1,4 +1,4 @@
-import { event, isId, now, requireThat, text } from '../shared/domain.mjs';
+import { event, isId, localDay, now, requireThat, text } from '../shared/domain.mjs';
 export const businessStates=Object.freeze({ACTIVE:'Activo',PAUSED:'En pausa',SUSPENDED:'Suspendido',CLOSED:'Cerrado'});
 export function businessControl(db,companyId) {
  return db.get('SELECT * FROM business_controls WHERE company_id=?',companyId)||{company_id:companyId,state:'ACTIVE',reason:'',revision:0,pending_id:null,archived_at:null};
@@ -29,6 +29,9 @@ export function requestBusinessChange(db,actor,companyId,data) {
   db.run('INSERT INTO business_commands(id,company_id,actor_id,state,reason,expected_revision,created_at,operation) VALUES(?,?,?,?,?,?,?,?)',data.requestKey,companyId,actor.id,data.state,reason,revision,now(),operation);
   // Block locally before contacting Wallet; reactivation is published only after native acknowledgement.
   db.run(`INSERT INTO business_controls(company_id,state,reason,revision,pending_id,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(company_id) DO UPDATE SET state=excluded.state,reason=excluded.reason,revision=excluded.revision,pending_id=excluded.pending_id,updated_at=excluded.updated_at`,companyId,data.state==='ACTIVE'?current.state:data.state,reason,revision+1,data.requestKey,now());
+  // Never renew a service across a suspension, including when an archived company is later restored.
+  if(data.state!=='ACTIVE')db.run(`UPDATE service_agreements SET stops_before=max(starts_on,?)
+    WHERE company_id=? AND months>0 AND (stops_before IS NULL OR stops_before>?)`,localDay(),companyId,localDay());
   if(operation==='DELETE'){
    db.run('UPDATE business_controls SET archived_at=? WHERE company_id=?',now(),companyId);
    db.run('DELETE FROM sessions WHERE account_id IN (SELECT id FROM accounts WHERE company_id=?)',companyId);

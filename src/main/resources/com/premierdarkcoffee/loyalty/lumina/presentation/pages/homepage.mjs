@@ -1,5 +1,5 @@
 import { appearanceAssets, appearanceControl } from './appearance.mjs';
-import { videoPromotionOpen } from '../../campaigns/december-video.mjs';
+import { priceDeck } from './rate-pages.mjs';
 import { portalVersion } from '../../shared/domain.mjs';
 import { esc } from './components.mjs';
 import { engagementGuide } from './engagement-guide.mjs';
@@ -8,7 +8,7 @@ import { legalLinks } from './legal-links.mjs';
 import { icon } from './icons.mjs';
 import { publicArrow as arrow, publicBrand } from './public-shell.mjs';
 
-const nav = '<a href="#services">Servicios</a><a href="#loyalty">Wallet</a><a href="#process">Cómo trabajamos</a><a href="#contact">Contacto</a>';
+const nav = '<a href="#services">Servicios</a><a href="#loyalty">Wallet</a><a href="#prices">Precios</a><a href="#contact">Contacto</a>';
 
 const services = [
   ['assistant', 'Lúmina IA', 'Atiende en tu propio WhatsApp.', 'Enseña al asistente qué ofreces y cómo respondes. Tu equipo puede retomar la conversación cuando un cliente lo necesite.'],
@@ -19,7 +19,7 @@ const services = [
 
 const questions = [
   ['¿Puedo empezar con un solo servicio?', 'Sí. Puedes pedir un trabajo puntual, elegir un plan o combinar servicios. Después puedes sumar otros desde la misma cuenta.'],
-  ['¿Dónde veo cuánto cuesta?', 'En tu cuenta encontrarás los paquetes disponibles. Si necesitas algo a medida, puedes pedir una propuesta y revisar el precio, el alcance y las fechas antes de aceptar.'],
+  ['¿Dónde veo cuánto cuesta?', 'Consulta los precios por servicio aquí mismo. En tu cuenta encontrarás también los paquetes disponibles. Si necesitas algo a medida, puedes pedir una propuesta y revisar el precio, el alcance y las fechas antes de aceptar.'],
   ['¿Crear una cuenta activa Wallet?', 'Tú decides cuándo activar Wallet. El primer mes es gratis desde que activas Wallet para tu negocio. Después decides si continúas con un plan mensual o anual.'],
 ];
 
@@ -40,8 +40,7 @@ function walletDemo() {
 
 export function homepage({signedIn = false, origin = ''} = {}) {
   const start = signedIn ? '/home' : '/register';
-  const promo=videoPromotionOpen();
-  const action = signedIn ? 'Ir a mi espacio' : promo?'Pedir videos de diciembre':'Crear mi cuenta';
+  const action = signedIn ? 'Ir a mi espacio' : 'Crear mi cuenta';
   const entry = signedIn ? '<a class="entry-link" href="/home">Ir a mi espacio</a>' : '<a class="entry-link" href="/login">Ingresar</a>';
   const cta = `<a class="button primary" href="${start}">${action} ${arrow}</a>`;
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -52,7 +51,7 @@ export function homepage({signedIn = false, origin = ''} = {}) {
     <meta property="og:locale" content="es_EC"><meta name="twitter:card" content="summary_large_image">
     <meta property="og:image" content="${esc(origin)}/assets/portada-social.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="Una barista sonríe detrás del mostrador de su cafetería.">
-    <link rel="icon" type="image/webp" href="/assets/lumina-symbol-small.webp"><link rel="stylesheet" href="/assets/portada.css"><script defer src="/assets/homepage.js"></script>${appearanceAssets}</head>
+    <link rel="icon" type="image/webp" href="/assets/lumina-symbol-small.webp"><link rel="stylesheet" href="/assets/portada.css"><script defer src="/assets/homepage.js"></script>${appearanceAssets}<link rel="stylesheet" href="/assets/service-rates.css"><script defer src="/assets/service-rates.js"></script></head>
     <body class="agency-home"><a class="skip-link" href="#main">Saltar al contenido</a>
     <header class="public-header"><div class="wrap header-row">${publicBrand(true)}<nav class="desktop-nav" aria-label="Navegación principal">${nav}</nav>
       <div class="header-actions">${appearanceControl}${entry}<details class="mobile-menu"><summary aria-label="Menú de navegación">${icon('menu')}<span class="sr-only">Menú</span></summary><nav aria-label="Navegación móvil">${nav}<a href="${start}">${signedIn ? 'Ir a mi espacio' : 'Crear mi cuenta'}</a></nav></details></div></div></header>
@@ -61,23 +60,24 @@ export function homepage({signedIn = false, origin = ''} = {}) {
       <div class="wrap hero-inner"><div class="hero-copy"><p class="kicker hero-kicker">Estudio de marketing y fidelización</p>
       <h1 id="hero-title">Que te vean.<br><em>Que vuelvan.</em></h1><p class="hero-description">Creamos fotos y videos para que te descubran. Con una tarjeta digital, tus clientes suman puntos y vuelven por su premio.</p>
       <div class="hero-actions">${cta}<a class="hero-secondary" href="#loyalty">Wallet · Primer mes gratis <span aria-hidden="true">↓</span></a></div>
-      ${signedIn ? '' : '<p class="hero-note">'+(promo?'Videos realizados en diciembre de 2026: $10 cada uno.':'El mes gratis empieza al activar Wallet por primera vez.')+'</p>'}</div></div></section>
+      ${signedIn ? '' : '<p class="hero-note">'+'Cada video cuesta $10. El primer mes de Wallet es gratis.'+'</p>'}</div></div></section>
     <section class="wrap section services-section" id="services" aria-labelledby="services-title"><p class="kicker">Nuestros servicios</p>
       <div class="section-heading"><h2 id="services-title">De la pantalla<br><em>a tu negocio.</em></h2><p>Elige por dónde empezar según lo que necesitas hoy.</p></div>
       <div class="features"><article id="service-content" class="feature content-feature">
         <div class="studio-visual"><img src="/assets/studio.webp" srcset="/assets/studio-small.webp 640w, /assets/studio.webp 1200w" sizes="(max-width: 760px) 100vw, 50vw" width="1200" height="800" loading="lazy" alt="Cámara y luz de estudio preparadas para fotografiar un espresso."></div>
         <div class="feature-copy"><p class="kicker">Contenido para redes</p><h3>Tu negocio, en primer plano.</h3><p>Del plato que sale de tu cocina al detalle de tu último producto. Creamos fotos y videos para mostrar lo que haces.</p><a class="text-link" href="#first-video">Ver opciones de video ${arrow}</a></div></article>
         <article id="service-loyalty" class="feature wallet-feature"><div id="loyalty">${walletDemo()}</div>
-        <div class="feature-copy"><p class="kicker">Fidelización digital · Wallet</p><h3>Tu primer mes de Wallet es gratis.</h3><p>Tus clientes guardan su tarjeta en Apple Wallet o Google Wallet y suman premios en caja. Activa tu prueba en cualquier época del año. Si eliges continuar, tu plan empieza después del mes gratis, desde $5 al mes por sucursal.</p><a class="text-link" href="${signedIn ? '/wallet' : '/register?service=WALLET'}">${signedIn ? 'Ir a Wallet' : 'Probar Wallet gratis'} ${arrow}</a></div></article>
+        <div class="feature-copy"><p class="kicker">Wallet</p><h3>Tu primer mes de Wallet es gratis.</h3><p>Tus clientes guardan su tarjeta en Apple Wallet o Google Wallet y suman premios en caja. Activa tu prueba en cualquier época del año. Si eliges continuar, tu plan empieza después del mes gratis, desde $5 al mes por sucursal.</p><a class="text-link" href="${signedIn ? '/wallet' : '/register?service=WALLET'}">${signedIn ? 'Ir a Wallet' : 'Probar Wallet gratis'} ${arrow}</a></div></article>
       </div><div class="service-cards">${services.map(([id, name, title, copy]) => `<article id="service-${id}" class="small-service"><div class="service-art art-${id}" aria-hidden="true">${serviceArt(id)}</div><div class="small-copy"><p class="kicker">${name}</p><h3>${title}</h3><p>${copy}</p></div></article>`).join('')}</div>
     </section>
     <section id="first-video" class="offer" aria-labelledby="offer-title"><div class="wrap offer-inner"><div><p class="kicker">Videos para redes</p>
-      <h2 id="offer-title">${promo?'Diciembre, a <em>$10 por video.</em>':'Muestra lo que <em>hace tu negocio.</em>'}</h2></div><div class="offer-action"><p>${promo?'Uno por $10, tres por $30. El mismo precio por cada video que hagamos del 1 al 31 de diciembre de 2026.':'Cuéntanos qué quieres grabar y revisa la propuesta desde tu cuenta.'}</p>${cta}</div></div></section>
+      <h2 id="offer-title">Tu historia, <em>$10 por video.</em></h2></div><div class="offer-action"><p>Uno por $10, tres por $30. Elige cuántos videos necesitas, en cualquier mes del año.</p><a class="button primary" href="#prices" data-open-once>Calcular mi total ${arrow}</a></div></div></section>
+    ${priceDeck({publicPage:true,signedIn})}
     <section id="process" class="wrap section process-section" aria-labelledby="process-title"><p class="kicker">Cómo trabajamos</p>
       <div class="section-heading"><h2 id="process-title">De la idea <em>a la entrega.</em></h2></div><ol class="process-list">
         <li><h3>Cuéntanos tu idea</h3><p>Elegimos contigo qué mostrar, a quién y en qué formato.</p></li><li><h3>Revisa el trabajo</h3><p>Abre tu entrega desde la cuenta de tu negocio y deja tus comentarios.</p></li><li><h3>Recibe la versión final</h3><p>Encuentra el archivo aprobado en tu espacio de Lúmina.</p></li></ol></section>
     ${engagementGuide()}
-    <section class="wrap section faq" id="questions" aria-labelledby="questions-title"><div><p class="kicker">Antes de empezar</p><h2 id="questions-title">¿Tienes <em>preguntas?</em></h2></div><div class="faq-list">${(promo?[['¿Cómo pido los videos a $10?','Abre la promoción en tu cuenta, indica cuántos videos necesitas y elige una fecha de diciembre de 2026. Revisa el total antes de aceptar.'],...questions]:questions).map(([q,a]) => `<details><summary>${q}<span aria-hidden="true"></span></summary><p>${a}</p></details>`).join('')}</div></section>
+    <section class="wrap section faq" id="questions" aria-labelledby="questions-title"><div><p class="kicker">Antes de empezar</p><h2 id="questions-title">¿Tienes <em>preguntas?</em></h2></div><div class="faq-list">${[['¿Cómo pido los videos a $10?','En Precios, elige Pagos únicos y ajusta la cantidad de videos. Entra en tu cuenta para revisar y confirmar el pedido.'],...questions].map(([q,a]) => `<details><summary>${q}<span aria-hidden="true"></span></summary><p>${a}</p></details>`).join('')}</div></section>
     <section class="contact" id="contact" aria-labelledby="contact-title"><div class="wrap contact-row"><div><p class="kicker">Contacto</p><h2 id="contact-title">Hablemos de <em>tu negocio.</em></h2></div><a class="button primary" href="https://www.instagram.com/luminadigital360/" target="_blank" rel="noopener noreferrer">Escribir en Instagram ${arrow}<span class="sr-only"> (abre otra pestaña)</span></a></div></section>
     </main><footer class="public-footer"><div class="wrap foot-row">${publicBrand(true)}${brandSocial(true)}<a href="/activate">Activar mi invitación de equipo</a><a href="#main">Volver arriba ↑</a>${legalLinks()}</div></footer></body></html>`;
 }

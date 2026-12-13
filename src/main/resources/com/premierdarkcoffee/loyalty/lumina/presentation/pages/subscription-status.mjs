@@ -100,7 +100,7 @@ export function journeyNotices({body,status,promotion,below,overview}) {
   if(!extra)return important+body;
   const labels=[
     info&&!important?`<span>${icon('wallet')}<span data-plan-summary>${esc(info.title.includes('Wallet')?info.title:'Wallet · '+info.title)}</span></span>`:'',
-    promotion?`<span>${icon('social')}Videos a $10 · Diciembre</span>`:''
+    promotion?`<span>${icon('social')}Videos a $10</span>`:''
   ].join('');
   const details=`<details class="journey-info"><summary>${labels}</summary><div>${extra}</div></details>`;
   return important+(overview?details+body:body+details);

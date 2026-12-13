@@ -6,8 +6,8 @@ import { icon } from './icons.mjs';
 
 export function courtesyNotice(actor,state,returnTo) {
   const {compact}=state;
-  const copy={summary:'Videos a $10 · Diciembre',title:'En diciembre, cada video cuesta $10',
-    detail:'Para los videos que hagamos del 1 al 31 de diciembre de 2026. Uno cuesta $10, tres cuestan $30. Puedes pedir la cantidad que necesites.',
+  const copy={summary:'Videos a $10',title:'Cada video cuesta $10',
+    detail:'El mismo precio durante todo el año. Elige cuántos videos necesitas y revisa el total.',
     action:'Solicitar videos'};
   const status='promotion';
   const toggle = form('/courtesy/display', actor, hidden('compact', compact ? '0' : '1') + hidden('return_to', returnTo) +
@@ -16,12 +16,12 @@ export function courtesyNotice(actor,state,returnTo) {
       <span class="courtesy-minimize">Minimizar<span class="sr-only"> aviso de la promoción</span></span>
       <span class="courtesy-chevron" aria-hidden="true"></span>
     </button>`, 'courtesy-display');
-  return `<aside class="courtesy-notice" aria-label="Promoción de videos de diciembre" data-compact="${compact}" data-status="${status}">
+  return `<aside class="courtesy-notice" aria-label="Precio de videos" data-compact="${compact}" data-status="${status}">
     <div class="courtesy-details" id="courtesy-description"${compact ? ' hidden' : ''}>
       <span class="courtesy-symbol" aria-hidden="true">${icon('social')}</span>
       <div><h2>${esc(copy.title)}</h2><p>${esc(copy.detail)}</p></div>
     </div>
-    ${toggle}${localLink('/december-videos', copy.action, 'btn courtesy-action')}
+    ${toggle}${localLink('/plans?kind=once#prices', copy.action, 'btn courtesy-action')}
     <span class="courtesy-error" role="status"></span></aside>`;
 }
 

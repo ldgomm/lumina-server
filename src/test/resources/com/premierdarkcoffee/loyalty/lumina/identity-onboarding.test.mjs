@@ -158,7 +158,7 @@ test('la bienvenida ofrece el video sin plan y conserva la vista compacta entre 
  const w=await world(t),o=await signup(w),other=await signup(w,'second');
  const first=await o.client.get('/welcome');
  assert.match(first.body,/class="courtesy-notice"[^>]+data-compact="false"[^>]+data-status="promotion"/);
- assert.match(first.body,/href="\/december-videos">Solicitar videos/);
+ assert.match(first.body,/href="\/plans\?kind=once#prices">Solicitar videos/);
  assert.equal((await o.client.post('/courtesy/display',{compact:'1',_csrf:'otra'})).status,403);
  assert.equal((await o.client.post('/courtesy/display',{compact:'oculto'})).status,400);
  for(const destination of ['//example.test','/home/..//example.test','https://example.test'])assert.equal((await o.client.post('/courtesy/display',{compact:'0',return_to:destination})).location,'/home');
@@ -168,7 +168,7 @@ test('la bienvenida ofrece el video sin plan y conserva la vista compacta entre 
  assert.match((await another.get('/welcome')).body,/data-compact="true"/);
  assert.match((await other.client.get('/welcome')).body,/data-compact="false"/);
  await o.client.post('/welcome',{service:'LATER'});
- const home=await o.client.get('/home');assert.match(home.body,/id="courtesy-description" hidden/);assert.match(home.body,/href="\/december-videos">Solicitar videos/);
+ const home=await o.client.get('/home');assert.match(home.body,/id="courtesy-description" hidden/);assert.match(home.body,/href="\/plans\?kind=once#prices">Solicitar videos/);
  assert.equal((await o.client.get('/content')).status,409);
  const data=campaignForm();
  const error=await o.client.post('/requests',{...data,phone:'x'});assert.equal(error.status,400);assert.ok(error.body.includes(data.title));assert.ok(error.body.includes(data.request_key));
@@ -285,7 +285,7 @@ test('el precio de entrega comprueba el día de realización y cubre también la
  assert.equal(create.status,303);
  const id=create.location.split('/').pop(),scope=q=>'/agency'+create.location+q+'?company='+o.id;
  const offer={revision:'1',amount:'99',terms:'Un video para las redes del local.'};
- assert.equal((await w.admin.post(scope('/quote'),offer)).status,400);
+ assert.equal((await w.admin.post(scope('/quote'),{...offer,production_on:'2026-13-01'})).status,400);
  assert.equal((await w.admin.post(scope('/quote'),{...offer,production_on:'2026-12-18'})).status,303);
  const quote=w.db.get('SELECT * FROM quotes WHERE request_id=?',id);assert.equal(quote.amount_minor,1000);
  assert.equal((await o.client.post(create.location+'/accept',{quote:quote.id})).status,303);

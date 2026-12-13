@@ -1,3 +1,4 @@
+import { rates, money, videoRate } from '../../memberships/rates.mjs';
 import { socialVideo, videoTerms } from '../../campaigns/december-video.mjs';
 import { workHold } from '../../businesses/operation-state.mjs';
 import { deliveryFiles } from './delivery-files.mjs';
@@ -29,8 +30,10 @@ function quotePanel({actor,base,quote,request,feedback,pieces=[]}) {
   return part('quote','Cotización',`${actual}${quote?`<div class="detail-quote"><strong>${esc(displayAmount(quote.amount_minor))}</strong>${badge(quote.status)}<span>Versión ${quote.revision}</span></div><p class="prewrap">${esc(quote.terms)}</p>`:''}
     ${quote?.status==='OFFERED'&&actor.kind==='OWNER'&&request.status==='QUOTED'?operationForm(actor,base('/accept'),hidden('quote',accept.value('quote',quote.id))+button('Aceptar esta cotización'),accept,base('')+'#quote'):''}
     ${offer?operationPanel(quote?'Revisar cotización':'Preparar cotización',operationForm(actor,base('/quote'),revisionField(send,request.revision)+
-      (request.videoOrder?'<p>'+esc(videoTerms)+'</p>':(socialVideo(request.channel,request.service)?input('production_on','Fecha prevista de realización','date','required',send.value('production_on')):'')+
-      input('amount','Precio total en USD','text',socialVideo(request.channel,request.service)?'inputmode="decimal"':'required inputmode="decimal"',send.value('amount')))+
+      (request.videoOrder?'<p>'+esc(videoTerms)+'</p>':socialVideo(request.channel,request.service)?
+        '<p>'+money(videoRate(request.quantity))+' en total · $10 por video todo el año.</p>'+input('production_on','Fecha prevista de realización (opcional)','date','',send.value('production_on')):
+        request.channel==='BRAND'&&request.service==='IDENTITY'?'<p>'+money(request.quantity*rates.BRAND.unit)+' en total · Logos y tipografías.</p>':
+        input('amount','Precio total en USD','text','required inputmode="decimal"',send.value('amount')))+
       field(send,'terms','Qué incluye y cuándo se entrega','required minlength="5" maxlength="4000" rows="4"')+button('Enviar cotización'),send,base('')+'#quote'),send,'send-quote',!quote):''}`);
 }
 
@@ -155,7 +158,7 @@ export function requestDetail({actor,company,url,request,quote,pieces,visits,aud
   const options=states[request.status].filter(state=>state!=='APPROVED'||company.approved&&(!plan||plan.price_minor!==null));
   const change=formState(feedback,'/state'),create=formState(feedback,'/pieces');
   const addPiece=admin&&company.approved&&work&&['APPROVED','SCHEDULED','PRODUCTION'].includes(request.status)&&pieces.filter(p=>p.status!=='CANCELLED').length<request.quantity;
-  const quota=(request.videoOrder?[]:contracts).filter(c=>!c.cancelled_at&&c.starts_on<=localDay()&&c.ends_before>localDay()).flatMap(c=>c.items
+  const quota=(request.videoOrder||request.directRate?[]:contracts).filter(c=>!c.cancelled_at&&c.starts_on<=localDay()&&c.ends_before>localDay()).flatMap(c=>c.items
     .filter(i=>(request.channel==='SOCIAL'?compatibleContentQuota(request.service,i.service):i.service===request.service)&&i.quantity>i.used+i.reserved)
     .map(i=>[c.id+':'+i.service,c.name+' · '+label(i.service)+' · '+(i.quantity-i.used-i.reserved)+' disponibles']));
   const context={actor,company,url,base,request,quote,pieces,visits,feedback,addPiece};

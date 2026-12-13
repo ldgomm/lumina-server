@@ -28,11 +28,24 @@ try {
  for(const width of [320,390,761,1024,1440]) {
   await page.setViewportSize({width,height:1000});
   await page.goto(w.origin + '/');
-  const offer = page.getByRole('region', {name: /Diciembre|Muestra lo que/});
+  const offer = page.getByRole('region', {name: /Tu historia, \$10 por video/});
   for (const [colorScheme, asset] of [['light','crystal-pearl.webp'], ['dark','crystal-night.webp']]) {
    await page.emulateMedia({colorScheme});
    await page.waitForFunction(expected => getComputedStyle(document.querySelector('.offer-inner')).backgroundImage.includes(expected), asset);
    assert.ok(await offer.isVisible());
+   const deck=page.locator('#prices');
+   await deck.locator('[name=rate-term][value="12"]').check();
+   assert.equal(await deck.locator('[data-cycle="12"] [data-plan="WEB"] .rate-fig strong').textContent(),'$200');
+   assert.equal(await deck.locator('[data-cycle="1"]').isVisible(),false);
+   await deck.getByRole('radio',{name:'Pagos únicos'}).check();
+   await deck.getByRole('button',{name:'Añadir un video'}).click();
+   assert.equal(await deck.locator('output').textContent(),'$20');
+   await deck.getByRole('button',{name:'Quitar un video'}).click();
+   await fit();
+   await deck.getByRole('radio',{name:'Suscripciones'}).check();
+   await deck.getByRole('radio',{name:'Mensual'}).check();
+   assert.equal(await deck.locator('[data-cycle="1"] [data-plan="MAPS"] .rate-fig strong').textContent(),'$5');
+   await fit();
   }
   const question = page.locator('.faq-list summary').first();
   await question.focus();

@@ -1,3 +1,6 @@
+import { serviceQuote, acceptService, stopService, serviceHistory } from '../memberships/service-checkout.mjs';
+import { syncServiceRates } from '../memberships/service-charges.mjs';
+import { servicePanel, serviceReview } from '../presentation/pages/rate-pages.mjs';
 import { accountOutlook, planComparison, pricedContracts, walletCutPeriod } from '../memberships/cut-outlook.mjs';
 import { agencyCut, followUp, recordContact } from '../businesses/follow-up.mjs';
 import { agencyCollections } from '../businesses/wallet-collections.mjs';
@@ -116,6 +119,8 @@ const assets = {
   '/assets/portada.css':['portada.css','text/css; charset=utf-8'],
   '/assets/studio.webp':['studio.webp','image/webp'],
   '/assets/studio-small.webp':['studio-small.webp','image/webp'],
+  '/assets/service-rates.js':['service-rates.js','text/javascript; charset=utf-8'],
+  '/assets/service-rates.css':['service-rates.css','text/css; charset=utf-8'],
   '/assets/workspace-4.css':['workspace-4.css','text/css; charset=utf-8'],
   '/assets/quick-tasks.mjs':['quick-tasks.mjs','text/javascript; charset=utf-8'],
   '/assets/workspace-tasks.mjs':['workspace-tasks.mjs','text/javascript; charset=utf-8'],
@@ -187,8 +192,9 @@ function getRequestPage(db,actor,company,url,request,feedback=null,focusedCommen
   const contracts = actor.kind === 'AGENCY' ? contractsFor(db,company.id) : [];
   return {title:request.title,description:'',
     layout:request.channel==='SOCIAL'&&(actor.kind!=='OWNER'||can(actor,'SOCIAL'))?'content':undefined,contentView:'requests',
-    omitCourtesy:request.type==='COURTESY',
-    body:(caseFolder(db,actor,company.id,'work',request.id)==='removed'?'':localLink(url(casePath('work',request.id)),'Conversación de la solicitud','btn secondary'))+requestDetail({actor,company,url,request,quote,pieces,visits,audit,contracts,plan,feedback})};
+    omitCourtesy:request.type==='COURTESY'||request.directRate,
+    body:(request.directRate&&actor.kind==='OWNER'?localLink('/plans?view=agreements#rate-'+request.id,'Ver condiciones y pagos','btn secondary'):'')+
+      (caseFolder(db,actor,company.id,'work',request.id)==='removed'?'':localLink(url(casePath('work',request.id)),'Conversación de la solicitud','btn secondary'))+requestDetail({actor,company,url,request,quote,pieces,visits,audit,contracts,plan,feedback})};
 }
 
 export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integration = {}, readiness = null, fileStore = null, assistant = assistantProviders() }) {
@@ -586,7 +592,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         company=companyFor(db,actor);
         return await assistantRoutes({db,key,platform:assistant,queue:inbox,getActor:()=>getSession(db,cookie),actor,method,path,query:target.searchParams,data,res,render,redirect:where=>redirect(res,where)});
       }
-      if(path==='/wallet/benefits'&&method==='GET')return render({title:'Lúmina Wallet',body:walletComparison(actor)});
+      if(path==='/wallet/benefits'&&method==='GET')return render({title:'Wallet',body:walletComparison(actor)});
       if(path==='/help'&&method==='GET'&&target.searchParams.get('topic')==='payment'){
         requireOwner(actor);
         const provider=legalProfile(db);
@@ -662,7 +668,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         catch(error){if(!(error instanceof Problem))throw error;ownerWallet=subscriptionStatus(db,company.id,{unavailable:true});return render({title:'Mi cuenta y pagos',body:card('Saldo no disponible','<p>No pudimos consultar los cargos y pagos. Tus registros se conservan.</p>'+localLink('/billing','Reintentar','btn secondary'))+contractSummary(contractsFor(db,company.id),localDay())},503);}
         const contracts=view==='overview'?await pricedContracts(db,wallets,actor,company,contractsFor(db,company.id),account):[];
         ownerWallet=subscriptionStatus(db,company.id,{account});
-        return render({title:'Mi cuenta y pagos',body:billingAccountPage(actor,account,'/billing','',{},{view,contracts,trial:ownerWallet.trial,walletStatus:ownerWallet})});
+        return render({title:'Mi cuenta y pagos',body:billingAccountPage(actor,account,'/billing','',{},{view,contracts,trial:ownerWallet.trial,walletStatus:ownerWallet})+(view==='overview'?servicePanel(actor,pathFor(actor,company),serviceHistory(db,company),{compact:true}):'')});
       }
       const adminCourtesy=path.match(/^\/admin\/businesses\/([0-9a-f-]{36})\/courtesy$/i);
       if(adminCourtesy) {
@@ -854,7 +860,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         }
         return showWalletPlans(context,target.searchParams.get('review')==='stop'?'Revisa el período y confirma tu decisión con las fechas actuales.':'');
       }
-      if (['/wallet/connect','/wallet/disconnect','/team/loyalty/link','/wallet/link'].includes(path))throw new Problem('El acceso ahora usa tu cuenta de Lúmina. Abre Fidelización digital.',410);
+      if (['/wallet/connect','/wallet/disconnect','/team/loyalty/link','/wallet/link'].includes(path))throw new Problem('El acceso ahora usa tu cuenta de Lúmina. Abre Wallet.',410);
       if(path==='/wallet/access'&&method==='GET') {
         requireOwner(actor);company=companyFor(db,actor,target.searchParams.get('company'));
         const blocked=db.all("SELECT w.account_id,a.name,a.revision FROM wallet_access w JOIN accounts a ON a.id=w.account_id WHERE w.company_id=? AND w.status='BLOCKED' AND a.active=1 AND a.kind IN ('OWNER','COLLABORATOR')",company.id);
@@ -872,7 +878,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         }catch(issue){if(!(issue instanceof Problem))throw issue;error=issue.message;}
         const companies=actor.kind==='AGENCY'&&!company?db.all('SELECT id,name FROM companies ORDER BY name,id'):[];
         const contact=company?db.get("SELECT a.name,c.phone FROM accounts a JOIN companies c ON c.id=a.company_id WHERE c.id=? AND a.kind='OWNER'",company.id):null;
-        return render({title:'Fidelización digital',description:'Wallet de tu negocio, integrado en Lúmina.',
+        return render({title:'Wallet',description:'Tarjetas, promociones y clientes de tu negocio.',
           body:walletPage({actor,company,contact,companies,data:information,error,blocked:actor.kind==='OWNER'&&company?db.all("SELECT w.account_id,a.name,a.revision FROM wallet_access w JOIN accounts a ON a.id=w.account_id WHERE w.company_id=? AND w.status='BLOCKED' AND a.active=1 AND a.kind IN ('OWNER','COLLABORATOR')",company.id):[]})});
       }
       if (method==='GET' && ['/dashboard','/production','/agency-calendar'].includes(path)) {
@@ -1129,6 +1135,21 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       }
       if (path.startsWith('/plans')) {
         requireThat(actor.kind!=='COLLABORATOR','Tu acceso no incluye contratos ni precios.',403);
+        if(path==='/plans/service' || path==='/plans/service/stop'){
+          requireOwner(actor);
+          if(method==='GET'&&path==='/plans/service'){
+            const quote=serviceQuote(db,actor,company,Object.fromEntries(target.searchParams));
+            return render({title:'Revisa tu selección',omitCourtesy:true,walletStatusBelow:true,body:serviceReview(actor,company,quote)});
+          }
+          if(method==='POST'){
+            if(path==='/plans/service/stop'){
+              stopService(db,actor,company,data);
+              return redirect(res,'/plans?view=agreements#rate-'+data.id);
+            }
+            const id=acceptService(db,actor,company,data);
+            return redirect(res,'/requests/'+id);
+          }
+        }
         if(method==='GET'&&path==='/plans/new') {requireAgency(actor);requireThat(!actor.readOnlyCompany,'Publica las ofertas desde el catálogo de Lúmina.',403);return render({title:'Crear oferta',body:offerEditor(actor,url)});}
         if (method==='GET' && path==='/plans') {
           let plans = listPlans(db,actor.kind==='AGENCY',company?.id,{previewWallet:true});
@@ -1152,8 +1173,8 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           }
           requireThat(['catalog','agreements','orders'].includes(view),'Vista no encontrada.',404);
           const orders=ordersFor(db,actor,company,integer(target.searchParams.get('page')||'0','página',{min:0,max:100000}),target.searchParams.get('history')==='trial');
-          return render({title:'Paquetes y servicios',description:'Combina servicios mensuales y trabajos puntuales, con cada precio y cupo claro.',
-            body:packagesPage({actor,company,url,free:inTrial(db,company?.id),plans,contracts:view==='agreements'&&company?await pricedContracts(db,wallets,actor,company,contracts,walletRead?.account):contracts,orders,view})});
+          return render({title:'Paquetes y servicios',description:'Compara planes mensuales, anuales y trabajos de pago único.',
+            omitCourtesy:true,walletStatusBelow:true,body:packagesPage({actor,company,url,history:serviceHistory(db,company),selection:Object.fromEntries(target.searchParams),free:inTrial(db,company?.id),plans,contracts:view==='agreements'&&company?await pricedContracts(db,wallets,actor,company,contracts,walletRead?.account):contracts,orders,view})});
         }
         if(method==='POST'&&path==='/plans/request') {
           try{
@@ -1311,7 +1332,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
     }
   });
   let retryRunning=false;
-  const retry=()=>{if(retryRunning)return;retryRunning=true;Promise.resolve().then(()=>advanceCalendar(db)).then(()=>syncCalendars(db,wallets.controlRemote)).finally(()=>controls.sweep()).catch(()=>{}).finally(()=>{retryRunning=false;});};
+  const retry=()=>{if(retryRunning)return;retryRunning=true;Promise.resolve().then(()=>advanceCalendar(db)).then(()=>syncCalendars(db,wallets.controlRemote)).then(()=>syncServiceRates(db,wallets)).finally(()=>controls.sweep()).catch(()=>{}).finally(()=>{retryRunning=false;});};
   const timer=setInterval(retry,30000);timer.unref();server.once('listening',retry);server.once('close',()=>clearInterval(timer));
   if (assistant.metaReady) {
     const sweep=setInterval(inbox.wake,5000);

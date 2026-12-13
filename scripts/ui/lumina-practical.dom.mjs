@@ -25,12 +25,16 @@ try{
  home.fetch=async(_url,options)=>{writes++;assert.equal(options.body.get('compact'),'1');return new Promise(resolve=>{finishSave=resolve;});};
  assert.equal(toggle.getAttribute('aria-expanded'),'true');toggle.click();toggle.click();
  assert.equal(writes,1);assert.equal(gift.dataset.compact,'true');assert.equal(details.hidden,true);
- assert.equal(claim.textContent,'Solicitar videos');assert.equal(claim.getAttribute('href'),'/december-videos');
+ assert.equal(claim.textContent,'Solicitar videos');assert.equal(claim.getAttribute('href'),'/plans?kind=once#prices');
  finishSave({ok:true,json:async()=>({compact:true})});await new Promise(resolve=>setImmediate(resolve));
  home.fetch=async(_url,options)=>({ok:true,json:async()=>({compact:options.body.get('compact')==='1'})});
  assert.match(gift.querySelector('.courtesy-summary').textContent,/Videos a \$10/);await changeGift();assert.equal(toggle.getAttribute('aria-expanded'),'true');
  home.fetch=async()=>({ok:false});await changeGift();
  assert.equal(gift.dataset.compact,'false');assert.equal(details.hidden,false);assert.equal(toggle.hasAttribute('aria-disabled'),false);assert.match(gift.querySelector('[role=status]').textContent,/Vuelve a intentarlo/);
+ const chooser=dom((await client.get(claim.getAttribute('href'))).body,['service-rates.js']);
+ assert.equal(chooser.document.querySelector('[name="rate-kind"]:checked').value,'once');
+ chooser.document.querySelector('[data-step="1"]').click();
+ assert.equal(chooser.document.querySelector('#prices output').value,'$20');
  const claimPage=dom((await client.get('/december-videos')).body);
  assert.equal(claimPage.document.querySelector('[name=phone]').value,'+593991234567');
  assert.equal(claimPage.document.querySelector('[name=title]').required,true);

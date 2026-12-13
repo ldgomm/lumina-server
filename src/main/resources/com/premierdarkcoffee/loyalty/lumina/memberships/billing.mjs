@@ -1,4 +1,5 @@
-import { decemberPackagePrice, decemberVideoDay, socialVideo, videoTerms, videoUnitMinor } from '../campaigns/december-video.mjs';
+import { rates, videoRate, videoPriceTerms } from './rates.mjs';
+import { fixedPackagePrice, socialVideo, videoTerms } from '../campaigns/december-video.mjs';
 import { checkRevision } from '../shared/revision.mjs';
 import { checkSelection } from './coverage.mjs';
 import { dirtyCalendar, inTrial, paidFrom, standardFor, standardIds, standards, trialChoice, trialEnd, trialOffer, walletLine } from './trial.mjs';
@@ -145,9 +146,7 @@ export function activateContract(db, actor, company, data) {
     } else {
       requireThat(plan.published,'Selecciona un plan publicado.',409);
     }
-    const seasonal=decemberPackagePrice(plan,startsOn);
-    if(seasonal!==null && origin)requireThat(amount===seasonal,'Actualiza la propuesta al precio de diciembre antes de activar el acuerdo.',409);
-    amount=seasonal??amount;
+    if(!origin)amount=fixedPackagePrice(plan)??amount;
     requireThat(amount !== null,'Registra el monto acordado.');
     checkSelection(db,{company_id:company.id,start_when:'TODAY'},[{...plan,units:1,starts_on:startsOn,ends_before:endsBefore,campaign:true}]);
     const overlap = db.get(`SELECT id FROM contracts WHERE company_id=? AND plan_id=? AND cancelled_at IS NULL
@@ -194,12 +193,12 @@ export function offerQuote(db, actor, company, request, input) {
   requireAgency(actor);
   checkRevision(request,input);
   requireThat(request.type !== 'COURTESY','Esta entrega corresponde a una cortesía ya acordada.',409);
-  const scheduled=request.videoOrder?.production_on || (socialVideo(request.channel,request.service) && input.production_on?dateOnly(input.production_on,'fecha de realización'):null);
-  if(socialVideo(request.channel,request.service) && localDay()>='2026-12-01')requireThat(scheduled,'Indica la fecha de realización para calcular el precio de los videos.');
-  const promo=decemberVideoDay(scheduled);
-  const amount=promo?request.quantity*videoUnitMinor:priceFromInput(input.amount);
+  const video=socialVideo(request.channel,request.service);
+  const brand=request.channel==='BRAND'&&request.service==='IDENTITY';
+  const scheduled=request.videoOrder?.production_on || (video&&input.production_on?dateOnly(input.production_on,'fecha de realización'):null);
+  const amount=video?videoRate(request.quantity):brand?rates.BRAND.unit*request.quantity:priceFromInput(input.amount);
   const scope=text(input.terms,'condiciones de la cotización',5,4000);
-  const terms=promo?scope+'\n'+scheduled+' · '+videoTerms:scope;
+  const terms=scope+(video?'\n'+(scheduled?scheduled+' · ':'')+(request.videoOrder?videoTerms:videoPriceTerms):brand?'\nIncluye logos y tipografías. Pago único.':'');
   db.transaction(() => {
     requireThat(['NEW','REVIEW','QUOTED'].includes(request.status), 'La solicitud ya tiene otro estado.',409);
     const previous = currentQuote(db,company.id,request.id);

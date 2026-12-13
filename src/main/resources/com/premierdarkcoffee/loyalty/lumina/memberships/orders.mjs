@@ -1,11 +1,11 @@
-import { decemberPackagePrice } from '../campaigns/december-video.mjs';
+import { fixedPackagePrice } from '../campaigns/december-video.mjs';
 import { offerAvailable } from './offers.mjs';
 import { requestPhone } from '../shared/contact.mjs';
 import { requireAgency, requireOwner } from '../access/accounts.mjs';
 import { dateOnly, event, integer, isId, localDay, salePrice, priceFromInput, now, requireThat, text, uuid } from '../shared/domain.mjs';
-import { nextCut, addSchedule, applyDueServices, coveredThrough, periodEnd, queueServices, selectionStart, walletLine } from './calendar.mjs';
+import { addSchedule, applyDueServices, coveredThrough, periodEnd, queueServices, selectionStart, walletLine } from './calendar.mjs';
 import { checkSelection } from './coverage.mjs';
-import { afterTrialStart, dirtyCalendar, inTrial, standardFor, standardIds, trialMessage } from './trial.mjs';
+import { dirtyCalendar, inTrial, standardFor, standardIds, trialMessage } from './trial.mjs';
 import { getPlan, pendingTrialOrder, purchasePlan } from './billing.mjs';
 
 export const walletCalendarTerms='El primer mes de Wallet es gratuito desde la primera activación del negocio. El dueño puede confirmar un plan mensual o anual durante la prueba. El plan empieza al día siguiente del último día gratis. El cargo mensual se registra el día 1 por el mes terminado. Si empiezas a mitad de mes, pagas los días usados. La tarifa anual se registra una vez, al cierre de su primer mes completo. En planes por sucursal, antes de añadir un local el dueño acepta el importe proporcional desde su apertura hasta el fin del período. Se registra el día 1 del mes siguiente. Puedes pagar hasta el día 15 inclusive. Desde el 16, un saldo vencido de Wallet pausa el servicio y las tarjetas hasta registrar el pago.';
@@ -149,8 +149,7 @@ export function submitOrder(db,actor,company,data,walletNotBefore=null) {
       requireThat(!storedPlans.has(plan.id),'La selección incluye la misma modalidad de Wallet más de una vez.',409);
       storedPlans.add(plan.id);
       const baseline=previous&&!regularRenewal&&source.id===plan.id?salePrice(previous.agreed_minor/previous.units):plan.price_minor;
-      const requestedDay=afterTrial?afterTrialStart(db,company.id):startWhen==='NEXT_MONTH'?nextCut(localDay()):localDay();
-      const price=decemberPackagePrice(plan,requestedDay)??baseline;
+      const price=fixedPackagePrice(plan)??baseline;
       requireThat(price===null||Number.isSafeInteger(price),'Revisa el precio unitario del acuerdo.');
       db.run(`INSERT INTO package_order_lines(id,company_id,order_id,plan_id,name,term,wallet,units,items_json,catalog_minor,unit_minor,renewal_of,quoted_other_minor,source_plan_id,starts_on)
         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,uuid(),company.id,id,plan.id,plan.name,plan.term,plan.wallet,units,JSON.stringify(plan.items),baseline,price,previous?.id||null,plan.other_minor??null,source.id,continueOn);
@@ -183,9 +182,9 @@ export function offerOrder(db,actor,company,id,data) {
       const end=line.term==='MONTHLY'?(walletLine(line)?periodEnd(starts,line.months):monthlyEnd(starts,previous?.renewal_anchor||previous?.starts_on||starts,line.months)):
         afterDay(dateOnly(data['end_'+line.id],'último día del trabajo puntual'));
       requireThat(end>starts,'El último día debe ser igual o posterior al inicio.');
-      const seasonal=decemberPackagePrice(line,starts);
+      const fixedAmount=fixedPackagePrice(line);
       const supplied=data['price_'+line.id];
-      const amount=seasonal??priceFromInput(supplied);
+      const amount=fixedAmount??priceFromInput(supplied);
       requireThat(!standardIds.includes(line.plan_id)||amount===line.catalog_minor,'La tarifa de Wallet por sucursal es fija.',409);
       requireThat(!line.other_minor || line.other_minor<=amount,'El importe total debe cubrir los otros servicios incluidos.');
       return {...line,starts_on:starts,ends_before:end,unit_minor:amount};
@@ -206,8 +205,8 @@ export function acceptOrder(db,actor,company,id,data) {
     requireThat(data.confirm==='yes','Confirma los importes, fechas y condiciones.');
     for(const line of order.lines){
       requireThat(!line.campaign,'Esta oferta ya está retirada. Elige un servicio del catálogo.',409);
-      const rate=decemberPackagePrice(line,line.starts_on);
-      requireThat(rate===null || rate===line.unit_minor,'El precio de diciembre cambió. Pide a Lúmina que actualice la propuesta antes de aceptarla.',409);
+      const rate=fixedPackagePrice(line);
+      requireThat(rate===null || rate===line.unit_minor,'La tarifa cambió. Pide a Lúmina que actualice la propuesta antes de aceptarla.',409);
     }
     requireThat(order.lines.every(l=>l.starts_on>=localDay()),'Las fechas vencieron. Solicita a Lúmina una propuesta actualizada.',409);
     checkSelection(db,order,order.lines);

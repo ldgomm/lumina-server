@@ -17,7 +17,7 @@ test('public homepage presents the six services without login or account creatio
  assert.equal((response.body.match(/<h1\b/g)||[]).length,1);
  for(const id of ['content','web','maps','brand','loyalty','assistant'])assert.match(response.body,new RegExp('id="service-'+id+'"'));
  assert.match(response.body,/href="\/login"/);assert.match(response.body,/href="\/register"/);
- assert.match(response.body,/<a\b[^>]*href="\/register"[^>]*>\s*Pedir videos de diciembre/);
+ assert.match(response.body,/<a\b[^>]*href="\/register"[^>]*>\s*Crear mi cuenta/);
  assert.match(response.body,/\$10 por video/);assert.doesNotMatch(response.body,/video de cortesía|video gratis/i);
  assert.doesNotMatch(response.body,/name="password"|method="post"|lumina-csrf|Configurar la agencia/);assert.doesNotMatch(response.body,retired);
  assert.deepEqual(snapshot(w.db),before);assert.equal(response.headers.get('set-cookie'),null);

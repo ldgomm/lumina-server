@@ -61,7 +61,7 @@ test('catálogo muestra precios reales, cantidades, modalidades y valores a coti
  t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-11-20T17:00:00Z')});
  const w=await setup(t),unit=await offer(w);await offer(w,{name:'Web por cotizar',individual_service:'WEBSITE',price:''});
  const bundle=await offer(w,{offer_kind:'BUNDLE',name:'Cuatro videos al mes',VIDEO:'4',PHOTO:'2',term:'MONTHLY',price:'120'});
- const page=await w.client.get('/plans');assert.equal(page.status,200);assert.match(page.body,/35[,.]25/);assert.match(page.body,/120[,.]00/);assert.match(page.body,/data-kind="individual"/);assert.match(page.body,/data-kind="package"/);assert.match(page.body,/Por cotizar/);assert.match(page.body,/Incluye cada mes/);assert.match(page.body,/name="qty_/);assert.doesNotMatch(page.body,/≈/);
+ const page=await w.client.get('/plans');assert.equal(page.status,200);assert.match(page.body,/10[,.]00/);assert.match(page.body,/120[,.]00/);assert.match(page.body,/data-kind="individual"/);assert.match(page.body,/data-kind="package"/);assert.match(page.body,/Por cotizar/);assert.match(page.body,/Incluye cada mes/);assert.match(page.body,/name="qty_/);assert.doesNotMatch(page.body,/≈/);
  assert.equal((await w.admin.get('/plans?company='+w.id)).body.includes('name="qty_'),false);
  await w.admin.post('/plans/withdraw',{plan:unit.id});assert.doesNotMatch((await w.client.get('/plans')).body,/id="offer-.*?"[^>]*data-name="Un video"/);assert.equal(w.db.get('SELECT published FROM plans WHERE id=?',bundle.id).published,1);
 });
@@ -85,9 +85,9 @@ test('formulario conserva datos y formato ante error, escapa HTML y no crea regi
 test('precios y cupos del dueño se muestran en la solicitud sin revelar contratos a colaboradores',async t=>{
  const w=await setup(t);await offer(w);await w.admin.post('/agency/businesses/verify?company='+w.id);
  const pack=await offer(w,{name:'Videos mes',offer_kind:'BUNDLE',VIDEO:'4',term:'MONTHLY',price:'100'});await acceptedContract(w,w.admin,w.client,w.id,pack.id);
- const view=await w.client.get('/content?view=requests');assert.match(view.body,/35[,.]25/);assert.match(view.body,/4 cupo\(s\) disponibles/);assert.match(view.body,/no reserva cupos/);
+ const view=await w.client.get('/content?view=requests');assert.match(view.body,/10[,.]00/);assert.match(view.body,/4 cupo\(s\) disponibles/);assert.match(view.body,/no reserva cupos/);
  const member=await colleague(w,w.client,{name:'Contenido',document:'1704501871','SOCIAL.VIEW':'yes','SOCIAL.REQUEST':'yes'});
- assert.doesNotMatch((await member.session.get('/content?view=requests')).body,/PRECIOS Y CUPOS|35[,.]25|Videos mes|100[,.]00/);
+ assert.doesNotMatch((await member.session.get('/content?view=requests')).body,/PRECIOS Y CUPOS|10[,.]00|35[,.]25|Videos mes|100[,.]00/);
 });
 
 test('cupos usan reservas reales y conservan servicios heredados, períodos y negocio',()=>{
@@ -112,6 +112,6 @@ test('mezclar unidades y paquetes usa precios del servidor y nunca acepta como f
  t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-11-20T17:00:00Z')});
  const w=await setup(t),one=await offer(w),monthly=await offer(w,{offer_kind:'BUNDLE',name:'Paquete mensual',term:'MONTHLY',price:'125.10',VIDEO:'4',GRAPHIC:'2'}),custom=await offer(w,{name:'Logo a medida',individual_service:'LOGO',price:''});
  const r=await w.client.post('/plans/request',{key:uuid(),['qty_'+one.id]:'3',['qty_'+monthly.id]:'2',['qty_'+custom.id]:'1',amount:'0',price:'0'});assert.equal(r.status,303);
- const lines=w.db.all('SELECT * FROM package_order_lines');assert.equal(lines.find(l=>l.plan_id===one.id).unit_minor,3525);assert.equal(lines.find(l=>l.plan_id===monthly.id).units,2);assert.equal(lines.find(l=>l.plan_id===custom.id).unit_minor,null);
- const page=await w.client.get(r.location);assert.match(page.body,/250[,.]20/);assert.match(page.body,/105[,.]75/);assert.match(page.body,/<strong>Por cotizar<\/strong>/);assert.match(page.body,/aún no hay total definitivo/);assert.equal(w.db.get('SELECT count(*) n FROM contracts').n,0);
+ const lines=w.db.all('SELECT * FROM package_order_lines');assert.equal(lines.find(l=>l.plan_id===one.id).unit_minor,1000);assert.equal(lines.find(l=>l.plan_id===monthly.id).units,2);assert.equal(lines.find(l=>l.plan_id===custom.id).unit_minor,null);
+ const page=await w.client.get(r.location);assert.match(page.body,/250[,.]20/);assert.match(page.body,/30[,.]00/);assert.match(page.body,/<strong>Por cotizar<\/strong>/);assert.match(page.body,/aún no hay total definitivo/);assert.equal(w.db.get('SELECT count(*) n FROM contracts').n,0);
 });

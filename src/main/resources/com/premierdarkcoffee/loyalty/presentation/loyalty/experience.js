@@ -98,7 +98,7 @@
         });
         for(const button of shell.querySelectorAll('[data-wallet-task]'))button.onclick=()=>go(button.dataset.walletTask);
         window.scrollTo(0, 0);
-        document.title = current[0] + ' · ' + state.data.business.name + (document.querySelector('meta[name="lumina-csrf"]')?' · Lúmina Wallet':' · Loyalty');
+        document.title = current[0] + ' · ' + state.data.business.name + (document.querySelector('meta[name="lumina-csrf"]')?' · Wallet':' · Loyalty');
         const toggle = shell.querySelector('#workspaceMenu');
         const closeMenu=shell.querySelector('.wallet-menu-close');
         const menuOpen=(open,restore=true)=>{

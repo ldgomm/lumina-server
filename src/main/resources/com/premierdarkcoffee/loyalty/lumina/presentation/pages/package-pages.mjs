@@ -1,4 +1,5 @@
-import { decemberPackagePrice, videoPromotionOpen, videoStart } from '../../campaigns/december-video.mjs';
+import { priceDeck, servicePanel } from './rate-pages.mjs';
+import { fixedPackagePrice } from '../../campaigns/december-video.mjs';
 import { offerAvailable } from '../../memberships/offers.mjs';
 import { contactField, contactLine } from './contact.mjs';
 import { describeOffer, serviceName } from '../../memberships/catalog.mjs';
@@ -7,7 +8,7 @@ import { icon } from './icons.mjs';
 import { areas, formats, localDay, services, uuid } from '../../shared/domain.mjs';
 import { inclusiveEnd, scheduledOrderState } from '../../memberships/orders.mjs';
 import { inTrial, standardFor, standardIds, trialDate, trialOffer, visibleContracts } from '../../memberships/trial.mjs';
-import { firstStatement, nextCut, walletLine } from '../../memberships/calendar.mjs';
+import { firstStatement, walletLine } from '../../memberships/calendar.mjs';
 import { walletReviewPage } from './wallet-checkout-pages.mjs';
 import { includesWallet } from '../../memberships/wallet-checkout.mjs';
 import { badge, button, card, check, disclosure, displayAmount, esc, form, hidden, input, label, localLink, message, select, table, textarea, timestamp } from './components.mjs';
@@ -63,16 +64,16 @@ export function catalog(actor,company,url,plans,values={},free=false) {
     const trialLink=selectable&&(plan.trialPreview||plan.trialBundle&&plan.term==='MONTHLY')?deferredOfferAction(actor,company,url,plan,deferredForms):'';
     const count=perBranch&&selectable?(plan.registeredBranches??(company.loyalty_tenant?null:1)):1;
     const regular=plan.price_minor==null||count===null?null:plan.price_minor*count;
-    const december=selectable && videoPromotionOpen() && decemberPackagePrice(plan,videoStart)!==null;
-    const price=december?(decemberPackagePrice(plan,localDay())??regular):regular;
-    const nextPrice=december?(decemberPackagePrice(plan,nextCut(localDay()))??regular):regular;
+    const fixed=fixedPackagePrice(plan);
+    const price=fixed??regular;
+    const nextPrice=price;
     const branchNote=perBranch?(selectable&&count!==null?count+' '+(count===1?'sucursal':'sucursales')+' × '+displayAmount(plan.price_minor)+' por sucursal.':'Tarifa por sucursal · '+displayAmount(plan.price_minor)+'.'):'';
     const mixed=plan.trialBundle&&plan.term==='MONTHLY';
     const areasShown=mixed?[...new Set([...info.areas,'WALLET'])]:info.areas;
-    return `<article class="package-card price-card" id="offer-${esc(plan.id)}" data-package data-kind="${mixed?'package':info.kind}" data-areas="${areasShown.join(' ')}" data-name="${esc(plan.name)}" data-term="${plan.months===12?'ANNUAL':plan.term}" data-price="${price??''}"${december?' data-price-next="'+(nextPrice??'')+'"':''}>
+    return `<article class="package-card price-card" id="offer-${esc(plan.id)}" data-package data-kind="${mixed?'package':info.kind}" data-areas="${areasShown.join(' ')}" data-name="${esc(plan.name)}" data-term="${plan.months===12?'ANNUAL':plan.term}" data-price="${price??''}"${fixed!==null?' data-price-next="'+(nextPrice??'')+'"':''}>
       <div class="offer-labels">${badge(!mixed&&info.kind==='individual'?'Individual':'Paquete')}${badge(termName(plan))}</div>
       <h3>${esc(plan.name)}</h3><p class="package-price"><span data-offer-amount>${count===null?'Total por confirmar':price===null?'Por cotizar':esc(displayAmount(price))}</span><small>${plan.months===12?'por año':plan.term==='MONTHLY'?'por mes':'pago único'}</small></p>
-      ${actor.kind==='AGENCY'&&walletLine(plan)?'<p>Tarifa de catálogo para después de la prueba. El primer mes de Wallet cuesta $0 por negocio.</p>':''}${branchNote?'<p>'+esc(branchNote)+'</p>':''}${plan.trialBundle?'<p class="commercial-wallet">'+(plan.fullWallet==='GIFT'?'Este precio cubre los otros servicios. Tu paquete incluye Wallet de cortesía, sin recargo.':'Este precio cubre los otros servicios. Puedes activar Wallet gratis durante la prueba.')+'</p>'+(mixed?'<div class="wallet-trial-offer"><p><strong>Paquete completo después de la prueba</strong><br>'+esc(plan.fullPrice==null?'Precio por cotizar':displayAmount(plan.fullPrice)+(plan.months===12?' por año':' por mes'))+' con Wallet incluido. '+(plan.deferredStart?'El plan completo puede empezar el '+esc(trialDate(plan.deferredStart))+'.':'')+'</p>'+trialLink+'</div>':''):''}${december?'<p>Por cada video realizado en diciembre, $10. '+localLink('/december-videos','Solicitar videos de diciembre')+'</p>':''}${!december&&info.unitMinor!==null?`<p class="unit-price">≈ ${esc(displayAmount(info.unitMinor))} por unidad · referencia dentro de este paquete</p>`:''}
+      ${actor.kind==='AGENCY'&&walletLine(plan)?'<p>Tarifa de catálogo para después de la prueba. El primer mes de Wallet cuesta $0 por negocio.</p>':''}${branchNote?'<p>'+esc(branchNote)+'</p>':''}${plan.trialBundle?'<p class="commercial-wallet">'+(plan.fullWallet==='GIFT'?'Este precio cubre los otros servicios. Tu paquete incluye Wallet de cortesía, sin recargo.':'Este precio cubre los otros servicios. Puedes activar Wallet gratis durante la prueba.')+'</p>'+(mixed?'<div class="wallet-trial-offer"><p><strong>Paquete completo después de la prueba</strong><br>'+esc(plan.fullPrice==null?'Precio por cotizar':displayAmount(plan.fullPrice)+(plan.months===12?' por año':' por mes'))+' con Wallet incluido. '+(plan.deferredStart?'El plan completo puede empezar el '+esc(trialDate(plan.deferredStart))+'.':'')+'</p>'+trialLink+'</div>':''):''}${fixed===null&&info.unitMinor!==null?`<p class="unit-price">≈ ${esc(displayAmount(info.unitMinor))} por unidad · referencia dentro de este paquete</p>`:''}
       <p class="prewrap">${esc(plan.description)}</p><h4>Incluye${mixed?' durante la prueba':plan.months===12?' cada año':plan.term==='MONTHLY'?' cada mes':''}</h4>${itemsList(plan.items)}${plan.trialPreview?'':walletNote(plan.wallet)}
       ${plan.trialPreview?`<div class="wallet-trial-offer"><p><strong>Primer mes gratis.</strong> ${esc(trialOfferNote(plan))}</p>${trialLink}</div>`:selectable&&plan.blockedNow&&plan.blockedNext?`<p class="member-selected">${esc(plan.blockedNow)}</p>`:selectable?`<div class="offer-selection" data-now="${esc(plan.blockedNow||'')}" data-next="${esc(plan.blockedNext||'')}">${plan.blockedNow||plan.blockedNext?`<p data-period-note>${esc(plan.blockedNow||plan.blockedNext)} ${plan.blockedNow?'Elige el próximo período para revisar un cambio.':''}</p>`:''}<span>${info.kind==='individual'?'Cantidad':'Número de paquetes'}</span><div class="quantity-control"><button type="button" data-quantity-change="-1" aria-label="Quitar una unidad de ${esc(plan.name)}" hidden>−</button><label><span class="sr-only">Cantidad de ${esc(plan.name)}</span><input type="number" name="qty_${plan.id}" min="0" max="${plan.wallet!=='NONE'?1:10}" step="1" value="${esc(values['qty_'+plan.id]??'0')}" data-package-quantity></label><button type="button" data-quantity-change="1" aria-label="Añadir una unidad de ${esc(plan.name)}" hidden>+</button></div></div>`:''}</article>`;
   }).join('');
@@ -86,10 +87,15 @@ export function catalog(actor,company,url,plans,values={},free=false) {
 function publishForm(actor,url) {
   return `<section class="catalog-editor"><div class="split"><div><h2>Tu catálogo</h2><p>Publica un servicio o un paquete en tres pasos: servicios, precio y revisión.</p></div>${localLink(url('/plans/new'),'Crear oferta','btn')}</div></section>`;
 }
-function contractsPanel(actor,company,url,contracts) {
+function contractsPanel(actor,company,url,contracts,history=[]) {
   if(!company)return message('Selecciona un negocio para consultar sus acuerdos.');
   contracts=visibleContracts(contracts);
   const current=contracts.filter(c=>!c.cancelled_at&&c.starts_on<=localDay()&&c.ends_before>localDay());
+  const today=localDay();
+  for(const row of history){
+    if(row.months&&row.starts_on<=today&&(!row.stops_before||row.stops_before>today)&&row.status!=='CANCELLED')
+      current.push({term:'MONTHLY',months:row.months,agreed_minor:row.rate_minor});
+  }
   const monthly=current.filter(c=>c.term==='MONTHLY'&&c.months!==12),annual=current.filter(c=>c.months===12);
   const total=rows=>rows.some(c=>c.agreed_minor===null)?'Por confirmar':esc(displayAmount(rows.reduce((sum,c)=>sum+c.agreed_minor,0)));
   return `${actor.kind==='OWNER'?localLink('/plans/wallet','Mi suscripción de Wallet'):''}<section class="agreement-summary"><span>Mensualidad de los acuerdos vigentes hoy</span><strong>${total(monthly)}</strong>${annual.length?`<span>Tarifa anual de los acuerdos vigentes</span><strong>${total(annual)}</strong>`:''}<p>No incluye trabajos puntuales, acuerdos futuros ni períodos finalizados. No es un saldo de deuda.</p></section>
@@ -108,7 +114,7 @@ function contractsPanel(actor,company,url,contracts) {
           hidden('contract',c.id)+input('reason','Motivo','text','required minlength="5" maxlength="500"')+
           '<p>Conserva entregas e historial. Detiene nuevas reservas de este acuerdo. Los demás acuerdos y el espacio Wallet continúan.</p>'+button('Cancelar este acuerdo','danger'))):''}
       </article>`;
-    }).join('')||message('Todavía no hay acuerdos. Puedes comenzar por el catálogo.')}`;
+    }).join('')||(history.length?'':message('Todavía no hay acuerdos. Puedes comenzar por el catálogo.'))}`;
 }
 function orderStatus(order){
   if(order.trial_archive)return 'Historial';
@@ -127,15 +133,16 @@ function ordersPanel(actor,company,url,orders) {
     esc(timestamp(o.created_at)),esc(o.company_name),badge(orderStatus(o)),localLink(link(o),o.trial_archive?'Ver detalle':'Ver solicitud'),
   ]),'No hay solicitudes en esta vista.')+`<div class="actions">${nav}${orders.page>0?localLink(url('/plans',{view:'orders',page:orders.page-1,...(orders.archive?{history:'trial'}:{})}),'← Anterior','btn secondary'):''}${orders.more?localLink(url('/plans',{view:'orders',page:orders.page+1,...(orders.archive?{history:'trial'}:{})}),'Siguiente →','btn secondary'):''}</div>`);
 }
-export function packagesPage({actor,company,url,plans,contracts,orders,view,free=false,values={},error=''}) {
-  const intro=`<section class="pricing-intro"><div><h2>Elige tus servicios</h2><p>Agrega un servicio a tu plan actual o elige un paquete. Puedes empezar ahora o el próximo mes.</p></div><div class="pricing-key"><div><strong>Pago único</strong><span>Un trabajo concreto, con entrega y cierre.</span></div><div><strong>Mensual</strong><span>Consulta el precio y la próxima fecha de pago.</span></div></div></section>`;
+export function packagesPage({actor,company,url,plans,contracts,orders,view,free=false,values={},error='',history=[],selection={}}) {
+  const deck=view==='catalog'?priceDeck({admin:actor.kind==='AGENCY',history,selection,plans}):'';
+  const intro='<h2 id="other-packages">Paquetes y servicios a medida</h2>';
   const unstarted=plans.some(p=>p.trialPreview==='available' && !p.reserved);
   const walletShortcut=actor.kind==='OWNER'&&view==='catalog'?localLink('/plans/wallet',free&&unstarted?'Probar Wallet sin elegir plan':'Consultar mi suscripción de Wallet'):'';
   const notice=actor.kind==='AGENCY' && view==='catalog'
     ? '<aside class="notice"><strong>Wallet · Primer mes gratis</strong><p>Cada negocio empieza su prueba cuando activa Wallet por primera vez. Después, si decide continuar, la tarifa estándar por sucursal es de $5 al mes o $50 al año.</p></aside>' : '';
-  return packageNav(url,view,actor.kind==='AGENCY')+notice+(error?`<p class="notice" role="alert">${esc(error)}</p>`:'')+(view==='catalog'?(actor.kind==='AGENCY'&&!actor.readOnlyCompany?publishForm(actor,url):intro+walletShortcut)+catalog(actor,company,url,plans,values,free)+(actor.kind==='AGENCY'&&!actor.readOnlyCompany?disclosure('Retirar ofertas del catálogo',
+  return packageNav(url,view,actor.kind==='AGENCY')+notice+(error?`<p class="notice" role="alert">${esc(error)}</p>`:'')+(view==='catalog'?deck+(actor.kind==='AGENCY'&&!actor.readOnlyCompany?publishForm(actor,url):intro+walletShortcut)+catalog(actor,company,url,plans,values,free)+(actor.kind==='AGENCY'&&!actor.readOnlyCompany?disclosure('Retirar ofertas del catálogo',
     plans.filter(p=>p.published).map(p=>form(url('/plans/withdraw'),actor,hidden('plan',p.id)+`<p>${esc(p.name)}</p>`+button('Retirar oferta','secondary'))).join('')):''):
-    view==='agreements'?contractsPanel(actor,company,url,contracts):ordersPanel(actor,company,url,orders));
+    view==='agreements'?servicePanel(actor,url,history)+contractsPanel(actor,company,url,contracts,history):ordersPanel(actor,company,url,orders));
 }
 export function orderPage({actor,company,url,order,audit,values={},error='',walletAvailable=false,walletScheduled=false,comparison=''}) {
   if(order.trial_archive)return packageNav(url,'orders',actor.kind==='AGENCY')+card('Historial de la prueba gratuita',

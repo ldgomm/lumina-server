@@ -103,7 +103,7 @@ export function createLoyaltyBridge({ db, key, origin, administration }) {
     requireOwner(actor);
     currentSession(db,actor);
     const company = db.get('SELECT * FROM companies WHERE id=?',actor.company_id);
-    if (bound) requireThat(company.loyalty_tenant,'Tu Wallet se está preparando. Abre Fidelización digital para completar la preparación.',409);
+    if (bound) requireThat(company.loyalty_tenant,'Tu Wallet se está preparando. Abre Wallet para completar la preparación.',409);
     requireThat(tokenPattern.test(credential || ''),'Ingresa tu credencial vigente de dueño de Loyalty.',403);
     const dashboard = await request(dashboardRoute,{token:credential});
     requireThat(dashboard.role === 'OWNER','Usa la credencial de un dueño de Loyalty.',403);
