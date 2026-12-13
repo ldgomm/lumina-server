@@ -122,6 +122,7 @@ const assets = {
   '/assets/studio.webp':['studio.webp','image/webp'],
   '/assets/studio-small.webp':['studio-small.webp','image/webp'],
   '/assets/service-rates.js':['service-rates.js','text/javascript; charset=utf-8'],
+  '/assets/account-center.css':['account-center.css','text/css; charset=utf-8'],
   '/assets/service-rates.css':['service-rates.css','text/css; charset=utf-8'],
   '/assets/workspace-4.css':['workspace-4.css','text/css; charset=utf-8'],
   '/assets/quick-tasks.mjs':['quick-tasks.mjs','text/javascript; charset=utf-8'],
@@ -229,7 +230,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const state=courtesyState(db,viewer.company_id,viewer.id);
         promotion=courtesyNotice(viewer,state,req.url);
       }
-      const showPlan=ownerWallet && viewer?.kind==='OWNER' && ![401,403,404].includes(status) && view.layout!=='access' && path!=='/plans/wallet' && path!=='/actions';
+      const showPlan=ownerWallet && !view.embeddedStatus && (!view.walletAttentionOnly||walletStatusView(ownerWallet)?.attention) && viewer?.kind==='OWNER' && ![401,403,404].includes(status) && view.layout!=='access' && path!=='/plans/wallet' && path!=='/actions';
       if(showPlan||promotion)view={...view,body:journeyNotices({
         body:view.body,status:showPlan?ownerWallet:null,promotion,below:view.walletStatusBelow,
         overview:['/home','/services','/plans'].includes(path)
@@ -526,9 +527,15 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         res.setHeader('Set-Cookie',sessionCookie('',trusted.protocol==='https:'));
         return redirect(res,'/');
       }
+      const accountView=options=>{
+        const sessions=db.get('SELECT count(*) FILTER (WHERE digest<>?) AS others, max(CASE WHEN digest=? THEN expires_at END) AS expiry FROM sessions WHERE account_id=? AND expires_at>?',actor.session_id,actor.session_id,actor.id,now());
+        const blocked=actor.kind!=='AGENCY'&&operationState(db,actor.company_id)!=='ACTIVE';
+        return {title:'Mi cuenta',omitCourtesy:true,walletAttentionOnly:true,body:accountPage(actor,{
+          walletRead,blocked,otherSessions:sessions.others,expiry:sessions.expiry,...options})};
+      };
       if(path==='/account/contact' && method==='POST') {
         try { updateContact(db,actor,data);return redirect(res,'/account?contact=saved'); }
-        catch(issue){if(!(issue instanceof Problem))throw issue;return render({title:'Mi cuenta',body:accountPage(actor,{contactValues:data,contactError:issue.message})},issue.status);}
+        catch(issue){if(!(issue instanceof Problem))throw issue;return render(accountView({contactValues:data,contactError:issue.message}),issue.status);}
       }
       if(path==='/account/identity') {
         if(actor.document)return redirect(res,'/account');
@@ -677,7 +684,11 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         catch(error){if(!(error instanceof Problem))throw error;ownerWallet=subscriptionStatus(db,company.id,{unavailable:true});return render({title:'Mi cuenta y pagos',body:card('Saldo no disponible','<p>No pudimos consultar los cargos y pagos. Tus registros se conservan.</p>'+localLink('/billing','Reintentar','btn secondary'))+contractSummary(contractsFor(db,company.id),localDay())},503);}
         const contracts=view==='overview'?await pricedContracts(db,wallets,actor,company,contractsFor(db,company.id),account):[];
         ownerWallet=subscriptionStatus(db,company.id,{account});
-        return render({title:'Mi cuenta y pagos',body:billingAccountPage(actor,account,'/billing','',{},{view,contracts,trial:ownerWallet.trial,walletStatus:ownerWallet})+(view==='overview'?servicePanel(actor,pathFor(actor,company),serviceHistory(db,company),{compact:true}):'')});
+        const schedule=view==='overview'?servicePanel(actor,pathFor(actor,company),serviceHistory(db,company),{compact:true}):'';
+        const embeddedStatus=view==='overview'&&ownerWallet?.key.startsWith('TRIAL_')&&!walletStatusView(ownerWallet).attention;
+        return render({title:'Mi cuenta y pagos',omitCourtesy:true,embeddedStatus,body:billingAccountPage(actor,account,'/billing','',{},{
+          embeddedStatus,
+          view,contracts,schedule,trial:ownerWallet.trial,walletStatus:ownerWallet})});
       }
       const adminCourtesy=path.match(/^\/admin\/businesses\/([0-9a-f-]{36})\/courtesy$/i);
       if(adminCourtesy) {
@@ -942,7 +953,6 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         return render({title:areas[channel],description:channel==='SOCIAL'?'Solicitudes, producción y entregas en un solo lugar.':'Servicios, proyectos y seguimiento.',
           body:channelWorkspace(channel,rows,pathFor(actor,company),Boolean(company)&&can(actor,channel,'REQUEST'),actor,company)});
       }
-      const accountView=options=>({title:'Mi cuenta',body:(actor.kind==='AGENCY'?'<section class="card"><h2>Datos del proveedor</h2><a href="/account/provider" class="btn secondary">Identificación legal de Lúmina</a></section>':'')+accountPage(actor,{otherSessions:db.get('SELECT count(*) n FROM sessions WHERE account_id=? AND digest<>? AND expires_at>?',actor.id,actor.session_id,now()).n,...options})});
       if (path==='/account' && method==='GET') return render(accountView({notice:target.searchParams.get('contact')==='saved'?'Teléfono guardado.':target.searchParams.get('state')==='password'?'Contraseña actualizada.':target.searchParams.get('state')==='sessions'?'Se cerraron tus otras sesiones.':''}));
       if (path==='/account/sessions/close' && method==='POST') {
         db.run('DELETE FROM sessions WHERE account_id=? AND digest<>?',actor.id,actor.session_id);

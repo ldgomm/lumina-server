@@ -15,7 +15,7 @@ HERE=Path(__file__).resolve().parent
 SOURCE=HERE.parents[1]
 ASSETS=SOURCE/'src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/assets'
 FILES=('inbox.css','legal.css','portada.css','appearance.css','appearance-dark.css','appearance.js','liquid-glass.css','workspace-surfaces.css',
-       'workspace-4.css','service-rates.css','service-rates.js','requests.js','wallet-status.js','workspace-tasks.mjs','quick-tasks.mjs','task-search.mjs',
+       'workspace-4.css','account-center.css','service-rates.css','service-rates.js','requests.js','wallet-status.js','workspace-tasks.mjs','quick-tasks.mjs','task-search.mjs',
        'crystal-pearl.webp','crystal-night.webp','lumina-prism.webp')
 
 def git(*args):

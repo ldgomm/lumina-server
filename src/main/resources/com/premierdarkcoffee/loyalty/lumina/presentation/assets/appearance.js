@@ -32,6 +32,7 @@
     catch { /* Keep the current page usable with storage disabled. */ }
   }
 
+  const preferences=document.querySelector('.me-hub [data-me-display]');
   function apply() {
     const dark = preference === 'dark' || (preference === 'system' && system.matches);
     const media = {system: systemQuery, light: 'not all', dark: 'all'}[preference];
@@ -62,6 +63,13 @@
     for (const label of controls) {
       label.querySelector('select').value = preference;
       label.hidden = triggers.length > 0;
+    }
+    if(preferences){
+      for(const radio of preferences.querySelectorAll('input[type=radio]'))
+        radio.checked=radio.value===(radio.name==='me-palette'?preference:material);
+      preferences.querySelector('fieldset').disabled=reduced.matches;
+      preferences.querySelector('[data-me-solid]').hidden=!reduced.matches;
+      preferences.hidden=false;
     }
     if (!host) document.dispatchEvent(new Event('lumina:appearance'));
   }
@@ -146,6 +154,35 @@
     apply();
   }
 
+  preferences?.addEventListener('change',event=>{
+    const item=event.target;
+    if(item.name==='me-palette')setChoice(key,valid(item.value));
+    if(item.name==='me-finish'&&!reduced.matches)setChoice(finishKey,normalFinish(item.value));
+  });
+  for(const edit of document.querySelectorAll('.me-hub details.me-edit')){
+    const dismiss=edit.querySelector('[data-me-cancel]');
+    const form=edit.querySelector('form');
+    if(!dismiss||!form)continue;
+    dismiss.hidden=false;
+    const reset=()=>{
+      form.reset();
+      const phone=form.querySelector('input[data-saved-phone]');
+      if(phone){
+        phone.value=phone.dataset.savedPhone;
+        // Let the existing identity validator clear customValidity and its live region.
+        phone.dispatchEvent(new Event('input',{bubbles:true}));
+      }
+      form.querySelector('.me-error')?.remove();
+      for(const button of form.querySelectorAll('[data-password-toggle][aria-pressed="true"]'))button.click();
+      for(const field of form.querySelectorAll('[autocomplete$="-password"]'))field.value='';
+    };
+    const close=()=>{reset();edit.open=false;edit.querySelector('summary').focus();};
+    dismiss.addEventListener('click',close);
+    edit.addEventListener('keydown',e=>{
+      if(e.key==='Escape'&&edit.open){e.preventDefault();close();}
+    });
+    edit.addEventListener('toggle',()=>{if(!edit.open)reset();});
+  }
   addAppearancePanel();
   const syncFromHost = () => { read(); apply(); };
   host?.addEventListener('lumina:appearance', syncFromHost);

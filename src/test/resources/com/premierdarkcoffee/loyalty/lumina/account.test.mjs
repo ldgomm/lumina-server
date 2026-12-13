@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { portal, agency, owner, colleague, password } from './helpers.mjs';
 import { cashierHtml, loyaltyWorkspaceHtml } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/wallet-pages.mjs';
 import { fakeLoyalty } from './loyalty-fixture.mjs';
+import { accountPage } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/account-pages.mjs';
 import { randomUUID } from 'node:crypto';
 
 for(const role of ['AGENCY','OWNER','COLLABORATOR'])test('Mi cuenta concentra perfil y salida para '+role,async t=>{
@@ -11,9 +12,54 @@ for(const role of ['AGENCY','OWNER','COLLABORATOR'])test('Mi cuenta concentra pe
  const session=role==='AGENCY'?admin:role==='OWNER'?business.client:staff.session;
  const account=await session.get('/account');assert.equal(account.status,200);
  assert.match(account.body,/TU PERFIL/);assert.match(account.body,/name="confirmation"/);assert.equal((account.body.match(/action="\/logout"/g)||[]).length,1);
+ const profile=account.body.split('<div class="me-hub">')[1];
+ assert.ok(profile);
+ assert.equal((profile.match(/name="me-palette"/g)||[]).length,3);
+ assert.equal((profile.match(/name="me-finish"/g)||[]).length,3);
+ assert.equal(profile.includes('class="me-balance"'),role==='OWNER');
+ assert.equal(profile.includes('action="/account/contact"'),role!=='COLLABORATOR');
+ assert.equal(profile.includes('href="/account/provider"'),role==='AGENCY');
+ assert.equal(profile.includes('href="/billing?view=payments"'),role==='OWNER');
  for(const path of [role==='AGENCY'?'/businesses':'/home','/content']) {
   const page=await session.get(path);assert.equal(page.status,200,page.body);assert.match(page.body,/href="\/account"/);assert.doesNotMatch(page.body,/action="\/logout"|>Cerrar sesión</);
  }
+});
+
+test('Mi cuenta muestra el saldo y la fecha verificados para el dueño sin exponer su cédula',async t=>{
+ const invoice=randomUUID();
+ const native=await fakeLoyalty(t,null,{account:business=>({business,today:'2027-02-03',offset:0,membership:null,
+   invoices:[{id:invoice,amountMinor:1234,remainingMinor:1234,paidMinor:0,description:'Contenido',dueOn:'2027-02-15',status:'OPEN'}],
+   payments:[],paymentCount:0,summary:{balanceMinor:1234,overdueMinor:0,invoiceCount:1,nextDueOn:'2027-02-15'}})});
+ const w=await portal(t,native.origin,{platformToken:native.platformToken});
+ const b=await owner(w,'Cuenta del negocio',1);
+ const account=await b.client.get('/account');
+ assert.equal(account.status,200);
+ assert.match(account.body,/class="me-balance" href="\/billing"[\s\S]*?<strong>\$12[.,]34<\/strong>[\s\S]*?Vence el 15 .*2027/);
+ assert.match(account.body,/Cédula ····9844/);
+ assert.doesNotMatch(account.body,/1748639844/);
+ assert.match(account.body,/href="\/plans\?view=agreements"/);
+});
+test('Mi cuenta distingue saldo no disponible, saldo en cero y transferencias en revisión',()=>{
+ const actor={kind:'OWNER',name:'Ana',document:'1748639844',revision:1,csrf:'test'};
+ const show=summary=>accountPage(actor,{walletRead:summary?{account:{summary}}:{unavailable:true}});
+ assert.match(show(null),/Saldo no disponible/);
+ assert.doesNotMatch(show(null),/Sin pagos pendientes|\$0/);
+ assert.match(show({balanceMinor:0}),/Sin pagos pendientes/);
+ assert.match(show({balanceMinor:100,pendingMinor:100}),/Transferencia en revisión/);
+ assert.match(show({balanceMinor:100,overdueMinor:10}),/Hay cargos vencidos/);
+});
+test('un teléfono inválido conserva las otras sesiones y abre solo el formulario con error',async t=>{
+ const w=await portal(t), b=await owner(w,'Cuenta del negocio',1), extra=w.session();
+ const {document,revision}=w.db.get("SELECT document,revision FROM accounts WHERE company_id=? AND kind='OWNER'",b.id);
+ assert.equal((await extra.post('/login',{document,password})).status,303);
+ await b.client.get('/account');
+ const r=await b.client.post('/account/contact',{phone:'099',revision:String(revision)});
+ assert.equal(r.status,400);
+ assert.match(r.body,/Tienes otra sesión abierta/);
+ assert.equal((r.body.match(/name="profile-edit" open/g)||[]).length,1);
+ assert.match(r.body,/name="profile-edit" open>[\s\S]+?action="\/account\/contact"[\s\S]+?role="alert"/);
+ assert.match(r.body,/value="099"/);
+ assert.equal((await extra.get('/account')).status,200);
 });
 
 test('cerrar otras sesiones conserva la actual y las cuentas ajenas',async t=>{

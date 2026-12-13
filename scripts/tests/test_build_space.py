@@ -26,7 +26,7 @@ class BuildSpaceTests(unittest.TestCase):
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
     def test_measures_again_after_each_step_and_stops_when_sufficient(self):
-        for recovered_by in range(7):
+        for recovered_by in range(8):
             with self.subTest(recovered_by=recovered_by), contextlib.ExitStack() as ctx:
                 order = []
                 ctx.enter_context(
@@ -34,7 +34,7 @@ class BuildSpaceTests(unittest.TestCase):
                         cap, "free", side_effect=lambda: 100 if len(order) >= recovered_by else 90
                     )
                 )
-                for name in ("apt_archives", "gradle_cache", "transforms", "old_test_images"):
+                for name in ("apt_archives", "gradle_cache", "transforms", "old_test_images", "retired_servers"):
                     ctx.enter_context(
                         patch.object(cap, name, side_effect=lambda *args, step=name: order.append(step))
                     )
@@ -46,7 +46,7 @@ class BuildSpaceTests(unittest.TestCase):
                 self.assertEqual(cap.recover(100, (), prune), 100)
                 self.assertEqual(
                     order,
-                    ["apt_archives", "1h", "gradle_cache", None, "transforms", "old_test_images"][
+                    ["apt_archives", "1h", "gradle_cache", None, "transforms", "old_test_images", "retired_servers"][
                         :recovered_by
                     ],
                 )
@@ -148,3 +148,108 @@ class BuildSpaceTests(unittest.TestCase):
                 ), patch.object(cap, "run", side_effect=docker):
                     cap.old_test_images(100, refs)
                 self.assertEqual(len(removed), 0 if is_used or extra_tag else 2)
+
+    def completed_projects(self):
+        root = self.root / ".local-staging/deploy"
+        for i, key in enumerate("abcdef"):
+            sha = key * 40
+            folder = root / sha
+            report = folder / "tests/result/RESULTADO.json"
+            report.parent.mkdir(parents=True)
+            report.write_text(json.dumps({"core_status": "CORE_TESTS_PASS",
+                "auto_commit": {"hash": sha, "status": "VERIFIED"},
+                "staging": {"compose_project": cap.test_project(key*24), "source_sha": key * 64, "status": "LOCAL_STAGING_PASS", "http_checks": "PASS"}}))
+            (folder/"deployment.json").write_text(json.dumps({"state": "HTTPS_PASS", "receipt": str(report)}))
+            os.utime(folder/"deployment.json", (100 + i, 100 + i))
+            (folder/"staging-run.json").write_text(json.dumps({"commit": sha, "source": str(self.root), "run_id": key*24}))
+        return root
+
+    def simulate(self, variant="valid", reclaimed=310000000, prune=None):
+        commands = []
+        unused = set()
+        tags = {"loyalty-server:" + cap.test_project(i*24): i for i in "abcdef"}
+
+        def docker(args, *unused_args):
+            self.assertEqual(tuple(args[:len(cap.DOCKER)]), cap.DOCKER)
+            cmd = args[len(cap.DOCKER):]
+            out = ""
+            if cmd[:2] == ["image", "inspect"]:
+                tag = cmd[-1]
+                k = tags[tag]
+                self.assertIn(k, "cd")
+                out = "|".join(["sha256:"+k*64, json.dumps([tag] if variant != "alias" else [tag,"keep"]),
+                                ("b" if variant == "wrong-build" else k)*64, "Loyalty local staging"])
+            elif cmd[:2] == ["container", "ls"]:
+                if cmd[-1].startswith("ancestor="):
+                    k = cmd[-1][-1]
+                    if k not in unused:
+                        out = k*64 + (("\n"+"a"*64) if variant=="shared" else "")
+                elif variant == "live-project":
+                    out = "active"
+            elif cmd[:2] == ["container", "inspect"]:
+                k = cmd[-1][0]
+                project = cap.test_project(k*24)
+                out = "|".join([k*64,"running" if variant=="running" else "exited","sha256:"+k*64,
+                    "loyalty-server:"+project,"false" if variant=="writable" else "true", project,
+                    "loyalty-db" if variant=="db" else "loyalty-server",
+                    "/elsewhere" if variant=="other" else str(self.root),k*64,
+                    "volume:/data," if variant=="volume" else "tmpfs:/tmp,"])
+            elif cmd[:2] == ["container", "rm"]:
+                self.assertEqual(len(cmd), 3)
+                commands.append(("app",cmd[-1]))
+                if variant=="race":
+                    return Mock(returncode=1,stdout="")
+                unused.add(cmd[-1][0])
+            else:
+                self.assertEqual(cmd[:3], ["image", "rm", "--no-prune"])
+                self.assertIn(tags[cmd[-1]], unused)
+                commands.append(("image",tags[cmd[-1]]))
+            return Mock(returncode=0,stdout=out)
+
+        def free():
+            return 7208386560 + reclaimed * sum(kind=="image" for kind, _ in commands)
+
+        with patch.object(cap,"local_docker",return_value=True), patch.object(cap,"free",side_effect=free), \
+                patch.object(cap,"run",side_effect=docker):
+            cap.retired_servers(7516192768, ["a"*40,"b"*40], prune)
+        return commands
+
+    def test_space_shortfall_stops_after_first_sufficient_historical_build(self):
+        self.completed_projects()
+        self.assertEqual(self.simulate(), [("app","c"*64),("image","c")])
+
+    def test_only_unused_build_cache_is_revisited_after_unpinning(self):
+        root=self.completed_projects()
+        sweep=Mock()
+        self.simulate("running",0,sweep)
+        self.simulate(prune=sweep)
+        sweep.assert_not_called()
+        self.simulate(reclaimed=0,prune=sweep)
+        sweep.assert_called_once_with(self.root.parent,7516192768,age=None)
+        for key in "cd":
+            report=root/(key*40)/"tests/result/RESULTADO.json"
+            data=json.loads(report.read_text())
+            if key=="c":
+                data["auto_commit"]["status"]="FAILED"
+            else:
+                data["staging"]["compose_project"]="other"
+            report.write_text(json.dumps(data))
+        self.assertEqual(self.simulate(),[])
+
+    def test_no_active_ambiguous_mounted_or_foreign_project_is_touched(self):
+        self.completed_projects()
+        for variant in ["running","other","db","volume","writable","wrong-build","shared","alias","live-project"]:
+            with self.subTest(variant=variant):
+                self.assertEqual(self.simulate(variant), [])
+        self.assertEqual([c[0] for c in self.simulate("race")],["app","app"])
+
+    def test_checkpoint_lock_failed_receipt_and_duplicate_run_are_protected(self):
+        root=self.completed_projects()
+        lock=self.root/".loyalty-checkpoint.lock"
+        lock.touch()
+        self.assertEqual(self.simulate(), [])
+        lock.unlink()
+        (root/("c"*40)/"tests/result/RESULTADO.json").write_text("{}")
+        receipt=root/("d"*40)/"staging-run.json"
+        receipt.write_text(json.dumps(dict(json.loads(receipt.read_text()),run_id="a"*24)))
+        self.assertEqual(self.simulate(), [])

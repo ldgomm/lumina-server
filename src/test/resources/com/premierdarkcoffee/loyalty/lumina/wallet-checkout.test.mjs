@@ -257,7 +257,11 @@ test('la pausa revisada permite conservar el plan, volver durante la prueba y re
   for(let i=0;i<2;i++)assert.equal((await w.client.post(path,keep)).status,303);
   const paused=await membershipState(w);
   assert.equal(paused.key,'TRIAL_PAUSED');assert.match(paused.note,/volverán a activarse automáticamente.*11 de enero de 2027.*Lealtad/);
-  assert.match((await w.client.get('/billing')).body,/Las tarjetas volverán a activarse ese día/);
+  const statement=await w.client.get('/billing');
+  assert.equal(statement.status,200);
+  assert.equal((statement.body.match(/data-wallet-status="TRIAL_PAUSED"/g)||[]).length,1);
+  assert.equal(statement.body.split(paused.note).length,2,'Mostrar una sola vez el plan y la fecha de reactivación');
+  assert.match(statement.body,/Las tarjetas volverán a activarse automáticamente el 11 de enero de 2027 con Lealtad\./);
   assert.equal((await w.client.get('/wallet')).location,'/plans/wallet');
   assert.equal(w.db.get('SELECT ends_before FROM wallet_schedules WHERE id=?',keep.schedule).ends_before,null);
   assert.equal((await w.client.post(path,{...keep,continuation:'cancel'})).status,409);

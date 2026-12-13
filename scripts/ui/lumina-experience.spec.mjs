@@ -114,6 +114,31 @@ try {
  await page.goto(w.origin+'/requests/new?area=SOCIAL');await page.locator('.request-options summary').click();await page.getByLabel('Tipo de solicitud').selectOption('VISIT');assert.equal(await page.locator('[data-visit]').isVisible(),true);assert.equal(await page.locator('[name=quantity]').isEnabled(),false);
  assert.equal(await page.getByLabel('Teléfono de contacto',{exact:true}).inputValue(),'+593991234567');await page.getByLabel('Teléfono de contacto',{exact:true}).fill('0987654321');
  await page.getByLabel('¿Qué quieres lograr?').fill('Grabación ficticia');await page.getByRole('button',{name:'Enviar solicitud',exact:true}).click();await page.waitForURL(/\/requests\/[a-f0-9-]+$/);assert.match(await page.locator('h1').innerText(),/Grabación ficticia/);
+ for(const width of [320,390,761,1024,1440]){
+  await page.setViewportSize({width,height:900});
+  await page.goto(w.origin+'/account');await fit();
+  const me=page.locator('.me-hub');
+  await me.locator('[name=me-palette][value=dark]').check();
+  await me.locator('[name=me-finish][value=tinted]').check();
+  assert.equal(await page.locator('html').getAttribute('data-appearance'),'dark');
+  assert.equal(await page.locator('html').getAttribute('data-material'),'tinted');
+  const contact=me.locator('details:has(form[action="/account/contact"])');
+  await contact.locator('summary').click();
+  const phone=contact.locator('input[name=phone]'),original=await phone.inputValue();
+  await phone.fill('099');await phone.blur();
+  assert.equal(await phone.getAttribute('aria-invalid'),'true');
+  await contact.locator('[data-me-cancel]').click();
+  assert.equal(await phone.inputValue(),original);
+  assert.equal(await phone.getAttribute('aria-invalid'),null);
+  assert.equal(await contact.locator('.identity-feedback').textContent(),'');
+  await me.locator('details:has([name=current]) summary').click();
+  await me.locator('[name=current]').fill('Prueba');await fit();
+  await me.locator('form[action="/account/password"] [data-me-cancel]').click();
+  assert.equal(await me.locator('[name=current]').inputValue(),'');
+  await me.locator('[name=me-palette][value=system]').check();
+  await me.locator('[name=me-finish][value=glass]').check();
+  await me.locator('a.me-balance').click();await page.waitForURL('**/billing');await fit();
+ }
  assert.deepEqual(errors,[]);
  if(out)await writeFile(resolve(out,'result.json'),JSON.stringify({status:'PASS',widths:[320,390,761,1024,1440],data:'fictional'},null,2));
  console.log('RESULTADO=LUMINA_BROWSER_UI_PASS');

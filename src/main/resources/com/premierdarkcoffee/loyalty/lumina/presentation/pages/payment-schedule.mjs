@@ -1,12 +1,12 @@
 import { localDay } from '../../shared/domain.mjs';
 import { rates, money, readableDay, through, activePeriod } from '../../memberships/rates.mjs';
-import { button, form, check, hidden, localLink } from './components.mjs';
+import { button, form, check, hidden, localLink, displayAmount } from './components.mjs';
 import { rateMark } from './selection-pages.mjs';
 import { icon } from './icons.mjs';
 
 const sum=items=>items.reduce((n,i)=>n+i.amount,0);
 const dateRange=period=>readableDay(period.start)+' – '+readableDay(period.through);
-function paymentDates(items){
+function paymentDates(items,format){
   const cuts=new Map(),jobs=[];
   for(const {row,period,closed} of items){
     if(period){
@@ -21,8 +21,8 @@ function paymentDates(items){
   if(!groups.length)return '';
   return `<div class="due-grid">${groups.map(([label,lines])=>`<div class="due-block">
     <b>${icon(label==='Al entregar'?'check':'calendar')}${label}</b>
-    <strong>${money(sum(lines))}</strong>
-    <ul>${lines.map(l=>`<li><span>${l.name}</span><span>${money(l.amount)}</span></li>`).join('')}</ul>
+    <strong>${format(sum(lines))}</strong>
+    <ul>${lines.map(l=>`<li><span>${l.name}</span><span>${format(l.amount)}</span></li>`).join('')}</ul>
     </div>`).join('')}</div>`;
 }
 function contractRecord(actor,url,{row:s,closed,period}){
@@ -51,7 +51,7 @@ export function servicePanel(actor,url,rows,{compact=false}={}) {
   if(!rows.length)return '';
   const today=localDay(),owner=actor.kind==='OWNER';
   const items=rows.map(row=>({row,closed:row.status==='CANCELLED'||Boolean(row.stops_before&&row.stops_before<=today),period:activePeriod(row,today)}));
-  const calendar=paymentDates(items);
+  const calendar=paymentDates(items,compact?displayAmount:money);
   const open=items.filter(i=>!i.closed&&!(!i.row.months&&i.row.issued));
   const closed=items.filter(i=>i.closed||!i.row.months&&i.row.issued);
   const record=item=>contractRecord(actor,url,item);

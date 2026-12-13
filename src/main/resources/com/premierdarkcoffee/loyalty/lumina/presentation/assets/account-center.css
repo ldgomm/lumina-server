@@ -1,0 +1,310 @@
+/* The personal area has a single identity header. Keep controls readable over both materials. */
+@media screen {
+  body #content:has(.me-hub,.owner-account)>.page-title {
+    background:none;border:none;box-shadow:none;border-radius:0;min-height:0;padding:0;
+    margin:0 auto 18px;width:100%;max-width:1140px;backdrop-filter:none
+  }
+  body #content:has(.me-hub,.owner-account)>.page-title :is(.eyebrow,p),
+  body #content:has(.me-hub,.owner-account)>.page-title::before,
+  body #content:has(.me-hub,.owner-account)>.page-title::after{display:none}
+  body #content:has(.me-hub,.owner-account)>.page-title h1{
+    font-size:clamp(1.7rem,2.6vw,2.22rem);font-weight:660;letter-spacing:-.042em;line-height:1.13;margin:0;color:var(--ui-ink)
+  }
+  #content :is(.me-hub,.owner-account){
+    --me-gap:clamp(14px,1.5vw,22px);--me-pad:clamp(17px,2vw,27px);
+    --me-rule:color-mix(in srgb,var(--ui-ink) 13%,transparent);
+    --me-panel:linear-gradient(133deg,#ffffff0e,transparent 62%),color-mix(in srgb,var(--ui-surface) 69%,var(--ui-glass));
+    --me-depth:0 12px 34px -23px #0319474f,var(--ui-edge-shadow);
+    container-type:inline-size;width:100%;max-width:1140px;margin:0 auto 32px;min-width:0;
+    color:var(--ui-ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    letter-spacing:normal;line-height:1.4;font-size:16px
+  }
+  #content .me-hub [hidden]{display:none!important}
+  #content .me-hub :where(a,button,input,summary,fieldset,form,h2,p,b,small,span,div,section,details,label){min-width:0;margin:0;letter-spacing:inherit;overflow-wrap:anywhere}
+  #content .me-hub :is(a,summary,button,label){cursor:pointer;touch-action:manipulation}
+  #content .me-hub :is(a,summary,button,input):focus-visible,#content .me-hub :is(.me-samples,.me-finishes) input:focus-visible+span{
+    outline:3px solid var(--ui-focus);outline-offset:3px
+  }
+  #content .me-hub .icon,#content .owner-account .icon{display:block;height:21px;width:21px;flex:none;color:inherit}
+  #content .me-hub :is(.me-columns,.me-stack){display:grid;gap:var(--me-gap);align-content:start;min-width:0}
+  #content .me-hub .me-columns{grid-template-columns:minmax(0,1.13fr) minmax(0,1fr);align-items:start;margin-top:var(--me-gap)}
+  #content .me-hub .me-group,#content .owner-account :is(.billing-overview-grid>.card,.me-wallet>:is(.card,.wallet-status),.billing-record.owner-invoice,.owner-payments>a) {
+    min-width:0;border-radius:26px;margin:0;border:1px solid var(--ui-glass-edge);
+    background:var(--me-panel);box-shadow:var(--me-depth);padding:var(--me-pad);
+    -webkit-backdrop-filter:saturate(152%) blur(22px);backdrop-filter:saturate(152%) blur(22px)
+  }
+  #content .me-hub .me-group{padding-block:22px 9px}
+  #content .me-hub .me-group h2,#content .owner-account h2{
+    font-size:clamp(1.07rem,1.84cqi,1.3rem);line-height:1.22;font-weight:650;letter-spacing:-.03em;
+    margin:0 0 10px;overflow-wrap:anywhere;text-wrap:balance
+  }
+  #content .me-hub .me-profile,#content .owner-account .billing-overview-grid>.owner-balance{
+    color:white;background:linear-gradient(94deg,#071939fa,#063674bb 46%,#124fd32e 92%),
+    #103976 url('/assets/crystal-night.webp') 50% 49% /cover;
+    border-radius:29px;border:1px solid #4f92e06e;box-shadow:0 15px 32px -20px #0525699e,inset 0 1px 1px #ffffff61
+  }
+  #content .me-hub .me-profile{
+    display:flex;justify-content:space-between;align-items:center;gap:22px;
+    padding:clamp(20px,2.4cqi,32px) clamp(20px,3cqi,40px);min-height:174px
+  }
+  #content .me-hub .me-person{display:flex;gap:clamp(15px,2.1cqi,26px);align-items:center;flex:1}
+  #content .me-hub .me-avatar{
+    flex:none;width:clamp(75px,8.6cqi,102px);aspect-ratio:1;border-radius:50%;
+    display:grid;place-items:center;letter-spacing:-.045em;font-size:clamp(1.55rem,3cqi,2.18rem);font-weight:585;
+    color:#fff;background:linear-gradient(148deg,#9fdcffa6 0%,#4483f48a 53%,#172c7b99 85%);
+    box-shadow:inset 1px 1px 1px #ffffffbf,inset 0 -3px 8px #8fb4ff55,0 7px 23px -9px #001435aa;
+    border:1px solid #c6e6ff85;text-shadow:0 2px 15px #02205159
+  }
+  #content .me-person small{display:block;color:#c8e1ff;font-size:.69rem;font-weight:640;letter-spacing:.135em}
+  #content .me-person h2{color:#fff;font-size:clamp(1.42rem,2.85cqi,2rem);line-height:1.18;letter-spacing:-.035em;font-weight:645;margin:6px 0 10px}
+  #content .me-person p{color:#ebf5ff;font-size:.95rem;display:flex;align-items:center;gap:7px 10px;flex-wrap:wrap}
+  #content .me-person p>span,#content .me-online{display:inline-flex;gap:7px;align-items:center;font-size:.82rem;color:#fff;border:1px solid #d6e8ff42;border-radius:99px;background:#bfdaff24;padding:4px 12px}
+  #content .me-hub a.me-balance{
+    display:grid;position:relative;align-items:center;gap:4px;padding:15px 50px 15px 21px;
+    width:clamp(255px,29cqi,328px);max-width:100%;background:linear-gradient(124deg,#16376bbf,#07275dcc);
+    -webkit-backdrop-filter:blur(19px);backdrop-filter:blur(19px);
+    border:1px solid #d9eaff5e;box-shadow:inset 0 1px 2px #ffffff42,0 8px 30px -16px #03132e7a;
+    color:white;border-radius:22px;text-decoration:none
+  }
+  #content .me-hub a.me-balance:focus-visible{outline-color:#fff}
+  #content .me-balance>span{display:flex;gap:8px;align-items:center;color:#eff7ff;font-size:.9rem;font-weight:550}
+  #content .me-hub .me-balance>span svg{width:17px;height:17px}
+  #content .me-balance strong{color:#fff;font-size:clamp(1.7rem,3cqi,2.05rem);line-height:1.18;font-weight:590;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+  #content .me-balance>small{color:#d8eaff;font-size:.84rem;font-weight:450}
+  #content .me-balance>.icon{position:absolute;right:18px;top:calc(50% - 10px)}
+  #content .me-hub :is(.me-edit,.me-signout){margin:0;border:none;border-radius:0;box-shadow:none;background:transparent;padding:0;max-width:none}
+  #content .me-hub .me-group>:is(.me-row,.me-edit,.me-signout)+:is(.me-row,.me-edit,.me-signout){border-top:1px solid var(--me-rule)}
+  #content .me-hub .me-group .me-row{
+    display:flex;position:relative;align-items:center;justify-content:flex-start;gap:14px;
+    min-height:72px;width:100%;height:auto;padding:13px 0;margin:0;background:none;box-shadow:none;
+    list-style:none;text-align:left;color:var(--ui-ink);font-size:1rem;line-height:1.32;
+    font-weight:450;text-decoration:none;white-space:normal;border-radius:0;transform:none
+  }
+  #content .me-hub summary.me-row::-webkit-details-marker{display:none}
+  #content .me-hub summary.me-row::after,#content .me-hub summary.me-row::before{display:none;content:none}
+  #content .me-hub .me-copy{display:grid;gap:4px;flex:1}
+  #content .me-hub .me-copy b{font-size:1rem;font-weight:595;letter-spacing:-.016em;color:inherit;line-height:1.25}
+  #content .me-hub .me-copy small,#content .me-hub .me-session p,#content .me-hub .me-form p,#content .me-hub .me-display small{
+    display:block;color:var(--ui-secondary);font-size:.875rem;font-weight:425;line-height:1.35;text-wrap:pretty
+  }
+  #content .me-hub .me-icon{
+    flex:none;display:grid;place-items:center;width:39px;height:39px;border-radius:13px;
+    --co:#3079eb;color:color-mix(in srgb,var(--co) 65%,var(--ui-ink));
+    border:1px solid color-mix(in srgb,var(--co) 30%,transparent);
+    background:linear-gradient(151deg,color-mix(in srgb,var(--co) 26%,var(--ui-surface)),color-mix(in srgb,var(--co) 9%,var(--ui-surface)));
+    box-shadow:inset 1px 1px 1px #ffffff52,0 3px 7px -6px var(--co)
+  }
+  #content .me-hub .me-green{--co:#0a9c72}#content .me-hub .me-purple{--co:#935bf2}
+  #content .me-hub .me-sky{--co:#079bca}#content .me-hub .me-red{--co:#e54655}
+  #content .me-hub .me-next{color:var(--ui-secondary);opacity:.86;flex:none}
+  #content .me-hub .me-next svg{width:18px;height:18px;stroke-width:2.1}
+  #content .me-hub details[open]>summary .me-next{transform:rotate(90deg)}
+  #content .me-hub .me-signout .me-leave{color:var(--ui-bad);border:0}
+  #content .me-hub .me-total{border-radius:99px;padding:3px 10px;font-size:.84rem;background:var(--ui-good-bg);color:var(--ui-good);font-weight:620}
+  #content .me-hub .me-session,#content .me-hub form.me-form{display:grid;gap:13px;padding:5px 0 20px 53px}
+  #content .me-hub .me-session form{display:grid;justify-items:start;gap:12px}
+  #content .me-hub .me-form :is(input,label,.password-field){margin:0;max-width:100%}
+  #content .me-hub .me-form input{height:46px;min-width:0;font-size:1rem;border-radius:13px}
+  #content .me-hub .me-form .password-control{display:flex;gap:7px}
+  #content .me-hub .me-form .password-control input{flex:1}
+  #content .me-hub .me-form label{font-weight:550;color:var(--ui-secondary);font-size:.91rem;line-height:1.45}
+  #content .me-hub .me-form .password-control button{padding:5px 10px;font-size:.875rem;flex:none;min-width:0;width:auto}
+  #content .me-hub .me-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+  #content .me-hub :is(.me-actions,.me-session) button{border-radius:99px;font-size:.94rem;min-height:43px;width:auto;white-space:normal}
+  #content .me-hub .me-actions [data-me-cancel]{color:var(--ui-link);background:transparent;box-shadow:none;border:none}
+  #content .me-hub :is(.me-success,.me-form .me-error){display:flex;gap:9px;font-weight:560;padding:12px 15px;border-radius:15px;font-size:.94rem;align-items:center}
+  #content .me-hub .me-success{color:var(--ui-good);background:var(--ui-good-bg);margin-bottom:14px}
+  #content .me-hub .me-form .me-error{color:var(--ui-bad);background:var(--ui-bad-bg)}
+  #content .me-hub .me-display{padding-bottom:22px}
+  #content .me-hub .me-display h2{margin-bottom:18px}
+  #content .me-hub .me-samples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(6px,1.4cqi,14px)}
+  #content .me-display label{display:block;position:relative;text-align:center;color:var(--ui-secondary);font-size:.875rem;font-weight:510;padding:0;min-height:0}
+  #content .me-display label input{
+    display:block;position:absolute;appearance:auto;inset:0;width:100%;height:100%;min-height:0;opacity:0;cursor:pointer;z-index:1
+  }
+  #content .me-display label>span{display:grid;gap:8px;align-items:center;justify-content:stretch;line-height:1.1;border-radius:13px;min-width:0}
+  #content .me-display label input:checked+span{color:var(--ui-link);font-weight:655}
+  #content .me-display .me-sample{
+    position:relative;display:block;isolation:isolate;overflow:hidden;height:clamp(62px,7cqi,82px);border-radius:14px;
+    border:1px solid var(--me-rule);background:#c5dcfe url('/assets/crystal-pearl.webp') center/cover;
+    box-shadow:inset 0 1px 0 #ffffff4d,0 2px 8px -5px #07193973
+  }
+  #content .me-display .sample-dark{background:#122948 url('/assets/crystal-night.webp') center/cover}
+  #content .me-display .sample-system::before{position:absolute;content:"";inset:0 0 0 50%;background:#122948 url('/assets/crystal-night.webp') right center/200% 100%}
+  #content .me-display .me-sample i{
+    display:block;position:absolute;bottom:-3px;inset-inline:13%;height:75%;border-radius:8px 8px 0 0;
+    border:1px solid #ffffff88;background:linear-gradient(to right,#edf3ffaa 28%,#fff 28%);box-shadow:0 0 7px #0c327239
+  }
+  #content .me-display .sample-dark i{background:linear-gradient(to right,#143871aa 28%,#142239 28%);border-color:#ccdff766}
+  #content .me-display .sample-system i{background:linear-gradient(to right,#eef4ffbd 28%,#fff 28% 50%,#142239 50%)}
+  #content .me-display .me-sample i::before,#content .me-display .me-sample i::after{content:"";position:absolute;top:18%;height:8%;border-radius:3px}
+  #content .me-display .me-sample i::before{left:7%;width:13%;background:#3f8ef6;box-shadow:0 9px #6396d14d,0 18px #6396d14d}
+  #content .me-display .me-sample i::after{left:37%;width:52%;background:#93a9c65e;box-shadow:0 9px #94acc949,0 18px #94acc933}
+  #content .me-display .me-sample svg{display:none;position:absolute;right:4px;bottom:4px;width:21px;height:21px;padding:3px;border-radius:50%;color:white;background:#1261d5;stroke-width:2.8}
+  #content .me-display input:checked+span .me-sample{outline:2px solid var(--ui-focus);outline-offset:2px}
+  #content .me-display input:checked+span .me-sample svg{display:block}
+  #content .me-hub .me-finishes{display:grid;border:0;margin:18px 0 0;padding:0}
+  #content .me-display legend{margin:0 0 8px;padding:0;font-weight:580;font-size:.9rem;color:var(--ui-ink)}
+  #content .me-display .me-finishes>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;background:color-mix(in srgb,var(--ui-ink) 8%,transparent);border:1px solid var(--me-rule);border-radius:99px;padding:3px}
+  #content .me-display .me-finishes span{min-height:38px;border-radius:99px}
+  #content .me-display .me-finishes input:checked+span{background:var(--ui-surface);color:var(--ui-ink);box-shadow:0 2px 4px #0016301a,inset 0 1px #fff3}
+  #content .me-display .me-finishes:disabled{opacity:.67}
+  #content .me-display .me-finishes:disabled input{cursor:default}
+  #content .me-hub .me-display [data-me-solid]{margin-top:8px}
+  @media (hover:hover){
+    #content .me-hub :is(summary,a).me-row:hover{color:var(--ui-link)}
+    #content .me-hub a.me-balance:hover{box-shadow:inset 0 0 0 1px #d6e6ffaa,0 8px 22px -8px #07152b96}
+    #content .me-hub .me-leave:hover b{text-decoration:underline}
+  }
+  @media (prefers-reduced-motion:no-preference){
+    #content .me-hub :is(.me-next,.me-sample,.me-balance,.me-row){transition:transform .2s ease,color .16s,box-shadow .2s}
+    #content .me-hub :is(summary,a).me-row:hover .me-next{transform:translateX(2px)}
+  }
+  @container (max-width:750px) {
+    #content .me-hub .me-columns{grid-template-columns:100%}
+    #content .me-hub .me-profile{
+      display:grid;grid-template-columns:minmax(0,1fr);gap:15px;
+      background-image:linear-gradient(138deg,#061c40f5,#092c5dbf 65%,#1043947a),url('/assets/crystal-night.webp')
+    }
+    #content .me-hub .me-online{justify-self:start}
+    #content .me-hub a.me-balance{display:grid;grid-template-columns:1fr auto;min-width:0;width:100%;padding:13px 41px 13px 15px;gap:4px 9px;border-radius:17px}
+    #content .me-balance strong{grid-row:1/3;grid-column:2;font-size:1.45rem}
+    #content .me-balance>.icon{right:13px}
+    #content .me-hub .me-group{padding-top:18px}
+    #content .me-hub .me-group .me-row{min-height:68px;gap:11px}
+    #content .me-hub :is(form.me-form,.me-session){padding-left:0}
+  }
+  @container (max-width:405px){
+    #content .me-hub .me-profile{padding:16px;border-radius:22px}
+    #content .me-hub .me-avatar{width:58px;font-size:1.25rem}
+    #content .me-person h2{font-size:1.24rem}
+    #content .me-hub a.me-balance{grid-template-columns:100%}
+    #content .me-balance strong{grid-column:1;grid-row:auto;font-size:1.6rem}
+    #content .me-hub .me-group{padding-inline:15px;border-radius:21px}
+    #content .me-hub .me-copy b{font-size:.95rem}
+    #content .me-hub .me-copy small{font-size:.84rem}
+    #content .me-display label{font-size:.8rem}
+    #content .me-hub .me-actions button{width:100%}
+    #content .me-hub .me-icon{width:35px;height:35px;border-radius:11px}
+    #content .me-hub .me-form .password-control button{min-height:43px}
+  }
+}
+@media screen {
+  #content .me-hub .me-identity{margin:var(--me-gap) auto}
+  #content .me-hub .me-identity .card{margin:0;padding:var(--me-pad)}
+  #content .me-hub .me-identity form{display:grid;gap:13px}
+  #content .me-hub .me-identity p{margin:10px 0 18px}
+  #content .me-hub .me-identity h2{margin-bottom:12px}
+  #content .me-hub .me-row,#content .me-hub .me-edit{scroll-margin-block:90px 24px}
+  #content .owner-account .billing-overview-grid{gap:var(--me-gap);align-items:stretch;margin-block:var(--me-gap)}
+  #content .owner-account .billing-overview-grid>.card:only-child{grid-column:1/-1}
+  #content .owner-account .me-wallet{display:flex;flex-direction:column;gap:14px;min-width:0}
+  #content .owner-account .me-wallet>.first-wallet-charge{
+    padding:var(--me-pad);min-width:0;overflow-wrap:anywhere;margin:0;background:var(--me-panel);
+    border-radius:22px;color:var(--ui-ink);border:1px solid var(--ui-glass-edge);box-shadow:var(--me-depth)
+  }
+  #content .owner-account .me-wallet>.wallet-status{
+    display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:16px 12px;
+    flex:1 0 auto;grid-template-rows:1fr auto;max-width:none;color:var(--ui-ink)
+  }
+  #content .owner-account .me-wallet .wallet-status-icon{
+    grid-column:1;grid-row:1;display:grid;place-items:center;background:#26b69922;color:light-dark(#077967,#7ee4bc);
+    width:41px;height:41px;border-radius:14px
+  }
+  #content .owner-account .me-wallet .wallet-status-copy{grid-column:2;grid-row:1;min-width:0;overflow-wrap:anywhere}
+  #content .owner-account .me-wallet .wallet-status h2{display:grid;gap:5px;margin-bottom:13px;color:var(--ui-ink)}
+  #content .owner-account .me-wallet .wallet-status-label{
+    font-size:.84rem;line-height:1.2;font-weight:560;letter-spacing:.01em;color:var(--ui-secondary)
+  }
+  #content .owner-account .me-wallet .wallet-status :is(p,dt,dd){font-size:.94rem;line-height:1.45;color:var(--ui-secondary)}
+  #content .owner-account .me-wallet .wallet-status dd{color:var(--ui-ink);font-weight:580}
+  #content .owner-account .me-wallet .wallet-status dl{margin:9px 0}
+  #content .owner-account .me-wallet .wallet-status-action{
+    grid-row:2;grid-column:2;min-height:44px;display:flex;align-items:center;justify-self:start;border-radius:24px;
+    background:var(--ui-active);color:var(--ui-ink);font-size:.94rem;line-height:1.2;font-weight:600;
+    padding:11px 21px;border:1px solid var(--me-rule);text-decoration:none;justify-content:center;white-space:normal
+  }
+  #content .owner-account .me-wallet .wallet-status-action:hover{text-decoration:underline}
+  #content .owner-account .billing-overview-grid .owner-balance .actions{gap:16px}
+  #content .owner-account .billing-overview-grid .owner-balance .transfer-breakdown{
+    width:100%;color:white;border:1px solid #c7ddff55;box-shadow:none;background:#041b3e94;border-radius:15px
+  }
+  @container(max-width:450px){
+    #content .owner-account .me-wallet .wallet-status-icon{display:none}
+    #content .owner-account .me-wallet>.wallet-status{grid-template-columns:100%}
+    #content .owner-account .me-wallet :is(.wallet-status-copy,.wallet-status-action){grid-column:1}
+  }
+  #content .owner-account .me-wallet>.card{flex:1 0 auto;display:flex;flex-direction:column}
+  #content .owner-account .me-wallet>.card p{line-height:1.48;font-size:.96rem;margin:0 0 10px;color:var(--ui-secondary);text-wrap:pretty}
+  #content .owner-account .me-wallet>.card>h2{margin-bottom:16px}
+  #content .owner-account .me-wallet>.card>a:last-child{margin-top:auto;align-self:start;padding-top:12px}
+  #content .owner-account .me-wallet>.card strong{color:var(--ui-ink)}
+  #content .owner-account .account-tabs a,#content .billing-workspace .account-tabs a{gap:7px;text-align:center;min-width:0;min-height:44px;padding:9px 8px;font-size:.93rem;line-height:1.2}
+  #content .billing-workspace .account-tabs .icon{width:18px;height:18px;flex:none}
+  #content .owner-account .billing-overview-grid .owner-balance{
+    display:flex;flex-direction:column;align-items:flex-start;
+    background:linear-gradient(98deg,#081934fa,#0b326abf 64%,#03206159),#0d2a53 url('/assets/crystal-night.webp') center 36%/cover
+  }
+  #content .owner-account .billing-overview-grid .owner-balance :is(h2,p,span,strong,b,small,dl,dt,dd){color:#f7fbff}
+  #content .owner-account .billing-overview-grid .owner-balance h2{font-size:1.1rem;display:flex;align-items:center;gap:8px;letter-spacing:-.015em}
+  #content .owner-account .billing-overview-grid .owner-balance .icon{width:25px;height:25px;background:#cce4ff26;border-radius:50%;padding:4px}
+  #content .owner-account .billing-overview-grid .me-clear .icon{background:#95fddc;color:#11453f;stroke-width:2.7}
+  #content .owner-account .billing-overview-grid .owner-balance.attention h2{color:#ffe1a4}
+  #content .owner-account .billing-overview-grid .owner-balance .owner-balance-total{display:flex;flex-direction:column;align-items:start;gap:5px;margin:10px 0 8px}
+  #content .owner-account .billing-overview-grid .owner-balance .owner-balance-total span{color:#d9eaff;font-size:.92rem}
+  #content .owner-account .billing-overview-grid .owner-balance .owner-balance-total strong{font-size:clamp(2.25rem,4.1cqi,3.25rem);line-height:1.05;letter-spacing:-.045em;font-variant-numeric:tabular-nums;font-weight:590}
+  #content .owner-account .billing-overview-grid .owner-balance>p:not(.owner-balance-total){margin:2px 0 17px;font-size:.94rem}
+  #content .owner-account .billing-overview-grid .owner-balance a{color:white;overflow-wrap:anywhere}
+  #content .owner-account .billing-overview-grid .owner-balance :is(a.btn,a.btn.secondary){
+    border-radius:99px;background:#f2f7ff;color:#133259;box-shadow:0 3px 14px -6px #00183999;
+    border:1px solid #fff;font-size:.94rem;letter-spacing:-.01em;min-height:44px;padding:11px 21px
+  }
+  #content .owner-account .billing-overview-grid .owner-balance>:is(a,.actions):last-child{margin-top:auto}
+  #content .owner-account .me-bill-foot{margin:24px 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 20px}
+  #content .owner-account .me-bill-foot>*{font-size:.9rem;margin:0}
+  #content .owner-account .me-bill-foot p{font-size:.85rem;line-height:1.45;color:var(--ui-secondary)}
+  #content .owner-account .rate-history{margin:28px auto}
+  #content .owner-account .rate-history .rate-top{margin-bottom:10px}
+  #content .owner-account .rate-history .rate-top>a{font-size:.94rem}
+  #content .owner-account .billing-record.owner-invoice{margin-top:12px;padding:20px;border-radius:19px;background:color-mix(in srgb,var(--ui-raised) 87%,transparent);box-shadow:var(--ui-edge-shadow)}
+  #content .owner-account .owner-invoice :is(h3,p,strong){overflow-wrap:anywhere}
+  #content .owner-account .owner-payments{display:grid;gap:10px;margin:12px auto}
+  #content .owner-account .owner-payments>a{display:flex;justify-content:space-between;padding:16px 18px;border-radius:16px;text-decoration:none;box-shadow:var(--ui-edge-shadow)}
+  #content .owner-account .owner-payments>a>span{display:grid;gap:4px;overflow-wrap:anywhere;min-width:0}
+  #content .owner-account .owner-payments small{font-size:.87rem;line-height:1.4}
+  #content .owner-account .owner-payments>a:hover{border-color:var(--ui-link)}
+  #content .owner-account .owner-payments>a>span:last-child{text-align:right}
+  @container(max-width:880px){
+    #content .owner-account .account-tabs a{flex-direction:column;gap:4px;font-size:.86rem}
+  }
+  @container(max-width:700px){
+    #content .owner-account .billing-overview-grid{grid-template-columns:minmax(0,1fr);gap:16px}
+    #content .owner-account .account-tabs{display:grid;border-radius:22px;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;padding:5px;overflow:visible}
+    #content .owner-account .account-tabs a{grid-column:span 2;flex-direction:row;padding:9px 3px;border-radius:17px}
+    #content .owner-account .account-tabs a:nth-child(n+4){grid-column:span 3}
+    #content .owner-account .account-tabs svg{display:none}
+    #content .owner-account .owner-payments>a{flex-wrap:wrap;padding:14px;gap:8px}
+    #content .owner-account .owner-payments>a>span:last-child{text-align:left}
+    #content .owner-account .billing-record.owner-invoice{padding:15px}
+    #content .owner-account .rate-history .rate-top{text-align:left;align-items:flex-start;gap:5px}
+  }
+  @container(max-width:355px){
+    #content .owner-account .account-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+    #content .owner-account .account-tabs a:nth-child(n){grid-column:span 1;font-size:.82rem}
+    #content .owner-account .account-tabs a:last-child{grid-column:span 2}
+    #content .owner-account .billing-overview-grid .owner-balance .actions{align-items:start;gap:14px;flex-wrap:wrap}
+  }
+  @media(max-width:760px){
+    #content .billing-workspace:not(.owner-account) .account-tabs .icon{display:none}
+  }
+  html[data-material=tinted] #content .me-hub .me-group{background:linear-gradient(145deg,var(--ui-active),var(--ui-glass-solid) 82%)}
+  html[data-material=solid] #content .me-hub :is(.me-group,.me-balance),html[data-material=solid] #content .owner-account .me-wallet>:is(.card,.wallet-status){
+    background:var(--ui-surface);backdrop-filter:none;-webkit-backdrop-filter:none
+  }
+  html[data-material=solid] #content .me-hub :is(.me-profile,.me-balance),html[data-material=solid] #content .owner-account .billing-overview-grid>.owner-balance{background:#123262}
+  html[data-material=solid] #content .me-hub .me-balance{background:#071d3c}
+  @media (forced-colors:active){
+    #content .me-display input:checked+span{outline:2px solid Highlight}
+    #content .me-hub .me-profile,#content .owner-account .billing-overview-grid>.owner-balance{background:Canvas;color:CanvasText}
+  }
+}

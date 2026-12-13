@@ -230,42 +230,144 @@ def transforms(required):
                 os.close(fd)
 
 
-def old_test_images(required, protected):
-    # Only the exact, isolated and completed test project derived by staging.project_name().
-    # Do not remove an image associated with *any* container, including stopped containers.
-    if not local_docker():
-        return
-    deploy = canonical(SOURCE / ".local-staging/deploy")
+def retired_builds(protected):
+    """Identify old, successful staging runs. Never infer ownership from a name alone."""
     if len(protected) != 2 or not all(re.fullmatch("[0-9a-f]{40}", sha) for sha in protected):
-        return
-    complete = []
+        return []
+    deploy = canonical(SOURCE / ".local-staging/deploy")
+    if not deploy.is_dir():
+        return []
+    complete, seen, repeated = [], set(), set()
     for path in deploy.iterdir():
-        if (
-            not re.fullmatch("[0-9a-f]{40}", path.name)
-            or path.name in protected
-            or path.is_symlink()
-            or not path.is_dir()
-        ):
+        if not re.fullmatch("[0-9a-f]{40}", path.name) or path.is_symlink() or not path.is_dir():
             continue
         try:
             receipt = json.loads(readsmall(path / "staging-run.json"))
-            state = json.loads(readsmall(path / "deployment.json"))
-            if (
-                state.get("state") == "HTTPS_PASS"
-                and receipt.get("commit") == path.name
-                and receipt.get("source") == str(SOURCE)
-                and re.fullmatch("[0-9a-f]{24}", receipt.get("run_id", ""))
-            ):
-                complete.append(((path / "deployment.json").stat().st_mtime_ns, receipt["run_id"]))
+            run_id = receipt["run_id"]
+            if not re.fullmatch("[0-9a-f]{24}", run_id):
+                continue
+            if run_id in seen:
+                repeated.add(run_id)
+            seen.add(run_id)
+            if path.name in protected or receipt["commit"] != path.name or receipt["source"] != str(SOURCE):
+                continue
+            stamp = path / "deployment.json"
+            state = json.loads(readsmall(stamp))
+            if state["state"] == "HTTPS_PASS":
+                complete.append((stamp.stat().st_mtime_ns, path, run_id, state.get("receipt")))
         except (KeyError, OSError, Invalid, ValueError, TypeError):
             continue
-    # Keep the two most recently successful historical checkouts in addition to the live and candidate.
-    for _, run_id in sorted(complete, reverse=True)[2:][::-1]:
+    # Preserve live, candidate and the two most recent successful historical runs.
+    return [row for row in sorted(complete, reverse=True)[2:][::-1] if row[2] not in repeated]
+
+
+def test_project(run_id):
+    return "lumina-check-" + hashlib.sha256((str(SOURCE) + "\0" + run_id).encode()).hexdigest()[:24]
+
+
+def retired_fingerprint(path, record, project):
+    try:
+        result = Path(record)
+        if result.parent.parent != path / "tests" or result.name != "RESULTADO.json":
+            return None
+        doc = json.loads(readsmall(result, 8 * 1024 * 1024))
+        staging = doc["staging"]
+        sha = staging["source_sha"]
+        if (doc["core_status"] == "CORE_TESTS_PASS" and doc["auto_commit"]["hash"] == path.name
+                and doc["auto_commit"]["status"] == "VERIFIED" and staging["compose_project"] == project
+                and staging["status"] == "LOCAL_STAGING_PASS" and staging["http_checks"] == "PASS"
+                and re.fullmatch("[0-9a-f]{64}", sha)):
+            return sha
+    except (KeyError, OSError, Invalid, ValueError, TypeError):
+        pass
+    return None
+
+
+def image_of_test(tag, fingerprint):
+    # Query only the fields we need. Never capture container environment values.
+    fmt = ('{{.Id}}|{{json .RepoTags}}|{{index .Config.Labels "com.loyalty.source-sha"}}'
+           '|{{index .Config.Labels "org.opencontainers.image.title"}}')
+    check = run([*DOCKER, "image", "inspect", "--format", fmt, tag])
+    parts = check.stdout.strip().split("|")
+    if (check.returncode or len(parts) != 4 or not re.fullmatch("sha256:[0-9a-f]{64}", parts[0])
+            or parts[2:] != [fingerprint, "Loyalty local staging"] or json.loads(parts[1]) != [tag]):
+        return None
+    return parts[0]
+
+
+def test_references(oid):
+    result = run([*DOCKER, "container", "ls", "--all", "--quiet", "--no-trunc", "--filter", "ancestor=" + oid])
+    return result.stdout.split() if not result.returncode else None
+
+
+def idle_test_server(cid, oid, tag, project, fingerprint):
+    fmt = ('{{.Id}}|{{.State.Status}}|{{.Image}}|{{.Config.Image}}|{{.HostConfig.ReadonlyRootfs}}'
+           '|{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}'
+           '|{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{index .Config.Labels "com.loyalty.source-sha"}}'
+           '|{{range .Mounts}}{{.Type}}:{{.Destination}},{{end}}')
+    info = run([*DOCKER, "container", "inspect", "--format", fmt, cid])
+    fields = info.stdout.strip().split("|")
+    return (not info.returncode and len(fields) == 10
+            and fields[:9] == [cid, "exited", oid, tag, "true", project, "loyalty-server", str(SOURCE), fingerprint]
+            and fields[9] in ("", "tmpfs:/tmp,"))
+
+
+def retired_servers(required, protected, prune=None):
+    """stop_own_staging leaves stateless, read-only application containers referencing old images."""
+    if not local_docker():
+        return
+    unpinned = False
+    for _, path, run_id, record in retired_builds(protected):
+        if free() >= required or any((SOURCE / p).exists() for p in (
+                ".loyalty-checkpoint.lock", ".loyalty-staging.lock", ".loyalty-wallet.lock")):
+            return
+        project = test_project(run_id)
+        fingerprint = retired_fingerprint(path, record, project)
+        if not fingerprint:
+            continue
+        tag = "loyalty-server:" + project
+        try:
+            oid = image_of_test(tag, fingerprint)
+            if not oid:
+                continue
+            refs = test_references(oid)
+            if refs is None or len(refs) > 1:
+                continue
+            active = run([*DOCKER, "container", "ls", "--quiet", "--filter", "label=com.docker.compose.project=" + project])
+            if active.returncode or active.stdout.strip():
+                continue
+            if refs:
+                cid = refs[0]
+                if not re.fullmatch("[0-9a-f]{64}", cid) or not idle_test_server(cid, oid, tag, project, fingerprint):
+                    continue
+                if image_of_test(tag, fingerprint) != oid or free() >= required:
+                    continue
+                # No stop, force, volumes, database containers, or project-wide removal.
+                if run([*DOCKER, "container", "rm", cid], 60).returncode:
+                    continue
+            if test_references(oid) != [] or image_of_test(tag, fingerprint) != oid:
+                continue
+            if free() >= required:
+                return
+            if not run([*DOCKER, "image", "rm", "--no-prune", tag], 120).returncode:
+                unpinned = True
+                print("PRUEBA_RETIRADA=" + path.name[:12] + " · LIBRES_BYTES=" + str(free()), flush=True)
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            continue
+
+    # Once their last image tag is gone, BuildKit can reclaim formerly shared layers.
+    if unpinned and prune is not None and free() < required:
+        print("LIBERACION_AUTOMATICA=CACHE_DE_PRUEBAS_RETIRADAS", flush=True)
+        prune(SOURCE.parent, required, age=None)
+
+
+def old_test_images(required, protected):
+    if not local_docker():
+        return
+    for _, _, run_id, _ in retired_builds(protected):
         if free() >= required:
             return
-        project = (
-            "lumina-check-" + hashlib.sha256((str(SOURCE) + "\0" + run_id).encode()).hexdigest()[:24]
-        )
+        project = test_project(run_id)
         tag = "loyalty-server:" + project
         fmt = '{{.Id}}|{{json .RepoTags}}|{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}'
         check = run([*DOCKER, "image", "inspect", "--format", fmt, tag])
@@ -298,6 +400,7 @@ def recover(required, protected, prune):
         ("CACHE_DOCKER_SIN_USO", lambda n: prune(SOURCE.parent, n, age=None)),
         ("TRANSFORMACIONES_GRADLE", transforms),
         ("IMAGENES_DE_PRUEBAS_RETIRADAS", lambda n: old_test_images(n, protected)),
+        ("SERVIDORES_DE_PRUEBA_INACTIVOS", lambda n: retired_servers(n, protected, prune)),
     )
     for label, cleanup in actions:
         before = free()

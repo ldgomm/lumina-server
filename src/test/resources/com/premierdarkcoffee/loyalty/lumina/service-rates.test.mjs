@@ -148,8 +148,10 @@ test('el saldo del período en curso no baja al consultar el contrato más tarde
   for(const path of ['/plans?view=agreements','/billing']){
     const page=await w.client.get(path);
     assert.equal(page.status,200);
-    assert.ok(page.body.includes('<strong>$12.90</strong>'),path);
-    assert.ok(!page.body.includes('<strong>$1.94</strong>'));
+    // The compact statement uses the same es-EC formatting as its balance.
+    const expected=path==='/billing'?'$12,90':'$12.90';
+    assert.ok(page.body.includes('<strong>'+expected+'</strong>'),path);
+    assert.doesNotMatch(page.body,/<strong>\$1[.,]94<\/strong>/);
   }
   const row=w.db.get("SELECT * FROM service_agreements WHERE area='WEB'");
   assert.equal(activePeriod(row,'2027-02-26').amount,2000);
