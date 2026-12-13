@@ -1,0 +1,300 @@
+/* Owner account, payments and bank notices. The receipt keeps the print rules of billing-workspace.css. */
+@media screen {
+  #content :is(.me-hub,.owner-account,.pay-report,[data-payment-proof],[data-owner-transfers]){
+    --pay-pane:linear-gradient(132deg,#ffffff13,transparent 62%),color-mix(in srgb,var(--ui-surface) 62%,var(--ui-glass));
+    --pay-tint:color-mix(in srgb,var(--ui-ink) 6%,transparent);
+    --pay-edge:color-mix(in srgb,var(--ui-ink) 13%,transparent);
+    --pay-inset:inset 0 1px 0 #fff3,inset 0 -1px 0 #4780ed0a;
+    --pay-shadow:0 13px 34px -23px #041f5347,var(--pay-inset);
+    --pay-space:clamp(15px,2vw,26px);
+    --mint:light-dark(#067c69,#79ebd4);
+    font-variant-numeric:tabular-nums;
+  }
+  #content :is(.pay-report,[data-payment-proof],[data-owner-transfers]){
+    max-width:1140px;width:100%;margin:0 auto 30px;min-width:0;container-type:inline-size;
+    color:var(--ui-ink);line-height:1.45;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif
+  }
+  body #content:has(.pay-report,[data-payment-proof],[data-owner-transfers])>.page-title{
+    max-width:1140px;width:100%;min-height:0;margin:0 auto 21px;padding:0;background:none;
+    border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none
+  }
+  body #content:has(.pay-report,[data-payment-proof],[data-owner-transfers])>.page-title :is(.eyebrow,p),
+  body #content:has(.pay-report,[data-payment-proof],[data-owner-transfers])>.page-title::before,
+  body #content:has(.pay-report,[data-payment-proof],[data-owner-transfers])>.page-title::after {display:none}
+  body #content:has(.pay-report,[data-payment-proof],[data-owner-transfers])>.page-title h1{
+    font-size:clamp(1.65rem,2.6vw,2.2rem);letter-spacing:-.038em;font-weight:660;line-height:1.13;color:var(--ui-ink)
+  }
+  #content :is(.pay-report,[data-ledger],[data-payment-proof]) [hidden]{display:none!important}
+  #content :is(.pay-report,[data-ledger],[data-payment-proof],.me-activity) :is(button,input,summary,a):focus-visible{
+    outline:3px solid var(--ui-focus);outline-offset:3px
+  }
+  #content :is(.pay-report,[data-ledger],[data-payment-proof],.me-activity) :is(button,a,summary){touch-action:manipulation}
+  #content :is(.pay-report,[data-ledger]) :is(p,dt,dd,h2,h3,span,strong,small,label,a){overflow-wrap:anywhere;min-width:0}
+  #content .me-hub .me-activity,
+  #content .pay-report .transfer-form-card,#content .pay-report .pay-return,
+  #content [data-payment-proof] .payment-receipt,
+  #content [data-owner-transfers] .transfer-item,
+  #content [data-ledger] .pay-tools,
+  #content .owner-account>.owner-balance{
+    background:var(--pay-pane);border:1px solid var(--ui-glass-edge);box-shadow:var(--pay-shadow);
+    border-radius:24px;backdrop-filter:blur(19px) saturate(145%);-webkit-backdrop-filter:blur(19px) saturate(145%)
+  }
+  #content .me-hub .me-activity{
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:9px;
+    margin:var(--me-gap) 0 0;gap:6px;width:100%
+  }
+  #content .me-hub .me-activity a{
+    display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;position:relative;
+    border-radius:17px;padding:10px 14px;text-decoration:none;color:var(--ui-ink);min-height:65px
+  }
+  #content .me-hub .me-activity a+a::before{
+    position:absolute;content:"";left:-4px;width:1px;height:53%;background:var(--me-rule)
+  }
+  #content .me-hub .me-activity small{display:block;line-height:1.26;color:var(--ui-secondary);font-size:.85rem}
+  #content .me-hub .me-activity b{display:block;font-size:1.09rem;letter-spacing:-.024em;font-weight:630;margin-top:3px;line-height:1.22}
+  #content .me-hub .me-amber{--co:#cb8522}
+  #content .me-hub .me-activity a:hover{background:var(--pay-tint)}
+  #content .me-hub .me-activity a:hover .me-next{transform:translateX(2px)}
+  #content .owner-account>.owner-balance{
+    margin:12px 0 var(--pay-space);display:flex;flex-wrap:wrap;align-items:center;gap:8px 26px;
+    padding:18px var(--pay-space)
+  }
+  #content .owner-account>.owner-balance h2{display:flex;align-items:center;gap:7px;font-size:1rem;margin:0}
+  #content .owner-account>.owner-balance h2 .icon{color:var(--ui-link)}
+  #content .owner-account>.owner-balance p{margin:0;font-size:.94rem}
+  #content .owner-account>.owner-balance .owner-balance-total{display:flex;align-items:center;gap:14px;margin-right:auto;flex-wrap:wrap}
+  #content .owner-account>.owner-balance .owner-balance-total strong{font-size:1.6rem;letter-spacing:-.045em}
+  #content .owner-account>.owner-balance .transfer-breakdown{display:flex;gap:12px 28px;flex-wrap:wrap;margin:0;align-items:center;padding:8px 16px;border-radius:14px}
+  #content .owner-account>.owner-balance>a{margin-left:auto}
+  #content .owner-account :is(#mis-cargos,.pay-history)>.card,
+  #content [data-owner-transfers]>.transfer-history{
+    border:none;background:none;padding:0;margin:18px 0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none
+  }
+  #content .owner-account :is(#mis-cargos,.pay-history)>.card::before,
+  #content [data-owner-transfers]>.transfer-history::before,
+  #content .owner-account :is(#mis-cargos,.pay-history)>.card::after,
+  #content [data-owner-transfers]>.transfer-history::after{display:none}
+  #content .owner-account [data-ledger] .card>h2{margin:10px 0 17px}
+  #content [data-ledger] .pay-tools{display:flex;align-items:center;flex-wrap:wrap;gap:0 16px;padding:10px 12px;margin:0 0 16px}
+  #content [data-ledger] .pay-tools .pay-search{
+    display:flex;align-items:center;gap:8px;flex:1 1 196px;margin:0;min-width:0;position:relative;
+    padding:0 13px;background:var(--pay-tint);border:1px solid var(--pay-edge);border-radius:44px
+  }
+  #content [data-ledger] .pay-search .icon{width:19px;height:19px;flex:none;color:var(--ui-secondary)}
+  #content [data-ledger] .pay-search input[type=search]{
+    flex:1 1 auto;min-width:0;height:44px;min-height:44px;border-radius:16px;background:none;box-shadow:none;border:0;
+    padding:0;margin:0;font:inherit;font-size:1rem;color:var(--ui-ink);line-height:1.3;outline:none
+  }
+  #content [data-ledger] .pay-search:focus-within{box-shadow:0 0 0 3px var(--ui-focus)}
+  #content [data-ledger] .pay-search input::placeholder{color:var(--ui-secondary);opacity:1}
+  #content :is([data-ledger] .pay-segments,.pay-report .pay-quick){
+    display:flex;align-items:center;flex-wrap:wrap;gap:3px;max-width:100%;min-width:0;margin:0
+  }
+  #content :is(.pay-tools,.pay-quick) button{
+    display:inline-flex;justify-content:center;align-items:center;gap:6px;min-height:44px;min-width:0;width:auto;cursor:pointer;
+    padding:9px 13px;margin:0;font-size:.9rem;font-weight:570;line-height:1.22;border-radius:23px;letter-spacing:-.01em;
+    background:none;box-shadow:none;border:1px solid transparent;color:var(--ui-secondary);white-space:normal
+  }
+  #content :is(.pay-tools,.pay-quick) button:before,#content :is(.pay-tools,.pay-quick) button:after{display:none}
+  #content :is(.pay-tools,.pay-quick) button[aria-pressed=true]{
+    color:var(--ui-ink);border-color:var(--pay-edge);background:var(--ui-active);box-shadow:var(--pay-inset)
+  }
+  #content .pay-tools [data-filter] span{min-width:20px;padding:2px 5px;text-align:center;background:var(--pay-tint);border-radius:16px;line-height:1.2;font-size:.8rem}
+  #content :is(.pay-tools,.pay-quick) button:hover{color:var(--ui-link)}
+  #content .pay-result{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;flex-basis:100%;gap:2px 8px;margin:0 6px}
+  #content .pay-result [data-match]:not(:empty){color:var(--ui-secondary);padding:9px 0 1px;line-height:1.35;font-size:.88rem}
+  #content .pay-result [data-clear]{color:var(--ui-link);padding:6px 7px 0}
+  #content .owner-account .billing-record.owner-invoice{padding:var(--pay-space);margin:0 0 14px;position:relative;background:var(--pay-pane);box-shadow:var(--pay-shadow)}
+  #content .owner-invoice .split>div{min-width:0}
+  #content .owner-account .owner-invoice h3{font-size:1.21rem;line-height:1.24;font-weight:640;letter-spacing:-.025em}
+  #content .owner-account .owner-invoice .split p{font-size:.93rem;color:var(--ui-secondary)}
+  #content .owner-account .owner-invoice .owner-invoice-amount{
+    display:flex;align-items:baseline;gap:11px;flex-wrap:wrap;margin:13px 0 9px;font-size:.92rem;color:var(--ui-secondary)
+  }
+  #content .owner-account .owner-invoice .owner-invoice-amount strong{font-size:1.7rem;line-height:1.1;letter-spacing:-.038em;font-weight:630;color:var(--ui-ink)}
+  #content .owner-account .owner-invoice>a{
+    display:inline-flex;min-height:44px;align-items:center;justify-content:center;line-height:1.23;
+    font-weight:620;background:var(--ui-active);border:1px solid var(--pay-edge);color:var(--ui-ink);border-radius:25px;
+    text-align:center;font-size:.94rem;padding:11px 18px;margin:9px 15px 7px 0;text-decoration:none
+  }
+  #content .owner-account .owner-invoice>a:hover{color:var(--ui-link);border-color:currentColor}
+  #content .owner-account .owner-invoice .billing-action{margin:7px 0 0}
+  #content .owner-account .owner-invoice .billing-action summary{font-size:.94rem;line-height:1.4;font-weight:545;min-height:41px;padding:9px 0}
+  #content .owner-invoice .pay-meter{margin:21px 0 15px}
+  #content .pay-meter svg{display:block;height:8px;width:100%;border-radius:8px;overflow:hidden}
+  #content .pay-meter .part-ok{--pigment:light-dark(#059879,#42d8ac)}
+  #content .pay-meter .part-wait{--pigment:light-dark(#d8890b,#ffbc51)}
+  #content .pay-meter .part-due{--pigment:light-dark(#437be5,#79a8ff)}
+  #content .pay-meter rect{fill:var(--pigment)}
+  #content .pay-meter dl{display:flex;flex-wrap:wrap;gap:10px clamp(13px,4cqi,45px);margin:15px 0 0}
+  #content .pay-meter dl div{min-width:0;display:grid;gap:4px}
+  #content .pay-meter dt{display:flex;gap:7px;align-items:center;font-size:.9rem;line-height:1.28;color:var(--ui-secondary)}
+  #content .pay-meter i{height:9px;width:9px;border-radius:50%;background:var(--pigment);flex:none}
+  #content .pay-meter dd{margin:0;color:var(--ui-ink);font-weight:600;line-height:1.3;padding-left:16px}
+  #content [data-owner-transfers] .transfer-item{margin:12px 0;padding:var(--pay-space)}
+  #content [data-owner-transfers] .transfer-item-head strong{font-weight:640;letter-spacing:-.038em;font-size:1.7rem}
+  #content [data-owner-transfers] .transfer-item :is(dt,dd){margin:0;line-height:1.4}
+  #content [data-owner-transfers] .transfer-item dt{color:var(--ui-secondary);font-size:.91rem}
+  #content [data-owner-transfers] .transfer-item dd{font-weight:560}
+  #content [data-owner-transfers] .transfer-item>a{display:inline-flex;align-items:center;min-height:44px}
+  #content [data-owner-transfers] .transfer-item:target{outline:2px solid var(--ui-link);outline-offset:3px}
+  #content [data-owner-transfers] .transfer-history>ul{list-style:none;padding:0;margin:13px 0}
+  #content .pay-report .pay-return{
+    display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;padding:4px 17px;margin:0 0 21px;border-radius:26px
+  }
+  #content .pay-return>a{display:inline-flex;min-height:44px;align-items:center;font-weight:570;color:var(--ui-link);font-size:.95rem;text-decoration:none}
+  #content .pay-return>a:hover{text-decoration:underline}
+  #content .pay-report .pay-layout{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.15fr);gap:var(--pay-space);align-items:stretch}
+  #content .pay-report .pay-layout>:is(section,div){box-sizing:border-box;min-width:0;margin:0;border-radius:28px;padding:clamp(20px,3cqi,32px)}
+  #content .pay-slip{
+    display:flex;gap:0;flex-direction:column;align-items:start;color:#fff;
+    background:linear-gradient(120deg,#051534f7,#082658cc 58%,#194db76b),#0a2e63 url('/assets/crystal-night.webp') 68% center/cover;
+    border:1px solid #80b5fc66;box-shadow:0 17px 30px -21px #143568b3,inset 0 1px 2px #def1ff88
+  }
+  #content .pay-slip .pay-kicker{display:flex;gap:11px;align-items:center;font-weight:560;color:#e2f0ff}
+  #content .pay-slip .pay-kicker svg{box-sizing:border-box;width:34px;height:34px;flex:none;background:#bedfff29;border:1px solid #ecf7ff41;border-radius:13px;padding:6px}
+  #content .pay-report .pay-slip>strong{color:white;font-size:clamp(2.55rem,5.4cqi,4rem);margin:18px 0;line-height:1.12;letter-spacing:-.05em;font-weight:560}
+  #content .pay-report .pay-slip h2{margin:0 0 5px;font-size:1.36rem;line-height:1.22;letter-spacing:-.026em;font-weight:600;color:white}
+  #content .pay-report .pay-slip small{font-size:.92rem;color:#e4eeff;line-height:1.44}
+  #content .pay-report .pay-slip .transfer-breakdown{
+    align-self:stretch;display:flex;flex-wrap:wrap;gap:12px 20px;padding:13px 0 0;margin:15px 0 0;border:none;
+    background:none;border-top:1px solid #c6dcff63;border-radius:0;box-shadow:none
+  }
+  #content .pay-report .pay-slip .transfer-breakdown>div{flex:1 1 110px;min-width:0}
+  #content .pay-report .pay-slip .transfer-breakdown dt{font-size:.88rem;line-height:1.26;color:#e4eeff}
+  #content .pay-report .pay-slip .transfer-breakdown dd{color:white;font-size:1.08rem;line-height:1.24;margin:4px 0}
+  #content .pay-report .pay-calc{padding-top:24px;margin-top:auto;width:100%}
+  #content .pay-report .pay-calc dl{display:grid;gap:12px;margin:0 0 11px;padding:17px 19px;border-radius:20px;background:#071c4599;border:1px solid #e2efff4a;box-shadow:var(--pay-inset)}
+  #content .pay-calc dl div{display:flex;justify-content:space-between;gap:8px 15px;flex-wrap:wrap;align-items:center}
+  #content .pay-report .pay-calc :is(dt,dd){margin:0;color:white;line-height:1.3;min-width:0}
+  #content .pay-report .pay-calc dt{color:#e1ebff;font-size:.95rem}
+  #content .pay-report .pay-calc dd{font-size:1.18rem;font-weight:610}
+  #content .pay-report .pay-calc div:last-child dd{color:#91f6dc}
+  #content .pay-report .transfer-form-card{overflow:visible}
+  #content .pay-report .transfer-form-card h2{margin:0 0 21px;font-size:1.35rem;line-height:1.24;letter-spacing:-.03em;font-weight:640;color:var(--ui-ink)}
+  #content .pay-report .pay-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:var(--pay-tint);padding:4px;border-radius:26px;margin:0 0 21px}
+  #content .pay-report .pay-quick button[aria-pressed=true]{color:var(--ui-ink);background:var(--ui-surface);box-shadow:0 3px 14px -5px #071c4b40,var(--pay-inset)}
+  #content .pay-report .transfer-form{display:grid;gap:14px;margin:0;padding:0;min-width:0}
+  #content .pay-report .transfer-form .fields{margin:0;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;min-width:0}
+  #content .pay-report .transfer-form label{display:grid;grid-template-columns:100%;align-content:start;min-width:0;margin:0;gap:8px}
+  #content .pay-report .transfer-form label span{color:var(--ui-ink);font-size:.94rem;font-weight:560;line-height:1.32;margin:0}
+  #content .pay-report input[type]{
+    width:100%;min-width:0;max-width:100%;height:49px;box-sizing:border-box;
+    border:1px solid var(--pay-edge);border-radius:15px;box-shadow:inset 0 1px 4px #0e284417,var(--pay-inset);
+    background:color-mix(in srgb,var(--ui-surface) 81%,transparent);color:var(--ui-ink);
+    font:inherit;font-size:1rem;line-height:1.35;letter-spacing:0;padding:10px 14px;margin:0
+  }
+  #content .pay-report input[type=date]{-webkit-appearance:none;appearance:none}
+  #content .pay-report input[type][aria-invalid=true]{border-color:var(--ui-danger,#d75f5d);box-shadow:0 0 0 2px #d75f5d30}
+  #content .pay-report .transfer-form .field-help{margin:-5px 0 2px;color:var(--ui-secondary);font-size:.89rem;line-height:1.4}
+  #content .pay-report .transfer-form:has([name=amount][aria-invalid=true]) #amount-help{color:light-dark(#a42e27,#ffb5b2);font-weight:560}
+  #content .pay-report .transfer-form .transfer-note{display:flex;gap:9px;margin:3px 0;font-size:.9rem;color:var(--ui-secondary);line-height:1.4}
+  #content .pay-report .transfer-note svg{color:var(--mint);width:20px;height:20px;flex:none}
+  #content .pay-report button[type=submit]{border-radius:30px;width:100%;min-height:50px;font-size:1rem;line-height:1.32}
+  #content .pay-report button[type=submit]:disabled{opacity:.66;cursor:not-allowed}
+  #content [data-payment-proof]{max-width:800px}
+  #content [data-payment-proof]>.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:19px}
+  #content [data-payment-proof] .payment-receipt{padding:var(--pay-space);margin:0}
+  #content [data-payment-proof] .payment-receipt .receipt-total{margin:0 0 24px;color:var(--ui-ink);font-size:clamp(2.1rem,7cqi,3.25rem);font-weight:590;line-height:1.17;letter-spacing:-.045em}
+  #content [data-payment-proof] .receipt-details>div{border-color:var(--pay-edge)}
+  #content [data-payment-proof] .receipt-details dd{color:var(--ui-ink);overflow-wrap:anywhere}
+  #content [data-payment-proof] .receipt-details dt{color:var(--ui-secondary)}
+  #content [data-payment-proof] .receipt-balance{background:var(--pay-tint);color:var(--ui-ink);border-radius:19px}
+  @container (max-width:890px){
+    #content .me-hub .me-activity a{gap:7px;padding:8px}
+    #content .me-hub .me-activity .me-next{display:none}
+    #content [data-ledger] .pay-tools{gap:8px}
+    #content [data-ledger] .pay-tools .pay-search{flex-basis:100%}
+    #content [data-ledger] .pay-result:has([data-match]:empty){display:none}
+    #content .pay-report .transfer-form .fields{grid-template-columns:100%}
+  }
+  @container (max-width:740px){
+    #content .pay-report .pay-layout{grid-template-columns:100%}
+    #content .pay-report .pay-layout>section{border-radius:20px;padding:18px}
+    #content .pay-report .pay-slip>strong{font-size:2.22rem;margin:8px 0 13px}
+    #content .pay-report .pay-calc{display:none}
+    #content .pay-report .pay-inline small{display:block;width:100%;font-size:.85rem;color:var(--ui-secondary);line-height:1.35}
+    #content .pay-report .pay-quick button{font-size:.86rem;padding:8px}
+    #content .owner-account>.owner-balance{align-items:flex-start;flex-direction:column;gap:8px}
+    #content .owner-account>.owner-balance>a{margin:0}
+    #content .me-hub .me-activity{grid-template-columns:100%;padding:5px 13px;gap:0;border-radius:20px}
+    #content .me-hub .me-activity a{grid-template-columns:auto minmax(0,1fr) auto;gap:10px;min-height:53px;padding:8px 3px}
+    #content .me-hub .me-activity .me-next{display:block}
+    #content .me-hub .me-activity a+a::before{height:1px;width:calc(100% - 50px);top:0;left:50px}
+    #content .me-hub .me-activity a span:nth-child(2){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:3px 10px}
+    #content .me-hub .me-activity small{font-size:.93rem}
+    #content .me-hub .me-activity b{font-size:.94rem;margin:0}
+    #content .owner-account .owner-invoice>a{margin-right:0}
+    #content .pay-meter dl{display:grid;gap:10px}
+    #content .pay-meter dl div{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+    #content .pay-meter dd{padding-left:0}
+    #content [data-ledger] .pay-segments button{padding-inline:9px;font-size:.86rem}
+    #content .pay-return>a{font-size:.88rem}
+  }
+  @container (max-width:450px){
+    #content .pay-report .pay-return{border-radius:20px;padding:7px 10px;gap:0 13px}
+    #content [data-owner-transfers] .transfer-meta{display:grid;grid-template-columns:minmax(0,1fr)}
+    #content .pay-report .transfer-form-card h2{font-size:1.18rem}
+    #content .owner-account .owner-invoice .owner-invoice-amount{gap:6px;font-size:.9rem}
+    #content .owner-account .owner-invoice .owner-invoice-amount strong{font-size:1.4rem}
+    #content [data-ledger] .pay-segments{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
+    #content [data-ledger] .pay-segments button{padding:6px;justify-content:space-between}
+    #content [data-ledger] .pay-segments button:last-child:nth-child(odd){grid-column:span 2}
+  }
+  html[data-material=solid] #content :is(.me-hub .me-activity,.pay-report .transfer-form-card,.pay-report .pay-return,.pay-tools,.transfer-item,.payment-receipt){
+    background:var(--ui-surface);backdrop-filter:none;-webkit-backdrop-filter:none
+  }
+  html[data-material=solid] #content .pay-report .pay-slip{background:#0b2a59}
+  @media(prefers-reduced-motion:no-preference){
+    #content :is(.pay-tools,.me-hub .me-activity,.pay-quick) :is(a,button){transition:background-color .16s,border-color .16s,color .16s}
+  }
+  @media(forced-colors:active){
+    #content :is(.pay-quick,.pay-segments) button[aria-pressed=true]{outline:2px solid Highlight}
+    #content .pay-report .pay-slip{background:Canvas;color:CanvasText}
+  }
+}
+@media print{.pay-tools,.pay-quick{display:none!important}}
+
+@media screen {
+  #content .pay-report .pay-inline{display:none}
+  #content [data-owner-transfers] .transfer-state{border-radius:30px;line-height:1.28;padding:6px 12px}
+  #content [data-owner-transfers] .transfer-state.confirmed{background:color-mix(in srgb,var(--mint) 12%,transparent);color:var(--mint)}
+  #content [data-owner-transfers] .transfer-state.pending{background:light-dark(#feefd7,#ffc75823);color:light-dark(#864300,#ffda93)}
+  #content [data-owner-transfers] .transfer-item-head{margin:0;gap:13px}
+  #content .owner-account .owner-invoice .split .badge{font-size:.83rem;line-height:1.3;letter-spacing:0;border-radius:25px;padding:6px 12px}
+  #content .owner-account .owner-invoice[data-entry=late] .split .badge{background:light-dark(#fce3dd,#f6827526);color:light-dark(#92321e,#ffb5ad)}
+  #content .owner-account .owner-invoice[data-entry=due] .split .badge{background:var(--ui-active);color:var(--ui-link)}
+  #content [data-payment-proof] .payment-receipt .receipt-balance small{color:var(--ui-secondary)}
+  #content [data-payment-proof] .payment-receipt .split h2{display:none}
+  #content [data-payment-proof] .payment-receipt .split .eyebrow{margin:0;color:var(--ui-secondary);font-size:.83rem;letter-spacing:.13em}
+  #content [data-payment-proof] .payment-receipt .split .badge{border-radius:21px;padding:7px 13px;font-size:.9rem}
+  #content [data-payment-proof] .payment-receipt .receipt-business{color:var(--ui-secondary);font-size:1rem;font-weight:560;margin:23px 0 5px}
+  #content [data-payment-proof]>.actions>:is(a,button){border-radius:40px}
+  @container(min-width:805px){
+    #content [data-owner-transfers] .transfer-item{
+      display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(120px,auto);
+      gap:6px 20px;align-items:center;padding:19px 24px
+    }
+    #content [data-owner-transfers] .transfer-item-head{grid-column:1;grid-row:1}
+    #content [data-owner-transfers] .transfer-item h3{grid-column:1;grid-row:2;margin:0;font-size:1rem;font-weight:570}
+    #content [data-owner-transfers] .transfer-item .transfer-meta{grid-column:2;grid-row:1/3;display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:0}
+    #content [data-owner-transfers] .transfer-item .transfer-meta>div{min-width:0}
+    #content [data-owner-transfers] .transfer-item>a:first-of-type{grid-column:3;grid-row:1/3;justify-self:end}
+    #content [data-owner-transfers] .transfer-item>p{grid-column:1/-1}
+    #content .owner-account .billing-record.owner-invoice{
+      display:grid;grid-template-columns:minmax(0,1fr) minmax(214px,29%);gap:13px 28px;align-items:center;padding:21px 25px
+    }
+    #content .owner-account .owner-invoice .split{grid-column:1;align-items:center;gap:12px}
+    #content .owner-account .owner-invoice .split :is(p,h3){margin:0 0 4px}
+    #content .owner-account .owner-invoice .owner-invoice-amount{grid-column:2;grid-row:1;align-self:center;justify-self:end;justify-content:end;margin:0;gap:4px 8px}
+    #content .owner-account .owner-invoice :is(.pay-meter,.transfer-breakdown){grid-column:1;margin:3px 0 0}
+    #content .owner-account .owner-invoice>a{grid-column:2;grid-row:2;margin:0;justify-self:end}
+    #content .owner-account .owner-invoice .billing-action{grid-column:1/-1;margin:0}
+    #content .owner-account .owner-invoice:not(:has(.pay-meter,.transfer-breakdown)) .billing-action:not([open]){grid-column:1;grid-row:2;justify-self:start}
+    #content .owner-account .owner-invoice .billing-action summary{min-height:36px;padding:7px 0}
+  }
+  @container(max-width:740px){
+    #content .pay-report .pay-inline{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px 10px;margin:0;padding:11px 13px;background:var(--pay-tint);border-radius:12px;font-size:.94rem}
+    #content .pay-report .pay-inline b{color:var(--mint)}
+  }
+}

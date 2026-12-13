@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { portal, agency, owner, colleague, password } from './helpers.mjs';
 import { cashierHtml, loyaltyWorkspaceHtml } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/wallet-pages.mjs';
 import { fakeLoyalty } from './loyalty-fixture.mjs';
+import { chargeKind, chargeMeter } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/ledger-tools.mjs';
 import { accountPage } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/pages/account-pages.mjs';
 import { randomUUID } from 'node:crypto';
 
@@ -48,6 +49,43 @@ test('Mi cuenta distingue saldo no disponible, saldo en cero y transferencias en
  assert.match(show({balanceMinor:100,pendingMinor:100}),/Transferencia en revisión/);
  assert.match(show({balanceMinor:100,overdueMinor:10}),/Hay cargos vencidos/);
 });
+test('Mi cuenta separa avisos y saldos y conserva la corrección solo para el dueño',()=>{
+ const actor={kind:'OWNER',name:'Ana',document:'1748639844',revision:1,csrf:'test'};
+ const correction={id:randomUUID(),invoiceId:randomUUID(),state:'DECLINED',walletCut:false,amountMinor:1000,
+    changedAt:'2026-12-09T12:00:00Z',currency:'USD',reference:'No revelar aquí'};
+ const account={paymentCount:3,summary:{balanceMinor:6500,pendingMinor:1500,nextDueOn:'2027-01-05',invoiceCount:2}};
+ const show=(actor,blocked=false)=>accountPage(actor,{blocked,walletRead:{account}});
+ const main=show(actor);
+ assert.match(main,/Por informar<\/small><b>\$50,00/);
+ assert.match(main,/En revisión<\/small><b>\$15,00/);
+ assert.match(main,/Pagos y comprobantes<\/small><b>3 registros/);
+ assert.match(main,/Primer vencimiento el 5 .*2027/);
+ account.transferUpdates=[correction];
+ const next=show(actor);
+ assert.ok(next.includes('previous='+correction.id));
+ assert.doesNotMatch(next,/No revelar aquí/);
+ assert.doesNotMatch(show(actor,true),/me-activity|previous=/);
+ for(const kind of ['COLLABORATOR','AGENCY'])assert.doesNotMatch(show({...actor,kind}),/me-activity|class="me-balance"|previous=/);
+ account.transferUpdates=[];
+ account.summary.pendingMinor=7000;
+ assert.doesNotMatch(show(actor),/Por informar<\/small>/);
+});
+
+test('la barra de un cargo reconcilia centavos sin tratar avisos como pagos',()=>{
+ const row={status:'PARTIAL',amountMinor:5000,remainingMinor:3000,paidMinor:2000,pendingMinor:1000};
+ assert.equal(chargeKind(row),'due');
+ const meter=chargeMeter(row,'USD');
+ assert.match(meter,/part-ok" x="0" width="2000"/);
+ assert.match(meter,/part-wait" x="2000" width="1000"/);
+ assert.match(meter,/part-due" x="3000" width="2000"/);
+ assert.equal(chargeKind({...row,status:'OVERDUE'}),'late');
+ assert.equal(chargeKind({...row,pendingMinor:3000}),'review');
+ assert.equal(chargeKind({...row,status:'VOID'}),'closed');
+ for(const invalid of [{paidMinor:0},{pendingMinor:-1},{status:'VOID'},{pendingMinor:4000},{pendingMinor:undefined}]){
+   assert.equal(chargeMeter({...row,...invalid},'USD'),'');
+ }
+});
+
 test('un teléfono inválido conserva las otras sesiones y abre solo el formulario con error',async t=>{
  const w=await portal(t), b=await owner(w,'Cuenta del negocio',1), extra=w.session();
  const {document,revision}=w.db.get("SELECT document,revision FROM accounts WHERE company_id=? AND kind='OWNER'",b.id);

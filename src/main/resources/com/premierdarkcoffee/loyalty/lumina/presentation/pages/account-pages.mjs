@@ -1,3 +1,4 @@
+import { transferCoverage, transferUpdates } from '../../billing/transfer-updates.mjs';
 import { identityLabel } from '../../access/identity.mjs';
 import { button, card, displayAmount, esc, form, hidden, input, label, passwordField as password, timestamp } from './components.mjs';
 import { billingDate, isBillingDate } from './billing-account-pages.mjs';
@@ -18,11 +19,31 @@ function balancePreview(account,unavailable) {
   const s=account?.summary;
   const valid=s&&Number.isSafeInteger(s.balanceMinor)&&s.balanceMinor>=0;
   const state=!valid?unavailable?'Saldo no disponible':'Consultar saldo':
-    s.pendingMinor>0?'Transferencia en revisión':s.overdueMinor>0?'Hay cargos vencidos':
-    s.balanceMinor===0?'Sin pagos pendientes':isBillingDate(s.nextDueOn)?'Vence el '+billingDate(s.nextDueOn):'Ver cargos pendientes';
+    s.overdueMinor>0?'Hay cargos vencidos':s.pendingMinor>0&&s.pendingMinor===s.balanceMinor?'Transferencia en revisión':
+    s.balanceMinor===0?'Sin pagos pendientes':isBillingDate(s.nextDueOn)?
+      (s.invoiceCount>1?'Primer vencimiento el ':'Vence el ')+billingDate(s.nextDueOn):'Ver cargos pendientes';
   return `<a class="me-balance" href="/billing"><span>${icon('wallet')}${valid?'Saldo pendiente':'Saldo y pagos'}</span>
     ${valid?`<strong>${esc(displayAmount(s.balanceMinor,account.business?.currency))}</strong>`:''}
     <small>${esc(state)}</small>${icon('arrow')}</a>`;
+}
+function accountActivity(account){
+  const s=account?.summary;
+  if(!s||!Number.isSafeInteger(s.balanceMinor)||s.balanceMinor<0)return '';
+  const coverage=transferCoverage(s.balanceMinor,s.pendingMinor);
+  const issue=transferUpdates(account).find(t=>t.state==='DECLINED'||t.state==='REVERSED');
+  if(!issue&&!s.balanceMinor&&!account.paymentCount)return '';
+  const money=n=>displayAmount(n,account.business?.currency);
+  const amount=coverage?money(coverage.available):'Ver cargos';
+  const payments=Number.isSafeInteger(account.paymentCount)&&account.paymentCount>0?
+    account.paymentCount+(account.paymentCount===1?' registro':' registros'):'Ver historial';
+  const tile=(path,symbol,tint,title,text)=>`<a href="${esc(path)}">
+    ${mark(symbol,tint)}<span><small>${esc(title)}</small><b>${esc(text)}</b></span>${next}</a>`;
+  return `<nav class="me-activity" aria-label="Movimientos del negocio">
+    ${tile('/billing?view=charges#mis-cargos','receipt','blue',coverage?'Por informar':'Cargos del negocio',amount)}
+    ${issue?tile(issue.path,'clock','amber',issue.state==='REVERSED'?'Pago revertido':'Revisar transferencia',issue.action):
+      tile('/billing/transfers','clock','purple',coverage?.pending?'En revisión':'Transferencias',coverage?.pending?money(coverage.pending):'Ver avisos')}
+    ${tile('/billing?view=payments','check','green','Pagos y comprobantes',payments)}
+    </nav>`;
 }
 function appearanceSettings(){
   const radio=(name,value,text,sample='')=>`<label><input type="radio" name="me-${name}" value="${value}"><span>${sample}${text}</span></label>`;
@@ -60,7 +81,7 @@ function sessionPanel(actor,others,expiry){
     form('/account/sessions/close',actor,'<p>Este navegador seguirá conectado.</p>'+button('Cerrar las otras sesiones','secondary')):''}</div>`;
   return settings('devices','sky','Sesiones',text,detail,false,`<span class="me-total">${others+1}</span>`);
 }
-function workspaceLinks(actor,blocked){
+function workspaceLinks(actor,blocked,hasActivity){
   if(actor.kind==='AGENCY')return `<h2>Administración</h2>
     ${jump('/account/provider','content','blue','Datos del proveedor','Identificación legal de Lúmina')}
     ${jump('/teams','clients','purple','Equipos y roles')}`;
@@ -68,7 +89,7 @@ function workspaceLinks(actor,blocked){
     ${jump('/help','help','sky','Centro de ayuda')}`;
   return `<h2>Mi negocio</h2>
     ${jump('/plans?view=agreements','plans','blue','Servicios contratados')}
-    ${jump('/billing?view=payments','receipt','green','Pagos y comprobantes')}
+    ${hasActivity?jump('/services','home','sky','Mis servicios'):jump('/billing?view=payments','receipt','green','Pagos y comprobantes')}
     ${jump('/team','clients','purple','Equipos y roles')}`;
 }
 export function accountPage(actor,{otherSessions=0,expiry,error='',notice='',contactValues={},contactError='',walletRead,blocked=false}={}) {
@@ -76,6 +97,7 @@ export function accountPage(actor,{otherSessions=0,expiry,error='',notice='',con
   const words=actor.name.trim().split(/\s+/u);
   const initials=[words[0],words.length>1?words.at(-1):''].map(w=>Array.from(w)[0]||'').join('').toLocaleUpperCase('es');
   const owner=actor.kind==='OWNER';
+  const activity=owner&&!blocked?accountActivity(walletRead?.account):'';
   return `<div class="me-hub">
     ${notice?`<p class="me-success" role="status">${icon('check')}${esc(notice)}</p>`:''}
     <section class="me-profile" aria-label="Tu perfil">
@@ -84,6 +106,7 @@ export function accountPage(actor,{otherSessions=0,expiry,error='',notice='',con
       <p><span>${esc(label(actor.kind))}</span>${esc(workspace)}</p></div></div>
       ${owner?balancePreview(walletRead?.account,walletRead?.unavailable):`<span class="me-online">${icon('shield')} Sesión actual activa</span>`}
     </section>
+    ${activity}
     ${actor.document?'':`<div id="account-identity" class="me-identity">${identityMigrationPage(actor)}</div>`}
     <div class="me-columns">
       <div class="me-stack">
@@ -96,7 +119,7 @@ export function accountPage(actor,{otherSessions=0,expiry,error='',notice='',con
           ${form('/logout',actor,`<button type="submit" class="me-row me-leave">${entry('exit','red','Cerrar sesión','Solo en este navegador')}</button>`,'me-signout')}
         </section>
       </div>
-      <div class="me-stack">${appearanceSettings()}<section class="me-group">${workspaceLinks(actor,blocked)}</section></div>
+      <div class="me-stack">${appearanceSettings()}<section class="me-group">${workspaceLinks(actor,blocked,Boolean(activity))}</section></div>
     </div>
   </div>`;
 }

@@ -122,6 +122,7 @@ const assets = {
   '/assets/studio.webp':['studio.webp','image/webp'],
   '/assets/studio-small.webp':['studio-small.webp','image/webp'],
   '/assets/service-rates.js':['service-rates.js','text/javascript; charset=utf-8'],
+  '/assets/payments.css':['payments.css','text/css; charset=utf-8'],
   '/assets/account-center.css':['account-center.css','text/css; charset=utf-8'],
   '/assets/service-rates.css':['service-rates.css','text/css; charset=utf-8'],
   '/assets/workspace-4.css':['workspace-4.css','text/css; charset=utf-8'],
@@ -331,7 +332,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const own=companyFor(db,actor);
         walletRead={account:null,unavailable:false};
         if(own.loyalty_tenant && operationState(db,own.id)==='ACTIVE'){
-          try {walletRead.account=await wallets.statusAccount(actor,{transferUpdates:path==='/home'||path==='/attention'});}
+          try {walletRead.account=await wallets.statusAccount(actor,{transferUpdates:path==='/home'||path==='/attention'||path==='/account'});}
           catch(error){if(!(error instanceof Problem))throw error;walletRead.unavailable=true;}
           const fresh=getSession(db,cookie);
           requireThat(fresh?.kind==='OWNER'&&fresh.company_id===own.id&&fresh.revision===actor.revision,'Tu sesión cambió. Ingresa nuevamente.',403);
@@ -660,7 +661,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         if(paymentReceipt[4]){res.setHeader('Content-Disposition','attachment; filename="comprobante-'+receipt.payment.id+'.txt"');return send(res,200,receiptText(receipt,provider),'text/plain; charset=utf-8');}
         const charge=target.searchParams.get('charge');
         const linked=isId(charge) && (receipt.invoice?.walletDue && receipt.invoice.id===charge || receipt.allocations?.some(a=>a.invoiceId===charge));
-        return render({title:'Comprobante de pago',body:receiptPage(actor,receipt,base,provider,linked?chargePaymentsUrl(base,charge):null)});
+        return render({title:'Comprobante de pago',omitCourtesy:true,body:receiptPage(actor,receipt,base,provider,linked?chargePaymentsUrl(base,charge):null)});
       }
       if(path==='/billing'&&method==='GET') {
         requireOwner(actor);company=companyFor(db,actor);
