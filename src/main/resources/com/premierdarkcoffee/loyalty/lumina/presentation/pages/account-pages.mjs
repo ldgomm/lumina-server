@@ -89,7 +89,8 @@ function workspaceLinks(actor,blocked,hasActivity){
     ${jump('/help','help','sky','Centro de ayuda')}`;
   return `<h2>Mi negocio</h2>
     ${jump('/plans?view=agreements','plans','blue','Servicios contratados')}
-    ${hasActivity?jump('/services','home','sky','Mis servicios'):jump('/billing?view=payments','receipt','green','Pagos y comprobantes')}
+    ${jump('/services','home','sky','Mis servicios')}
+    ${hasActivity?'':jump('/billing?view=payments','receipt','green','Pagos y comprobantes')}
     ${jump('/team','clients','purple','Equipos y roles')}`;
 }
 export function accountPage(actor,{otherSessions=0,expiry,error='',notice='',contactValues={},contactError='',walletRead,blocked=false}={}) {

@@ -81,6 +81,8 @@ test('cash-only collaborator opens cashier from services and keeps branch abilit
  const w=await world(t),tenant=w.db.get('SELECT loyalty_tenant FROM companies WHERE id=?',w.id).loyalty_tenant,branch=w.loyalty.branches.get(tenant)[0];
  const grant=await w.admin.post(w.base+'/team/'+w.member.id+'/access',{revision:teamRevision(w,w.member.id),cash_mode:'BOTH',branch:branch.id});assert.equal(grant.status,303,grant.body);
  let r=await w.member.session.get('/services');assert.equal(r.status,200);assert.match(r.body,/href="\/cashier"/);assert.doesNotMatch(r.body,/data-service="SOCIAL"/);
+ assert.match(r.body,/Registrar compras · Canjear premios y aplicar descuentos/);
+ assert.doesNotMatch(r.body,/class="sc-summary"|href="\/services\/calendar\.ics"/);
  const before={...w.db.get('SELECT * FROM cash_grants WHERE account_id=?',w.member.id)};
  await w.admin.post(w.base+'/state',w.change('SUSPENDED'));
  assert.equal((await w.member.session.post('/api/staff/purchases',{branchId:branch.id,memberId:randomUUID(),amountMinor:500},{json:true})).status,423);

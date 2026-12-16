@@ -18,7 +18,3 @@ export function businessStatusPage(actor,status) {
     ${serviceImpact(status)}
     <section class="business-status-next"><div><h2>${owner?'Revisa tu cuenta o solicita ayuda':'Habla con el dueño del negocio'}</h2><p>${owner?(control.state==='CLOSED'?'El cierre conserva la deuda y el historial. Revisa el detalle de tus acuerdos y pagos.':'La pausa o suspensión no cancela los acuerdos ni los cargos vigentes.'):'El dueño puede consultar el motivo y gestionar la reactivación con Lúmina.'}</p></div><div class="actions">${owner?localLink('/billing','Ver cuenta y pagos','btn'):''}${localLink('/help','Contactar a Lúmina',owner?'btn secondary':'btn')}${localLink('/account','Mi cuenta','btn secondary')}${state==='PENDING'?localLink('/services','Actualizar estado','btn secondary'):''}</div></section>`;
 }
-
-export function collaboratorServicesPage(status) {
-  return `<p class="service-center-intro">Estas son las áreas que te asignó el negocio.</p>${serviceImpact(status)}`;
-}

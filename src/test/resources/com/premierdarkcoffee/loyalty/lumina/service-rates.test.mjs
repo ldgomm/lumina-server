@@ -241,3 +241,106 @@ test('el registro y el ingreso conservan solo servicios y cantidades, sin contra
   assert.equal((await fresh.post('/welcome',{service:'LATER',pick})).location,'/plans?kind=mix&pick='+pick+'#prices');
   assert.equal(w.db.get('SELECT COUNT(*) n FROM service_agreements').n,0);
 });
+
+test('Mis servicios distingue el acceso de la contratación y enlaza cada acuerdo del dueño',async t=>{
+  const w=await setup(t);
+  const empty=await w.client.get('/services');
+  assert.equal(empty.status,200);
+  assert.match(empty.body,/Espacio abierto/);
+  assert.doesNotMatch(empty.body,/class="sc-due"|href="\/services\/calendar\.ics"/);
+  assert.equal((await w.client.get('/services/calendar.ics')).status,409);
+  const web=await buy(w,'area=WEB&months=1'),order=await buy(w,'area=SOCIAL&quantity=3');
+  const page=await w.client.get('/services');
+  assert.ok(page.body.includes('/plans?view=agreements#rate-'+web.request_key));
+  assert.ok(page.body.includes('/requests/'+order.request_key));
+  assert.match(page.body,/3 videos · \$30,00/);
+  assert.match(page.body,/20 de 31 días = \$12,90/);
+  assert.match(page.body,/<time datetime="2027-01-01">/);
+  assert.match((await w.client.get('/account')).body,/href="\/services"/);
+  assert.equal(w.db.get('SELECT count(*) n FROM service_charges').n,0);
+});
+
+test('el calendario reúne Web y Maps el mismo día sin sumar trabajos, Wallet ni importes hipotéticos',async t=>{
+  const w=await setup(t);
+  await buy(w,'area=WEB&months=1');
+  await buy(w,'area=MAPS&months=12');
+  await buy(w,'area=BRAND');
+  await buy(w,'area=SOCIAL&quantity=3');
+  const before=w.db.all('SELECT * FROM service_agreements');
+  const page=await w.client.get('/services');
+  assert.match(page.body,/<strong>\$15,64<\/strong>/);
+  assert.match(page.body,/Al entregar<\/span><strong>\$80,00<\/strong>/);
+  for(const path of ['/services','/plans?view=agreements']){
+    assert.match((await w.client.get(path)).body,/href="\/services\/calendar\.ics"/);
+  }
+  for(let i=0;i<2;i++){
+    const file=await w.client.get('/services/calendar.ics');
+    assert.equal(file.status,200);
+    assert.match(file.headers.get('content-type'),/^text\/calendar/);
+    assert.match(file.headers.get('cache-control'),/no-store/);
+    assert.match(file.headers.get('content-disposition'),/attachment; filename="lumina-servicios.ics"/);
+    assert.equal((file.body.match(/BEGIN:VEVENT/g)||[]).length,1);
+    assert.ok(file.body.split('\r\n').every(line=>Buffer.byteLength(line)<=75));
+    const text=file.body.replaceAll('\r\n ','');
+    assert.match(text,/DTSTART;VALUE=DATE:20270101/);
+    assert.match(text,/Web · \$12\.90/);assert.match(text,/Google Maps · \$2\.74/);
+    assert.match(text,/Total previsto · \$15\.64 USD/);
+    assert.match(text,/CLASS:PRIVATE/);
+    assert.doesNotMatch(text,/Wallet|marca|video|RRULE|brief|_csrf/i);
+  }
+  assert.deepEqual(w.db.all('SELECT * FROM service_agreements'),before);
+  assert.equal(w.db.get('SELECT count(*) n FROM service_charges').n,0);
+});
+
+test('las fechas pertenecen al dueño y se calculan solo para su negocio operativo',async t=>{
+  const w=await setup(t);
+  await buy(w,'area=WEB&months=12');
+  const team=await colleague(w,w.client,{name:'Área web',document:documentFor('member-415'),'WEB.VIEW':'yes'});
+  const second=await owner(w,'Otro negocio de prueba','415-2');
+  const path='/services/calendar.ics';
+  for(const client of [team.session,w.admin]){
+    const file=await client.get(path);
+    assert.equal(file.status,403);
+    assert.doesNotMatch(file.body,/BEGIN:VEVENT/);
+  }
+  const attempt=await second.client.get(path+'?company='+w.id);
+  assert.notEqual(attempt.status,200);assert.doesNotMatch(attempt.body,/BEGIN:VEVENT/);
+  const workspace=(await team.session.get('/services')).body;
+  assert.match(workspace,/Web: consultar/);
+  assert.doesNotMatch(workspace,/sc-summary|calendar\.ics|Ver contrato|Aprobar entregas/);
+  w.db.run("INSERT INTO business_controls(company_id,state,revision,reason,updated_at) VALUES(?,'SUSPENDED',1,'Prueba',CURRENT_TIMESTAMP) ON CONFLICT(company_id) DO UPDATE SET state='SUSPENDED'",w.id);
+  const suspended=await w.client.get(path);
+  assert.notEqual(suspended.status,200);assert.doesNotMatch(suspended.body,/BEGIN:VEVENT/);
+});
+
+test('el calendario conserva el último corte y excluye renovaciones terminadas o anuladas',async t=>{
+  const w=await setup(t,'2028-02-29');
+  const web=await buy(w,'area=WEB&months=1');
+  await buy(w,'area=MAPS&months=12');
+  const path='/services/calendar.ics';
+  const file=await w.client.get(path);
+  assert.deepEqual([...file.body.matchAll(/DTSTART;VALUE=DATE:(\d+)/g)].map(m=>m[1]),['20280301','20290101']);
+  assert.match(file.body,/Web · \$0\.69/);
+  assert.match(file.body,/Google Maps · \$41\.94/);
+  assert.equal((await w.client.post('/plans/service/stop',{id:web.request_key,confirm:'yes',end:'2028-03-01'})).status,303);
+  assert.match((await w.client.get('/services')).body,/Sin renovación/);
+  assert.match((await w.client.get(path)).body,/DTSTART;VALUE=DATE:20280301/);
+  w.db.run("UPDATE sessions SET expires_at='2028-03-15T00:00:00.000Z'");
+  t.mock.timers.setTime(noon('2028-03-01'));
+  assert.doesNotMatch((await w.client.get(path)).body,/20280301@lumina|Web ·/);
+  w.db.run("UPDATE requests SET status='CANCELLED' WHERE company_id=? AND id IN (SELECT id FROM service_agreements WHERE area='MAPS')",w.id);
+  assert.equal((await w.client.get(path)).status,409);
+});
+
+test('un trabajo entregado ya no figura entre los pagos al entregar antes de emitir el cargo',async t=>{
+  const w=await setup(t);
+  const order=await buy(w,'area=SOCIAL&quantity=2');
+  const path='/services';
+  assert.match((await w.client.get(path)).body,/Al entregar<\/span><strong>\$20,00/);
+  w.db.run("UPDATE requests SET status='DELIVERED' WHERE id=?",order.request_key);
+  assert.doesNotMatch((await w.client.get(path)).body,/class="sc-delivery"|href="\/services\/calendar.ics"/);
+  assert.doesNotMatch((await w.client.get('/plans?view=agreements')).body,/\$20 al entregar/);
+  closeServicePeriods(w.db);
+  assert.doesNotMatch((await w.client.get(path)).body,/class="sc-delivery"/);
+  assert.equal(w.db.get('SELECT count(*) n FROM service_charges').n,1);
+});

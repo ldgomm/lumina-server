@@ -33,12 +33,14 @@ import { legalDocuments } from '../presentation/pages/legal-links.mjs';
 import { canonicalTarget, legacyRedirectAllowed } from '../shared/routes.mjs';
 import { serviceState, requireService, serviceCatalog, beginService, completeWalletActivation, finishWelcome, routeService } from '../businesses/services.mjs';
 import { serviceStatus } from '../businesses/service-status.mjs';
-import { businessStatusPage, collaboratorServicesPage } from '../presentation/pages/service-status-pages.mjs';
+import { businessStatusPage } from '../presentation/pages/service-status-pages.mjs';
+import { servicesPage, collaboratorServicesPage } from '../presentation/pages/service-center.mjs';
+import { serviceCalendar } from '../memberships/service-agenda.mjs';
 import { walletCalendar } from '../memberships/wallet-dates.mjs';
 import { subscriptionStatus } from '../memberships/subscription-status.mjs';
 import { journeyNotices, walletStatusView } from '../presentation/pages/subscription-status.mjs';
 import { walletHomeEntry, walletPaymentReminder, walletTrialReminder } from '../presentation/pages/wallet-reminders.mjs';
-import { assistantStatusNotice, welcomePage, servicesPage, inactiveServicePage } from '../presentation/pages/welcome-pages.mjs';
+import { assistantStatusNotice, welcomePage, inactiveServicePage } from '../presentation/pages/welcome-pages.mjs';
 import { promoUnits, videoPromotionOpen } from '../campaigns/december-video.mjs';
 import { courtesyState, markCourtesyDelivered, setCourtesyDisplay } from '../production/courtesy.mjs';
 import { courtesyNotice, decemberVideosPage, courtesyOwnerPage, courtesyAdminPage } from '../presentation/pages/courtesy-pages.mjs';
@@ -124,6 +126,7 @@ const assets = {
   '/assets/service-rates.js':['service-rates.js','text/javascript; charset=utf-8'],
   '/assets/payments.css':['payments.css','text/css; charset=utf-8'],
   '/assets/account-center.css':['account-center.css','text/css; charset=utf-8'],
+  '/assets/service-center.css':['service-center.css','text/css; charset=utf-8'],
   '/assets/service-rates.css':['service-rates.css','text/css; charset=utf-8'],
   '/assets/workspace-4.css':['workspace-4.css','text/css; charset=utf-8'],
   '/assets/quick-tasks.mjs':['quick-tasks.mjs','text/javascript; charset=utf-8'],
@@ -566,6 +569,14 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const destination=/^\/[a-z]/i.test(raw)&&!/[\\\x00-\x1f]/.test(raw)?new URL(raw,origin):null;
         return redirect(res,destination?.origin===origin&&/^\/[a-z]/i.test(destination.pathname)?destination.pathname+destination.search:'/home');
       }
+      if(path==='/services/calendar.ics'&&method==='GET') {
+        requireOwner(actor);
+        const own=companyFor(db,actor);
+        const file=serviceCalendar(own,serviceHistory(db,own));
+        res.setHeader('Cache-Control','private, no-store');
+        res.setHeader('Content-Disposition','attachment; filename="lumina-servicios.ics"');
+        return send(res,200,file,'text/calendar; charset=utf-8');
+      }
       if(path==='/services'||path==='/services/activate'||path==='/welcome') {
         requireThat(actor.kind!=='AGENCY','Esta bienvenida pertenece al negocio y su equipo.',403);
         company=companyFor(db,actor);
@@ -582,8 +593,8 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         }
         if(path==='/services'&&method==='GET') {
           const progress=ownerAssistantStatus(db,actor,assistant);
-          const body=actor.kind==='OWNER'?servicesPage(db,actor,ownerWallet,progress):collaboratorServicesPage(serviceStatus(db,actor,company.id));
-          return render({title:'Mis servicios',assistantStatus:progress,body});
+          const body=actor.kind==='OWNER'?servicesPage(db,actor,ownerWallet,progress):collaboratorServicesPage(serviceStatus(db,actor,company.id),actor,cash);
+          return render({title:'Mis servicios',assistantStatus:progress,omitCourtesy:true,body});
         }
         requireOwner(actor);
         requireThat(path==='/services/activate'&&method==='POST','Acción no encontrada.',404);
