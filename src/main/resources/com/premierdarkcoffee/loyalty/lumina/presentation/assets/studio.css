@@ -1,0 +1,300 @@
+/* Review workspace. The stage stays neutral even when the interface changes colour. */
+@media screen {
+  .rs-entry[hidden], .rs-entry [hidden],html body dialog.rs-studio [hidden],html body dialog.rs-studio:not([open]){display:none!important}
+  .content-app .rs-lanes,.request-detail .rs-entry,.piece-summary .rs-summary{
+    display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0
+  }
+  .content-app .rs-lanes {
+    width:fit-content;max-width:100%;border:1px solid var(--ui-rule);padding:5px;margin:0 0 18px;
+    background:var(--ui-glass);border-radius:28px;box-shadow:var(--lens-bevel)
+  }
+  .content-app .rs-lanes a {
+    display:flex;gap:9px;flex:1;align-items:center;justify-content:center;text-decoration:none;color:var(--ui-secondary);
+    font-size:14px;font-weight:620;border-radius:24px;min-height:44px;padding:6px 16px
+  }
+  .content-app .rs-lanes b,.rs-notes .rs-total {
+    padding:3px 7px;line-height:1.3;border-radius:15px;font-size:12px;background:var(--ui-active);color:var(--ui-link)
+  }
+  .content-app .rs-lanes a[aria-current] {background:var(--ui-action);color:var(--ui-action-text);box-shadow:var(--lens-bevel)}
+  .content-app .piece-summary:has(.rs-go) {border-radius:25px;box-shadow:var(--lens-bevel),0 8px 24px #0e234016}
+  .content-app .piece-summary .rs-summary {font-size:13px;color:var(--ui-secondary);margin-block:8px}
+  .content-app .rs-summary strong,.rs-notes b.rs-open {color:var(--ui-warn);background:var(--ui-warn-bg);padding:4px 8px;border-radius:10px}
+  .content-app .piece-summary .btn.rs-go,.request-detail .rs-entry button[data-rs-open] {
+    background:linear-gradient(135deg,#1764c7,#344ac0);color:white;border:1px solid #87b3fa66;box-shadow:inset 0 1px 1px #ffffff69,0 5px 12px #2b60cf30;
+    display:inline-flex;align-items:center;justify-content:center;border-radius:25px;gap:8px;line-height:1.2;min-height:44px
+  }
+  .content-app .piece-summary .btn.rs-go {margin-top:auto;margin-bottom:6px}
+  .content-app .piece-summary .rs-copy {min-width:0}
+  .request-detail .rs-entry {margin:10px 0 14px}
+  .request-detail .rs-entry button {padding:9px 14px;min-height:44px;font-size:14px;color:var(--ui-link);border-radius:24px;background:var(--ui-active)}
+  .rs-entry svg,.rs-studio svg {fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  .request-detail .delivery-asset {scroll-margin:7rem;min-width:0}
+  .request-detail .delivery-asset :is(h4,.split,small),.request-detail .delivery-comments .prewrap {overflow-wrap:anywhere;min-width:0}
+
+  html:has(.rs-studio[open]) {overflow:hidden}
+  html body:is(.signed-in,.content-app) dialog.rs-studio[open] {
+    --rs-rim:inset 0 1px 1px var(--crystal-rim),inset 0 -1px 0 var(--crystal-tint);
+    --rs-surface:color-mix(in srgb,var(--ui-surface) 66%,transparent);
+    --rs-line:color-mix(in srgb,var(--ui-rule) 80%,transparent);
+    width:min(1290px,95vw);height:min(880px,92vh);height:min(880px,92dvh);
+    max-width:none;max-height:none;position:fixed;margin:auto;inset:0;padding:0;overflow:hidden;
+    border-radius:33px;border:1px solid var(--ui-glass-edge);color:var(--ui-ink);font-size:15px;line-height:1.4;
+    background:radial-gradient(ellipse at 0 -10%,#7aabff26,transparent 62%),var(--ui-glass);
+    box-shadow:var(--rs-rim),0 36px 105px #030e3159,0 4px 10px #0a173125;
+    -webkit-backdrop-filter:blur(38px) saturate(145%);backdrop-filter:blur(38px) saturate(145%)
+  }
+  html body:is(.signed-in,.content-app) dialog.rs-studio::backdrop {background:#0412297a;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+  .rs-studio :is(div,span,select,button,a,h2,h3,strong) {min-width:0;box-sizing:border-box}
+  .rs-studio .rs-layout {height:100%;display:flex;flex-direction:column;padding:0 17px 17px;gap:0;overflow:hidden}
+  .rs-studio :is(.rs-header,.rs-section,.rs-bar,.rs-actions,.rs-by,.rs-state,.rs-zoom,.rs-marks,.rs-filters,.rs-foot) {
+    display:flex;align-items:center;gap:10px
+  }
+  .rs-studio .rs-header {padding:16px 6px 17px;flex:none;gap:13px}
+  .rs-studio .rs-logo,.rs-studio .rs-initial {
+    display:grid;place-items:center;flex:none;box-shadow:inset 0 1px 1px #ffffff85,0 6px 18px #2650b133;
+    background:linear-gradient(135deg,#64b8ff,#2262dc 55%,#6f4be6);width:45px;height:45px;color:white;border-radius:15px
+  }
+  .rs-studio .rs-logo svg {width:27px;height:27px}
+  .rs-studio .rs-heading {flex:1}
+  .rs-studio .rs-heading span {color:var(--ui-secondary);font-size:12px;font-weight:650}
+  html body dialog.rs-studio h2 {font-size:clamp(17px,1.8vw,23px);letter-spacing:-.035em;line-height:1.3;margin:1px 0 0;color:var(--ui-ink);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+  html body dialog.rs-studio :is(button,select,a.rs-download) {
+    appearance:auto;background:var(--rs-surface);border:1px solid var(--rs-line);box-shadow:var(--rs-rim);
+    color:var(--ui-ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer;letter-spacing:-.015em;
+    margin:0;width:auto;min-height:43px;max-width:100%;padding:8px 15px;text-decoration:none;border-radius:24px;line-height:1.24;
+    transform:none
+  }
+  html body dialog.rs-studio :is(button,a.rs-download) {display:inline-flex;justify-content:center;align-items:center;gap:7px;appearance:none}
+  html body dialog.rs-studio :is(button,select):disabled {opacity:.54;cursor:default}
+  html body dialog.rs-studio :is(button.rs-close,button.rs-expand) {flex:none;width:44px;height:44px;min-width:44px;padding:0}
+  html body dialog.rs-studio :is(button,select,input,a,textarea,.rs-stream):focus-visible {outline:3px solid var(--ui-focus);outline-offset:2px}
+  .rs-studio .rs-desk {flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(325px,31%,396px);gap:16px}
+  .rs-studio :is(.rs-main,.rs-notes) {min-height:0;display:flex;flex-direction:column;border-radius:22px}
+  .rs-studio .rs-main {
+    background:radial-gradient(ellipse at 30% 0%,#24355199,transparent 62%),#080e1b;color:white;overflow:hidden;border:1px solid #85b3f448
+  }
+  .rs-studio .rs-bar {padding:12px 14px;flex:none;border-bottom:1px solid #ffffff1c}
+  html body dialog.rs-studio .rs-main :is(select,button) {
+    color:#f6faff;background:#e1edff14;border:1px solid #daeaff38;box-shadow:inset 0 1px 0 #f2f6ff18;color-scheme:dark;white-space:nowrap
+  }
+  html body dialog.rs-studio .rs-main :is(select,button):focus-visible {outline-color:#8dc7ff}
+  html body dialog.rs-studio .rs-main select {text-overflow:ellipsis;padding-right:8px;flex:0 1 auto;max-width:48%}
+  html body dialog.rs-studio .rs-main .rs-compare {margin-left:auto;flex:none}
+  html body dialog.rs-studio .rs-main .rs-expand {margin-left:auto}
+  html body dialog.rs-studio .rs-main .rs-compare:not([hidden])+.rs-expand {margin-left:0}
+  html body dialog.rs-studio .rs-main button[aria-pressed=true] {background:#e5f0ff;color:#13284f}
+  .rs-studio .rs-stage {display:grid;flex:1;min-height:0;grid-template-columns:minmax(0,1fr);background:#070c16;overflow:hidden;gap:2px}
+  .rs-studio .rs-stage.rs-dual {grid-template-columns:repeat(2,minmax(0,1fr));background:#344458}
+  .rs-studio .rs-pane {min-height:0;position:relative;background:radial-gradient(ellipse at 50% 35%,#1a2538,#050a14);display:flex;flex-direction:column}
+  .rs-studio .rs-holder {height:100%;width:100%;overflow:auto;min-height:0;scrollbar-width:thin}
+  html body .rs-studio .rs-holder :is(img,video) {
+    display:block;width:100%;height:100%;min-width:0;max-width:none;max-height:none;object-fit:contain;margin:0;
+    background:none;border:0;box-shadow:none;border-radius:0;padding:0
+  }
+  html body .rs-studio [data-zoom="1.5"] .rs-holder img {width:150%;height:150%}
+  html body .rs-studio [data-zoom="2"] .rs-holder img {width:200%;height:200%}
+  html body .rs-studio [data-zoom="2.5"] .rs-holder img {width:250%;height:250%}
+  html body .rs-studio [data-zoom="3"] .rs-holder img {width:300%;height:300%}
+  html body dialog.rs-studio .rs-main .rs-pane :is(select,.rs-flag) {
+    position:absolute;top:10px;left:11px;z-index:2;max-width:calc(100% - 22px);min-height:36px;display:grid;align-items:center;
+    background:#091225dc;border-radius:16px;color:white;border:1px solid #f6feff55;font-size:12px;padding:6px 10px;font-weight:650;
+    -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)
+  }
+  .rs-studio .rs-foot {flex:none;min-height:52px;padding:8px 14px;justify-content:space-between;flex-wrap:wrap;border-top:1px solid #ffffff1c}
+  .rs-studio .rs-foot:has(.rs-marks[hidden]):has(.rs-zoom[hidden]):has(.rs-info:empty) {display:none}
+  .rs-studio .rs-marks {overflow:auto;gap:7px;scrollbar-width:thin}
+  .rs-studio .rs-marks>span,.rs-studio .rs-info {font-size:12px;color:#c0d1e8;line-height:1.4}
+  .rs-studio .rs-zoom {gap:5px;margin:auto}
+  html body dialog.rs-studio .rs-main :is(.rs-mark,.rs-zoom button) {font-variant-numeric:tabular-nums;font-size:13px;min-height:36px;flex:none;padding:7px 12px}
+  .rs-studio.rs-wide .rs-desk {grid-template-columns:minmax(0,1fr)}
+  .rs-studio.rs-wide .rs-notes {display:none}
+
+  .rs-studio .rs-notes {
+    background:var(--rs-surface);border:1px solid var(--ui-glass-edge);box-shadow:var(--rs-rim);overflow:hidden
+  }
+  .rs-studio .rs-section {padding:20px 18px 12px}
+  html body dialog.rs-studio h3 {font-size:19px;letter-spacing:-.035em;color:var(--ui-ink);margin:0}
+  .rs-studio .rs-filters {
+    margin:0 14px 8px;background:color-mix(in srgb,var(--ui-secondary) 10%,transparent);
+    display:grid;grid-template-columns:1fr 1.52fr .78fr;border-radius:20px;gap:1px;padding:3px
+  }
+  html body dialog.rs-studio .rs-filters button {background:none;box-shadow:none;color:var(--ui-secondary);font-size:13px;line-height:1.2;padding:4px 3px;min-height:34px;border-color:transparent}
+  html body dialog.rs-studio .rs-filters button[aria-pressed=true] {background:var(--ui-surface);color:var(--ui-ink);box-shadow:0 2px 5px #0e28531c,var(--rs-rim)}
+  .rs-studio .rs-stream {overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;flex:1;position:relative;padding:0 15px 4px;outline-offset:-3px}
+  .rs-studio .rs-note {padding:17px 4px;overflow-wrap:anywhere;line-height:1.42}
+  .rs-studio .rs-note+.rs-note {border-top:1px solid var(--rs-line)}
+  .rs-studio .rs-note.rs-selected {border-radius:14px;background:var(--ui-active);padding-inline:12px;outline:0;box-shadow:inset 0 0 0 1px var(--ui-rule)}
+  .rs-studio .rs-by>div {flex:1;display:grid;gap:2px;font-size:14px}
+  .rs-studio .rs-by small {color:var(--ui-secondary);font-size:11px;line-height:1.25}
+  .rs-studio .rs-initial {width:34px;height:34px;font-size:14px;font-weight:700;border-radius:50%;box-shadow:var(--rs-rim)}
+  .rs-studio .rs-note:nth-child(even) .rs-initial {background:linear-gradient(140deg,#9975dc,#6741b7)}
+  html body dialog.rs-studio .rs-stamp {color:var(--ui-link);background:var(--ui-active);font-weight:700;border:0;min-height:36px;line-height:1;font-size:13px;font-variant-numeric:tabular-nums;padding:6px 10px;flex:none}
+  html body dialog.rs-studio .rs-note p {font-size:14px;color:var(--ui-ink);white-space:pre-wrap;margin:11px 0;line-height:1.48}
+  .rs-studio .rs-state {gap:8px;flex-wrap:wrap;color:var(--ui-secondary);font-size:12px;font-weight:560}
+  .rs-studio .rs-state .rs-done {background:var(--ui-good-bg);color:var(--ui-good);padding:4px 8px;border-radius:10px}
+  html body dialog.rs-studio :is(.rs-text,.rs-back,button.rs-decision) {background:none;border:none;box-shadow:none;color:var(--ui-link);font-size:13px;min-height:35px;padding:5px 0;text-align:left}
+  html body dialog.rs-studio :is(.rs-text,.rs-back) {margin:6px 8px 0 0}
+  .rs-studio .rs-actions {padding:14px 16px 10px;flex-wrap:wrap;gap:6px;border-top:1px solid var(--rs-line)}
+  html body dialog.rs-studio .rs-actions button {width:100%}
+  html body dialog.rs-studio :is(button.rs-comment,form button[type="submit"]) {
+    background:linear-gradient(140deg,#1561bf,#324db6);box-shadow:inset 0 1px 1px #ffffff50,0 6px 18px #102b671e;
+    padding:11px 16px;color:white;min-height:46px;border-color:#66aeff70;font-size:15px;font-weight:650
+  }
+  .rs-studio .rs-empty {text-align:center;display:grid;justify-items:center;align-content:center;color:var(--ui-secondary);font-size:15px;padding:30px 14px;height:100%}
+  .rs-studio .rs-compose {overflow:auto;padding:12px 18px;min-height:0}
+  .rs-studio .rs-compose form {display:grid;gap:14px;margin:10px 0 4px}
+  .rs-studio .rs-compose label,.rs-studio .rs-compose label>span {margin:0;min-width:0;font-size:14px;color:var(--ui-ink)}
+  .rs-studio .rs-compose label:not(.check) {display:grid;gap:5px}
+  html body dialog.rs-studio .rs-compose form :is(select,textarea) {width:100%;border:1px solid var(--ui-field-edge);border-radius:14px;padding:10px 12px;font-size:16px;color:var(--ui-ink);background:var(--ui-surface)}
+  .rs-studio .rs-compose form textarea {min-height:128px;resize:vertical}
+  .rs-studio .rs-compose [data-draft-moment] {margin:0;color:var(--ui-link);font-size:13px}
+  html body dialog.rs-studio .rs-compose [data-clear-moment] {min-height:36px;font-size:12px;padding:6px 9px}
+  @media (hover:hover) {
+    html body dialog.rs-studio :is(button:not(:disabled),a,select):hover {filter:brightness(1.08);box-shadow:0 0 0 2px #5c95ef69}
+    .rs-studio .rs-text:hover {text-decoration:underline}
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    .rs-studio :is(button,.rs-note,.rs-pane),.rs-lanes a {transition:background-color .2s ease,box-shadow .2s ease}
+    @keyframes studio-arrive {from {opacity:0;transform:translateY(8px) scale(.985)}to {opacity:1;transform:none}}
+    html body:is(.signed-in,.content-app) dialog.rs-studio[open] {animation:studio-arrive .21s ease-out}
+  }
+  @media (max-width:990px) {
+    .rs-studio .rs-bar {gap:6px;padding:10px}
+    .rs-studio .rs-desk {gap:10px}
+    html body dialog.rs-studio .rs-main .rs-compare {padding:8px 11px}
+    .rs-studio .rs-layout {padding:0 10px 10px}
+  }
+  @media (max-width:780px) {
+    html body:is(.signed-in,.content-app) dialog.rs-studio[open] {
+      width:calc(100% - 12px);height:calc(100vh - 18px);height:calc(100dvh - 18px - env(safe-area-inset-bottom));
+      border-radius:25px
+    }
+    .rs-studio .rs-layout {display:block;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 8px 9px}
+    .rs-studio .rs-header {padding:10px 4px;gap:7px;position:sticky;top:0;z-index:4;background:var(--ui-glass-solid);border-bottom:1px solid var(--ui-rule)}
+    .rs-studio .rs-logo {width:36px;height:36px;border-radius:13px}
+    .rs-studio .rs-logo svg {width:22px;height:22px}
+    .rs-studio .rs-download span {display:none}
+    html body dialog.rs-studio :is(a.rs-download,button.rs-close,button.rs-expand) {padding:0;min-width:42px;width:42px;height:42px;min-height:42px}
+    .rs-studio .rs-desk {display:flex;flex-direction:column;min-height:calc(100% - 68px)}
+    .rs-studio .rs-main {flex:none;height:clamp(346px,51vh,528px);height:clamp(346px,51dvh,528px);border-radius:18px}
+    .rs-studio.rs-wide .rs-main {height:calc(100vh - 106px);height:calc(100dvh - 106px - env(safe-area-inset-bottom));min-height:218px}
+    .rs-studio .rs-main .rs-bar {padding:7px;gap:5px}
+    html body dialog.rs-studio .rs-main :is(select,button.rs-compare) {font-size:13px;padding-inline:8px;min-height:42px}
+    html body dialog.rs-studio .rs-main .rs-pane :is(select,.rs-flag) {font-size:11px;left:5px;top:5px;min-height:31px}
+    .rs-studio .rs-compare svg {display:none}
+    .rs-studio .rs-foot {padding:7px 10px;gap:5px;min-height:48px}
+    .rs-studio .rs-notes {flex:auto;min-height:210px}
+    .rs-studio .rs-section {padding:14px 15px 9px}
+    .rs-studio .rs-filters {margin:0 10px 5px}
+    html body dialog.rs-studio .rs-filters button {min-height:38px}
+    .rs-studio .rs-stream {flex:auto;overflow:visible;overscroll-behavior:auto;padding:0 11px}
+    .rs-studio .rs-actions {position:sticky;bottom:-10px;z-index:1;background:var(--ui-glass-solid);padding:10px 12px}
+    html body dialog.rs-studio .rs-actions:has(.rs-comment:not([hidden])):has(.rs-decision:not([hidden])) {display:grid;grid-template-columns:1fr auto;gap:10px}
+    html body dialog.rs-studio button.rs-decision {font-size:12px;max-width:102px;gap:4px}
+    .rs-studio .rs-note {padding-block:12px}
+    .rs-studio .rs-compose {overflow:visible;padding:7px 15px}
+    .content-app .rs-lanes {width:100%;display:grid;grid-template-columns:1fr 1fr 1fr;border-radius:21px;gap:3px}
+    .content-app .rs-lanes a {padding:6px 2px;flex-direction:column;gap:3px;font-size:13px;border-radius:17px}
+  }
+  @media (max-width:390px) {
+    .rs-studio .rs-logo {display:none}
+    .content-app .rs-lanes a {font-size:11px}
+    html body dialog.rs-studio .rs-main select {width:38%}
+    html body dialog.rs-studio .rs-main .rs-compare {font-size:12px}
+  }
+  @media (max-height:540px) and (min-width:781px) {
+    .rs-studio .rs-header {padding-block:6px}
+    .rs-studio .rs-notes {overflow:auto}
+    .rs-studio .rs-stream {min-height:130px}
+    .rs-studio .rs-compose {min-height:150px}
+  }
+  html[data-material=solid] body dialog.rs-studio[open] {background:var(--ui-surface);backdrop-filter:none;-webkit-backdrop-filter:none}
+  html[data-material=solid] body dialog.rs-studio::backdrop {backdrop-filter:none;-webkit-backdrop-filter:none}
+  @media (prefers-reduced-transparency:reduce),(forced-colors:active) {
+    html body:is(.signed-in,.content-app) dialog.rs-studio[open],html body:is(.signed-in,.content-app) dialog.rs-studio::backdrop {backdrop-filter:none;-webkit-backdrop-filter:none}
+    html body:is(.signed-in,.content-app) dialog.rs-studio[open] {background:var(--ui-surface)}
+  }
+}
+@media print {.rs-entry,dialog.rs-studio {display:none!important}}
+
+@media screen {
+  /* Keep inherited warning colours on badges only. Content and private files
+     share the same surfaces in the full content shell and the simpler request page. */
+  html body #content :is(.piece-summary,.delivery-asset,.delivery-card,.delivery-comments,.delivery-decision,.delivery-review-record,.delivery-files>li,.delivery-comments li[id]) {
+    min-width:0;color:var(--ui-ink);border-color:var(--ui-rule);border-radius:22px;background:var(--ui-glass);
+    box-shadow:var(--lens-bevel),0 6px 18px -13px var(--crystal-shadow)
+  }
+  html body #content :is(.piece-summary,.delivery-card,.delivery-decision,.delivery-asset) :is(h3,h4,p.prewrap,.delivery-files a,.delivery-comments li strong,.delivery-review-entry p) {color:var(--ui-ink)}
+  html body #content :is(.piece-summary,.delivery-card) :is(.piece-hint,.piece-summary-meta,.piece-request,time,small,.muted,.prewrap ~ small,.piece-preview a) {color:var(--ui-secondary)}
+  html body #content .piece-summary-meta {border-color:var(--ui-rule);padding:12px 0 4px}
+  html body #content .piece-summary :is(.piece-hint,.piece-request) {margin:0 0 10px;line-height:1.4;overflow-wrap:anywhere}
+  html body #content .piece-summary-top {margin-bottom:9px}
+  html body #content .piece-summary-top .service-symbol {
+    color:white;background:linear-gradient(140deg,#76c6ff 0%,#196ae2 52%,#7648db);border-radius:14px;box-shadow:var(--lens-bevel),0 5px 14px #306fdb37
+  }
+  html body #content .piece-summary-top .service-symbol .icon {color:inherit}
+  html body #content .rs-links {margin-top:auto;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:8px;min-width:0}
+  html body #content .rs-links:empty {display:none}
+  html body #content .rs-links+.btn {min-height:44px;padding:10px;line-height:1.3;display:flex;align-items:center;justify-content:center;border-radius:24px}
+  html body #content .rs-links :is(a.btn,summary) {margin:0;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:25px;text-align:center;padding:9px 14px;line-height:1.25}
+  html body #content .rs-links:has(.rs-go)+.btn {background:none;color:var(--ui-link);box-shadow:none;border:1px solid var(--ui-rule)}
+  html body #content .rs-links .piece-preview {background:none;border:none;margin:0;padding:0;min-width:0;box-shadow:none}
+  html body #content .rs-links .piece-preview summary {color:var(--ui-link);cursor:pointer;background:var(--ui-active);gap:7px;font-size:14px}
+  html body #content .rs-links .piece-preview summary::before {content:'+';font-weight:600;font-size:18px}
+  html body #content .rs-links .piece-preview[open] summary::before {content:'−'}
+  html body #content .rs-links .piece-preview a {font-size:13px;display:inline-block;overflow-wrap:anywhere;margin:8px 0}
+  .rs-links .piece-media :is(img,video) {width:100%;max-height:320px;object-fit:contain}
+  .content-app .card:has(.piece-grid) {container-type:inline-size}
+  html body #content .piece-grid .piece-summary:only-child {grid-column:1/-1}
+  @container (min-width:650px) {
+    html body #content .piece-grid .piece-summary:only-child:has(.rs-links) {
+      display:grid;grid-template-columns:minmax(0,1fr) minmax(265px,34%);grid-template-rows:auto auto;column-gap:25px;
+      align-content:start;align-items:center;padding:21px 24px;
+      background:radial-gradient(ellipse at 8% 5%,#8bb0fa24,transparent 72%),var(--ui-glass)
+    }
+    html body #content .piece-grid .piece-summary:only-child .rs-copy {grid-column:1;grid-row:1/3}
+    html body #content .piece-grid .piece-summary:only-child .rs-links {grid-column:2;grid-row:1;align-self:end;margin:0}
+    html body #content .piece-grid .piece-summary:only-child .rs-links+.btn {grid-column:2;grid-row:2;align-self:start;margin-top:8px}
+    html body #content .piece-grid .piece-summary:only-child .piece-summary-top {justify-content:start;gap:14px}
+  }
+  html body #content .delivery-asset .rs-entry button,html body dialog.rs-studio[open] button {
+    border-radius:24px
+  }
+  html body #content .request-detail .delivery-asset :is(.split,.delivery-player,.delivery-player video,.delivery-player img,.delivery-files,.delivery-comments) {min-width:0}
+  html body #content .request-detail :is(.delivery-card,.delivery-asset,.delivery-comments li[id],.delivery-decision) {scroll-margin-top:125px}
+  html body #content .request-detail .delivery-comments li[id] {padding:15px;margin-block:10px}
+  html body #content .delivery-comments li[id]:target {box-shadow:inset 3px 0 0 var(--ui-focus);background:var(--ui-active)}
+  html body #content .request-detail .delivery-player {width:100%;grid-template-columns:minmax(0,1fr);margin:12px 0}
+  html body #content .delivery-card :is(input:not([type=checkbox],[type=radio]),textarea,select) {min-width:0;max-width:100%;font-size:1rem}
+  html body #content .delivery-card :is(.split,h4,.badge,form,label,details,summary,.prewrap) {overflow-wrap:anywhere;min-width:0}
+  html body #content .request-detail .delivery-decision {padding:18px}
+  html body #content .request-detail .delivery-decision:has(> p) {display:flex;flex-wrap:wrap;align-items:center;gap:15px}
+  html body #content .request-detail .delivery-decision>p {flex:1 0 100%;margin:0;color:var(--ui-secondary)}
+  html body #content .request-detail .delivery-decision>p a {color:var(--ui-link)}
+  html body #content .request-detail .delivery-decision details[open] {flex:1 0 100%}
+  @media (max-width:780px) {
+    html body #content .request-detail :is(.delivery-card,.delivery-asset,.delivery-comments li[id],.delivery-decision) {padding:13px;border-radius:18px}
+    html body #content .request-detail .rs-entry button {font-size:13px;flex:auto;padding:9px}
+    html body #content .delivery-asset .split {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+    html body dialog.rs-studio[open] .rs-main select.rs-select {width:auto;max-width:calc(100% - 153px);flex:1 1 auto}
+    html body dialog.rs-studio[open] .rs-main:has(.rs-compare[hidden]) select.rs-select {max-width:calc(100% - 53px)}
+    .rs-studio .rs-notes {overflow:visible}
+    .rs-studio .rs-actions {border-radius:0 0 22px 22px}
+    .rs-studio .rs-bar {gap:4px}
+    .rs-studio .rs-info:empty {display:none}
+    html body dialog.rs-studio .rs-compose form button[type=submit] {width:100%}
+    /* WebKit propagates the intrinsic width of the longest option to the form. */
+    .rs-studio .rs-compose label:has(>select) {overflow:clip;padding:5px;margin:-5px}
+    .rs-studio .rs-compose label>select {text-overflow:ellipsis}
+  }
+}
+@media screen {
+  html body dialog.rs-studio[open] .rs-compose form,html body dialog.rs-studio[open] .rs-compose form label:not(.check) {
+    display:grid;grid-template-columns:minmax(0,1fr);min-width:0;max-width:100%
+  }
+  html body dialog.rs-studio[open] .rs-compose form :is(select,textarea) {box-sizing:border-box;min-width:0;width:100%}
+  html body dialog.rs-studio[open] .rs-main .rs-pane select {min-width:min(84px,84%);max-width:calc(100% - 10px)}
+  html body dialog.rs-studio[open] :is(button.rs-expand,button.rs-close,button.rs-compare,button.rs-stamp,button.rs-comment,.rs-filters button,.rs-zoom button,.rs-marks button,.rs-compose form button) {
+    border-radius:24px
+  }
+}

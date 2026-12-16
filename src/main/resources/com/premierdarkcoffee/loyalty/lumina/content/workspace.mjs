@@ -62,6 +62,9 @@ export function contentData(db,actor,company,query) {
       ${requestBusinessSql},r.title AS request_title,r.type AS request_type,r.status AS request_status,c.name AS company_name,
       ((SELECT count(*) FROM evidence e WHERE e.company_id=p.company_id AND e.piece_id=p.id)
         +(SELECT count(DISTINCT f.asset_id) FROM content_files f WHERE f.company_id=p.company_id AND f.piece_id=p.id)) AS evidence_count,
+      (SELECT count(*) FROM piece_comments pc WHERE pc.company_id=p.company_id AND pc.piece_id=p.id) AS note_count,
+      (SELECT count(*) FROM piece_comments pc JOIN piece_corrections pcx ON pcx.comment_id=pc.id
+        WHERE pc.company_id=p.company_id AND pc.piece_id=p.id AND pcx.resolved_file IS NULL) AS fix_count,
       preview.id AS preview_id,preview.label AS preview_label,preview.media_type AS preview_type,preview.version AS preview_version,
       (SELECT group_concat(platform) FROM request_platforms rp WHERE rp.company_id=r.company_id AND rp.request_id=r.id) AS targets
       FROM ${pieceFrom} LEFT JOIN content_files preview ON preview.id=(
@@ -74,7 +77,7 @@ export function contentData(db,actor,company,query) {
         'Video de cortesía' AS title,'VIDEO' AS service,'DELIVERED' AS status,NULL AS recorded_at,
         '' AS observations,NULL AS revision,r.delivered_at AS created_at,${requestBusinessSql},
         NULL AS request_title,'COURTESY' AS request_type,'DELIVERED' AS request_status,c.name AS company_name,
-        (r.video_url<>'') AS evidence_count,NULL AS preview_id,NULL AS preview_label,NULL AS preview_type,
+        (r.video_url<>'') AS evidence_count,0 AS note_count,0 AS fix_count,NULL AS preview_id,NULL AS preview_label,NULL AS preview_type,
         NULL AS preview_version,NULL AS targets ${directFrom}`;
       values.push(...directParams);
     }

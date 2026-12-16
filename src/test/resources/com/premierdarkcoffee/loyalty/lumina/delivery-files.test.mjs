@@ -226,3 +226,85 @@ test('producción encuentra cada corrección y el negocio revisa el momento indi
  const outsider=await owner(w,'Segundo negocio','otro-video');
  assert.equal((await outsider.client.get(posted.location)).status,404);
 });
+
+test('el estudio abre el archivo autorizado desde Mi negocio y Contenido sin mezclar solicitudes',async t=>{
+ const w=await setup(t),foreign=await owner(w,'Otro estudio','standalone-review');
+ assert.equal((await w.upload({values:{label:'Imagen "dos" <detalle>'}})).status,303);
+ const file=files(w)[0],fragment='#studio-'+file.id;
+ for(const path of ['/home','/content?view=production']){
+   assert.ok((await w.client.get(path)).body.includes(w.requestPath+fragment));
+   assert.ok(!(await foreign.client.get(path)).body.includes(file.id));
+ }
+ const user=(await w.client.get(w.requestPath)).body;
+ assert.ok(user.includes('id="studio-'+file.id+'"'));
+ assert.match(user,/src="\/assets\/studio\.js"/);
+ assert.match(user,/data-name="Imagen &quot;dos&quot; &lt;detalle&gt;"/);
+ assert.ok(user.includes('data-source="'+filePath(w,file)+'"'));
+ assert.ok(!user.includes('data-rs-pair'));
+ const agencyPath=selected(w.requestPath,w.id);
+ assert.ok((await w.admin.get(agencyPath)).body.includes('data-source="'+selected(filePath(w,file),w.id)+'"'));
+ assert.equal((await foreign.client.get(filePath(w,file))).status,404);
+});
+
+test('la comparación distingue versiones del mismo archivo de dos fotos diferentes',async t=>{
+ const w=await setup(t);
+ assert.equal((await w.upload()).status,303);
+ const original=files(w)[0];
+ assert.equal((await w.upload({values:{label:'Otra toma'}})).status,303);
+ assert.doesNotMatch((await w.client.get(w.requestPath)).body,/data-rs-pair/);
+ assert.equal((await w.upload({values:{asset:original.asset_id}})).status,303);
+ const home=(await w.client.get(w.requestPath)).body;
+ assert.equal((home.match(/data-rs-pair/g)||[]).length,1);
+ assert.equal((home.match(/data-rs-open/g)||[]).length,2);
+ assert.equal((home.match(/data-rs-id=/g)||[]).length,3);
+ const latest=files(w).find(f=>f.version===2);
+ const section=home.split('id="studio-'+latest.id+'"')[1].split('</section>')[0];
+ assert.ok(section.indexOf('data-number="2"')<section.indexOf('data-number="1"'));
+ assert.ok(section.includes('data-rs-id="'+original.id+'"'));
+ assert.doesNotMatch(section,/Otra toma/);
+});
+
+test('las entregas PDF siguen siendo descargas y no ofrecen un visor multimedia',async t=>{
+ const w=await setup(t);
+ assert.equal((await w.upload({name:'manual.pdf',bytes:Buffer.from('%PDF-1.7\nmanual')})).status,303);
+ const file=files(w)[0],detail=(await w.client.get(w.requestPath)).body;
+ assert.doesNotMatch(detail,/data-rs-open|data-rs-id=|data-rs-pair/);
+ assert.ok(detail.includes(filePath(w,file)+'?download=1'));
+ for(const path of ['/home','/content?view=production'])assert.ok(!(await w.client.get(path)).body.includes('#studio-'+file.id));
+});
+
+test('los marcadores conservan el segundo cero, la revisión original y la corrección',async t=>{
+ const w=await setup(t),video=Buffer.concat([Buffer.from([0,0,0,24]),Buffer.from('ftypisom'),Buffer.alloc(24)]);
+ const add=asset=>w.upload({name:'clip.mp4',bytes:video,values:{asset}});
+ assert.equal((await add('')).status,303);
+ const source=files(w)[0];
+ const post=await w.client.post(w.path+'/comment',{request_key:uuid(),file:source.id,seconds:'0',comment:'Cambia el primer plano.',correction:'yes'});
+ assert.equal(post.status,303);
+ const comment=w.db.get('SELECT id FROM piece_comments WHERE file_id=?',source.id);
+ const pending=(await w.client.get('/content?view=production')).body;
+ assert.match(pending,/1 corrección pendiente/);
+ assert.match(pending,/1 comentario/);
+ assert.equal((await add(source.asset_id)).status,303);
+ const fixed=files(w).find(f=>f.version===2);
+ assert.equal((await w.admin.post(selected(w.path+'/resolve',w.id),{file:fixed.id,comment_id:comment.id,moment:'00:03'})).status,303);
+ const row=(await w.client.get(w.requestPath)).body.split('id="comment-'+comment.id+'"')[1].split('>')[0];
+ assert.ok(row.includes('data-at="0"')&&row.includes('data-fix-at="3"'));
+ assert.ok(row.includes('data-file="'+source.id+'"')&&row.includes('data-fixed="'+fixed.id+'"'));
+ assert.match(row,/data-rs-comment="done"/);
+ assert.doesNotMatch((await w.client.get('/content?view=production')).body,/1 corrección pendiente/);
+});
+
+test('el estudio conserva el modo consulta y respeta permisos revocados',async t=>{
+ const w=await setup(t);
+ assert.equal((await w.upload()).status,303);
+ const file=files(w)[0],member=await colleague(w,w.client,{name:'Solo lectura',document:documentFor('review-read'),'SOCIAL.VIEW':'yes'});
+ for (const [client,path] of [[member.session,w.requestPath],[w.admin,w.requestPath+'?company='+w.id]]){
+   const page=await client.get(path);
+   assert.match(page.body,/data-rs-open/);
+   assert.doesNotMatch(page.body,/data-moment-form|Aprobar entrega/);
+ }
+ assert.equal((await member.session.post(w.path+'/comment',{request_key:uuid(),file:file.id,comment:'Intento sin permiso.'})).status,403);
+ await w.client.post('/team/'+member.id+'/permissions',{revision:String(w.db.get('SELECT revision FROM accounts WHERE id=?',member.id).revision)});
+ assert.ok(!(await member.session.get('/home')).body.includes(file.id));
+ assert.equal((await member.session.get(filePath(w,file))).status,404);
+});

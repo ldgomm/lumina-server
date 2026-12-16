@@ -36,6 +36,9 @@ export function contentPage({actor,company,url,data,metricsHtml='',calendar=null
     ${view==='publications'?select('network','Plataforma',[['','Todas las autorizadas'],...data.platforms.map(p=>[p,label(p)])],data.platform):''}
     ${button('Buscar','secondary')}${data.q?localLink(url('/content',{view,filter:listFilter,network:data.platform}),'Limpiar','btn secondary'):''}</form>`;
   const pagination=paging({url,path:'/content',params:{view,q:data.q,filter:listFilter,network:data.platform},page:data.page,total:data.total});
+  const lanes=['production','reviews','deliveries'].includes(view)?`<nav class="rs-lanes" aria-label="Etapas de las piezas">${[
+    ['production','Producción',counts.production],['reviews','Revisión',counts.review],['deliveries','Entregas',counts.delivered],
+  ].map(([key,title,total])=>`<a href="${esc(url('/content',{view:key,q:data.q}))}"${view===key?' aria-current="page"':''}>${title}<b>${total}</b></a>`).join('')}</nav>`:'';
   const requestTabs=view==='requests'?`<nav class="workday-tabs" aria-label="Estado de solicitudes">${[['all',data.global?'En operación':'Todas',counts.requests],['open','En curso',counts.open],['closed','Cerradas',counts.closed],...(counts.blocked||listFilter==='blocked'?[['blocked','Detenidas',counts.blocked]]:[])].map(([key,title,count])=>`<a href="${esc(url('/content',{view,q:data.q,filter:key}))}"${key===listFilter?' aria-current="page"':''}>${title}<span>${count}</span></a>`).join('')}</nav>`:'';
   let body='';
   if(view==='metrics')body=metricsHtml||card('Elige un negocio',`<p>Abre su espacio para consultar las métricas de sus publicaciones.</p>${localLink('/businesses','Ver clientes','btn')}`);
@@ -67,5 +70,5 @@ export function contentPage({actor,company,url,data,metricsHtml='',calendar=null
       action:ready?'Completar entrega':review?(decision?'Revisar entrega':'Ver entrega'):production?'Ver producción':requestable?'Enviar una idea':'Ver solicitudes',href});
   }
   const create=view==='requests'&&company&&can(actor,'SOCIAL','REQUEST')?'<details class="disclosure content-create"'+(!counts.requests&&!data.q?' open':'')+'><summary>Nueva solicitud de contenido</summary><div class="request-workspace">'+card('Cuéntanos tu idea',requestForm(actor,url,false,'SOCIAL',true,{phone:company.phone}),'')+priceGuide(actor,url,'SOCIAL',plans,contracts)+'</div></details>' : '';
-  return focus+stats+create+(view==='metrics'?'':requestTabs+filter)+(data.q?`<p class="filter-result">Resultados para «${esc(data.q)}»</p>`:'')+`<div data-content-list>${body}</div>`;
+  return focus+stats+create+(view==='metrics'?'':lanes+requestTabs+filter)+(data.q?`<p class="filter-result">Resultados para «${esc(data.q)}»</p>`:'')+`<div data-content-list>${body}</div>`;
 }

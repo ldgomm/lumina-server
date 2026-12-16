@@ -68,10 +68,12 @@ export function pieceCards(rows,actor,resolveLink,{showCompany=false}={}) {
     const action=held?'Consultar archivos':approve?'Revisar pieza':row.status==='DELIVERED'?'Ver archivos y evidencias':agencyWork&&row.status==='APPROVED'?'Completar entrega':agencyWork?'Abrir producción':'Ver archivos y avance';
     const hint=held?held.detail:row.status==='DELIVERED'?'Entrega final':row.status==='APPROVED'?'Aprobada · pendiente de entrega':approve?'Abre los archivos y aprueba o pide cambios.':review?'En revisión por el negocio':'Lúmina está preparando esta pieza.';
     const anchor=agencyWork&&row.status==='APPROVED'?'#edit-'+row.id:'#piece-'+row.id;
-    return `<article class="piece-summary${approve?' work-needs-review':''}"><div class="piece-summary-top"><span class="service-symbol" aria-hidden="true">${icon('social')}</span>${workBadge(row)}</div>
+    return `<article class="piece-summary${approve?' work-needs-review':''}"><div class="rs-copy"><div class="piece-summary-top"><span class="service-symbol" aria-hidden="true">${icon('social')}</span>${workBadge(row)}</div>
       ${showCompany?`<p class="eyebrow">${esc(row.company_name)}</p>`:''}<h3>${esc(row.title)}</h3><p class="piece-request">${esc(row.request_title)}</p><p class="piece-hint">${esc(hint)}</p>
       <div class="piece-summary-meta"><span>${icon('content')}${row.evidence_count} ${row.evidence_count===1?'archivo o enlace':'archivos o enlaces'}</span>${row.recorded_at?`<time datetime="${esc(row.recorded_at)}">Grabado: ${esc(timestamp(row.recorded_at))}</time>`:''}</div>
-      ${piecePreview(row,resolveLink(row))}
+      ${row.note_count?`<div class="rs-summary"><span>${row.note_count===1?'1 comentario':row.note_count+' comentarios'}</span>${row.fix_count?`<strong>${row.fix_count===1?'1 corrección pendiente':row.fix_count+' correcciones pendientes'}</strong>`:''}</div>`:''}
+      </div><div class="rs-links">${piecePreview(row,resolveLink(row))}
+      ${row.preview_id&&/^(image|video)\//.test(row.preview_type)?localLink(resolveLink(row)+'#studio-'+row.preview_id,'Abrir estudio','btn rs-go'):''}</div>
       ${localLink(resolveLink(row)+anchor,action+' →','btn '+(approve?'':'secondary'))}</article>`;
   }).join('')}</div>`;
 }

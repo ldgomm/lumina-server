@@ -88,9 +88,10 @@ export function workQueue(day,upcoming){
       localLink('/attention?view=deliveries',day.reviewCount+' por revisar','db-link'):localLink('/requests?view=open','Ver solicitudes','db-link')}</div>
     ${pieces.map(piece=>{
       const stage=piece.canReview?'Revisar':piece.status==='APPROVED'?'Aprobada':piece.status==='REVIEW'?'En revisión':'En producción';
-      return `<a class="db-line" href="/requests/${esc(piece.request_id)}#piece-${esc(piece.id)}">
+      const fragment=piece.studio_file?'studio-'+piece.studio_file:'piece-'+piece.id;
+      return `<a class="db-line" href="/requests/${esc(piece.request_id)}#${esc(fragment)}">
         <span class="db-kind">${icon(['VIDEO','REEL','SHORT'].includes(piece.service)?'social':'content')}</span>
-        <span><b>${esc(piece.title)}</b>${piece.project!==piece.title?`<small>${esc(piece.project)}</small>`:''}</span>
+        <span><b>${esc(piece.title)}</b>${piece.studio_file?'<small>Abrir estudio</small>':piece.project!==piece.title?`<small>${esc(piece.project)}</small>`:''}</span>
         <span class="db-stage" data-state="${piece.canReview?'ready':piece.status}">${stage}</span>${icon('chevron')}</a>`;
     }).join('')}</section>`:'';
   return `<div class="db-queue">${deliveries}${schedule}</div>`;

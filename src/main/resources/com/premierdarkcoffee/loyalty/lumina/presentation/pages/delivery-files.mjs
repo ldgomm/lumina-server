@@ -14,11 +14,22 @@ export function deliveryFiles({actor,request,piece,route,base,editable,feedback}
   // base() may already include the agency company selector; preserve it on download.
   const download=file=>{const link=new URL(fileUrl(file),'http://localhost');link.searchParams.set('download','1');return localLink(link.pathname+link.search,'Descargar','btn secondary');};
   const allowComment=canComment(actor,request)&&request.status!=='CANCELLED'&&piece.status!=='CANCELLED';
+  const kind=file=>file.media_type.split('/')[0];
+  const studioTools=versions=>{
+    const current=versions[0],visual=versions.filter(v=>['video','image'].includes(kind(v)));
+    if(!visual.length)return '';
+    const canCompare=visual.some(v=>v!==current&&kind(v)===kind(current));
+    return `<div class="rs-entry" hidden>
+      <button type="button" data-rs-open><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 9V4h6m6 0h6v5m0 6v5h-6m-6 0H3v-5 M10 8l6 4-6 4z"/></svg>Abrir estudio</button>
+      ${canCompare?'<button type="button" data-rs-pair>Comparar versiones</button>':''}
+      ${visual.map(v=>`<span hidden data-rs-id="${esc(v.id)}" data-kind="${kind(v)}" data-number="${v.version}" data-name="${esc(v.label)}" data-source="${esc(fileUrl(v))}"></span>`).join('')}
+    </div>`;
+  };
   const preview=(file,previous=false)=>file.media_type.startsWith('video/')?`<div class="delivery-player"><video controls playsinline preload="${previous?'none':'metadata'}" id="video-${esc(file.id)}" src="${esc(fileUrl(file))}" aria-label="${esc(file.label)} · versión ${file.version}"></video>${allowComment?`<button type="button" class="btn secondary" data-capture-moment="${esc(file.id)}" hidden>Comentar este momento</button>`:''}<div class="video-review-nav" hidden>${actor.agencyWork&&!actor.readOnlyCompany?'<button type="button" data-use-fix hidden>Usar este momento</button>':''}<a data-return-comment>Volver al comentario</a><span role="status"></span></div></div>`:
     file.media_type.startsWith('image/')?`<img loading="lazy" src="${esc(fileUrl(file))}" alt="${esc(file.label)}">`:'';
   const cards=[...groups.values()].map(versions=>{
     versions.sort((a,b)=>b.version-a.version);const current=versions[0];
-    return `<section class="delivery-asset"><div class="split"><h4>${esc(current.label)}</h4><span class="badge">Versión ${current.version}</span></div>${preview(current)}
+    return `<section class="delivery-asset" id="studio-${esc(current.id)}"><div class="split"><h4>${esc(current.label)}</h4><span class="badge">Versión ${current.version}</span></div>${studioTools(versions)}${preview(current)}
       <div class="split"><small>${(current.byte_size/1024**2).toFixed(1)} MB · ${esc(timestamp(current.created_at))}</small>${download(current)}</div>
       ${versions.length>1?`<details class="disclosure"><summary>Versiones anteriores (${versions.length-1})</summary>${versions.slice(1).map(file=>`<div class="split"><span>Versión ${file.version} · ${esc(file.label)}</span>${download(file)}</div>${file.media_type.startsWith('video/')?preview(file,true):''}`).join('')}</details>`:''}</section>`;
   }).join('');
@@ -54,6 +65,6 @@ export function deliveryFiles({actor,request,piece,route,base,editable,feedback}
   }
   const pending=comments.filter(c=>c.correction&&!c.resolved_file).length;
   const thread=comments.length||commentForm?`<details class="disclosure delivery-comments"${comments.length||commentDraft.comment?' open':''}><summary>Comentarios${pending?' · '+pending+(pending===1?' corrección pendiente':' correcciones pendientes'):''}${comments.length?' · '+comments.length:''}</summary>
-    ${commentForm}<ol>${comments.map(c=>`<li id="comment-${esc(c.id)}"><div class="split"><strong>${esc(c.actor_name)}</strong><time datetime="${esc(c.created_at)}">${esc(timestamp(c.created_at))}</time></div>${c.file_label?`<small>${esc(c.file_label)} · versión ${c.file_version}</small>`:''}${Number.isSafeInteger(c.seconds)&&c.file_id?momentLink(c.file_id,c.seconds,'Ver '+momentLabel(c.seconds)):''}<p class="prewrap">${esc(c.body)}</p>${correctionState(c)}</li>`).join('')}</ol>${comments.length>=100?'<p class="muted">Se muestran los comentarios recientes y las correcciones pendientes.</p>':''}</details>`:'';
+    ${commentForm}<ol>${comments.map(c=>`<li id="comment-${esc(c.id)}" data-rs-comment="${c.correction?(c.resolved_file?'done':'open'):'note'}" data-file="${esc(c.file_id||'')}" data-at="${c.seconds??''}" data-fixed="${esc(c.resolved_file||'')}" data-fix-at="${c.resolved_seconds??''}"><div class="split"><strong>${esc(c.actor_name)}</strong><time datetime="${esc(c.created_at)}">${esc(timestamp(c.created_at))}</time></div>${c.file_label?`<small>${esc(c.file_label)} · versión ${c.file_version}</small>`:''}${Number.isSafeInteger(c.seconds)&&c.file_id?momentLink(c.file_id,c.seconds,'Ver '+momentLabel(c.seconds)):''}<p class="prewrap">${esc(c.body)}</p>${correctionState(c)}</li>`).join('')}</ol>${comments.length>=100?'<p class="muted">Se muestran los comentarios recientes y las correcciones pendientes.</p>':''}</details>`:'';
   return `<div data-delivery-review><div class="delivery-assets">${cards}</div>${upload}${thread}</div>`;
 }

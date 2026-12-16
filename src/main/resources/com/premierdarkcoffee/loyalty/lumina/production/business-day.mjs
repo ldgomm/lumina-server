@@ -47,7 +47,10 @@ export function dayActivity(db,actor,companyId,overview){
         AND f.item_id=r.id AND f.kind='work' AND f.side='BUSINESS' AND f.folder<>'inbox')
     ORDER BY a.happened_at DESC,a.seq DESC LIMIT 5`,companyId,...policy.params,...allowed,actor.kind)
     .map(row=>({...row,action:labels[row.action]}));
-  const pieces=db.all(`SELECT p.id,p.request_id,p.title,p.service,p.status,r.title AS project
+  const pieces=db.all(`SELECT p.id,p.request_id,p.title,p.service,p.status,r.title AS project,
+      (SELECT CASE WHEN f.media_type LIKE 'video/%' OR f.media_type LIKE 'image/%' THEN f.id END
+        FROM content_files f WHERE f.company_id=p.company_id AND f.piece_id=p.id
+        ORDER BY f.created_at DESC,f.version DESC,f.id DESC LIMIT 1) AS studio_file
     FROM pieces p JOIN requests r ON r.company_id=p.company_id AND r.id=p.request_id
     WHERE p.company_id=? AND ${policy.sql} AND p.status IN ('REVIEW','APPROVED','PRODUCTION')
       AND r.status NOT IN ('CANCELLED','DELIVERED')
