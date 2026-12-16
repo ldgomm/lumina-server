@@ -87,6 +87,11 @@ export function initQuickTasks(window) {
     const latest=pins.size?nodes('ul','personal-links'):nodes('p','','Fija las tareas que usas a diario para abrirlas desde aquí.');
     for(const key of pins)latest.append(row(tasks.find(t=>t.key===key),true));
     home.querySelector(':scope > .personal-links,:scope > p')?.replaceWith(latest);
+    const shortcuts=document.querySelector('.db-tools');
+    if(shortcuts){
+      const destinations=new Set([...latest.querySelectorAll('a')].map(link=>link.href));
+      for(const link of shortcuts.querySelectorAll('a:not(.db-more)'))link.hidden=destinations.has(link.href);
+    }
   }
   function select(index,announce=false) {
     list.children[active]?.removeAttribute('data-selected');

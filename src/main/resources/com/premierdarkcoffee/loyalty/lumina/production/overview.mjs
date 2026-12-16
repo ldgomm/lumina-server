@@ -10,7 +10,9 @@ export function businessOverview(db,actor,companyId) {
   const policy=requestAccessSql(actor);
   const recent=db.all(`SELECT r.*,${promoUnits} AS quantity,${requestProgressSql} FROM requests r
     WHERE r.company_id=? AND ${policy.sql} ORDER BY r.created_at DESC,r.id DESC LIMIT 4`,companyId,...policy.params);
-  const reviews=db.all(`SELECT r.*,${promoUnits} AS quantity,${requestProgressSql} FROM requests r
+  const reviews=db.all(`SELECT r.*,${promoUnits} AS quantity,${requestProgressSql},
+    (SELECT count(*) FROM pieces v WHERE v.company_id=r.company_id AND v.request_id=r.id AND v.status='REVIEW'
+       AND v.service IN ('VIDEO','REEL','SHORT')) AS review_videos FROM requests r
     WHERE r.company_id=? AND ${policy.sql} AND r.status NOT IN ('CANCELLED','DELIVERED')
     AND EXISTS(SELECT 1 FROM pieces p WHERE p.company_id=r.company_id AND p.request_id=r.id AND p.status='REVIEW')
     ORDER BY r.created_at,r.id`,companyId,...policy.params)

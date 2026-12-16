@@ -7,12 +7,21 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {agency,portal,password,documentFor} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
 import {fakeLoyalty} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/loyalty-fixture.mjs';
+import {localDay} from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/shared/domain.mjs';
+import {upcomingCut} from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/cut-outlook.mjs';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const cleanup=[],t={after:fn=>cleanup.push(fn)},output=process.env.LUMINA_UI_EVIDENCE;
 let browser;
 try {
  mock.timers.enable({apis:['Date'],now:new Date('2027-01-01T04:59:00Z')});
- const native=await fakeLoyalty(t,fileURLToPath(new URL('../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty/',import.meta.url)));
+ const native=await fakeLoyalty(t,fileURLToPath(new URL('../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty/',import.meta.url)),{
+  // The trial ended without a paid plan. An empty cut and an unreachable ledger are different states.
+  outlook:(tenant,requested)=>{
+   const cut=requested||upcomingCut(localDay());
+   const sync=w.db.get('SELECT c.revision FROM wallet_calendar_sync c JOIN companies b ON b.id=c.company_id WHERE b.loyalty_tenant=?',tenant);
+   return {cut,due:cut.slice(0,8)+'15',revision:sync?.revision??0,lines:[]};
+  }
+ });
  const w=await portal(t,native.origin,{platformToken:native.platformToken}),admin=await agency(w);
  assert.equal((await admin.post('/plans',{catalog_version:'SIMPLE',name:'Wallet de mi negocio',description:'Fidelización y soporte.',term:'MONTHLY',price_type:'FIXED',price:'13.75',WALLET:'1',confirm_offer:'yes'})).status,303);
  assert.equal((await admin.post('/plans',{catalog_version:'SIMPLE',name:'Wallet con Contenido',description:'Tarjetas y videos para redes.',term:'MONTHLY',price_type:'FIXED',price:'30',VIDEO:'2',WALLET:'1',wallet_gift:'yes',confirm_offer:'yes'})).status,303);
@@ -85,6 +94,7 @@ try {
     const response=await page.goto(w.origin+path);assert.equal(response.status(),200);await fit();
     if(output && path==='/plans/wallet' && javaScriptEnabled && [390,1440].includes(width))await page.screenshot({path:resolve(output,'plans-'+width+'.png'),fullPage:true});
     assert.doesNotMatch(await page.locator('body').innerText(),/identificación del proveedor|Por confirmar/);
+    if(path==='/plans/wallet')assert.match(await page.locator('.wallet-next').innerText(),/Sin períodos de pago confirmados para este corte/);
    }
   }
   await page.goto(w.origin+'/wallet');assert.equal(new URL(page.url()).pathname,'/plans/wallet');

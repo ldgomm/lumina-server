@@ -510,7 +510,7 @@
   html[data-material="solid"] .page-title[data-glass-cover] > * { max-width:100%; }
   html[data-material="solid"] .signed-in :is(.home-module,.module-card,.service-roster-item) > .service-symbol { background:var(--lens-mist); box-shadow:none; color:var(--lens-ink); }
 }
-@media screen and (min-width:901px) {
+@media screen and (min-width:761px) {
   .content-app .content-sidebar, .lumina-loyalty .workspace-sidebar {
     width: calc(var(--lumina-sidebar) - 19px); border: 1px solid var(--ui-glass-edge);
     border-radius: 22px; box-shadow: var(--work-edge);

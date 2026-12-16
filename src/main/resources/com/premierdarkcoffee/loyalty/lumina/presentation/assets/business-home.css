@@ -1,0 +1,375 @@
+/* Mi negocio. Layout follows workspace width, including when the sidebar is folded. */
+@media screen {
+  #content .db-board .personal-tasks:has(> p),
+  #content .db-board .db-tools a[hidden],
+  #content .db-board:has(.personal-links) .db-tools .db-more,
+  #content .db-board:has(.personal-links) .db-tools:not(:has(a:not(.db-more,[hidden]))) {display:none}
+  #content:has(.db-board) {
+    --db-edge:color-mix(in srgb,var(--ui-rule) 76%,transparent);
+    --db-panel:linear-gradient(125deg,var(--lens-control),transparent 60%),color-mix(in srgb,var(--ui-surface) 40%,var(--ui-glass));
+    --db-shine:inset 0 1px 0 var(--crystal-rim),inset 0 -1px 1px var(--crystal-tint),0 13px 30px -18px var(--crystal-shadow),0 2px 5px #081f4508;
+    --db-gap:clamp(14px,1.35vw,22px);
+    --db-pad:clamp(18px,1.6vw,26px);
+    padding-block-start:clamp(18px,1.85vw,32px);
+  }
+  #content:has(.db-board)>:is(.journey-info,.notice,.assistant-notice,.wallet-status,.inbox-notice) {
+    width:100%;max-width:1210px;margin:0 auto 14px
+  }
+  #content .page-title[data-greeting] {
+    display:grid;gap:6px;min-height:0;width:100%;max-width:1210px;border:0;background:none;box-shadow:none;
+    padding:0;margin:0 auto 19px;backdrop-filter:none;-webkit-backdrop-filter:none
+  }
+  #content .page-title[data-greeting]::before,#content .page-title[data-greeting]::after {display:none}
+  #content .page-title[data-greeting] h1 {
+    font-size:clamp(1.75rem,2.7vw,2.6rem);font-weight:710;letter-spacing:-.044em;line-height:1.12;
+    margin:0;color:var(--ui-ink);overflow-wrap:anywhere;text-wrap:balance
+  }
+  #content .page-title[data-greeting] .eyebrow {
+    font:650 .78rem/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    color:var(--ui-secondary);letter-spacing:.01em;text-transform:none;margin:0
+  }
+  #content .db-board {
+    width:100%;max-width:1210px;margin:0 auto 36px;container:board / inline-size;
+    color:var(--ui-ink);display:flex;flex-direction:column;gap:var(--db-gap);
+    font:16px/1.42 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    font-variant-numeric:tabular-nums;letter-spacing:normal;overflow-wrap:anywhere
+  }
+  #content .db-board :where(h2,h3,b,strong,p,a,button,ul,li,span,time,div,nav,section,small,fieldset,label) {min-width:0;letter-spacing:inherit;margin:0}
+  #content .db-board .icon {width:20px;height:20px;display:block;flex:none;color:inherit}
+  #content .db-board a {text-decoration:none;touch-action:manipulation}
+  #content .db-board :is(a,button,summary):focus-visible,
+  #content .db-switch input:focus-visible+span {outline:3px solid var(--ui-focus);outline-offset:3px}
+  #content .db-board :is(.db-glass,.db-module,.personal-tasks,.attention-card,.reply-lane) {
+    background:var(--db-panel);border:1px solid var(--db-edge);border-radius:26px;color:var(--ui-ink);
+    box-shadow:var(--db-shine);padding:var(--db-pad);margin:0;
+    -webkit-backdrop-filter:blur(18px) saturate(132%);backdrop-filter:blur(18px) saturate(132%)
+  }
+  #content .db-board .db-title {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:9px}
+  #content .db-board :is(.db-title,.db-empty,.personal-tasks-head,.attention-card) h2 {
+    font-size:1.16rem;line-height:1.24;font-weight:675;letter-spacing:-.027em;color:var(--ui-ink);margin:0
+  }
+  #content .db-board .db-link {display:inline-flex;align-items:center;min-height:32px;font-size:.875rem;font-weight:600;color:var(--ui-link);gap:6px}
+  #content .db-link::after {content:'';display:inline-block;width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin-right:2px}
+
+  /* One decision and a separate, owner-only statement. */
+  #content .db-board :is(.daybook,.db-queue) {display:grid;gap:var(--db-gap);grid-template-columns:repeat(2,minmax(0,1fr));margin:0}
+  #content .db-board .daybook {grid-template-columns:minmax(0,1.87fr) minmax(292px,1fr)}
+  #content .db-board :is(.daybook,.db-queue)>:only-child {grid-column:1/-1}
+  #content .db-board .daybook .task-panel[data-area] {
+    display:grid;align-items:center;position:relative;isolation:isolate;overflow:hidden;min-height:240px;margin:0;
+    padding:clamp(21px,2.6cqi,34px);border:1px solid #cedeff80;border-radius:28px;color:white;
+    background:linear-gradient(100deg,#091e43fc 2%,#0d2e65ed 42%,#153f9259 88%),
+      radial-gradient(ellipse at 96% 10%,#1bc6fb66,transparent 58%),url("/assets/crystal-night.webp") center 48%/cover #113770;
+    box-shadow:inset 0 1px 1px #fff6,inset 0 -1px 1px #609dff88,0 18px 34px -20px #082f77a3;
+  }
+  #content .db-board .daybook .task-panel[data-area]::before,
+  #content .db-board .daybook .task-panel[data-area]::after {display:none}
+  #content .db-board .daybook .task-panel .task-body {
+    position:relative;z-index:2;display:flex;align-items:flex-start;flex-direction:column;gap:0;
+    padding:0;max-width:min(68%,610px);overflow-wrap:anywhere;text-wrap:pretty
+  }
+  #content .db-board .task-panel .task-label {
+    display:flex;align-items:center;gap:8px;color:#d0e6ff;margin:0 0 12px;font-size:.86rem;
+    letter-spacing:.006em;text-transform:none;line-height:1.3;font-weight:600
+  }
+  #content .db-board .daybook .task-panel h2 {
+    color:white;font-size:clamp(1.56rem,2.65cqi,2.12rem);line-height:1.13;letter-spacing:-.036em;
+    max-width:100%;font-weight:680;white-space:normal;text-wrap:balance
+  }
+  #content .db-board .daybook .task-panel .task-description {
+    color:#e3efff;font-size:.94rem;line-height:1.47;max-width:min(100%,48ch);margin-top:8px
+  }
+  #content .db-board .task-panel a.task-action {
+    display:inline-flex;align-items:center;gap:13px;justify-content:center;max-width:100%;min-height:44px;
+    border-radius:40px;color:#0d3470;background:linear-gradient(#fff,#e3edff);border:1px solid white;
+    box-shadow:0 3px 12px #06143145,inset 0 -2px 4px #98baff66;
+    font-weight:650;font-size:.93rem;padding:9px 18px;margin-top:20px
+  }
+  #content .db-board .task-action:focus-visible {outline-color:white}
+  #content .db-board .task-dismiss {margin:8px 0 0}
+  #content .db-art {
+    position:absolute;isolation:isolate;right:7.8%;top:50%;width:min(19%,154px);aspect-ratio:1;
+    transform:translate(var(--lens-shift,0),calc(-50% + var(--lens-rise,0px))) rotate(var(--prism-angle,0deg));
+    pointer-events:none;perspective:560px;transition:transform .35s ease-out;
+    --front:#1461e5;--back:#48d1ff;--mid:#7562ff
+  }
+  #content [data-area=wallet] .db-art {--back:#93ffe5;--mid:#169fd1;--front:#009288}
+  #content [data-area=review] .db-art {--mid:#6af2ff;--front:#5343ec;--back:#ff80cc}
+  #content .db-art i {
+    position:absolute;inset:0;display:grid;place-items:center;border-radius:27%;overflow:hidden;
+    background:linear-gradient(145deg,#ffffffb8,transparent 36%,#10296e22 64%,#aeeaff91),var(--back);
+    border:1px solid #ffffff91;transform:translate(20%,-15%) rotateZ(24deg) rotateY(-26deg);
+    box-shadow:inset 1px 2px 3px #ffffffd1,inset 0 -5px 9px #0e399f42,0 18px 28px -11px #010e4066
+  }
+  #content .db-art i:nth-child(2) {
+    background:linear-gradient(132deg,#a9faff66,transparent 60%),color-mix(in srgb,var(--mid) 85%,transparent);
+    transform:translate(5%,-1%) rotateZ(6deg) rotateY(-24deg)
+  }
+  #content .db-art i:last-child {
+    background:linear-gradient(155deg,#ffffffa8,#ffffff14 40%,#041a6333 65%,#85d2ff59),color-mix(in srgb,var(--front) 76%,transparent);
+    -webkit-backdrop-filter:blur(9px) saturate(165%);backdrop-filter:blur(9px) saturate(165%);
+    transform:translate(-14%,9%) rotateZ(-12deg) rotateY(-22deg);
+    box-shadow:inset 2px 3px 4px #ffffffcf,inset -2px -3px 4px #eefaff70,inset 0 -10px 17px #09367c54,
+      0 5px 0 #1e44888f,0 21px 32px -12px #020937bf
+  }
+  #content .db-art i:last-child::after,#content .db-lens::after {
+    content:'';position:absolute;inset:0;border-radius:inherit;
+    background:linear-gradient(163deg,#fff6,transparent 38%,#fff2 49%,transparent 50%)
+  }
+  #content .db-board .db-art .icon {width:55%;height:55%;color:#fff;filter:drop-shadow(0 3px 4px #07134952)}
+  #content .db-board .db-balance {display:flex;flex-direction:column;justify-content:space-between;gap:14px}
+  #content .db-balance a {display:flex;align-items:center;gap:9px;color:var(--ui-ink);line-height:1.35}
+  #content .db-balance .db-statement {display:grid;gap:9px}
+  #content .db-statement>span:first-child {display:flex;align-items:center;gap:8px;font-size:.93rem;font-weight:600}
+  #content .db-statement>span:first-child .icon:first-child {color:var(--ui-link)}
+  #content .db-statement>span:first-child .icon:last-child {margin-left:auto;color:var(--ui-secondary)}
+  #content .db-statement>strong {font-size:clamp(1.9rem,3.3cqi,2.6rem);letter-spacing:-.04em;line-height:1.1;font-weight:665}
+  #content .db-balance .db-state {font-size:.84rem;color:var(--ui-secondary);font-weight:550}
+  #content .db-balance[data-account-state=clear] .db-state {color:var(--ui-good)}
+  #content .db-balance[data-account-state=late] .db-state {color:var(--ui-bad)}
+  #content .db-state::before {content:'';display:inline-block;border-radius:50%;width:7px;height:7px;background:currentColor;margin-right:6px;vertical-align:1px}
+  #content .db-balance .db-report,#content .db-balance .db-history {font-size:.88rem;font-weight:610;color:var(--ui-link);min-height:36px}
+  #content .db-balance :is(.db-history,.db-cut) {border-top:1px solid var(--db-edge);padding-top:14px}
+  #content .db-cut span {display:grid;gap:3px;flex:1;font-size:.87rem}
+  #content .db-cut small {color:var(--ui-secondary);font-size:.8rem}
+  #content .db-cut>strong {font-size:.97rem;letter-spacing:-.024em}
+  #content .db-cut .icon {color:var(--ui-link)}
+  #content .db-board .db-cut .icon:last-child {width:14px}
+  #content .db-tools {display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+  #content .db-tools a {
+    display:inline-flex;gap:8px;justify-content:center;align-items:center;padding:8px 15px;min-height:44px;white-space:normal;line-height:1.25;
+    color:var(--ui-ink);font-weight:575;font-size:.87rem;text-align:center;border-radius:28px;
+    border:1px solid var(--db-edge);box-shadow:var(--db-shine);background:var(--db-panel)
+  }
+  #content .db-tools .icon {width:18px;height:18px;color:var(--ui-link)}
+  #content .db-tools .db-more {margin-left:auto;color:var(--ui-link)}
+  #content .db-tools .db-more::before {content:'+';font-size:19px;line-height:1}
+}
+
+@media screen {
+  #content .db-services {margin:4px 0 2px}
+  #content .db-board .home-modules {display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));margin:0}
+  #content .db-board a.db-module {
+    --tone:#3567e0;display:flex;align-items:center;gap:11px;position:relative;padding:16px 14px;
+    border-radius:21px;line-height:1.24;min-height:92px
+  }
+  #content .db-board .db-module[data-area=wallet] {--tone:#068879}
+  #content .db-board .db-module[data-area=social] {--tone:#cc3380}
+  #content .db-board .db-module[data-area=maps] {--tone:#178c55}
+  #content .db-board .db-module[data-area=content] {--tone:#8352da}
+  #content .db-board .db-module[data-area=chat] {--tone:#4a56b7}
+  #content .db-board .db-module[data-area=plans] {--tone:#ae6111}
+  #content .db-module>span:nth-child(2) {display:grid;gap:5px}
+  #content .db-module strong {font-size:.95rem;letter-spacing:-.018em;font-weight:665}
+  #content .db-module small {color:var(--ui-secondary);font-size:.79rem;line-height:1.35;font-weight:495}
+  #content .db-board .db-module>.icon {display:none}
+  #content .db-lens {
+    display:grid;place-items:center;position:relative;isolation:isolate;width:44px;aspect-ratio:1;flex:none;
+    border-radius:30%;color:white;border:1px solid #fffd;overflow:hidden;
+    background:linear-gradient(150deg,#fff9,#fff0 43%,#0016412b 89%,#ffffff65),var(--tone);
+    box-shadow:inset 0 1px 1px #fffa,inset 0 -3px 4px #06165346,inset 0 -2px 3px #ffffff90,0 5px 11px -4px color-mix(in srgb,var(--tone) 55%,transparent)
+  }
+  #content .db-board .db-lens .icon {width:24px;height:24px;filter:drop-shadow(0 2px 2px #00225044)}
+  #content .db-board .db-queue section {padding-block:calc(var(--db-pad) - 8px) 8px}
+  #content .db-board .db-line {display:flex;align-items:center;min-height:76px;gap:13px;padding:12px 0;color:var(--ui-ink)}
+  #content .db-line+.db-line,#content .db-timeline li+li {border-top:1px solid var(--db-edge)}
+  #content .db-board .db-line>span:nth-child(2) {display:grid;flex:1;gap:3px;line-height:1.3}
+  #content .db-board .db-line>span>b {font-size:.96rem;font-weight:635;letter-spacing:-.008em}
+  #content .db-line small,#content .db-timeline time {font-weight:450;font-size:.84rem;color:var(--ui-secondary)}
+  #content .db-line>.icon:last-child {width:16px;color:var(--ui-secondary)}
+  #content .db-line .db-stage {padding:5px 10px;border-radius:20px;font-size:.78rem;font-weight:590;background:var(--ui-raised);color:var(--ui-secondary)}
+  #content .db-line .db-stage[data-state=ready] {background:var(--ui-active);color:var(--ui-link)}
+  #content .db-line .db-stage[data-state=APPROVED] {background:var(--ui-good-bg);color:var(--ui-good)}
+  #content .db-line :is(.db-kind,.db-user),#content .db-events .db-line time {
+    display:grid;align-content:center;justify-items:center;gap:1px;flex:none;width:42px;height:42px;
+    color:var(--ui-link);background:var(--ui-active);border-radius:14px;box-shadow:var(--ui-edge-shadow)
+  }
+  #content .db-line .db-user {border-radius:50%;font-size:.96rem;font-weight:650}
+  #content .db-events .db-line time {color:var(--ui-link);font-size:.66rem;font-weight:620;text-transform:uppercase;line-height:1.05}
+  #content .db-events .db-line time b {font-size:1.05rem;color:var(--ui-ink)}
+  #content .db-board .db-stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:13px;padding:11px 4px;align-items:start;text-align:center}
+  #content .db-stats :is(div,a) {display:grid;gap:4px;color:var(--ui-secondary);font-size:.86rem;font-weight:510}
+  #content .db-stats strong {display:block;font-size:1.56rem;color:var(--ui-ink);letter-spacing:-.036em;line-height:1.05;font-weight:675}
+  #content .db-stats div+div {border-left:1px solid var(--db-edge)}
+  #content .db-stats a strong {color:var(--ui-link)}
+  #content .db-board .db-switch {
+    width:max-content;max-width:100%;display:flex;gap:3px;align-items:stretch;position:relative;
+    background:color-mix(in srgb,var(--ui-secondary) 12%,transparent);border:1px solid var(--db-edge);
+    padding:3px;margin:0;border-radius:24px
+  }
+  #content .db-switch label {display:flex;align-items:stretch;position:relative;cursor:pointer}
+  #content .db-switch label span {
+    display:flex;align-items:center;justify-content:center;text-align:center;flex:1;font-size:.9rem;
+    color:var(--ui-secondary);line-height:1.25;font-weight:575;border-radius:22px;padding:9px 17px;min-height:38px
+  }
+  #content .db-switch label input {position:absolute;opacity:0;width:1px;height:1px;min-height:0;inset:50%;margin:0}
+  #content .db-switch label input:checked+span {background:var(--ui-surface);color:var(--ui-ink);box-shadow:var(--glass-bevel),0 2px 6px #0f274b1f}
+  #content .db-inbox ul {margin:0;list-style:none;padding:0}
+  #content .db-inbox .inbox-row {
+    background:none;box-shadow:none;border:0;border-radius:0;grid-template-columns:minmax(0,1fr) minmax(140px,auto);
+    padding:15px 0;gap:14px
+  }
+  #content .db-inbox .inbox-row+.inbox-row {border-top:1px solid var(--db-edge)}
+  #content .db-inbox .inbox-row .inbox-title {box-shadow:none;border:0;border-radius:0;padding:0;background:none;line-height:1.3;min-height:0;color:var(--ui-ink);font-size:1rem}
+  #content .db-inbox .inbox-row-main {gap:6px}
+  #content .db-inbox .inbox-row-actions .inbox-work-action {color:var(--ui-link)}
+  #content .db-board .db-timeline li {padding:0;list-style:none}
+  #content .db-board .db-timeline time {display:block;text-align:right;max-width:33%}
+  #content .db-board .db-inbox {padding-bottom:12px}
+  #content .db-board .db-inbox p {font-size:.95rem;margin:12px 0;color:var(--ui-secondary)}
+  @supports selector(:has(*)) {
+    #content .db-inbox:has(input[value="team"]:checked) :is(.db-recent,.db-title>.db-link),
+    #content .db-inbox:has(input[value="requests"]:checked) .db-timeline {display:none}
+  }
+  @media (hover:hover) {
+    #content .db-board :is(.db-line,.db-cut):hover b,#content .db-board :is(.db-link,.db-history,.db-statement,.db-stats a):hover {text-decoration:underline;text-underline-offset:3px}
+    #content .db-board :is(.db-tools a,.db-module):hover {background:var(--ui-surface);border-color:var(--ui-field-edge)}
+    #content .db-board .task-panel .task-action:hover {background:white}
+  }
+  @media (prefers-reduced-motion:no-preference) and (hover:hover) {
+    #content .db-board :is(.db-tools a,.task-action,.db-module,.db-lens,.db-art i:last-child) {transition:transform .26s cubic-bezier(.2,.72,.19,1.25),background-color .2s}
+    #content .db-module:hover .db-lens {transform:translateY(-3px) rotate(-5deg)}
+    #content .db-board :is(.db-module,.task-action,.db-tools a):active {transform:scale(.975)}
+    #content .task-panel:hover .db-art i:last-child {transform:translate(-18%,6%) rotateZ(-6deg) rotateY(-17deg)}
+  }
+}
+
+@media screen {
+  @container board (max-width:990px) {
+    #content .db-board .home-modules {grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr))}
+    #content .db-board .daybook .task-panel .task-body {max-width:75%}
+    #content .db-art {right:7%;width:15%}
+  }
+  @container board (max-width:790px) {
+    #content .db-board :is(.daybook,.db-queue) {grid-template-columns:minmax(0,1fr)}
+    #content .db-board .daybook .task-panel {min-height:205px}
+    #content .db-board .db-balance {display:grid;grid-template-columns:1fr 1fr;align-items:center}
+    #content .db-balance .db-statement {gap:5px}
+    #content .db-statement>strong {font-size:1.75rem}
+    #content .db-balance :is(.db-history,.db-cut) {padding:0 0 0 14px;border:0;border-left:1px solid var(--db-edge);min-height:56px}
+    #content .db-balance .db-report {grid-row:2;grid-column:1/-1}
+    #content .db-tools a {flex:1 1 148px}
+    #content .db-tools a.db-more {margin:0}
+  }
+  @container board (max-width:635px) {
+    #content .db-board .home-modules {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    #content .db-board a.db-module {gap:10px;min-height:80px;padding:13px;align-items:center}
+    #content .db-lens {width:38px}
+    #content .db-board .db-stats {grid-template-columns:1fr 1fr;row-gap:20px}
+    #content .db-stats div:nth-child(odd) {border:0}
+    #content .db-board .db-balance {display:flex;align-items:stretch;gap:12px}
+    #content .db-balance :is(.db-history,.db-cut) {padding:11px 0 0;min-height:0;border:0;border-top:1px solid var(--db-edge)}
+    #content .db-balance .db-statement {grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px}
+    #content .db-balance .db-statement>strong {grid-column:2;grid-row:1/3;max-width:42cqi}
+    #content .db-balance .db-statement>span:first-child .icon:last-child {display:none}
+    #content .db-board .db-inbox .inbox-row {grid-template-columns:minmax(0,1fr);display:grid;gap:7px}
+    #content .db-inbox .inbox-row-actions {align-items:center;flex-direction:row;flex-wrap:wrap;gap:10px}
+    #content .db-inbox .inbox-row-actions .inbox-work-action {min-height:40px}
+  }
+  @container board (max-width:490px) {
+    #content .db-board .daybook .task-panel[data-area] {min-height:208px;border-radius:24px}
+    #content .db-board .daybook .task-panel .task-body {max-width:100%}
+    #content .db-board .daybook .task-panel :is(h2,.task-label) {max-width:74%}
+    #content .db-board .daybook .task-panel h2 {font-size:1.48rem}
+    #content .db-board .daybook .task-panel .task-description {font-size:.91rem;margin-top:13px}
+    #content .db-art {width:16%;top:53px;right:7.7%}
+    #content .db-tools {gap:8px}
+    #content .db-tools a {flex:1 1 45%;border-radius:17px;font-size:.82rem;gap:6px;padding:7px 8px;min-height:48px}
+    #content .db-board :is(.db-glass,.personal-tasks,.attention-card,.reply-lane) {border-radius:22px;padding:16px}
+    #content .db-board :is(.db-events,.db-pieces) {padding-block:11px 4px}
+    #content .db-board .db-line {display:grid;gap:3px 11px;grid-template-columns:auto 1fr auto}
+    #content .db-line .db-kind,#content .db-line .db-user {grid-row:1/3}
+    #content .db-board :is(.db-pieces,.db-timeline) .db-line>.icon {grid-column:3;grid-row:1/3}
+    #content .db-board .db-stage,#content .db-board .db-timeline .db-line time {grid-column:2;grid-row:2;justify-self:start;padding:0;color:var(--ui-link);background:none;max-width:100%;font-size:.8rem}
+    #content .db-board .db-switch {width:100%}
+    #content .db-switch label {flex:1}
+    #content .db-switch label span {font-size:.8rem;padding:6px 9px;min-height:44px}
+    #content .db-board a.db-module {flex-direction:column;align-items:start;border-radius:19px;min-height:120px}
+    #content .db-board .db-module:last-child:nth-child(odd) {grid-column:1/-1;display:flex;flex-direction:row;align-items:center;min-height:72px}
+    #content .db-board .db-module:last-child:nth-child(odd)>.icon {display:block;margin-left:auto;width:15px}
+    #content .db-board .db-title h2 {font-size:1.08rem}
+    #content .db-board .db-title .db-link {font-size:.82rem}
+  }
+  @container board (max-width:315px) {
+    #content .db-art {display:none}
+    #content .db-board .daybook .task-panel :is(h2,.task-label) {max-width:100%}
+    #content .db-tools a {font-size:.79rem}
+    #content .db-tools a>.icon {display:none}
+    #content .db-balance .db-statement>strong {font-size:1.42rem}
+  }
+  html[data-material=solid] #content .db-board :is(.db-glass,.db-module,.db-tools a,.personal-tasks,.reply-lane,.attention-card) {
+    background:var(--ui-surface);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none
+  }
+  html[data-material=solid] #content .db-board .daybook .task-panel[data-area] {background:#102a52;box-shadow:none}
+  html[data-material=solid] #content .db-art {display:none}
+  html[data-material=solid] #content .db-board .daybook .task-panel .task-body {max-width:100%}
+  @media (prefers-reduced-transparency:reduce),(forced-colors:active) {
+    #content .db-board :is(.db-glass,.db-module,.db-tools a,.personal-tasks,.reply-lane,.attention-card) {background:var(--ui-surface);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+    #content .db-art {display:none}
+    #content .db-board .daybook .task-panel[data-area] {background:#102a52;box-shadow:none}
+    #content .db-switch label input:checked+span {outline:2px solid Highlight;outline-offset:-3px}
+  }
+}
+
+@media screen {
+  #content .db-board .inbox-row-actions a.work-needs-review {
+    display:grid;gap:6px;border:1px solid var(--db-edge);border-radius:16px;
+    background:var(--ui-raised);padding:11px 14px;text-align:start;width:auto
+  }
+  #content .db-board .work-needs-review .request-delivery-count {padding:0;background:none;color:var(--ui-secondary)}
+  #content .db-board .work-needs-review progress {margin:0;accent-color:var(--ui-link)}
+  #content .db-board .db-inbox .inbox-row-actions a.work-needs-review>span:last-child {font-size:.91rem;color:var(--ui-link);font-weight:600}
+  #content .db-board .db-tools a:only-child {margin-inline-start:0}
+  #content .db-board .db-balance[data-account-state=unknown] {justify-content:center}
+  @container board (max-width:490px) {
+    #content .db-board .db-line .db-stage[data-state] {background:none}
+    #content .db-board .inbox-row-actions a.work-needs-review {width:100%}
+  }
+  @media (prefers-reduced-motion:reduce) {
+    #content .db-board .db-art {transition:none;transform:translateY(-50%)}
+  }
+}
+
+@media screen {
+  #content dialog.db-pop {
+    position:fixed;margin:auto;inset:0;box-sizing:border-box;
+    width:min(472px,calc(100vw - 26px));max-height:calc(100dvh - 36px);
+    padding:clamp(16px,3.4vw,26px);border:1px solid var(--ui-glass-edge);
+    background:var(--db-panel);color:var(--ui-ink);border-radius:29px;overflow-y:auto;
+    -webkit-backdrop-filter:blur(34px) saturate(140%);backdrop-filter:blur(34px) saturate(140%)
+  }
+  #content .db-pop:not([open]) {display:none}
+  body:has(.db-pop[open]) {overflow:hidden}
+  #content .db-board .db-pop :is(header,h3,.db-cost,nav) {display:flex;align-items:center;justify-content:space-between;gap:12px}
+  #content .db-pop h2 {font-size:1.37rem;letter-spacing:-.03em;line-height:1.25;font-weight:690;color:var(--ui-ink)}
+  #content .db-pop button {
+    display:grid;place-items:center;flex:none;color:var(--ui-ink);width:42px;height:42px;border-radius:50%;
+    padding:0;border:1px solid var(--db-edge);box-shadow:var(--glass-bevel);background:var(--ui-raised);font:400 25px/1 sans-serif
+  }
+  #content .db-pop section {padding:15px 17px;border-radius:19px;background:var(--ui-surface);border:1px solid var(--db-edge);margin:14px 0 0}
+  #content .db-board .db-pop h3 {font-weight:665;font-size:1rem;color:var(--ui-ink);padding-bottom:10px}
+  #content .db-pop h3 b {font-size:1.24rem;letter-spacing:-.025em}
+  #content .db-pop .db-cost {border-top:1px solid var(--db-edge);padding:11px 0;font-size:.92rem;font-weight:580}
+  #content .db-pop .db-cost:last-child {padding-bottom:0}
+  #content .db-pop .db-cost small,#content .db-pop p {display:block;color:var(--ui-secondary);font-size:.83rem;font-weight:450;margin-top:3px}
+  #content .db-pop p {line-height:1.45;margin:14px 3px}
+  #content .db-pop nav {flex-wrap:wrap}
+  #content .db-pop nav a {
+    display:flex;flex:1 1 154px;justify-content:center;min-height:44px;box-shadow:var(--glass-bevel);
+    text-align:center;padding:9px 11px;background:var(--ui-raised);color:var(--ui-link);border-radius:27px;
+    font-size:.88rem;font-weight:610
+  }
+  #content .db-pop nav a:first-child {background:var(--ui-action);color:var(--ui-action-text)}
+  html[data-material=solid] #content dialog.db-pop {background:var(--ui-glass-solid);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+  @media (prefers-reduced-transparency:reduce) {
+    #content dialog.db-pop {background:var(--ui-glass-solid);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+  }
+  @container board (min-width:636px) and (max-width:990px) {
+    #content .db-board .home-modules:has(>:nth-child(5)) {grid-template-columns:repeat(6,minmax(0,1fr))}
+    #content .db-board .home-modules:has(>:nth-child(5))>a {grid-column:span 2}
+    #content .db-board .home-modules:has(>:nth-child(5):last-child)>a:nth-last-child(-n+2) {grid-column:span 3}
+  }
+}
+@media print {
+  .db-pop {display:none!important}
+}

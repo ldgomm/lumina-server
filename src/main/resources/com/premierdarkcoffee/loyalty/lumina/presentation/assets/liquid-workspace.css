@@ -1,0 +1,103 @@
+/* The signed-in portal uses the existing material, colour and accessibility preferences. */
+@media screen {
+  .signed-in .workspace-chrome .lw-rail[hidden],.lw-loading[hidden] {display:none}
+  .signed-in .workspace-chrome .lw-rail {
+    display:grid;place-items:center;box-sizing:border-box;padding:0;flex:0 0 44px;min-height:44px;height:44px;width:44px;
+    background:var(--lens-control);border:1px solid var(--lens-edge);border-radius:50%;color:var(--ui-link);
+    box-shadow:var(--lens-bevel);cursor:pointer
+  }
+  .signed-in .lw-rail .icon {width:22px;height:22px}
+  .signed-in .workspace-chrome .lw-rail:is(:hover,[aria-pressed=true]) {background:var(--ui-active)}
+  .signed-in .workspace-chrome .lw-rail:focus-visible {outline:3px solid var(--ui-focus);outline-offset:2px}
+  .signed-in .workspace-chrome :is(.top,.identity,.workspace-topbar)>span {
+    min-width:0;overflow-wrap:anywhere
+  }
+  .signed-in #workspace-nav>a[aria-current] {
+    background:linear-gradient(150deg,var(--lens-spark),transparent),var(--ui-active);
+    color:var(--ui-link);box-shadow:var(--lens-bevel),0 6px 15px -8px var(--crystal-shadow)
+  }
+  html[data-material=glass] .signed-in .workspace-chrome :is(.site-header,.workspace-topbar),
+  html[data-material=glass] .signed-in .mobile-shortcuts,html[data-material=glass] .signed-in dialog {
+    box-shadow:var(--lens-depth),var(--lens-bevel),inset 0 1px 1px var(--crystal-rim)
+  }
+  .signed-in dialog:not(.display-panel) {max-width:calc(100vw - 24px);max-height:calc(100dvh - 36px);color:var(--ui-ink);border-radius:26px}
+  .signed-in dialog::backdrop {background:rgb(9 21 51 / 31%)}
+  .signed-in .lw-loading {
+    position:fixed;inset:0 0 auto;height:3px;z-index:2000;pointer-events:none;overflow:hidden;
+    text-indent:-9999px;background:var(--ui-active)
+  }
+  .lw-loading::after {content:'';position:absolute;inset:0;background:linear-gradient(90deg,#36b7fc,#4c67ef,#8adfff)}
+  @media (min-width:761px) {
+    .signed-in .workspace-topbar {gap:14px}
+    .signed-in .workspace-topbar>span {flex:1;line-height:1.35}
+    .signed-in .workspace-topbar .identity {flex:none;max-width:44%}
+    .signed-in .workspace-topbar .identity>span:not(.avatar) {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .signed-in .workspace-topbar .task-entry {flex:none}
+    .signed-in[data-rail] {--lumina-sidebar:97px}
+    .signed-in[data-rail] .site-header .top {
+      display:flex;flex-direction:column;justify-content:center;gap:10px;
+      height:auto;min-height:0;padding:14px 0 12px
+    }
+    .signed-in[data-rail] .site-header .top .brand {margin:0;padding:0;gap:0;width:auto;min-width:0}
+    .signed-in[data-rail] .site-header .top button.display-trigger.appearance-control {margin:0}
+    .signed-in[data-rail] #workspace-nav :is(.workspace-context,.navigation-find,.nav-foot,.nav-label,.nav-dot) {display:none}
+    .signed-in[data-rail] #workspace-nav {padding:8px;scrollbar-width:none}
+    .signed-in[data-rail] #workspace-nav::-webkit-scrollbar {display:none}
+    .signed-in[data-rail] #workspace-nav>a:not([hidden]) {
+      margin:4px auto;display:flex;justify-content:center;align-items:center;width:46px;min-height:46px;
+      border-radius:17px;padding:0;gap:0
+    }
+    .signed-in[data-rail] #workspace-nav>a .icon {width:22px;height:22px}
+    .signed-in[data-rail] #workspace-nav>a>span,.signed-in[data-rail] .site-header .brand>span {
+      position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap
+    }
+    html[data-material=glass] .signed-in dialog::backdrop {-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px)}
+  }
+  @media (min-width:761px) and (max-width:1100px) {
+    .signed-in .workspace-topbar .identity>span:not(.avatar),.signed-in .workspace-topbar .task-entry kbd {display:none}
+    .signed-in .workspace-topbar {padding-inline:13px;gap:10px}
+  }
+  @media (max-width:760px) {
+    .signed-in .workspace-chrome .lw-rail {display:none}
+    .signed-in #content .mobile-shortcuts {border-radius:34px;box-shadow:var(--lens-bevel),var(--lens-depth);z-index:24}
+    .signed-in #content .mobile-shortcuts a {min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:28px}
+    .signed-in #content .mobile-shortcuts a .icon {width:22px;height:22px}
+    .signed-in #content .mobile-shortcuts a span {font-weight:610;letter-spacing:-.01em;font-size:clamp(.64rem,2.85vw,.75rem)}
+    .signed-in.nav-open #workspace-nav {border-radius:0 26px 26px 0}
+    html:has(.mobile-shortcuts) {scroll-padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    .signed-in #content>.db-board,.signed-in .db-inbox :is(.db-recent,.db-timeline),
+    .signed-in dialog[open],.signed-in .sc-center {animation:lw-arrive .24s ease-out}
+    .signed-in .workspace-topbar .lw-rail,.signed-in #workspace-nav>a,.signed-in .mobile-shortcuts a {transition:transform .18s ease,background-color .21s}
+    .signed-in .workspace-topbar .lw-rail:active,.signed-in .mobile-shortcuts a:active {transform:scale(.93)}
+    .lw-loading::after {width:50%;animation:lw-travel 1.4s ease-in-out infinite}
+  }
+  @keyframes lw-travel {from{transform:translateX(-100%)}to{transform:translateX(200%)}}
+  @keyframes lw-arrive {from{opacity:.65;translate:0 5px}to{opacity:1;translate:none}}
+  html[data-material=solid] .signed-in :is(.workspace-topbar .lw-rail,#content .mobile-shortcuts,#workspace-nav>a[aria-current]) {
+    background:var(--ui-glass-solid);box-shadow:none;border:1px solid var(--ui-rule)
+  }
+  html[data-material=solid] .signed-in #workspace-nav>a[aria-current] {background:var(--ui-active)}
+  @media (prefers-reduced-transparency:reduce) {
+    .signed-in dialog::backdrop {-webkit-backdrop-filter:none;backdrop-filter:none}
+    .signed-in #content .mobile-shortcuts {box-shadow:none;background:var(--ui-glass-solid)}
+  }
+}
+@media print {
+  .signed-in .lw-loading,.signed-in .lw-rail,.db-art,.db-tools,.db-switch {display:none!important}
+}
+
+@media screen and (min-width:761px) and (max-width:900px) {
+  .signed-in .workspace-chrome .site-header {
+    inset:10px auto 10px 10px;width:calc(var(--lumina-sidebar) - 19px);border-radius:24px;
+    border:1px solid var(--ui-glass-edge);overflow:hidden;height:auto
+  }
+  .signed-in .workspace-chrome .workspace-topbar {
+    width:auto;margin-top:10px;margin-right:10px;border-radius:30px;min-width:0
+  }
+  html[data-material=glass] .signed-in .site-header #workspace-nav {background:none}
+}
+@media screen and (min-width:761px) {
+  html body.signed-in .workspace-chrome .workspace-topbar button.lw-rail {border-radius:50%;min-width:44px;margin:0}
+}

@@ -1,16 +1,17 @@
+import { balanceCard, recentBoard, serviceTiles, workQueue } from './day-panels.mjs';
 import { replyLane } from './inbox-pages.mjs';
 import { personalShortcuts } from './task-directory.mjs';
 import { taskPanel } from './task-panel.mjs';
 import { attentionRows, attentionKinds, attentionDestination } from '../../production/overview.mjs';
 import { can } from '../../access/accounts.mjs';
 import { areas } from '../../shared/domain.mjs';
-import { button, card, esc, form, hidden, localLink, timestamp } from './components.mjs';
+import { button, esc, form, hidden, localLink, timestamp } from './components.mjs';
 import { icon } from './icons.mjs';
 import { visitTime } from './visit-time.mjs';
 import { ownerTransferCard } from './transfer-pages.mjs';
 
 
-export function businessHome({actor,url,groups,upcoming,videoRequested,videoDelivered,cash,overview,walletEntry,transfers=[],pinned=[],summary,recent}) {
+export function businessHome({actor,url,groups,upcoming,videoRequested,videoDelivered,cash,overview,day,walletEntry,transfers=[],pinned=[],summary,recent}) {
   const requestable=Object.keys(areas).filter(scope=>can(actor,scope,'REQUEST'));
   const accessible=Object.keys(areas).some(scope=>can(actor,scope));
   const open=summary?.open??groups.filter(g=>!['CANCELLED','DELIVERED'].includes(g.status)).reduce((n,g)=>n+g.count,0);
@@ -20,7 +21,7 @@ export function businessHome({actor,url,groups,upcoming,videoRequested,videoDeli
     ...(can(actor,'SOCIAL')?[['social','Contenido','Producción, entregas y resultados.','/content']]:[]),
     ...['MAPS','WEB','BRAND'].filter(scope=>can(actor,scope)).map(scope=>({MAPS:['maps','Google Maps','Ubicaciones, reseñas y proyectos.','/services/maps'],WEB:['web','Web','Proyectos y entregas de tu sitio.','/services/web'],BRAND:['content','Diseño de marca','Logo e identidad de tu negocio.','/services/brand']}[scope])),
     ...(actor.kind==='OWNER'?[['plans','Paquetes y servicios','Precios, acuerdos y cupos disponibles.','/plans']]:[])];
-  const visit=overview.nextVisit;
+  const visit=day.visits[0];
   const time=visit && visitTime(visit.starts_at);
   const when=visit && (time.relative?time.relative+' · '+time.time:timestamp(visit.starts_at));
   const visitFocus=visit && {area:'studio',mark:'calendar',label:'Próxima grabación',title:visit.title,
@@ -37,7 +38,10 @@ export function businessHome({actor,url,groups,upcoming,videoRequested,videoDeli
     focus=visitFocus;
   } else if(first) {
     const caption={deliveries:'Revisar entrega',quotes:'Revisar cotización',proposals:'Ver propuesta'}[first.kind];
-    focus={area:'review',mark:'check',label:attentionKinds[first.kind],title:first.title,
+    const current=day.pieces.find(piece=>piece.id===first.review_piece_id);
+    focus={area:'review',mark:current&&['VIDEO','REEL','SHORT'].includes(current.service)?'social':'check',
+      label:current?(day.reviewCount===1?'1 entrega por revisar':day.reviewCount+' entregas por revisar'):attentionKinds[first.kind],
+      title:current?.title||first.title,
       description:{deliveries:'Abre la pieza para aprobarla o pedir un ajuste.',quotes:'Revisa el precio y las condiciones de este trabajo.',proposals:'Revisa los servicios y el precio antes de decidir.'}[first.kind],
       href:url(attentionDestination(first)),action:caption};
   } else if(visitFocus) {
@@ -48,6 +52,9 @@ export function businessHome({actor,url,groups,upcoming,videoRequested,videoDeli
   } else if(newRequest) {
     focus={area:'studio',mark:'content',label:'Solicitudes',title:'¿Qué necesitas preparar?',
       description:'Cuéntale a Lúmina tu idea y sigue el trabajo desde aquí.',href:newRequest,action:'Solicitar un servicio'};
+  } else if(actor.kind==='OWNER'&&!accessible){
+    focus={area:'work',mark:'plans',label:'Primeros pasos',title:'¿Con qué quieres empezar?',
+      description:'Explora los servicios y elige los que necesita tu negocio.',href:'/services',action:'Elegir mis servicios'};
   } else if(modules.length && accessible) {
     const [mark,title,description,path]=modules[0];
     focus={area:'work',mark,label:'Tus servicios',title,description,href:url(path),action:'Abrir '+title};
@@ -56,22 +63,34 @@ export function businessHome({actor,url,groups,upcoming,videoRequested,videoDeli
   const pending=others.length?`<section class="card attention-card"><div class="split"><h2>Necesita tu atención</h2><span class="attention-count">${others.length}</span></div>
     <div class="attention-list">${others.slice(0,4).map(row=>`<a href="${esc(url(attentionDestination(row)))}"><span><small>${esc(attentionKinds[row.kind])}</small><strong>${esc(row.title)}</strong></span>${icon('arrow')}</a>`).join('')}</div>
     ${localLink('/attention','Ver todos los pendientes →')}</section>`:'';
-  const schedule=visitFocus && focus!==visitFocus?card('Próxima grabación',`<div class="next-visit"><span class="service-symbol" aria-hidden="true">${icon('calendar')}</span><div><strong>${esc(when)}</strong><p>${esc(visit.title)}</p><small>${esc(visit.place)}</small></div></div>${localLink(visitFocus.href,'Ver grabación →')}`):'';
   const shortcuts=[
     ...(counter && focus?.href!==counter?[[counter,'Abrir caja','wallet','data-wallet-counter']]:[]),
-    ...(actor.kind==='OWNER' && (can(actor,'WALLET')||walletEntry?.checkPayment) && !walletEntry?.choosePlan?[['/plans/wallet','Mi suscripción Wallet','plans','']]:[]),
+    ...(actor.kind==='OWNER' && (can(actor,'WALLET')||walletEntry?.checkPayment) && !walletEntry?.choosePlan?[['/plans/wallet','Plan de Wallet','plans','']]:[]),
     ...(newRequest && focus?.href!==newRequest?[[newRequest,'Solicitar un servicio','content','']]:[]),
     ...(actor.kind==='OWNER'?[['/team','Equipos y roles','clients','']]:[]),
-  ].filter(([href])=>!pinned.some(task=>task.href===href));
+  ];
+  const tools=shortcuts.map(([href,title,mark,attr])=>`<a ${attr} href="${esc(href)}"${pinned.some(task=>task.href===href)?' hidden':''}>${icon(mark)}<span>${esc(title)}</span></a>`).join('');
+  const shortcutsBar=`<nav class="db-tools" aria-label="Acciones frecuentes">${tools}${localLink('/actions','Elegir atajos','db-more')}</nav>`;
+  const artwork=focus?`<span class="db-art" aria-hidden="true"><i></i><i></i><i>${icon(focus.mark)}</i></span>`:'';
   const update=actor.kind==='OWNER' && transfers[0];
   const payment=update?ownerTransferCard(update,{actor,total:transfers.length}):'';
   return `${walletEntry?.checkPayment&&!walletEntry?.hasStatus?'<aside class="card notice" data-wallet-reminder="home" role="status" aria-label="Pago de Wallet" hidden></aside><script defer src="/assets/wallet-subscription.js"></script>':''}
-    ${update?.priority===0?payment:''}
-    <div class="daybook">${focus?taskPanel(focus):''}${shortcuts.length?`<nav class="daybook-tools" aria-label="Acciones frecuentes">${shortcuts.map(([href,title,mark,attr])=>`<a ${attr} href="${esc(href)}">${icon(mark)}<span>${esc(title)}</span>${icon('arrow')}</a>`).join('')}</nav>`:''}</div>
-    ${replyLane(summary,url)}
-    ${update?.priority===0?'':payment}${personalShortcuts(pinned)}${pending||schedule?`<div class="home-overview">${pending}${schedule}</div>`:''}
-    ${modules.length?`<section class="service-launcher" aria-label="Accesos a tus servicios"><div class="launcher-heading"><h2>Tu espacio de trabajo</h2>${actor.kind==='OWNER'?localLink('/services','Gestionar servicios →'):''}</div><div class="home-modules">${modules.map(([mark,title,hint,path])=>`<a class="home-module" data-area="${mark}" aria-label="Abrir ${esc(title)}" href="${esc(url(path))}"><span class="service-symbol" aria-hidden="true">${icon(mark)}</span><div><h3>${esc(title)}</h3><p>${esc(hint)}</p></div>${icon('arrow')}</a>`).join('')}</div></section>`:''}
-    ${accessible?`<section class="home-activity" aria-label="Resumen de actividad">${[['Solicitudes abiertas',open,url('/requests',{view:'open'})],...(can(actor,'SOCIAL')?[['Videos solicitados',videoRequested],['Videos entregados',videoDelivered],['Próximas visitas',upcoming,url('/calendar',{view:'upcoming'})]]:[])].map(([label,n,href])=>`<div>${href?`<a href="${esc(href)}">`:''}<strong>${n}</strong><span>${label}</span>${href?'</a>':''}</div>`).join('')}</section>`:''}
-    ${accessible||recent?`<section class="card"><div class="split"><h2>Solicitudes recientes</h2>${localLink(url('/requests'),'Ver todas →')}</div>${recent?'<ul class="inbox-records">'+recent+'</ul>':'<p>Aún no hay solicitudes.</p>'}</section>`:''}
-    ${!accessible&&!cash?card(actor.kind==='OWNER'?'¿Con qué quieres empezar?':'Acceso pendiente',actor.kind==='OWNER'?'<p>Elige un servicio para comenzar.</p>'+localLink('/services','Elegir mis servicios','btn'):'<p>El dueño debe asignarte una tarea en un servicio activo.</p>'):''}`;
+    <div class="db-board">
+      ${update?.priority===0?payment:''}
+      <div class="daybook">
+        ${focus?taskPanel({...focus,ornament:artwork}):'<section class="db-glass db-empty"><h2>Acceso pendiente</h2><p>El dueño debe asignarte una tarea en un servicio activo.</p></section>'}
+        ${balanceCard(day)}
+      </div>
+      ${replyLane(summary,url)}
+      ${update?.priority===0?'':payment}
+      ${shortcutsBar}
+      ${personalShortcuts(pinned)}
+      ${pending}
+      ${serviceTiles(modules,day,url)}
+      ${workQueue(day,upcoming)}
+      ${accessible?`<section class="db-stats" aria-label="Resumen de actividad">${[['Solicitudes abiertas',open,url('/requests',{view:'open'})],
+        ...(can(actor,'SOCIAL')?[['Videos solicitados',videoRequested],['Videos entregados',videoDelivered],['Próximas visitas',upcoming,url('/calendar',{view:'upcoming'})]]:[])]
+        .map(([label,n,href])=>`<div>${href?`<a href="${esc(href)}">`:''}<strong>${n}</strong><span>${label}</span>${href?'</a>':''}</div>`).join('')}</section>`:''}
+      ${accessible||recent?recentBoard(recent,day.activity,url):''}
+    </div>`;
 }

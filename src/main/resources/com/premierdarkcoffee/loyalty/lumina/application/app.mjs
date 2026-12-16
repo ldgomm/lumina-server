@@ -34,7 +34,8 @@ import { canonicalTarget, legacyRedirectAllowed } from '../shared/routes.mjs';
 import { serviceState, requireService, serviceCatalog, beginService, completeWalletActivation, finishWelcome, routeService } from '../businesses/services.mjs';
 import { serviceStatus } from '../businesses/service-status.mjs';
 import { businessStatusPage } from '../presentation/pages/service-status-pages.mjs';
-import { servicesPage, collaboratorServicesPage } from '../presentation/pages/service-center.mjs';
+import { dayActivity, dayVisits, greeting } from '../production/business-day.mjs';
+import { servicesPage, collaboratorServicesPage, ownerServiceModel } from '../presentation/pages/service-center.mjs';
 import { serviceCalendar } from '../memberships/service-agenda.mjs';
 import { walletCalendar } from '../memberships/wallet-dates.mjs';
 import { subscriptionStatus } from '../memberships/subscription-status.mjs';
@@ -126,6 +127,9 @@ const assets = {
   '/assets/service-rates.js':['service-rates.js','text/javascript; charset=utf-8'],
   '/assets/payments.css':['payments.css','text/css; charset=utf-8'],
   '/assets/account-center.css':['account-center.css','text/css; charset=utf-8'],
+  '/assets/business-home.css':['business-home.css','text/css; charset=utf-8'],
+  '/assets/liquid-workspace.css':['liquid-workspace.css','text/css; charset=utf-8'],
+  '/assets/liquid-workspace.js':['liquid-workspace.js','text/javascript; charset=utf-8'],
   '/assets/service-center.css':['service-center.css','text/css; charset=utf-8'],
   '/assets/service-rates.css':['service-rates.css','text/css; charset=utf-8'],
   '/assets/workspace-4.css':['workspace-4.css','text/css; charset=utf-8'],
@@ -1066,16 +1070,19 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const videos=db.all(`SELECT ${promoUnits} AS quantity,(SELECT count(*) FROM pieces p WHERE p.company_id=r.company_id AND p.request_id=r.id AND p.status='DELIVERED') AS delivered
           FROM requests r WHERE r.company_id=? AND ${policy.sql} AND r.service IN ('VIDEO','REEL','SHORT') AND r.type<>'VISIT' AND r.status<>'CANCELLED'
           UNION ALL SELECT 0 AS quantity,1 AS delivered FROM courtesy_deliveries WHERE company_id=? AND request_id IS NULL AND ?<>'COLLABORATOR'`,company.id,...policy.params,company.id,actor.kind);
-        const upcoming=db.get(`SELECT count(*) AS count FROM visits v JOIN requests r ON r.company_id=v.company_id AND r.id=v.request_id
-          WHERE v.company_id=? AND ${policy.sql} AND v.status='SCHEDULED' AND r.status<>'CANCELLED' AND v.starts_at>=?`,company.id,...policy.params,now()).count;
+        const visits=dayVisits(db,actor,company.id);
+        const upcoming=visits[0]?.total??0;
         const catalog=actor.kind==='AGENCY'?null:tasksFor(actor);
         const counterAvailable=catalog?.tasks.some(task=>task.key==='counter')??false;
         const summary=actor.kind==='AGENCY'?null:inboxSummary(db,actor,company.id);
         const recent=summary?inboxRows(recentCases(db,actor,company.id),actor,company,url):'';
         const aiFolder=actor.kind==='OWNER'?caseFolder(db,actor,company.id,'ai',company.id):null;
-        return render({title:actor.kind==='AGENCY'?'Información del negocio':'Mi jornada',
+        const overview=actor.kind==='AGENCY'?null:businessOverview(db,actor,company.id);
+        const day=overview?{visits,...dayActivity(db,actor,company.id,overview),
+          ...(actor.kind==='OWNER'?{model:ownerServiceModel(db,actor,ownerWallet),walletRead}:{})}:null;
+        return render({title:actor.kind==='AGENCY'?'Información del negocio':'Mi negocio',salutation:day?greeting(actor.name):'',
           assistantStatus:!aiFolder||aiFolder==='inbox'?ownerAssistantStatus(db,actor,assistant):null,requestSummary:summary,
-          body:homePage({actor,company,url,groups,recent,summary,upcoming,cash:counterAvailable?cash:null,walletEntry:actor.kind==='OWNER'?{...walletHomeEntry(db,company),counterAvailable,...(ownerWallet?{hasStatus:true,statusKey:ownerWallet.key}: {})}:null,overview:actor.kind!=='AGENCY'?businessOverview(db,actor,company.id):null,
+          body:homePage({actor,company,url,groups,recent,summary,upcoming,cash:counterAvailable?cash:null,walletEntry:actor.kind==='OWNER'?{...walletHomeEntry(db,company),counterAvailable,...(ownerWallet?{hasStatus:true,statusKey:ownerWallet.key}: {})}:null,overview,day,
             transfers:homeTransferNotices(db,actor,walletRead?.account),pinned:catalog?.pinned,
             videoRequested:videos.reduce((sum,row)=>sum+row.quantity,0),videoDelivered:videos.reduce((sum,row)=>sum+row.delivered,0)})});
       }
