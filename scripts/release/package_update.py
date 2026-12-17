@@ -42,6 +42,10 @@ def build(destination,ssh_target):
     if git('status','--porcelain') or git('rev-parse','HEAD')!=oid or git('branch','--show-current')!=branch:
         raise ValueError('La revisión cambió durante las pruebas. Vuelve a preparar la actualización.')
     rows=[line.split() for line in git('rev-list','--parents',base+'..'+oid).splitlines()]
+    tree=ast.parse((SOURCE/'scripts/checkpoint.py').read_text())
+    suites=next(ast.literal_eval(node.value) for node in tree.body if isinstance(node,ast.Assign)
+                and isinstance(node.targets[0],ast.Name) and node.targets[0].id=='SUITES')
+    postgres_total=sum(suites['postgresTest'].values())
     assets={name:hashlib.sha256((ASSETS/name).read_bytes()).hexdigest() for name in FILES}
     version=re.search(r"export const portalVersion = '(\d+\.\d+\.\d+)';",(ASSETS.parents[1]/'shared/domain.mjs').read_text())[1]
     with tempfile.TemporaryDirectory() as tmp:
@@ -50,7 +54,7 @@ def build(destination,ssh_target):
         if git('bundle','list-heads',str(b))!=oid+' refs/heads/'+branch:raise ValueError('Bundle inesperado.')
         payload=b.read_bytes()
     values={'SSH_TARGET':ssh_target,'VERSION':version,'VERSION_ID':version.replace('.','_'),'BRANCH':branch,'RELEASE':oid,'COMMIT':oid,
-            'BASELINE':previous,'DIGEST':hashlib.sha256(payload).hexdigest(),'ANCESTRY':repr({c:p for c,*p in rows}),
+            'POSTGRES_TOTAL':str(postgres_total),'BASELINE':previous,'DIGEST':hashlib.sha256(payload).hexdigest(),'ANCESTRY':repr({c:p for c,*p in rows}),
             'ASSETS':repr(assets),'BUNDLE':'\n'+'\n'.join(textwrap.wrap(base64.b64encode(payload).decode(),104))+'\n'}
     output=re.sub(r'@([A-Z_]+)@',lambda m:values[m[1]],template)
     code=output.split('\n# LUMINA_PYTHON_BEGIN\n',1)[1].rsplit('\nLUMINA_PYTHON_END',1)[0]

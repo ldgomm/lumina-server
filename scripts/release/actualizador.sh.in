@@ -345,7 +345,7 @@ def checkpoint_note(latest_only=True):
         match = re.fullmatch(pattern, line)
         if match:
             state, elapsed, limit, task, count = match.groups()
-            return (f'POSTGRES={count}/374 pruebas terminadas · {elapsed}/{limit} s'
+            return (f'POSTGRES={count}/@POSTGRES_TOTAL@ pruebas terminadas · {elapsed}/{limit} s'
                     f' · tarea {task} · {state}')
     return ''
 
