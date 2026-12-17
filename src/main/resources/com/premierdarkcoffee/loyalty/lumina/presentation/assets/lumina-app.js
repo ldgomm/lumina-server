@@ -13,12 +13,22 @@
     const instructions=document.querySelector('.install-steps');
     const platformGuide=instructions?.querySelector('[data-platform="'+platform+'"]');
     if(platformGuide)instructions.querySelector('h2').after(platformGuide);
+    const help=document.querySelector('[data-install-how]');
+    if(help&&platformGuide){
+      help.hidden=false;
+      help.addEventListener('click',()=>{
+        platformGuide.open=true;
+        instructions.focus({preventScroll:true});
+        instructions.scrollIntoView({block:'start'});
+      });
+    }
     document.querySelectorAll('[data-platform]').forEach(section=>{section.open=section===platformGuide;});
     let prompt,completed=false;
     function installed(){
       completed=true;
       prompt=null;
       button.hidden=true;
+      if(help)help.hidden=true;
       info.textContent='Lúmina ya está instalada en este dispositivo.';
     }
     if(standalone()){
@@ -33,6 +43,7 @@
       event.preventDefault();
       if(completed||standalone())return;
       prompt=event;
+      if(help)help.hidden=true;
       button.hidden=false;
     });
     button.addEventListener('click',async()=>{
@@ -40,6 +51,7 @@
       const current=prompt;
       prompt=null;
       button.hidden=true;
+      if(help&&platformGuide)help.hidden=false;
       try{
         await current.prompt();
         const choice=await current.userChoice;

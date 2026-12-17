@@ -21,21 +21,22 @@ export function installPage(signedIn){
         <span>PARA NEGOCIOS · ${portalVersion}</span>
         <h1>Lúmina en tu dispositivo</h1>
         <p>Gestiona tu negocio, tu equipo y tus servicios de Wallet y Contenido desde el teléfono o la computadora.</p>
-        <div><button type="button" data-install hidden>Instalar Lúmina</button>
+        <div><button type="button" data-install-how aria-controls="install-steps" hidden>Ver pasos de instalación</button>
+        <button type="button" data-install hidden>Instalar Lúmina</button>
         <a href="/home" class="install-open">${signedIn?'Abrir mi espacio':'Ingresar'} ${icon('arrow')}</a></div>
         <p role="status" data-install-state></p>
       </section>
-      <section class="install-steps">
+      <section class="install-steps" id="install-steps" tabindex="-1">
         <h2>Cómo instalarla</h2>
         <details data-platform="ios" open><summary>iPhone y iPad</summary>
-          <ol><li>Abre esta página en Safari y pulsa <b>Compartir</b>.</li>
-            <li>Elige <b>Agregar a la pantalla de inicio</b>. Si no aparece, búscala en <b>Editar acciones</b>.</li>
-            <li>Si aparece <b>Abrir como app web</b>, actívalo. Pulsa <b>Agregar</b>.</li></ol>
+          <ol><li>Abre esta página en Safari y toca <b>Compartir</b>. Si no lo ves, abre el <b>Menú de página</b> junto a la dirección o el menú de los tres puntos.</li>
+            <li>Toca <b>Ver más</b> si aparece. Elige <b>Añadir a pantalla de inicio</b> o <b>Agregar a la pantalla de inicio</b>. Si falta, revisa <b>Editar acciones</b>.</li>
+            <li>Activa <b>Abrir como app web</b> si aparece y toca <b>Añadir</b> o <b>Agregar</b>.</li></ol>
         </details>
         <details data-platform="android"><summary>Android</summary>
           <ol><li>Abre esta página en Chrome.</li>
             <li>En el menú de los tres puntos, elige <b>Instalar aplicación</b> o <b>Agregar a la pantalla de inicio</b>.</li>
-            <li>Confirma con <b>Instalar</b>.</li></ol>
+            <li>Toca <b>Instalar</b>. Si Chrome te pide agregar el icono a la pantalla de inicio, confirma y abre Lúmina desde allí.</li></ol>
         </details>
         <details data-platform="mac"><summary>Safari en Mac</summary>
           <ol><li>Abre esta página en Safari con macOS Sonoma 14 o posterior.</li>

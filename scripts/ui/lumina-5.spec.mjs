@@ -196,12 +196,27 @@ try{
       const section=guide.locator('[data-platform][open]');
       assert.equal(await section.count(),1);
       assert.equal(await section.getAttribute('data-platform'),name);
-      assert.ok((await section.innerText()).includes(marker));
+      const instructions=await section.innerText();
+      assert.ok(instructions.includes(marker));
+      if(name==='ios')for(const text of ['Menú de página','Compartir','Ver más','Añadir a pantalla de inicio','Abrir como app web']){
+        assert.ok(instructions.includes(text),text);
+      }
+      if(name==='android')assert.ok(instructions.includes('agregar el icono'));
       assert.equal(await guide.locator('details').first().getAttribute('data-platform'),name);
       assert.ok(await guide.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
       const apple=guide.locator('link[rel=apple-touch-icon]');
       assert.equal(await apple.getAttribute('sizes'),'180x180');
       if(output&&engine==='chromium')await guide.screenshot({caret:'initial',path:resolve(output,'guia-'+name+'.png')});
+      const help=guide.locator('[data-install-how]');
+      if(name==='ios'&&width<=390){
+        await section.locator('summary').click();
+        await help.click();
+        await guide.waitForFunction(()=>document.activeElement?.id==='install-steps'&&
+          document.querySelector('#install-steps [data-platform=ios]').open&&
+          document.querySelector('#install-steps').getBoundingClientRect().top<150);
+        if(output&&engine==='chromium')await guide.screenshot({caret:'initial',path:resolve(output,'pasos-'+name+'.png')});
+      }
+      if(width>=1200)assert.equal(await help.isVisible(),false);
       if(name==='android'){
         // Verify the optional installation button without changing the host device.
         await guide.evaluate(()=>{
@@ -211,9 +226,11 @@ try{
           fake.userChoice=Promise.resolve({outcome:'dismissed'});
           window.dispatchEvent(fake);
         });
+        assert.equal(await help.isVisible(),false);
         await guide.locator('[data-install]').click();
         await guide.getByText('Puedes instalarla más adelante.').waitFor();
         assert.equal(await guide.evaluate(()=>window.invocations),1);
+        assert.equal(await help.isVisible(),true);
         assert.equal(await guide.locator('[data-install]').isVisible(),false);
       }
       if(name==='ios'){

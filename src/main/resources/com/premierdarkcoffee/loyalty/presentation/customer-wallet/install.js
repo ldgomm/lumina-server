@@ -13,6 +13,7 @@
   function refresh(){
     document.querySelectorAll('[data-install-link]').forEach(a=>a.hidden=installed());
     document.querySelectorAll('[data-install-button]').forEach(b=>b.hidden=installed()||!prompt);
+    document.querySelectorAll('[data-install-how]').forEach(b=>b.hidden=installed()||!!prompt);
     document.querySelectorAll('[data-install-state]').forEach(el=>{
       el.textContent=installed()?'Lúmina Wallet está instalada.':status;
     });
@@ -24,6 +25,14 @@
   });
   window.addEventListener('appinstalled',()=>{prompt=null;completed=true;refresh();});
   document.addEventListener('click',async event=>{
+    if(event.target.closest('[data-install-how]')){
+      const guide=document.getElementById('install-steps');
+      const current=guide?.querySelector('[data-platform="'+platform+'"]');
+      if(current)current.open=true;
+      guide?.focus({preventScroll:true});
+      guide?.scrollIntoView({block:'start'});
+      return;
+    }
     const button=event.target.closest('[data-install-button]');
     if(!button||!prompt||installed()||button.disabled)return;
     const current=prompt;
@@ -36,12 +45,12 @@
     finally{button.disabled=false;refresh();}
   });
   const steps={
-    ios:['iPhone y iPad','Abre esta página en Safari y toca <b>Compartir</b>. Si no lo ves, abre el menú de los tres puntos.',
-      'Elige <b>Agregar a la pantalla de inicio</b>. Si hace falta, búscalo en <b>Editar acciones</b>.',
-      'Activa <b>Abrir como app web</b> si aparece y toca <b>Agregar</b>.'],
+    ios:['iPhone y iPad','Abre esta página en Safari y toca <b>Compartir</b>. Si no lo ves, abre el <b>Menú de página</b> junto a la dirección o el menú de los tres puntos.',
+      'Toca <b>Ver más</b> si aparece. Elige <b>Añadir a pantalla de inicio</b> o <b>Agregar a la pantalla de inicio</b>. Si falta, revisa <b>Editar acciones</b>.',
+      'Activa <b>Abrir como app web</b> si aparece y toca <b>Añadir</b> o <b>Agregar</b>.'],
     android:['Android','Abre esta página en Chrome y toca el menú de los tres puntos.',
       'Busca <b>Instalar aplicación</b> o <b>Agregar a la pantalla principal</b>. Puede estar en <b>Instalar y crear acceso directo</b>.',
-      'Elige <b>Instalar</b> y abre Lúmina Wallet desde tus aplicaciones.'],
+      'Toca <b>Instalar</b>. Si Chrome te pide agregar el icono a la pantalla de inicio, confirma y abre Lúmina Wallet desde allí.'],
     mac:['Safari en Mac','Abre esta página en Safari con macOS Sonoma 14 o posterior.',
       'En <b>Archivo</b>, elige <b>Agregar al Dock</b>.','Confirma con <b>Agregar</b> y abre Lúmina Wallet desde el Dock.'],
     desktop:['Chrome en computadora','Abre esta página en Chrome y pulsa el icono de instalación de la barra de direcciones.',

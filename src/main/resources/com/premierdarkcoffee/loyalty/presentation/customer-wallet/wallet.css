@@ -140,26 +140,7 @@ footer a {display:grid;align-items:center;min-height:44px}
 .intro .inline,.install-intro .inline {margin-top:28px}
 .intro .inline .button {padding-inline:17px}
 .welcome-links {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:var(--gap);margin-top:var(--gap)}
-.art {position:relative;isolation:isolate;aspect-ratio:1.28;width:min(100%,430px);justify-self:center;container-type:inline-size}
-.art-back,.art-mid,.art-face,.art-shadow {position:absolute;inset:21% 8% 7% 7%;border-radius:7.5% / 11%;box-shadow:inset 0 1px 1px #fff7,0 12px 33px -12px #0a24468c}
-.art-back {transform:rotate(12deg) translate(2%,-17%);background:linear-gradient(100deg,#32bcc0,#96f7d7)}
-.art-mid {transform:rotate(3deg) translate(3%,-7%);background:linear-gradient(105deg,#455fce,#a6baff)}
-.art-shadow {background:#0e3760;top:84%;filter:blur(24px);opacity:.26}
-.art-face {
-  display:flex;flex-direction:column;align-items:flex-start;padding:6%;transform:rotate(-7deg);
-  color:#fff;background:repeating-radial-gradient(circle at 106% 8%,transparent 0 9px,#c6ecff16 10px 11px,transparent 12px 17px),
-    radial-gradient(ellipse 100% 125% at 110% -9%,#489bfd 0,transparent 78%),linear-gradient(125deg,#153979,#0e1c40 88%)
-}
-.art-brand,.art-foot {width:100%;display:flex;align-items:center;gap:.38em}
-.art-brand {font-weight:700;line-height:1.05;font-size:5.8cqw;letter-spacing:-.04em}
-.art-brand .ico {width:1.18em;height:1.18em;color:#a2f5dc}
-.art-face small {color:#cbdeff;font-size:3.1cqw;margin-top:1.1cqw}
-.art-foot {justify-content:space-between;font-size:3.6cqw;letter-spacing:-.02em}
-.art-foot .ico {height:1.25em;width:1.25em;color:#83f0cf;fill:currentColor}
-.art-face .stamps {width:100%;margin:auto 0;gap:2.3cqw}
-.art-face .stamps span {height:auto;max-width:none;color:#dcf2ff;border-color:#bedbff9e;background:#07153041}
-.art-face .stamps span.lit {background:#9df3da;border-color:transparent;color:#08335c}
-.art-face .stamps .ico {width:55%;height:55%}
+.art {display:block;width:min(100%,430px);height:auto;justify-self:center}
 .install-grid {margin-bottom:var(--gap)}
 .install-intro {padding:clamp(24px,4vw,48px)}
 .install-intro .eyebrow {margin:24px 0 10px}
@@ -173,6 +154,7 @@ details[open]>summary::after {transform:rotate(225deg);margin:4px 5px 0 2px}
 details ol,details ul {padding-block:8px 12px}
 details[open]>summary {color:var(--action)}
 details+details {border-top:1px solid var(--edge);padding-top:7px;margin-top:7px}
+@media (min-width:741px) {.install-intro [data-install-how] {display:none}}
 .install-steps .hint {padding:16px;margin-top:16px}
 .install-steps details[open] {padding-bottom:10px}
 .install-callout {display:flex;align-items:center;gap:14px;padding:18px;margin-top:var(--gap)}
@@ -404,9 +386,12 @@ dialog p b {color:var(--text)}
   .intro .inline {margin-top:18px;gap:9px}
   .intro .inline .button {flex:1 1 auto;padding:12px}
   .art {width:min(83%,300px);margin:6px 0 0}
+  .install-intro {padding:22px}
+  .install-intro>.app-icon {width:46px;height:46px;border-radius:13px}
+  .install-intro .eyebrow {margin-top:14px}
+  .install-intro .inline {margin-top:18px}
   .install-intro .inline>.button {width:auto}
-  .art-face {background:repeating-radial-gradient(circle at 106% 8%,transparent 0 5px,#c6ecff16 6px 6.5px,transparent 7px 10px),
-    radial-gradient(ellipse 100% 125% at 110% -9%,#489bfd 0,transparent 78%),linear-gradient(125deg,#153979,#0e1c40 88%)}
+  .install-steps li {font-size:.95rem}
   .filter-block {gap:10px}
   .search {width:100%}
   .filters {width:100%}

@@ -270,12 +270,27 @@ async function verifyGuides(){
       await section.waitFor();
       assert.equal(await section.count(),1);
       assert.equal(await section.getAttribute('data-platform'),name);
-      assert.ok((await section.innerText()).includes(marker));
+      const instructions=await section.innerText();
+      assert.ok(instructions.includes(marker));
+      if(name==='ios')for(const text of ['Menú de página','Compartir','Ver más','Añadir a pantalla de inicio','Abrir como app web']){
+        assert.ok(instructions.includes(text),text);
+      }
+      if(name==='android')assert.ok(instructions.includes('agregar el icono'));
       assert.equal(await page.locator('details').first().getAttribute('data-platform'),name);
       await fit(page,'Guía '+name);
       assert.equal(await page.locator('link[rel=apple-touch-icon]').getAttribute('sizes'),'180x180');
       if(width===320)await page.getByText(/Abre el enlace en Safari/).waitFor();
       await shot(page,'guia-'+name+'-'+width);
+      const help=page.locator('[data-install-how]');
+      if(name==='ios'&&width<=390){
+        await section.locator('summary').click();
+        await help.click();
+        await page.waitForFunction(()=>document.activeElement?.id==='install-steps'&&
+          document.querySelector('#install-steps [data-platform=ios]').open&&
+          document.querySelector('#install-steps').getBoundingClientRect().top<150);
+        await shot(page,'pasos-'+name+'-'+width);
+      }
+      if(width>=1200)assert.equal(await help.isVisible(),false);
       if(name==='android'){
         await page.evaluate(()=>{
           const event=new Event('beforeinstallprompt',{cancelable:true});
@@ -284,9 +299,11 @@ async function verifyGuides(){
           event.userChoice=Promise.resolve({outcome:'dismissed'});
           window.dispatchEvent(event);
         });
+        assert.equal(await help.isVisible(),false);
         await page.locator('[data-install-button]:visible').first().click();
         await page.getByText(/Puedes volver a instalarla/).waitFor();
         assert.equal(await page.evaluate(()=>window.invocations),1);
+        assert.equal(await help.isVisible(),true);
         assert.equal(await page.locator('[data-install-button]:visible').count(),0);
       }
       if(width===390){
@@ -391,6 +408,25 @@ try{
   }}));
   await page.goto(origin+'/app');
   await desktopAndMobile(page,'inicio','.intro');
+  // The introductory card and both actions must stay separate on a small
+  // screen, including when an installed client opens with no session.
+  for(const mode of ['dark','light']){
+    await page.emulateMedia({colorScheme:mode});
+    await page.evaluate(()=>window.scrollTo(0,146));
+    await page.waitForFunction(()=>window.scrollY>0);
+    await shot(page,'bienvenida-desplazada-'+mode);
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await page.waitForFunction(()=>window.scrollY===0);
+    const intro=page.locator('.intro');
+    const art=intro.locator('svg.art[aria-hidden=true]');
+    const area=await art.boundingBox();
+    const controls=await intro.locator('.inline').boundingBox();
+    assert.ok(area?.height>110&&area.width>140&&area.width<390);
+    assert.ok(controls&&controls.y+controls.height<=area.y);
+    assert.equal(await intro.locator('[data-go=add]:visible').count(),1);
+    assert.equal(await intro.locator('[data-action=code]:visible').count(),1);
+    await shot(page,'bienvenida-'+mode);
+  }
   await installCheck(page);
   await page.locator('.intro [data-go=add]').click();
   await page.locator('[data-action=scan]').click();

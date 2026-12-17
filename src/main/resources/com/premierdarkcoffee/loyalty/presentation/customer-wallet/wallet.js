@@ -126,11 +126,40 @@
     installer.refresh();
   }
   function emptyArt(){
-    return `<div class="art" aria-hidden="true"><div class="art-shadow"></div><div class="art-back"></div><div class="art-mid"></div>
-      <div class="art-face"><div class="art-brand">${icon('coffee')}Café del Río</div><small>Tarjeta de ejemplo</small>
-        <div class="stamps">${Array.from({length:6},(_,i)=>`<span class="${i<4?'lit':''}">${icon(i===5?'gift':'coffee')}</span>`).join('')}</div>
-        <div class="art-foot"><b>4 de 6 sellos</b>${icon('star')}</div></div></div>`;
+    // Keep the tilted cards in one drawing. Some Android compositors repeat
+    // parts of the page when rotated text is mixed with several CSS layers.
+    const stamps=Array.from({length:6},(_,i)=>`<g transform="translate(${88+53*i} 214)">
+      <circle r="21.5" fill="${i<4?'#a2f6de':'#112d57'}" stroke="${i<4?'#a2f6de':'#8eacd1'}"/>
+      <path transform="translate(-12 -12)" d="${i===5?paths.gift:paths.coffee}" fill="none" stroke="${i<4?'#093a50':'#dcedff'}" stroke-width="2"/>
+    </g>`).join('');
+    return `<svg class="art" aria-hidden="true" focusable="false" viewBox="0 0 448 350" fill="#fff"
+        stroke-linejoin="round" stroke-linecap="round">
+      <defs>
+        <linearGradient id="card-mint"><stop stop-color="#2bb3b9"/><stop offset="1" stop-color="#95f3d7"/></linearGradient>
+        <linearGradient id="card-blue"><stop stop-color="#4a60d1"/><stop offset="1" stop-color="#a4c1ff"/></linearGradient>
+        <radialGradient id="card-night" cx="98%" cy="0%" r="118%">
+          <stop stop-color="#438ff1"/><stop offset=".58" stop-color="#143771"/><stop offset="1" stop-color="#0c2148"/>
+        </radialGradient>
+        <clipPath id="card-frame"><rect x="34" y="78" width="372" height="246" rx="27"/></clipPath>
+      </defs>
+      <rect transform="rotate(11 226 153)" x="53" y="33" width="360" height="243" rx="27" fill="url(#card-mint)"/>
+      <rect transform="rotate(3 226 183)" x="44" y="58" width="370" height="247" rx="27" fill="url(#card-blue)"/>
+      <g transform="rotate(-7 220 201)">
+        <rect x="34" y="85" width="372" height="245" rx="27" fill="#0d2856" opacity=".13"/>
+        <rect x="34" y="78" width="372" height="246" rx="27" fill="url(#card-night)"/>
+        <g clip-path="url(#card-frame)" fill="none" stroke="#d6f8ff" stroke-opacity=".105" stroke-width="1.6">
+          ${Array.from({length:16},(_,i)=>`<circle cx="421" cy="91" r="${18+i*18}"/>`).join('')}
+        </g>
+        <path transform="translate(62 103) scale(1.2)" d="${paths.coffee}" stroke="#b3f4ff" fill="none" stroke-width="1.8"/>
+        <text x="101" y="128" font-size="27" font-weight="700">Café del Río</text>
+        <text x="65" y="155" font-size="16" fill="#d5e8ff">Tarjeta de ejemplo</text>
+        ${stamps}
+        <text x="65" y="292" font-size="18" font-weight="700">4 de 6 sellos</text>
+        <path transform="translate(354 272)" d="${paths.star}" fill="#8df0dc"/>
+      </g>
+    </svg>`;
   }
+
   function welcome(){
     return `<section class="intro">
       <div><p class="eyebrow">Mis tarjetas</p><h1>Tus premios,<br>siempre a mano</h1>
@@ -145,10 +174,11 @@
     return `<section class="install-grid">
       <div class="install-intro">${img}<p class="eyebrow">Lúmina Wallet</p><h1>${installer.installed()?'Tu Wallet está lista':'Instala tu Wallet'}</h1>
         <p class="lead">Guarda las tarjetas de tus negocios favoritos y muestra tu QR en caja desde el teléfono.</p>
-        <div class="inline"><button data-install-button class="button primary" hidden>${icon('download')}Instalar Lúmina Wallet</button>
+        <div class="inline"><button type="button" class="button primary" data-install-how aria-controls="install-steps" hidden>${icon('mobile')}Ver pasos de instalación</button>
+          <button type="button" data-install-button class="button primary" hidden>${icon('download')}Instalar Lúmina Wallet</button>
           ${go('home','Abrir mi Wallet','wallet',installer.installed()?'primary':'secondary')}</div>
         <p role="status" data-install-state></p>
-      </div><div class="box install-steps"><h2>Cómo instalarla</h2>${installer.instructions()}</div>
+      </div><div class="box install-steps" id="install-steps" tabindex="-1"><h2>Cómo instalarla</h2>${installer.instructions()}</div>
     </section>
     ${hint('devices','Si se abre sin tus tarjetas','En el equipo o navegador donde ya las ves, abre Ajustes y pulsa «Vincular dispositivo». Escribe el código en la app nueva.',
       '<button class="link" data-action="code">Ingresar un código</button>')}`;
