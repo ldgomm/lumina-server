@@ -435,9 +435,9 @@
       ${go('add','Agregar tarjeta','scan')}</div>`);
   }
   function codeDialog(){
-    modal('Ingresar código',`<form id="connect"><p>Usa solo un código que tú hayas creado en el registro o en Ajustes de tu propia Wallet. Nunca ingreses el código de otra persona.</p>
-      <label>Código de 12 caracteres<input name="code" required class="code" placeholder="XXXX XXXX XXXX" maxlength="17" autocapitalize="characters" spellcheck="false" autocomplete="off"></label>
-      <p data-message role="alert"></p><button class="button primary" type="submit">Vincular ${icon('arrow')}</button></form>`);
+    modal('Ingresar código',`<form id="connect"><p id="code-hint">Usa tu código de Ajustes o de registro. Nunca uses el de otra persona.</p>
+      <label>Código de 12 caracteres<input name="code" required class="code" aria-describedby="code-hint" placeholder="XXXX XXXX XXXX" maxlength="17" autocapitalize="characters" spellcheck="false" autocomplete="off"></label>
+      <p data-message role="alert"></p><button class="button primary" type="submit">Vincular ${icon('arrow')}</button></form>`,'code-sheet');
     $('#connect input').focus();
   }
   async function perform(root,action){

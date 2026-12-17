@@ -472,6 +472,39 @@ dialog p b {color:var(--text)}
 @media (max-height:710px) {
   aside {position:static}
 }
+/* Keep both the code and its action within the visible area above a phone keyboard. */
+@media (max-height:440px) {
+  .code-sheet {
+    padding:9px 15px 13px;border-radius:20px;
+    max-height:calc(100% - 16px - var(--safe-top) - var(--safe-bottom));
+    overflow-y:auto;
+  }
+  .code-sheet .sheet-top {margin-bottom:5px}
+  .code-sheet h2 {font-size:1.17rem}
+  #connect p {font-size:.91rem;line-height:1.35}
+  #connect label,#connect .button,#connect [data-message] {margin-top:10px}
+  #connect input {font-size:1.05rem;padding:9px 8px}
+}
+@media (max-height:320px) and (min-width:540px) {
+  .code-sheet {width:min(710px,100% - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px))}
+  #connect {display:grid;grid-template-columns:1fr minmax(176px,1fr) auto;column-gap:16px;align-items:end}
+  #connect p:first-child {align-self:center}
+  #connect label,#connect .button {margin-top:0}
+  #connect [data-message] {grid-area:2 / 1 / auto / -1}
+  #connect .button {grid-area:1 / 3;padding-inline:14px}
+}
+/* A landscape keyboard can leave barely more than a single row of controls. */
+@media (max-height:178px) and (min-width:540px) {
+  .code-sheet[open] {
+    display:grid;grid-template-columns:minmax(0,1fr) 44px;column-gap:12px;
+    padding:8px 12px;max-height:calc(100% - 10px - var(--safe-top) - var(--safe-bottom));
+  }
+  .code-sheet .sheet-top {grid-area:1 / 2;align-self:center;margin:0}
+  .code-sheet h2 {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  #connect {grid-area:1 / 1;column-gap:12px}
+  #connect p {text-wrap:wrap;line-height:1.26}
+  #connect .button .ico {display:none}
+}
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after {transition:none!important;animation:none!important;scroll-behavior:auto!important}
 }

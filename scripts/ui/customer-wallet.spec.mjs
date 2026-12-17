@@ -461,6 +461,43 @@ async function verifyPoster(){
     for(const f of cleanup.reverse())await f();
   }
 }
+// When the keyboard shrinks the layout viewport, keep a partial code, its
+// warning and both controls available. This also covers returning from Settings.
+async function verifyCodeEntry(page){
+  const viewport=await page.locator('meta[name=viewport]').getAttribute('content');
+  assert.ok(viewport.split(',').map(part=>part.trim()).includes('interactive-widget=resizes-content'));
+  const start=page.viewportSize();
+  const open=page.locator('.intro [data-action=code]');
+  await open.click();
+  const input=page.locator('#connect input');
+  const submit=page.locator('#connect button');
+  const close=page.locator('#sheet [data-action=close]');
+  await input.fill('QA77');
+  assert.equal(await input.getAttribute('aria-describedby'),'code-hint');
+  for(const [width,height] of [[390,460],[320,323],[640,278],[850,174],[850,124],[640,120],[540,124],[390,850],[390,405]]){
+    await page.setViewportSize({width,height});
+    await fit(page,'Ingresar código');
+    assert.equal(await input.inputValue(),'QA77');
+    for(const control of [page.locator('#code-hint'),input,submit,close]){
+      // The center alone can be visible while a keyboard covers the bottom.
+      const visible=await control.evaluate(el=>{
+        const {left,top,right,bottom,width}=el.getBoundingClientRect();
+        return left>=0&&top>=0&&right<=innerWidth&&bottom<=innerHeight&&
+          [top+2,bottom-2].every(y=>el.contains(document.elementFromPoint(left+width/2,y)));
+      });
+      assert.ok(visible,'Control de vinculación parcialmente oculto a '+width+' × '+height+' · '+control);
+    }
+  }
+  await submit.click();
+  await page.getByText('Comprueba los 12 caracteres del código.').waitFor();
+  assert.equal(await input.inputValue(),'QA77');
+  await close.click();
+  await open.click();
+  assert.equal(await input.inputValue(),'');
+  await close.click();
+  await page.setViewportSize(start);
+  console.log('Teclado, giro de pantalla y reingreso de código verificados.');
+}
 async function installCheck(page){
   assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'),'/app/manifest.webmanifest');
   const manifest=await (await page.context().request.get(origin+'/app/manifest.webmanifest')).json();
@@ -517,6 +554,7 @@ try{
     assert.equal(await intro.locator('[data-action=code]:visible').count(),1);
     await shot(page,'bienvenida-'+mode);
   }
+  await verifyCodeEntry(page);
   await installCheck(page);
   await page.locator('.intro [data-go=add]').click();
   await page.locator('[data-action=scan]').click();
