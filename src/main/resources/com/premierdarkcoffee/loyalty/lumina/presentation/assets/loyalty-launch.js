@@ -6,6 +6,48 @@
  const leave=path=>{if(document.querySelector('form[aria-busy=true]')){notice('Espera a que termine el guardado.');return;}const go=()=>location.assign(path),design=()=>window.loyaltyDesignLeave?window.loyaltyDesignLeave(go):go(),operation=()=>window.loyaltyOperationLeave?window.loyaltyOperationLeave(design):design();window.loyaltyAdminLeave?window.loyaltyAdminLeave(operation):operation();};
  try{
   const company=document.querySelector('meta[name="lumina-wallet-company"]')?.content;
+  // Only the public enrollment QR belongs in a downloadable poster.
+  function enrollmentPoster(qr,business,slug,status){
+   const canvas=document.createElement('canvas');
+   canvas.width=1200;canvas.height=1560;
+   const ctx=canvas.getContext('2d');
+   const box=(x,y,w,h,r,color)=>{
+    ctx.fillStyle=color;ctx.beginPath();
+    if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h);
+    ctx.fill();
+   };
+   const line=(value,size,y,color,weight=600,width=1000)=>{
+    ctx.font=weight+' '+size+'px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif';
+    ctx.textAlign='center';ctx.fillStyle=color;
+    ctx.fillText(value,600,y,width);
+   };
+   box(0,0,1200,1560,0,'#fff');
+   box(38,38,1124,1484,64,'#112952');
+   box(43,43,1114,1474,60,'#eef5ff');
+   box(43,43,1114,302,60,'#112952');
+   box(43,250,1114,110,0,'#112952');
+   line('LÚMINA  WALLET',32,130,'#85f1d0',680);
+   const chars=Array.from(business.trim()),middle=Math.floor(chars.length/2);
+   if(chars.length>32){
+    const breakAt=chars.reduce((n,ch,i)=>ch===' '&&Math.abs(i-middle)<Math.abs(n-middle)?i:n,0)||middle;
+    line(chars.slice(0,breakAt).join('').trim(),58,213,'#fff',740);
+    line(chars.slice(breakAt).join('').trim(),58,284,'#fff',740);
+   }else line(business,72,246,'#fff',740);
+   line('Escanea y guarda tu tarjeta',58,474,'#112952',730);
+   box(244,529,712,712,45,'#fff');
+   ctx.imageSmoothingEnabled=false;
+   ctx.drawImage(qr,270,555,660,660);
+   line('1.  Abre la cámara y escanea este QR.',38,1320,'#20395c');
+   line('2.  Regístrate y elige Guardar en Lúmina Wallet.',38,1382,'#20395c');
+   line('Muestra tu tarjeta en caja para sumar beneficios.',32,1462,'#37526e',500);
+   canvas.toBlob(blob=>{
+    if(!status.isConnected)return;
+    if(!blob){status.textContent='No pudimos generar el cartel. Puedes imprimir el QR.';return;}
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download='Lumina-Wallet-'+slug+'.png';document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);status.textContent='Cartel preparado para descargar.';
+   },'image/png');
+  }
   renderJoinQR=function(){
    const slug=encodeURIComponent(state.data.business.slug),scope=company?'?company='+encodeURIComponent(company):'';
    const join='/join/'+slug+scope;
@@ -16,11 +58,20 @@
        url.pathname==='/join/'+slug&&!url.username&&!url.password&&!url.search&&!url.hash)publicLink=url.href;
    }catch{}
    const content=document.querySelector('#content');
-   content.innerHTML=`<section class="join-station"><div class="join-sign"><strong>${esc(state.data.business.name)}</strong><img class="qr" alt="QR de registro" src="/api/public/${slug}/qr${scope}"><p>Escanea para guardar tu tarjeta</p></div>
-    <div class="join-controls"><h2>Invita a tus clientes</h2><p>Coloca el QR en caja o comparte el enlace. El cliente puede registrarse desde su teléfono.</p>
+   content.innerHTML=`<section class="join-station"><div class="join-sign">
+     <span class="join-wordmark">Lúmina Wallet</span><strong>${esc(state.data.business.name)}</strong>
+     <img class="qr" alt="QR de registro" src="/api/public/${slug}/qr${scope}">
+     <p>Escanea para guardar tu tarjeta</p>
+     <small>Abre la cámara, regístrate y elige <b>Guardar en Lúmina Wallet</b>. Muestra tu tarjeta en caja para sumar beneficios.</small>
+    </div>
+    <div class="join-controls"><h2>Invita a tus clientes</h2><p>Coloca este QR en caja o comparte el enlace. Cada cliente podrá guardar su tarjeta, instalar Lúmina Wallet y consultar sus premios desde el teléfono.</p>
     ${publicLink?'<label for="joinAddress">Enlace de registro</label><input id="joinAddress" readonly type="url">':''}
-    <div class="actions">${publicLink?'<button type="button" data-copy-join>Copiar enlace</button>':''}<button type="button" class="quiet" data-print-join disabled>Imprimir QR</button></div>
-    <p data-join-status role="status"></p><a class="text-button" href="${esc(publicLink||join)}" target="_blank" rel="noopener">Abrir formulario ↗</a></div></section>`;
+    <div class="actions">${publicLink?'<button type="button" data-copy-join>Copiar enlace</button>':''}<button type="button" class="quiet" data-print-join disabled>Imprimir QR</button>
+     <button type="button" class="quiet" data-download-join disabled>Descargar cartel</button></div>
+    <p data-join-status role="status"></p>
+    <details class="join-help"><summary>Si ya tiene una tarjeta</summary>
+      <p>Si ya la guardó en Lúmina Wallet, puede abrirla o vincular otro dispositivo en Ajustes. Si perdió el acceso, el dueño puede verificar su identidad y emitir el QR de recuperación en Caja. Conserva sus puntos y canjes.</p></details>
+    <a class="text-button" href="${esc(publicLink||join)}" rel="noreferrer">Abrir formulario de registro</a></div></section>`;
    const field=content.querySelector('#joinAddress'),status=content.querySelector('[data-join-status]');
    const print=content.querySelector('[data-print-join]'),qr=content.querySelector('.qr');
    if(field)field.value=publicLink;
@@ -28,10 +79,15 @@
     try{await navigator.clipboard.writeText(publicLink);status.textContent='Enlace copiado.';}
     catch{field.focus();field.select();status.textContent='El enlace está seleccionado. Elige Copiar en tu dispositivo.';}
    };
+   const download=content.querySelector('[data-download-join]');
    print.onclick=()=>window.print();
-   qr.onload=()=>{print.disabled=false;};
+   download.onclick=()=>{
+    try{enrollmentPoster(qr,state.data.business.name,slug,status);}
+    catch{status.textContent='No pudimos generar el cartel. Puedes imprimir el QR.';}
+   };
+   qr.onload=()=>{print.disabled=false;download.disabled=false;};
    qr.onerror=()=>{status.textContent=publicLink?'El QR no se pudo cargar. Puedes compartir el enlace.':'El QR no se pudo cargar. Vuelve a abrir esta sección.';};
-   if(qr.complete&&qr.naturalWidth)print.disabled=false;
+   if(qr.complete&&qr.naturalWidth)qr.onload();
   };
   state.token='lumina-delegated-wallet-session';state.data=await api('/api/staff/dashboard');state.member=null;
   const allowed=JSON.parse(document.querySelector('meta[name="lumina-wallet-sections"]').content);

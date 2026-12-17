@@ -1,5 +1,5 @@
 import { appearanceAssets, appearanceControl } from './appearance.mjs';
-import { portalVersion } from '../../shared/domain.mjs';
+import { customerWalletUrl, portalVersion } from '../../shared/domain.mjs';
 import { esc } from './components.mjs';
 import { brandSocial } from './brand-social.mjs';
 import { legalLinks } from './legal-links.mjs';
@@ -25,7 +25,8 @@ export function accessShell({title,description='',body,mode='login'}) {
         <figure class="access-photo"><img src="/assets/studio-small.webp" width="640" height="427" alt=""></figure>
         <div class="access-story-foot">${mode==='register'?'<span>Una cuenta para ti y accesos propios para tu equipo.</span><span>Wallet se activa solo cuando lo eliges y aceptas sus condiciones.</span>':'<span>Una cuenta. Tus servicios. Tu equipo.</span><a href="/#services">Conoce lo que hacemos →</a>'}</div>
       </aside>
-      <section class="access-panel" aria-labelledby="access-title"><header><span class="eyebrow">${mode==='register'?'CREA TU CUENTA':mode==='activate'?'ACTIVA TU ACCESO':'BIENVENIDO A LÚMINA'}</span><h1 id="access-title">${esc(title)}</h1><p>${esc(description)}</p></header>${body}</section>
+      <section class="access-panel" aria-labelledby="access-title"><header><span class="eyebrow">${mode==='register'?'CREA TU CUENTA':mode==='activate'?'ACTIVA TU ACCESO':'BIENVENIDO A LÚMINA'}</span><h1 id="access-title">${esc(title)}</h1><p>${esc(description)}</p></header>${body}
+      ${mode==='login'?`<a class="customer-entry" href="${customerWalletUrl}" rel="noreferrer"><span><b>¿Buscas tu tarjeta de cliente?</b><span>Abre tus puntos y premios en Lúmina Wallet</span></span>${publicArrow}</a>`:''}</section>
     </main><footer class="access-footer home-container"><span>Lúmina Digital · Marketing y fidelización</span><a href="/install">Instalar Lúmina</a>${brandSocial()}${legalLinks()}</footer>
   </body></html>`;
 }

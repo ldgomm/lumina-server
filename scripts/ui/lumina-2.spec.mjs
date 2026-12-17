@@ -194,6 +194,13 @@ try {
   await go(page,'/content');assert.doesNotMatch(await page.locator('.task-panel').innerText(),/en revisión/);
   await go(page,'/wallet');await page.getByRole('button',{name:/Compartir mi QR/}).click();
   await page.locator('#joinAddress').waitFor();
+  assert.equal(await page.locator('.join-station [target="_blank"]').count(),0);
+  assert.match(await page.locator('.join-sign').innerText(),/Guardar en Lúmina Wallet/);
+  const [poster]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Descargar cartel'}).click()]);
+  assert.match(poster.suggestedFilename(),/^Lumina-Wallet-[a-z0-9-]+\.png$/);
+  const file=await (await import('node:fs/promises')).readFile(await poster.path());
+  assert.equal(file.readUInt32BE(16),1200);assert.equal(file.readUInt32BE(20),1560);
+  await poster.delete();
   const join=new URL(await page.locator('#joinAddress').inputValue());assert.equal(join.origin,native.origin);
   assert.equal(join.pathname,'/join/'+native.businesses.get(tenant).slug);assert.equal(join.search,'');
   await page.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined});});

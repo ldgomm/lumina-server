@@ -125,6 +125,13 @@ def public_checks(production, config, sha):
     need(probe.get('probe')==sha[:32],'PUBLIC_WALLET_MISMATCH')
     get(portal,'/',200);get(portal,'/login',200);get(portal,'/setup',404)
     get(wallet,'/style.css',200)
+    for path in ('/app','/app/install','/app/add'):
+        page=get(wallet,path,200)
+        need(b'/app/manifest.webmanifest' in page and b'/app/wallet.js' in page,'CUSTOMER_WALLET_PAGE_INVALID')
+    app=json.loads(get(wallet,'/app/manifest.webmanifest',200))
+    need(app.get('id')==app.get('start_url')=='/app' and app.get('display')=='standalone','CUSTOMER_WALLET_MANIFEST_INVALID')
+    need(b'/app/offline' in get(wallet,'/wallet-sw.js',200),'CUSTOMER_WALLET_WORKER_INVALID')
+    get(wallet,'/api/pocket',403)
     for path in ('/','/admin','/store','/api/platform/tenants','/health/ready','/%61dmin'):
         get(wallet,path,404)
     for document in ('privacy', 'terms', 'deletion'):

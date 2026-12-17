@@ -28,7 +28,8 @@ export function alertsView(actor,data,partial){
         <div class="al-actions"><a href="${esc(row.path)}">${esc(row.action||actions[row.category])} ${icon('arrow')}</a>${action}</div>
       </div></article>`;
   };
-  return `<section class="al-board" aria-label="Avisos de tu cuenta">
+  return `<link rel="stylesheet" href="/assets/browser-alerts.css"><script defer src="/assets/browser-alerts.js"></script>
+    <section class="al-board" aria-label="Avisos de tu cuenta">
     <div class="al-pane al-heading"><div><span class="al-label">${actor.kind==='AGENCY'?'AGENCIA':'MI ESPACIO'}</span>
       <h2>${count?count+(count===1?' aviso nuevo':' avisos nuevos'):'Estás al día'}</h2>
       <p>Al marcar un aviso como visto, la tarea sigue abierta.</p></div>
@@ -43,8 +44,11 @@ export function alertsView(actor,data,partial){
           `<a href="${url({kind:key})}"${kind===key?' aria-current="page"':''}>${icon(symbols[key]||'bell')} ${name} <b>${counts[key]}</b></a>`).join('')}
         </nav>
         <div class="al-pane al-device"><span class="al-symbol">${icon('devices')}</span><h2>Avisos en tu dispositivo</h2>
-          <p role="status" data-alert-status>Abre la campana para consultar tus novedades.</p>
-          <button type="button" class="secondary" data-device-alerts hidden>Activar avisos del dispositivo</button>
+          <div data-push-options hidden></div>
+          <div data-foreground>
+            <p role="status" data-alert-status>Abre la campana para consultar tus novedades.</p>
+            <button type="button" class="secondary" data-device-alerts hidden>Activar avisos del dispositivo</button>
+          </div>
           <a href="/install">Instalar Lúmina ${icon('arrow')}</a>
         </div>
       </aside>

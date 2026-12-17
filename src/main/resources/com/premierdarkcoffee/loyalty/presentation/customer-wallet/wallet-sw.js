@@ -1,0 +1,52 @@
+'use strict';
+// The service worker never stores cards, sign-in requests, codes or images from a business.
+const prefix='lumina-customer-offline-';
+const version=prefix+'5.1.0-1';
+const fallback='/app/offline';
+const files=[fallback,'/app/offline.css','/app/offline.js','/app/icon-192.png'];
+self.addEventListener('install',event=>{
+  event.waitUntil((async()=>{
+    const cache=await caches.open(version);
+    for(const path of files){
+      const response=await fetch(path,{credentials:'omit',cache:'no-store',redirect:'error'});
+      if(!response.ok||response.type!=='basic')throw new Error('No se pudo preparar la pantalla de conexión.');
+      await cache.put(path,response);
+    }
+    await self.skipWaiting();
+  })());
+});
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+  for(const key of await caches.keys())if(key.startsWith(prefix)&&key!==version)await caches.delete(key);
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch',event=>{
+  const url=new URL(event.request.url);
+  if(event.request.method!=='GET'||url.origin!==self.location.origin)return;
+  if(event.request.mode==='navigate'&&(/^\/app(?:\/(?:install|add|offline))?$/.test(url.pathname)||/^\/join\/[a-z0-9-]+$/.test(url.pathname))){
+    event.respondWith(fetch(event.request).catch(async()=> (await caches.open(version)).match(fallback)));
+  }else if(!url.search&&files.includes(url.pathname)){
+    event.respondWith(caches.open(version).then(async cache=>(await cache.match(url.pathname))||fetch(event.request)));
+  }
+});
+self.addEventListener('push',event=>{
+  // Keep even the lock screen generic. Never navigate to a URL supplied by a push.
+  event.waitUntil(self.registration.showNotification('Lúmina Wallet',{
+    body:'Tienes novedades. Abre tu Wallet para verlas.',tag:'lumina-wallet-news',icon:'/app/icon-192.png'
+  }));
+});
+self.addEventListener('notificationclick',event=>{
+  event.notification.close();
+  const target=new URL('/app#news',self.location.origin).href;
+  event.waitUntil((async()=>{
+    const list=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    for(const client of list){
+      const url=new URL(client.url);
+      if(url.origin===self.location.origin&&url.pathname==='/app'){
+        await client.focus();
+        client.postMessage({type:'open-news'});
+        return;
+      }
+    }
+    return self.clients.openWindow(target);
+  })());
+});

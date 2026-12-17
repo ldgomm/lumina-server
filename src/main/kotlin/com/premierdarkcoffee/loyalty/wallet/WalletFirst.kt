@@ -145,6 +145,7 @@ fun LoyaltyService.useRestore(slug: String, input: RestoreUse): JsonObject {
         val used = c.exec("UPDATE member_restore_links SET consumed_at=? WHERE token_hash=? AND tenant_id=? AND consumed_at IS NULL AND expires_at>?",
             Timestamp.from(clock.instant()), hash, business, Timestamp.from(clock.instant()))
         need(used == 1, "RESTORE_UNAVAILABLE", "El enlace venció o ya fue usado. Solicita otro al dueño del negocio.", 410)
+        c.exec("DELETE FROM customer_wallet_cards WHERE tenant_id=? AND member_id=?", business, memberId)
         c.exec("DELETE FROM member_sessions WHERE tenant_id=? AND member_id=?", business, memberId)
         audit(c, business, memberId, "RESTORE_WALLET", memberId)
         session(c, Member(business, memberId))

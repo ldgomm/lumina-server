@@ -1,0 +1,637 @@
+// Run only with an empty, disposable local Ktor/PostgreSQL instance. No production credentials.
+import assert from 'node:assert/strict';
+import {createECDH,randomBytes,randomUUID} from 'node:crypto';
+import {mkdir,readFile} from 'node:fs/promises';
+import {agency,documentFor,password,portal} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
+import {createRequire} from 'node:module';
+import {resolve} from 'node:path';
+const {chromium,webkit}=createRequire(import.meta.url)('playwright');
+const {WALLET_TEST_ORIGIN:origin,WALLET_TEST_TOKEN:platform,LUMINA_UI_EVIDENCE:output,
+  LUMINA_UI_ENGINE:engine='chromium',LUMINA_DISPOSABLE_WALLET:disposable}=process.env;
+assert.equal(disposable,'yes');
+assert.match(origin,/^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}$/);
+assert.equal(new URL(origin).origin,origin);
+const backend=process.env.WALLET_TEST_BACKEND||origin;
+assert.match(backend,/^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}$/);
+assert.equal(new URL(backend).origin,backend);
+assert.match(platform,/^[a-f0-9]{64}$/);
+assert.ok(['chromium','webkit'].includes(engine));
+if(output)await mkdir(output,{recursive:true});
+const chromiumOptions={headless:true,...(process.env.LOYALTY_UI_CHROMIUM?{executablePath:process.env.LOYALTY_UI_CHROMIUM}:{})};
+const pocketHeaders={'X-Lumina-Wallet':'1'};
+const testDate=new Intl.DateTimeFormat('en-US',{timeZone:'America/Guayaquil',day:'2-digit',month:'2-digit'}).format(new Date());
+const [month,day]=testDate.split('/');
+const issues=[];
+let browser;
+async function call(path,token,body,method='POST'){
+  assert.ok(path.startsWith('/api/'));
+  const response=await fetch(backend+path,{method,headers:{
+    'Authorization':'Bearer '+token,'Content-Type':'application/json','Idempotency-Key':randomUUID(),Origin:origin
+  },body:JSON.stringify(body),redirect:'error'});
+  const obj=await response.json();
+  if(!response.ok)throw new Error(`${method} ${path} ${response.status} ${obj.code||''} ${obj.message||''}`);
+  return obj;
+}
+async function business(name,color,program,kind,goal,reward,accent){
+  const slug='cafe-'+randomUUID().slice(0,10);
+  const {ownerToken}=await call('/api/platform/tenants',platform,{name,slug});
+  const staff=(resource,payload,method)=>call('/api/staff/'+resource,ownerToken,payload,method);
+  const {id:branchId}=await staff('branches',{name:'Centro',code:'01'});
+  const {id:programId}=await staff('programs',{name:program,kind,cashbackBps:500});
+  const prize=await staff('rewards',{programId,name:reward,cost:goal});
+  const design={background:color,foreground:'#ffffff',label:'#e6f4ff',displayName:name,
+    welcome:'Gracias por ser parte de '+name+'.',stampSymbol:'★',artworkStyle:accent?'AURORA':'GRADIENT',
+    ...(accent?{artworkAccent:accent}:{})};
+  await staff('wallet-design',{expectedVersion:0,design},'PUT');
+  return {name,slug,staff,branchId,programId,reward,prize,design,memberId:null};
+}
+const purchase=(shop,amountMinor=720)=>shop.staff('purchases',{
+  memberId:shop.memberId,branchId:shop.branchId,amountMinor,receipt:randomUUID(),currency:'USD'
+});
+const event=shop=>shop.staff('customer-events',{title:'Una tarde para compartir',
+  body:'Este viernes te esperamos en la sucursal Centro. Trae a un amigo y pide la especialidad del día.',
+  startsAt:new Date(Date.now()-60000).toISOString(),endsAt:new Date(Date.now()+86400000*7).toISOString()});
+async function fresh(width,height=852){
+  const context=await browser.newContext({viewport:{width,height},locale:'es-EC',colorScheme:'light',
+    ...(width<500?{isMobile:true,hasTouch:true}:{}),timezoneId:'America/Guayaquil'});
+  const page=await context.newPage();
+  page.setDefaultTimeout(7500);
+  page.on('pageerror',e=>issues.push('Error de página · '+e.message.slice(0,120)));
+  page.on('console',m=>{
+    if(m.type()==='error'&&/Content Security Policy|violates|Uncaught/i.test(m.text()))issues.push(m.text().slice(0,100));
+  });
+  page.on('popup',p=>{issues.push('Ventana inesperada');p.close();});
+  return page;
+}
+async function shot(page,name,fullPage=false){
+  // Playwright injects an inline stylesheet during WebKit captures. Keep CSP enforced.
+  if(!output||engine==='webkit')return;
+  assert.equal(await page.locator('.passcode:visible,[data-code] strong:visible').count(),0);
+  await page.evaluate(async()=>{
+    await document.fonts.ready;
+    await Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming()?.iterations!==Infinity)
+      .map(a=>a.finished.catch(()=>{})));
+  });
+  await page.screenshot({path:resolve(output,name+'.png'),fullPage});
+}
+async function fit(page,name){
+  const {width,layout}=await page.evaluate(()=>({width:innerWidth,layout:document.documentElement.scrollWidth}));
+  assert.ok(layout<=width+1,`${name} scroll horizontal ${layout} > ${width}`);
+}
+async function show(page,name){
+  await page.locator('#nav [data-go="'+name+'"]').click();
+  await page.locator('#nav [data-go="'+name+'"][aria-current]').waitFor();
+  await page.locator('main:not([aria-busy])').waitFor();
+  await fit(page,name);
+}
+async function register(page,shop,fromLink=true){
+  if(fromLink)await page.goto(origin+'/join/'+shop.slug);
+  const form=page.locator('#enroll');
+  await form.locator('input[name=name]').fill('Camila Torres');
+  await form.locator('input[name=document]').fill('DEMO10001');
+  await form.locator('input[name=phone]').fill('099 123 4567');
+  assert.equal(await form.locator('[name=marketingConsent]').isChecked(),false);
+  await form.locator('[name=acceptedTerms]').check();
+  const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/public/'+shop.slug+'/join');
+  await form.locator('button').click();
+  const reply=await response;
+  assert.equal(reply.ok(),true,'Registro de tarjeta');
+  shop.memberId=(await reply.json()).memberId;
+  assert.ok(shop.memberId);
+  await page.locator('[data-save]').waitFor();
+  await fit(page,'Nueva tarjeta');
+}
+async function save(page,shop){
+  await page.locator('[data-save]').click();
+  await page.locator('.detail .face').waitFor();
+  assert.equal(await page.locator('.detail h1').innerText(),shop.name);
+  assert.ok((await page.locator('.reward h3').allInnerTexts()).includes(shop.reward));
+}
+async function link(page,code){
+  await page.locator('#main [data-action=code]').first().click();
+  await page.locator('#connect input').fill(code);
+  await page.locator('#connect button').click();
+}
+async function pocket(page,path=''){
+  const r=await page.context().request.get(origin+'/api/pocket'+path,{headers:pocketHeaders});
+  assert.ok(r.ok(),'Lectura con la sesión de la Wallet');
+  return r.json();
+}
+async function desktopAndMobile(page,step,selector){
+  for(const [width,height] of [[1440,970],[820,1050],[320,700],[390,850]]){
+    await page.setViewportSize({width,height});
+    await page.locator(selector).first().waitFor();
+    await fit(page,step);
+    await shot(page,step+'-'+width);
+  }
+}
+// Replace both permission and transport before the app loads. No system prompt and
+// no subscription with a real notification provider, even on a configured desktop.
+async function simulateNotices(page){
+  const browserKey=createECDH('prime256v1').generateKeys().toString('base64url');
+  const details={endpoint:'https://web.push.apple.com/'+randomUUID(),keys:{
+    p256dh:browserKey,auth:randomBytes(16).toString('base64url')}};
+  await page.addInitScript(sub=>{
+    window.permissionRequests=0;
+    window.signups=0;
+    let active,permission='default';
+    const notification={get permission(){return permission;},async requestPermission(){
+      window.permissionRequests++;
+      return permission='granted';
+    }};
+    const manager={
+      async getSubscription(){
+        if(permission!=='granted')throw new Error('No se debe consultar antes de tener permiso.');
+        return active||null;
+      },
+      async subscribe(options){
+        if(!options.userVisibleOnly||options.applicationServerKey.length!==65||permission!=='granted')throw new Error('Suscripción no válida');
+        window.signups++;
+        active={endpoint:sub.endpoint,toJSON:()=>sub,async unsubscribe(){active=null;return true;}};
+        return active;
+      }
+    };
+    Object.defineProperty(window,'Notification',{value:notification,configurable:true});
+    Object.defineProperty(window,'PushManager',{value:class PushManager{},configurable:true});
+    Object.defineProperty(ServiceWorkerRegistration.prototype,'pushManager',{get(){return manager;},configurable:true});
+    Object.defineProperty(ServiceWorkerRegistration.prototype,'showNotification',{value:async()=>{},configurable:true});
+  },details);
+}
+async function privateWorkerCheck(page,merchant){
+  if(engine!=='chromium')return;
+  const worker=page.context().serviceWorkers().find(item=>new URL(item.url()).origin===new URL(page.url()).origin);
+  assert.ok(worker);
+  const sample='2'.repeat(64);
+  const result=await worker.evaluate(async({sample})=>{
+    const shown=[],opened=[],callbacks=[];
+    const push=data=>{
+      const event=new ExtendableEvent('push');
+      Object.defineProperties(event,{data:{value:{json:()=>data}},waitUntil:{value:task=>callbacks.push(task)}});
+      self.dispatchEvent(event);
+    };
+    const click=ref=>{
+      const event=new ExtendableEvent('notificationclick');
+      const notification={data:{ref},close(){}};
+      Object.defineProperties(event,{notification:{value:notification},waitUntil:{value:task=>callbacks.push(task)}});
+      self.dispatchEvent(event);
+    };
+    try{
+      Object.defineProperty(self.registration,'showNotification',{configurable:true,value:async(title,options)=>shown.push({title,...options})});
+      Object.defineProperty(self.clients,'matchAll',{configurable:true,value:async()=>[]});
+      Object.defineProperty(self.clients,'openWindow',{configurable:true,value:async dest=>opened.push(dest)});
+      push({ref:sample,title:'Privado',body:'Cliente reservado',url:'https://example.test'});
+      push({ref:'https://example.test',body:'Dato privado'});
+      click(sample);
+      click('https://example.test');
+      await Promise.all(callbacks);
+      return {shown,opened};
+    }finally{
+      delete self.registration.showNotification;delete self.clients.matchAll;delete self.clients.openWindow;
+    }
+  },{sample});
+  assert.equal(result.shown.length,2);
+  const root=new URL(page.url()).origin;
+  assert.doesNotMatch(JSON.stringify(result.shown),/privado|reservado|example\.test|Caf[eé] del R[ií]o/i);
+  assert.deepEqual(result.opened,merchant?[root+'/notifications/open?ref='+sample,root+'/notifications']:
+    [root+'/app#news',root+'/app#news']);
+  console.log('Avisos genéricos y destino del sistema verificados sin activar notificaciones reales.');
+}
+async function background(page,hidden){
+  await page.evaluate(value=>{
+    if(value)Object.defineProperty(document,'hidden',{value:true,configurable:true});
+    else delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  },hidden);
+  if(!hidden)await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-concealed'));
+}
+async function testNotices(page,merchant){
+  const endpoint=merchant?'/notifications/device':'/api/pocket/alerts';
+  await page.waitForFunction(()=>!!navigator.serviceWorker?.controller);
+  if(!merchant)await page.locator('#notify summary').click();
+  const form=page.locator('form.browser-alerts');
+  await form.waitFor();
+  await privateWorkerCheck(page,merchant);
+  assert.equal(await page.evaluate(()=>window.permissionRequests),0);
+  const messages=form.locator('[name=messages]'),prizes=form.locator('[name=rewards]');
+  assert.equal(await messages.isChecked(),merchant);
+  assert.equal(await prizes.isChecked(),true);
+  assert.equal(await form.locator('[name=quiet]').isChecked(),true);
+  await messages.uncheck();await prizes.uncheck();
+  const submit=form.locator('[type=submit]');
+  await submit.click();
+  await form.getByText('Elige al menos un tipo de aviso.').waitFor();
+  assert.equal(await page.evaluate(()=>window.permissionRequests),0);
+  await prizes.check();
+  const update=async button=>{
+    const [response]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname===endpoint&&r.request().method()==='POST'),button.click()]);
+    assert.equal(response.status(),200,endpoint);
+    assert.doesNotMatch(await response.text(),/endpoint|keys|p256dh|apple\.com/);
+    await form.locator('[type=submit]:enabled').waitFor();
+  };
+  await update(submit);
+  await form.getByText(/Avisos guardados/).waitFor();
+  await messages.check();
+  await update(submit);
+  assert.equal(await page.evaluate(()=>window.permissionRequests),1);
+  assert.equal(await page.evaluate(()=>window.signups),1);
+  await fit(page,'Avisos activos');
+  await shot(page,merchant?'avisos-negocio':'avisos-cliente',true);
+  if(!merchant){
+    await show(page,'home');await show(page,'news');
+    await page.locator('#notify summary').click();
+    await form.getByText(/Avisos activos en este dispositivo/).waitFor();
+    assert.equal(await messages.isChecked(),true);
+    assert.equal((await pocket(page,'/alerts')).enabled,true);
+  }
+  await update(form.locator('[data-stop]'));
+  await form.getByText(/Avisos desactivados/).waitFor();
+  assert.equal(await form.locator('[data-stop]').isVisible(),false);
+  if(!merchant)assert.equal((await pocket(page,'/alerts')).enabled,false);
+  console.log('Avisos opcionales, elecciones y baja verificados en '+(merchant?'el negocio':'la Wallet')+' con transporte local simulado.');
+}
+async function verifyGuides(){
+  const guides=[
+    ['ios',390,'iPhone; CPU iPhone OS 18_6 like Mac OS X','Version/18.6 Mobile/15E148 Safari/604.1','Agregar a la pantalla de inicio'],
+    ['android',360,'Linux; Android 16; Pixel 9','Chrome/143.0.0.0 Mobile Safari/537.36','Instalar aplicación'],
+    ['mac',1366,'Macintosh; Intel Mac OS X 10_15_7','Version/26.0 Safari/605.1.15','Agregar al Dock'],
+    ['desktop',1280,'Windows NT 10.0; Win64; x64','Chrome/143.0.0.0 Safari/537.36','Instalar página como aplicación'],
+    ['edge',1280,'Windows NT 10.0; Win64; x64','Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0','Instalar este sitio'],
+    ['ios',320,'iPhone; CPU iPhone OS 18_6 like Mac OS X','Mobile/15E148 Instagram','Agregar a la pantalla de inicio'],
+    ['ios',820,'Macintosh; Intel Mac OS X 10_15_7','Version/26.0 Mobile/15E148 Safari/604.1','Abrir como app web']
+  ];
+  for(const [name,width,platform,agent,marker] of guides){
+    const context=await browser.newContext({viewport:{width,height:width<=390?852:940},locale:'es-EC',
+      userAgent:`Mozilla/5.0 (${platform}) AppleWebKit/605.1.15 (KHTML, like Gecko) ${agent}`,
+      ...(width<=820?{isMobile:true,hasTouch:true}:{}),colorScheme:name==='ios'?'dark':'light'});
+    try{
+      const page=await context.newPage();page.setDefaultTimeout(6500);
+      await page.goto(origin+'/app/install');
+      const section=page.locator('[data-platform][open]');
+      await section.waitFor();
+      assert.equal(await section.count(),1);
+      assert.equal(await section.getAttribute('data-platform'),name);
+      assert.ok((await section.innerText()).includes(marker));
+      assert.equal(await page.locator('details').first().getAttribute('data-platform'),name);
+      await fit(page,'Guía '+name);
+      assert.equal(await page.locator('link[rel=apple-touch-icon]').getAttribute('sizes'),'180x180');
+      if(width===320)await page.getByText(/Abre el enlace en Safari/).waitFor();
+      await shot(page,'guia-'+name+'-'+width);
+      if(name==='android'){
+        await page.evaluate(()=>{
+          const event=new Event('beforeinstallprompt',{cancelable:true});
+          window.invocations=0;
+          event.prompt=async()=>{window.invocations++;};
+          event.userChoice=Promise.resolve({outcome:'dismissed'});
+          window.dispatchEvent(event);
+        });
+        await page.locator('[data-install-button]:visible').first().click();
+        await page.getByText(/Puedes volver a instalarla/).waitFor();
+        assert.equal(await page.evaluate(()=>window.invocations),1);
+        assert.equal(await page.locator('[data-install-button]:visible').count(),0);
+      }
+      if(width===390){
+        await page.addInitScript(()=>Object.defineProperty(navigator,'standalone',{value:true}));
+        await page.goto(origin+'/app/install');
+        await page.locator('.intro').waitFor();
+        assert.equal(page.url(),origin+'/app');
+        assert.equal(await page.locator('[data-install-link]:visible').count(),0);
+      }
+    }finally{await context.close();}
+  }
+  console.log('Guías de iPhone, iPad, Android, Safari en Mac, Chrome, Edge y navegador integrado correctas.');
+}
+async function verifyPoster(){
+  const cleanup=[];
+  const desk=await fresh(1440,1024);
+  const guest=await fresh(390);
+  try{
+    const w=await portal({after:f=>cleanup.push(f)},backend,{platformToken:platform});
+    const admin=await agency(w),client=w.session(),document=documentFor('cocoa');
+    assert.equal((await client.post('/register',{company:'Casa del Cacao',name:'Camila Torres',document,ruc:document+'001',phone:'0991234567',password,consent:'yes'})).status,303);
+    await client.get('/welcome');
+    assert.equal((await client.post('/welcome',{service:'LATER'})).status,303);
+    await client.get('/plans/wallet');
+    const business={client,id:w.db.get('SELECT id FROM companies').id};
+    assert.equal((await admin.post('/agency/businesses/verify?company='+business.id)).status,303);
+    assert.equal((await business.client.post('/plans/wallet/choice',{choice:'start'})).status,303);
+    await desk.context().addCookies([{name:'lumina_session',value:business.client.cookie.split('=')[1],url:w.origin,httpOnly:true,sameSite:'Strict'}]);
+    await simulateNotices(desk);
+    await desk.emulateMedia({colorScheme:'dark'});
+    await desk.goto(w.origin+'/notifications');
+    await testNotices(desk,true);
+    await desk.goto(w.origin+'/wallet');
+    await desk.waitForLoadState('networkidle');
+    await shot(desk,'panel',true);
+    await desk.locator('.module-track [data-tab=qr]').click();
+    await desk.locator('[data-download-join]:enabled').waitFor();
+    const link=new URL(await desk.locator('#joinAddress').inputValue());
+    assert.equal(link.origin,origin);
+    assert.match(link.pathname,/^\/join\/[a-z0-9-]+$/);
+    assert.equal(link.search+link.hash,'');
+    const sign=desk.locator('.join-sign');
+    const colors=await sign.evaluate(el=>[getComputedStyle(el).backgroundImage,getComputedStyle(el.querySelector('strong')).color]);
+    assert.match(colors[0],/gradient/);assert.equal(colors[1],'rgb(255, 255, 255)');
+    await shot(desk,'cartel-negocio',true);
+    await desk.setViewportSize({width:320,height:710});
+    await fit(desk,'Cartel');
+    await shot(desk,'cartel-movil',true);
+    const [poster]=await Promise.all([desk.waitForEvent('download'),desk.locator('[data-download-join]').click()]);
+    const buffer=await readFile(await poster.path());
+    assert.equal(buffer.readUInt32BE(16),1200);
+    if(output)await poster.saveAs(resolve(output,'cartel.png'));
+    await poster.delete();
+    await desk.emulateMedia({media:'print'});
+    assert.equal(await desk.locator('.join-controls').isVisible(),false);
+    assert.ok(await sign.isVisible());
+    await guest.goto(origin+'/app/add');
+    await guest.locator('#photo').setInputFiles({name:'tarjeta.png',mimeType:'image/png',buffer});
+    await guest.locator('#enroll').waitFor();
+    assert.equal(guest.url(),link.href);
+    assert.equal(await guest.locator('.registration-flow>.eyebrow').textContent(),'Casa del Cacao');
+    console.log('Cartel del negocio generado, descargado y leído como cliente, con el enlace público exacto.');
+  }finally{
+    await desk.context().close();await guest.context().close();
+    for(const f of cleanup.reverse())await f();
+  }
+}
+async function installCheck(page){
+  assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'),'/app/manifest.webmanifest');
+  const manifest=await (await page.context().request.get(origin+'/app/manifest.webmanifest')).json();
+  assert.equal(manifest.display,'standalone');
+  assert.equal(manifest.id,'/app');assert.equal(manifest.start_url,'/app');
+  assert.ok(manifest.icons.some(icon=>icon.purpose==='maskable'&&icon.sizes==='512x512'));
+  if(engine==='chromium'){
+    const cdp=await page.context().newCDPSession(page);
+    await cdp.send('Page.enable');
+    const app=await cdp.send('Page.getAppManifest');
+    assert.deepEqual(app.errors.filter(err=>err.critical),[]);
+    const problems=(await cdp.send('Page.getInstallabilityErrors')).installabilityErrors;
+    assert.deepEqual(problems.filter(error=>!['in-incognito','incognito'].includes(error.errorId)),[]);
+    await cdp.detach();
+  }
+  await page.waitForFunction(()=>!!navigator.serviceWorker?.controller);
+  await page.locator('[data-go=install]').first().click();
+  await page.locator('.install-steps').waitFor();
+  assert.equal(await page.locator('.install-steps details[open]').count(),1);
+  await shot(page,'instalar');
+  await show(page,'home');
+}
+try{
+  const cafe=await business('Café del Río','#125248','Círculo de café','STAMPS',6,'Capuchino de cortesía','#12bca2');
+  await cafe.staff('rewards',{programId:cafe.programId,name:'Tostada de la casa',cost:3});
+  const field=await business('Jardín Menta','#293269','Club Menta','POINTS',50,'Ramo de temporada','#8796fe');
+  const bakery=await business('Miga & Miel','#713f32','Saldo para tu compra','CASHBACK',500,'Descuento de $5');
+  browser=await (engine==='webkit'?webkit.launch({headless:true}):chromium.launch(chromiumOptions));
+  await verifyGuides();
+  if(engine==='chromium')await verifyPoster();
+  const page=await fresh(390);
+  await simulateNotices(page);
+  await page.addInitScript(()=>Object.defineProperty(navigator,'mediaDevices',{value:{
+    async getUserMedia(){throw new DOMException('Permiso denegado','NotAllowedError');}
+  }}));
+  await page.goto(origin+'/app');
+  await desktopAndMobile(page,'inicio','.intro');
+  await installCheck(page);
+  await page.locator('.intro [data-go=add]').click();
+  await page.locator('[data-action=scan]').click();
+  await page.getByText(/No se pudo abrir la cámara/).waitFor();
+  await page.locator('#sheet [data-action=close]').click();
+  await page.locator('#photo').setInputFiles({name:'datos.txt',mimeType:'text/plain',buffer:Buffer.from('sin imagen')});
+  await page.getByText(/Elige una imagen de hasta/).waitFor();
+  await page.locator('#business-link input').fill('https://example.com/join/'+cafe.slug);
+  await page.locator('#business-link button').click();
+  assert.match(await page.locator('#business-link [data-message]').innerText(),/Usa el QR/);
+  assert.equal(page.url(),origin+'/app/add');
+  await shot(page,'agregar');
+  const qr=await (await page.context().request.get(origin+'/api/public/'+cafe.slug+'/qr')).body();
+  await page.locator('#photo').setInputFiles({name:'qr.png',mimeType:'image/png',buffer:qr});
+  await page.locator('#enroll').waitFor();
+  await shot(page,'registro');
+  await register(page,cafe,false);
+  await shot(page,'guardar');
+  await save(page,cafe);
+  for(let i=0;i<4;i++)await purchase(cafe);
+  await event(cafe);
+  const first=(await pocket(page)).cards[0];
+  assert.equal(first.ready,1);assert.equal(first.news,0);
+  assert.equal(first.announcements.length,0);
+  assert.equal(first.rewards.length,2);
+  assert.equal(first.highlight.name,'Tostada de la casa');
+  await page.reload();
+  await page.locator('.reward').first().waitFor();
+  assert.equal(await page.locator('.reward .positive').count(),1);
+  await page.locator('.sections a').last().click();
+  await page.locator('#preferences').waitFor();
+  assert.equal(await page.locator('[name=consent]').isChecked(),false);
+  await page.locator('[name=consent]').check();
+  await page.locator('[name=day]').fill('31');await page.locator('[name=month]').selectOption('02');
+  await page.locator('#preferences button').click();
+  await page.locator('#preferences [data-message]').getByText(/inválid/).waitFor();
+  await page.locator('[name=day]').fill(day);await page.locator('[name=month]').selectOption(month);
+  await page.locator('#preferences button').click();
+  await page.getByText('Preferencias guardadas.').waitFor();
+  assert.equal(await page.locator('[name=consent]').isChecked(),true);
+  await shot(page,'preferencias',true);
+  await show(page,'news');
+  await page.getByText('Una tarde para compartir').waitFor();
+  await testNotices(page,false);
+  await page.locator('#notify summary').click();
+  await shot(page,'avisos');
+  console.log('Registro por imagen, saldo, premios y avisos autorizados verificados.');
+  await register(page,field);
+  await save(page,field);await purchase(field,3200);
+  const other=await fresh(390);
+  await register(other,bakery);
+  await other.locator('.client-save summary').click();
+  await other.locator('[data-transfer]').click();
+  const handoff=other.locator('[data-code] strong');
+  await handoff.waitFor();
+  const code=await handoff.textContent();
+  assert.equal(code.length,14);
+  await page.locator('#actions .add').click();
+  await link(page,code);
+  await page.locator('.detail .face').waitFor();
+  assert.equal(await page.locator('.detail h1').innerText(),bakery.name);
+  await purchase(bakery,4560);
+  await show(page,'home');
+  assert.equal(await page.locator('.card-box').count(),3);
+  await desktopAndMobile(page,'tarjetas','.cards');
+  await page.emulateMedia({colorScheme:'dark'});
+  await shot(page,'tarjetas-noche');
+  await page.emulateMedia({colorScheme:'light'});
+  await show(page,'benefits');
+  await desktopAndMobile(page,'beneficios','.filters');
+  await page.locator('[data-beneficios=ready]').click();
+  assert.equal(await page.locator('.reward:visible').count(),1);
+  await page.locator('[data-beneficios=pending]').click();
+  assert.equal(await page.locator('.reward:visible').count(),3);
+  await page.locator('#search').fill('jardin');
+  assert.equal(await page.locator('.reward:visible').count(),1);
+  await page.locator('#search').fill('');
+  await show(page,'home');
+  await page.locator('.card-box').last().locator('.face').click();
+  await page.locator('[data-action=favorite][aria-pressed=false]').click();
+  await page.locator('[data-action=favorite][aria-pressed=true]').waitFor();
+  await show(page,'home');
+  assert.equal(await page.locator('.card-box').first().locator('.brand-name').innerText(),cafe.name);
+  assert.equal(await page.locator('.card-box').first().locator('.starred').count(),1);
+  await shot(page,'favoritas');
+  await page.locator('.card-box').first().locator('.face').click();
+  await page.locator('[data-action=favorite][aria-pressed=true]').click();
+  await page.locator('[data-action=favorite][aria-pressed=false]').waitFor();
+  await show(page,'home');
+  await page.locator('.card-box').last().locator('[data-qr]').click();
+  await page.locator('.qr-frame img').waitFor();
+  assert.ok(await page.locator('.qr-frame img').evaluate(image=>image.naturalWidth>=200));
+  await shot(page,'qr-caja');
+  await background(page,true);
+  assert.equal(await page.locator('.qr-frame img').count(),0);
+  assert.equal(await page.locator('main').isVisible(),false);
+  await background(page,false);
+  await page.locator('.card-box').last().locator('[data-qr]').click();
+  await page.locator('.qr-frame img').waitFor();
+  await page.locator('#sheet [data-action=close]').click();
+  assert.equal(await page.locator('.qr-frame img').count(),0);
+  await page.locator('.card-box').last().locator('.face').click();
+  await desktopAndMobile(page,'detalle','.detail .face');
+  await page.locator('.sections a').nth(1).click();
+  await page.locator('.history-item').first().waitFor();
+  assert.equal(await page.locator('.history-item').count(),4);
+  await shot(page,'movimientos',true);
+  await page.locator('[data-movimientos=REWARD]').click();
+  await page.getByText(/Todavía no tienes movimientos/).waitFor();
+  await page.locator('[data-movimientos=PURCHASE]').click();
+  await page.locator('.history-item').first().waitFor();
+  assert.equal(await page.locator('.history-item').count(),4);
+  console.log('Tres comercios, traspaso de una tarjeta, filtros, QR y actividad verificados.');
+  const state=await pocket(page,'/cards/'+first.id);
+  await cafe.staff('counter-redemptions',{memberId:cafe.memberId,branchId:cafe.branchId,
+    rewardId:first.highlight.id,expectedRevision:Number(state.revision),expectedRewardVersion:1,
+    identityVerified:true,customerConfirmed:true});
+  await page.reload();
+  await page.locator('.history-item').first().waitFor();
+  assert.equal(await page.locator('.history-item').count(),5);
+  await page.locator('[data-movimientos=REWARD]').click();
+  await page.locator('.history-item').first().waitFor();
+  assert.equal(await page.locator('.history-item').count(),1);
+  assert.match(await page.locator('.history-item').innerText(),/Tostada de la casa/);
+  assert.match(await page.locator('.history-item').innerText(),/−3 sellos/);
+  await shot(page,'canje');
+  const after=await pocket(page,'/cards/'+first.id);
+  assert.equal(after.ready,0);
+  assert.equal(after.programs[0].balance,'1');
+  await page.locator('.sections a').last().click();
+  await page.locator('[name=consent]').uncheck();
+  await page.locator('[name=day]').fill('');await page.locator('[name=month]').selectOption('');
+  await page.locator('#preferences button').click();
+  await page.getByText('Preferencias guardadas.').waitFor();
+  assert.equal((await pocket(page,'/cards/'+first.id)).announcements.length,0);
+  await show(page,'settings');
+  await page.locator('#palette').selectOption('dark');
+  assert.equal(await page.locator('html').getAttribute('data-appearance'),'dark');
+  await page.locator('#palette').selectOption('system');
+  await page.locator('[data-action=pair]').click();
+  await page.locator('#confirm').click();
+  await page.locator('.passcode').waitFor();
+  const pairing=await page.locator('.passcode').textContent();
+  await page.locator('#sheet [data-action=close]').first().click();
+  await other.goto(origin+'/app');
+  await link(other,pairing);
+  await other.locator('.cards').waitFor();
+  assert.equal(await other.locator('.card-box').count(),3);
+  const replay=await fresh(320,768);
+  await replay.goto(origin+'/app');
+  await link(replay,pairing);
+  await replay.locator('#connect [data-message]').getByText(/se usó/).waitFor();
+  assert.equal((await pocket(replay)).connected,false);
+  await page.reload();
+  await page.locator('.device').first().waitFor();
+  assert.equal(await page.locator('.device').count(),2);
+  await shot(page,'dispositivos');
+  await page.getByRole('button',{name:'Desvincular',exact:true}).click();
+  await page.locator('#confirm').click();
+  await page.getByText('Dispositivo desvinculado.').waitFor();
+  assert.equal(await page.locator('.device').count(),1);
+  assert.equal((await pocket(other)).connected,false);
+  await other.locator('[data-qr]').first().click();
+  await other.locator('.intro').waitFor();
+  assert.equal(await other.locator('.qr-frame img').count(),0);
+  await replay.context().close();
+  assert.equal((await page.context().cookies()).filter(cookie=>cookie.name==='lumina-wallet-local'&&cookie.httpOnly&&cookie.sameSite==='Strict').length,1);
+  assert.equal((await page.evaluate(()=>document.cookie)).includes('lumina-wallet'),false);
+  const keys=await page.evaluate(()=>[...Object.keys(localStorage),...Object.keys(sessionStorage)]);
+  assert.deepEqual(keys.filter(k=>!['lumina.appearance','lumina.finish','lumina.customer-notices'].includes(k)),[]);
+  const cached=await page.evaluate(async()=>{const items=[];
+    for(const name of await caches.keys())for(const request of await (await caches.open(name)).keys())items.push(new URL(request.url).pathname);
+    return items.sort();
+  });
+  assert.deepEqual(cached,['/app/icon-192.png','/app/offline','/app/offline.css','/app/offline.js']);
+  if(engine==='chromium'){
+    await page.context().setOffline(true);
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.getByText('Sin conexión',{exact:true}).waitFor();
+    await page.waitForFunction(()=>document.querySelector('img').naturalWidth===192);
+    assert.equal((await page.content()).includes(cafe.name),false);
+    await shot(page,'sin-conexion');
+    await page.context().setOffline(false);
+    await page.getByRole('button',{name:'Volver a intentar'}).click();
+    await page.locator('.device').first().waitFor();
+  }
+  console.log('Canje en caja, retiro de consentimiento, vinculación y revocación verificados. Solo cuatro recursos públicos en caché.');
+  await page.goto(origin+'/join/'+cafe.slug);
+  await page.getByText('Abrir mi tarjeta guardada').waitFor();
+  assert.equal(await page.locator('#enroll').count(),0);
+  await page.getByText('Abrir mi tarjeta guardada').click();
+  await page.locator('.detail .face').waitFor();
+  const recovery=await cafe.staff('wallet/restore',{memberId:cafe.memberId,identityVerified:true,reason:'DEVICE_CHANGE'});
+  await other.goto(origin+'/app/add');
+  await other.locator('#business-link input').fill(origin+recovery.path);
+  await other.locator('#business-link button').click();
+  await other.locator('#restoreUse').waitFor();
+  assert.equal(new URL(other.url()).hash,'');
+  await other.locator('#restoreUse button').click();
+  await other.locator('[data-save]').waitFor();
+  await save(other,cafe);
+  assert.equal((await pocket(other)).cards[0].highlight.balance,'1');
+  assert.equal((await pocket(page)).cards.length,2);
+  await page.reload();await page.locator('.cards').waitFor();
+  assert.equal(await page.locator('.card-box').count(),2);
+  await other.locator('.sections a').last().click();
+  await other.locator('[data-action=forget]').click();
+  await other.locator('#confirm').click();
+  await other.locator('.intro').waitFor();
+  assert.equal((await pocket(other)).cards.length,0);
+  await show(other,'news');
+  await other.locator('#notify summary').waitFor();
+  await show(other,'settings');
+  await other.getByRole('button',{name:'Cerrar sesión'}).click();
+  await other.locator('#confirm').click();
+  await other.getByText('Sesión cerrada.').waitFor();
+  assert.equal((await pocket(other)).connected,false);
+  await other.context().close();
+  const mirror=await page.context().newPage();
+  mirror.setDefaultTimeout(7500);
+  // This second tab has the real, unrequested browser permission state.
+  // Merely reading news must never prompt or depend on getSubscription().
+  await mirror.goto(origin+'/app#news');
+  await mirror.locator('#notify summary').waitFor();
+  await mirror.locator('#notify summary').click();
+  await mirror.waitForFunction(()=>Boolean(document.querySelector('#notify-state')?.textContent||
+    document.querySelector('#device-notices form [data-status]')?.textContent));
+  await show(mirror,'home');
+  await mirror.locator('.card-box [data-qr]').first().click();
+  await mirror.locator('.qr-frame img').waitFor();
+  await show(page,'settings');
+  await page.getByRole('button',{name:'Cerrar sesión'}).click();
+  await page.locator('#confirm').click();
+  await page.getByText('Sesión cerrada.').waitFor();
+  await mirror.bringToFront();
+  await mirror.locator('.intro').waitFor();
+  assert.equal(await mirror.locator('.qr-frame img,.card-box').count(),0);
+  assert.equal((await pocket(mirror)).connected,false);
+  await mirror.close();
+  console.log('Recuperación de una tarjeta, saldo preservado, retiro y cierre de sesión verificados.');
+  assert.deepEqual(issues,[]);
+}finally{
+  await browser?.close();
+}

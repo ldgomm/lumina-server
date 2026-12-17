@@ -38,6 +38,11 @@ import com.premierdarkcoffee.loyalty.shared.obj
 import com.premierdarkcoffee.loyalty.wallet.WalletService
 import com.premierdarkcoffee.loyalty.wallet.walletDownload
 import com.premierdarkcoffee.loyalty.wallet.walletFirstRoutes
+import com.premierdarkcoffee.loyalty.wallet.customer.customerWalletRoutes
+import com.premierdarkcoffee.loyalty.wallet.customer.sendCustomerAlerts
+import com.premierdarkcoffee.loyalty.notifications.WebPush
+import com.premierdarkcoffee.loyalty.notifications.portalPushRoutes
+import com.premierdarkcoffee.loyalty.wallet.WalletCipher
 import com.premierdarkcoffee.loyalty.wallet.walletRoutes
 import com.premierdarkcoffee.loyalty.wallet.walletWeb
 
@@ -78,7 +83,11 @@ fun Application.configureRouting() {
         service.wallets = WalletService.fromEnvironment(service, publicUrl, environment)
         if (production != null) check(service.wallets.availability().values.all { it.jsonPrimitive.boolean }) { "PRODUCTION_WALLET_CONFIGURATION_FAILED" }
     } catch (e: Throwable) { db.close(); throw e }
-    loyaltyRoutes(service,admin,publicUrl,localWalletOrigin(environment))
+    // No private signing material is created in an unconfigured local workspace.
+    environment["WALLET_DATA_KEY"]?.let { encoded ->
+        runCatching { WalletCipher(encoded) }.getOrNull()?.let { service.webPush = WebPush(db,it,service.clock) }
+    }
+    loyaltyRoutes(service,admin,publicUrl,localWalletOrigin(environment),production != null)
     localStagingRoutes(environment)
     val executor = Executors.newSingleThreadScheduledExecutor { r -> Thread(r,"redemption-expiry").apply { isDaemon = true } }
     executor.scheduleWithFixedDelay({
@@ -88,10 +97,14 @@ fun Application.configureRouting() {
     walletExecutor.scheduleWithFixedDelay({
         try { if (service.wallets.sweep() > 0) log.warn("Wallet delivery pending; retry scheduled.") } catch (_: Exception) { log.error("Wallet sweep failed; retry scheduled.") }
     }, 30, 30, TimeUnit.SECONDS)
-    monitor.subscribe(ApplicationStopped) { walletExecutor.shutdownNow(); executor.shutdownNow(); db.close() }
+    val alertExecutor = Executors.newSingleThreadScheduledExecutor { r -> Thread(r,"web-push").apply { isDaemon=true } }
+    if (production != null && service.webPush != null) alertExecutor.scheduleWithFixedDelay({
+        try { service.sendCustomerAlerts() } catch (_: Exception) { log.warn("CUSTOMER_ALERT_SWEEP_PENDING") }
+    },20,20,TimeUnit.SECONDS)
+    monitor.subscribe(ApplicationStopped) { alertExecutor.shutdownNow(); walletExecutor.shutdownNow(); executor.shutdownNow(); db.close() }
 }
 
-fun Application.loyaltyRoutes(service: LoyaltyService, platformToken: String, publicUrl: String, localOrigin: String? = null) {
+fun Application.loyaltyRoutes(service: LoyaltyService, platformToken: String, publicUrl: String, localOrigin: String? = null, pushDelivery: Boolean = false) {
 
     val appLog = log
     install(ContentNegotiation) { json(json) }
@@ -136,10 +149,12 @@ fun Application.loyaltyRoutes(service: LoyaltyService, platformToken: String, pu
         }
     }
     routing {
+        portalPushRoutes(service,platformToken,pushDelivery)
         commercialRoutes(service, platformToken)
         managementRoutes(service, platformToken)
                 walletRoutes(service, platformToken)
         walletFirstRoutes(service, publicUrl)
+        customerWalletRoutes(service, publicUrl, localOrigin)
         engagementRoutes(service)
         get("/health/live") { call.respond(obj("status" to "UP", "version" to "0.1.0")) }
         get("/health/ready") { io { service.db.tx { c -> c.one("SELECT 1") { it.getInt(1) } } }; call.respond(
@@ -161,6 +176,7 @@ fun Application.loyaltyRoutes(service: LoyaltyService, platformToken: String, pu
         // The public registration page is served on a separate origin; reuse the portal's exact palette and controls.
         for ((asset, type) in mapOf(
             "appearance.css" to ContentType.Text.CSS, "appearance-dark.css" to ContentType.Text.CSS,
+            "browser-alerts.js" to ContentType.Application.JavaScript, "browser-alerts.css" to ContentType.Text.CSS,
             "workspace-surfaces.css" to ContentType.Text.CSS, "appearance.js" to ContentType.Application.JavaScript
         )) {
             get("/assets/$asset") {

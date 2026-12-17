@@ -58,6 +58,7 @@ fun LoyaltyService.removeCustomer(staff: Staff, member: String, input: CustomerR
             ledger(c, staff.tenant, member, program, cost, "RELEASE", hold)
             c.exec("UPDATE redemptions SET status='CANCELLED' WHERE tenant_id=? AND id=?", staff.tenant, hold)
         }
+        c.exec("DELETE FROM customer_wallet_cards WHERE tenant_id=? AND member_id=?", staff.tenant, member)
         c.exec("DELETE FROM member_sessions WHERE tenant_id=? AND member_id=?", staff.tenant, member)
         c.exec("DELETE FROM member_restore_links WHERE tenant_id=? AND member_id=?", staff.tenant, member)
         c.exec("DELETE FROM member_preferences WHERE tenant_id=? AND member_id=?", staff.tenant, member)

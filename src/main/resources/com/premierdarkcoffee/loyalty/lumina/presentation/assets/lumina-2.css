@@ -322,3 +322,26 @@ html:has(.content-app .courtesy-notice[data-compact="true"]) { --courtesy-top:96
   .wallet-status-copy {flex-basis:calc(100% - 38px);}
   .wallet-status .wallet-status-action {margin-inline-start:30px;}
 }
+
+/* The printed invitation contains the public registration code only. */
+.lumina-loyalty .join-sign {align-content:center;align-self:stretch;overflow-wrap:anywhere}
+.lumina-loyalty .join-sign .join-wordmark {color:inherit;text-transform:uppercase;letter-spacing:.14em;font-size:.75rem;font-weight:700}
+.lumina-loyalty .join-sign strong {font-size:clamp(1.36rem,2vw,1.85rem);letter-spacing:-.04em;line-height:1.16}
+.lumina-loyalty .join-sign small {display:block;max-width:36ch;color:inherit;font-size:.9rem;line-height:1.5}
+.lumina-loyalty .join-help {margin-block:14px}
+.lumina-loyalty .join-help summary {font-weight:650;cursor:pointer;padding-block:12px}
+.lumina-loyalty .join-controls a.text-button {display:inline-flex;align-items:center;min-height:44px}
+@media screen {
+  .lumina-loyalty .join-sign {background:linear-gradient(145deg,#173862,#0b1d3c);color:white;border-radius:26px;padding:clamp(18px,3vw,32px);box-shadow:0 12px 38px -20px #0e20446e}
+  .lumina-loyalty .join-sign .join-wordmark {color:#90f3db}
+  .lumina-loyalty .join-sign :is(strong,small,p,b) {color:white}
+  .lumina-loyalty .join-sign .qr {border-radius:18px;width:min(252px,100%);image-rendering:pixelated}
+}
+@media print {
+  .lumina-loyalty .join-sign {margin:1cm auto;gap:.45cm;max-width:16cm;padding:1cm;border-radius:.5cm}
+  .lumina-loyalty .join-sign .join-wordmark {font-size:12pt}
+  .lumina-loyalty .join-sign strong {font-size:22pt}
+  .lumina-loyalty .join-sign .qr {width:8cm}
+  .lumina-loyalty .join-sign p {font-size:16pt}
+  .lumina-loyalty .join-sign small {font-size:12pt;max-width:48ch}
+}

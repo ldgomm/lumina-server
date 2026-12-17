@@ -1,0 +1,19 @@
+.browser-alerts{width:100%;padding:0;margin:0;color:inherit;text-align:left}
+.browser-alerts :is([hidden],p:empty){display:none!important}
+.browser-alerts fieldset{display:grid;gap:0;min-width:0;border:0;padding:0;margin:16px 0 10px}
+.browser-alerts fieldset legend{padding:0;font-size:.93rem;line-height:1.4;letter-spacing:-.015em;margin-bottom:6px;font-weight:700}
+.browser-alerts fieldset label{display:flex;align-items:center;justify-content:flex-start;gap:11px;min-height:44px;line-height:1.35;
+  padding:6px 0;margin:0;font-size:.94rem;color:inherit;letter-spacing:-.01em;font-weight:520;cursor:pointer;text-align:left}
+.browser-alerts input[type=checkbox]{width:21px;min-width:21px;height:21px;min-height:21px;flex:none;accent-color:var(--action,#205bc7);margin:0;padding:0}
+.browser-alerts p,.browser-alerts small{display:block;margin:0;line-height:1.5;font-size:.92rem;color:var(--muted,var(--ui-secondary));text-wrap:pretty}
+.browser-alerts small{font-size:.83rem}
+.browser-alerts .browser-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.browser-alerts .browser-controls button{margin:0;min-height:46px;min-width:0;white-space:normal;line-height:1.25}
+.browser-alerts [data-error]:not(:empty){color:var(--danger,var(--ui-ink));font-size:.88rem;font-weight:620;margin-top:14px}
+.al-device .browser-alerts .browser-controls button{width:100%;font-size:.88rem}
+.al-device .browser-alerts fieldset label{font-size:.86rem}
+.al-device .browser-alerts p,.al-device .browser-alerts small{font-size:.82rem}
+@media(min-width:740px){
+  .notify .browser-alerts fieldset{display:flex;flex-wrap:wrap;gap:8px 30px}
+}
+@media(max-width:520px){.browser-alerts .browser-controls button{width:100%}}

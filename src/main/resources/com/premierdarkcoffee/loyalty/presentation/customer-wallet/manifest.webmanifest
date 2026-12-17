@@ -1,0 +1,25 @@
+{
+  "id": "/app",
+  "name": "Lúmina Wallet",
+  "short_name": "Lúmina Wallet",
+  "description": "Tus tarjetas de fidelidad, premios y movimientos de cada negocio.",
+  "lang": "es-EC",
+  "dir": "ltr",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f1f5fb",
+  "theme_color": "#0d1e3e",
+  "prefer_related_applications": false,
+  "categories": ["shopping", "lifestyle"],
+  "icons": [
+    {"src":"/app/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"/app/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
+    {"src":"/app/icon-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ],
+  "shortcuts": [
+    {"name":"Mis tarjetas","url":"/app"},
+    {"name":"Agregar tarjeta","url":"/app/add"},
+    {"name":"Mis beneficios","url":"/app#benefits"}
+  ]
+}

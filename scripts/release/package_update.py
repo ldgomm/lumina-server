@@ -14,10 +14,19 @@ import textwrap
 HERE=Path(__file__).resolve().parent
 SOURCE=HERE.parents[1]
 ASSETS=SOURCE/'src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/assets'
-FILES=('inbox.css','legal.css','portada.css','appearance.css','appearance-dark.css','appearance.js','liquid-glass.css','workspace-surfaces.css',
+CUSTOMER=ASSETS.parents[2]/'presentation/customer-wallet'
+REGISTRATION=CUSTOMER.parent/'loyalty'
+CUSTOMER_FILES={**{'/app/'+name:CUSTOMER/name for name in (
+    'manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','wallet.css','wallet.js',
+    'install.js','offline.js','offline.css','join.css','join.js')},
+    '/app':CUSTOMER/'app.html','/app/install':CUSTOMER/'app.html','/app/add':CUSTOMER/'app.html',
+    '/app/offline':CUSTOMER/'offline.html','/wallet-sw.js':CUSTOMER/'wallet-sw.js',
+    '/join/lumina-verificacion':REGISTRATION/'index.html','/app.js':REGISTRATION/'app.js',
+    '/jsqr.js':REGISTRATION/'jsqr.js','/wallet-ui.js':REGISTRATION/'wallet-ui.js'}
+FILES=('inbox.css','legal.css','portada.css','access.css','lumina-2.css','appearance.css','appearance-dark.css','appearance.js','liquid-glass.css','workspace-surfaces.css',
        'workspace-4.css','account-center.css','billing-workspace.js','payments.css','finance.css','finance.js','service-center.css','business-home.css','studio.css','studio.js','corrections.css','corrections.js','liquid-workspace.css','liquid-workspace.js','service-rates.css','service-rates.js','requests.js','wallet-status.js','workspace-tasks.mjs','quick-tasks.mjs','task-search.mjs',
        'crystal-pearl.webp','crystal-night.webp','lumina-prism.webp',
-       'lumina-180.png','lumina-192.png','lumina-512.png','lumina-app.js','alerts.css','install.css','offline.css',
+       'lumina-180.png','lumina-192.png','lumina-512.png','lumina-app.js','alerts.css','browser-alerts.css','browser-alerts.js','install.css','offline.css',
        'manifest.webmanifest','sw.js','offline.html',
        'service-tabs.css','service-tabs.js','loyalty-launch.js','cashier.js','lumina.js')
 
@@ -48,6 +57,7 @@ def build(destination,ssh_target):
                 and isinstance(node.targets[0],ast.Name) and node.targets[0].id=='SUITES')
     postgres_total=sum(suites['postgresTest'].values())
     assets={name:hashlib.sha256((ASSETS/name).read_bytes()).hexdigest() for name in FILES}
+    customer={path:(file.suffix[1:],hashlib.sha256(file.read_bytes()).hexdigest()) for path,file in CUSTOMER_FILES.items()}
     version=re.search(r"export const portalVersion = '(\d+\.\d+\.\d+)';",(ASSETS.parents[1]/'shared/domain.mjs').read_text())[1]
     with tempfile.TemporaryDirectory() as tmp:
         b=Path(tmp)/'lumina.bundle'
@@ -56,7 +66,7 @@ def build(destination,ssh_target):
         payload=b.read_bytes()
     values={'SSH_TARGET':ssh_target,'VERSION':version,'VERSION_ID':version.replace('.','_'),'BRANCH':branch,'RELEASE':oid,'COMMIT':oid,
             'POSTGRES_TOTAL':str(postgres_total),'BASELINE':previous,'DIGEST':hashlib.sha256(payload).hexdigest(),'ANCESTRY':repr({c:p for c,*p in rows}),
-            'ASSETS':repr(assets),'BUNDLE':'\n'+'\n'.join(textwrap.wrap(base64.b64encode(payload).decode(),104))+'\n'}
+            'ASSETS':repr(assets),'CUSTOMER_ASSETS':repr(customer),'BUNDLE':'\n'+'\n'.join(textwrap.wrap(base64.b64encode(payload).decode(),104))+'\n'}
     output=re.sub(r'@([A-Z_]+)@',lambda m:values[m[1]],template)
     code=output.split('\n# LUMINA_PYTHON_BEGIN\n',1)[1].rsplit('\nLUMINA_PYTHON_END',1)[0]
     compile(code,'actualizador','exec')

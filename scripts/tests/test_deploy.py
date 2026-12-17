@@ -30,7 +30,7 @@ class DeploymentTests(unittest.TestCase):
   wallet='wallet.premierdarkcoffee.com'
   config={'portal':{'LUMINA_ORIGIN':'https://'+portal},'native':{'PUBLIC_BASE_URL':'https://'+wallet}}
   sha='a'*64
-  for failure in (None,'login','redirect','wrong-document'):
+  for failure in (None,'login','redirect','wrong-document','wrong-wallet','open-api','portal-manifest'):
    with self.subTest(failure=failure):
     requested=[]
     def connection(host, **options):
@@ -40,6 +40,14 @@ class DeploymentTests(unittest.TestCase):
       status=200
       if host==portal and path=='/health/ready': body=json.dumps({'status':'UP','release':sha})
       elif host==wallet and path=='/health/public': body=json.dumps({'probe':sha[:32]})
+      elif host==wallet and path in ('/app','/app/install','/app/add'):
+       body='login' if failure=='wrong-wallet' else '/app/manifest.webmanifest /app/wallet.js'
+      elif host==wallet and path=='/app/manifest.webmanifest':
+       body=json.dumps({'id':'/app','display':'standalone','start_url':'/home' if failure=='portal-manifest' else '/app'})
+      elif host==wallet and path=='/wallet-sw.js': body='/app/offline'
+      elif host==wallet and path=='/api/pocket':
+       body='{}'
+       status=200 if failure=='open-api' else 403
       elif host==portal and path in ('/privacy','/terms','/deletion'):
        slug=path[1:]
        body='<link rel="canonical" href="https://'+host+path+'"><main data-legal-document="'+slug+'">'
@@ -58,7 +66,11 @@ class DeploymentTests(unittest.TestCase):
      if failure:
       with self.assertRaises(r.Blocked): r.public_checks(Mock(),config,sha)
      else: r.public_checks(Mock(),config,sha)
-    for path in ('/privacy','/terms','/deletion'): self.assertIn((portal,path),requested)
+    if failure not in ('wrong-wallet','open-api','portal-manifest'):
+     for path in ('/privacy','/terms','/deletion'): self.assertIn((portal,path),requested)
+    if failure is None:
+     for path in ('/app','/app/install','/app/add','/app/manifest.webmanifest','/wallet-sw.js','/api/pocket'):
+      self.assertIn((wallet,path),requested)
 
  def test_build_space_uses_exact_available_bytes_and_reports_the_shortfall(self):
   limit=7*1024**3

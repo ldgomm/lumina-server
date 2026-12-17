@@ -8,7 +8,7 @@
   const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
   if(button && info){
     const ua=navigator.userAgent;
-    const platform=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)?'ios':
+    const platform=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&(navigator.maxTouchPoints>1||/Mobile\//.test(ua)))?'ios':
       /Android/.test(ua)?'android':/Edg\//.test(ua)?'edge':/Macintosh/.test(ua)&&!/Chrome\//.test(ua)?'mac':'desktop';
     const instructions=document.querySelector('.install-steps');
     const platformGuide=instructions?.querySelector('[data-platform="'+platform+'"]');
@@ -57,6 +57,28 @@
   const storageKey='lumina.device-alerts';
   let active=false,owner='',previous=null,busy=false,stopped=false;
   const supported='Notification' in window && 'serviceWorker' in navigator && isSecureContext;
+  const pushHost=document.querySelector('[data-push-options]');
+  const foreground=document.querySelector('[data-foreground]');
+  const activity=new AbortController();
+  async function deviceSettings(body){
+    const headers={'X-Lumina-CSRF':token,Accept:'application/json'};
+    if(body)headers['Content-Type']='application/json';
+    const response=await fetch('/notifications/device',{headers,credentials:'same-origin',cache:'no-store',redirect:'error',
+      method:body?'POST':'GET',body:JSON.stringify(body),signal:activity.signal});
+    const result=await response.json();
+    if(!response.ok)throw Object.assign(new Error(result.message),{code:result.code,status:response.status});
+    return result;
+  }
+  if(pushHost&&foreground)window.addEventListener('DOMContentLoaded',async()=>{
+    const ready=await window.luminaDeviceAlerts?.setup(pushHost,{
+      portal:true,request:deviceSettings,registration:worker,signal:activity.signal,
+      onChange:()=>{
+        active=false;
+        try{sessionStorage.removeItem(storageKey);}catch{}
+      }
+    });
+    if(ready&&!stopped){foreground.hidden=true;pushHost.hidden=false;}
+  },{once:true});
   function syncToggle(){
     if(!toggle||!status)return;
     toggle.hidden=!supported||!owner||Notification.permission==='denied';
@@ -68,6 +90,9 @@
   }
   function reset(){
     stopped=true;active=false;owner='';previous=null;
+    activity.abort();
+    if(pushHost)pushHost.hidden=true;
+    if(foreground)foreground.hidden=false;
     badge.hidden=true;badge.textContent='';bell.setAttribute('aria-label','Avisos');
     try{sessionStorage.removeItem(storageKey);}catch{}
     if(standalone())navigator.clearAppBadge?.().catch(()=>{});

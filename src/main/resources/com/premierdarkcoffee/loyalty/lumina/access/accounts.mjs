@@ -124,10 +124,14 @@ export function createSession(db, accountId) {
 }
 export function getSession(db, cookie) {
   if (!codePattern.test(cookie || '')) return null;
+  return getSessionByDigest(db,digest(cookie));
+}
+// Background jobs have a stored session reference. Browser credentials always go through getSession.
+export function getSessionByDigest(db,sessionId) {
   const actor = db.get(`SELECT a.id,a.company_id,a.name,a.email,a.document,a.welcome_done,a.kind,a.revision,a.contact_phone,c.ruc,c.phone,
     s.digest AS session_id,s.csrf,c.name AS company_name,c.approved
     FROM sessions s JOIN accounts a ON a.id=s.account_id LEFT JOIN companies c ON c.id=a.company_id
-    WHERE s.digest=? AND s.expires_at>? AND a.active=1`, digest(cookie), now());
+    WHERE s.digest=? AND s.expires_at>? AND a.active=1`, sessionId, now());
   if (actor) { actor.grants = db.all('SELECT scope,action FROM grants WHERE account_id=?', actor.id); if(actor.company_id)actor.services=activeServices(db,actor.company_id); }
   return actor || null;
 }

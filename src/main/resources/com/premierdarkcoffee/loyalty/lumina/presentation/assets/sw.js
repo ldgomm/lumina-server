@@ -1,17 +1,16 @@
 // Cache only the public connection screen. Never store a visited URL or replay a submission.
 const prefix='lumina-offline-';
-const cacheName=prefix+'5.0.0-1';
+const cacheName=prefix+'5.1.0-1';
 const fallback='/offline';
 const resources=[fallback,'/assets/offline.css','/assets/lumina-192.png'];
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(cacheName);
-    const entries=await Promise.all(resources.map(async path=>{
+    for(const path of resources){
       const response=await fetch(path,{cache:'no-store',credentials:'omit',redirect:'error'});
       if(!response.ok||response.type!=='basic')throw new Error('No se pudo preparar la pantalla de conexión.');
-      return [path,response];
-    }));
-    await Promise.all(entries.map(([path,response])=>cache.put(path,response)));
+      await cache.put(path,response);
+    }
     await self.skipWaiting();
   })());
 });
@@ -34,9 +33,19 @@ self.addEventListener('fetch',event=>{
     return backup||Response.error();
   }));
 });
+self.addEventListener('push',event=>{
+  let ref;
+  try{ref=event.data?.json()?.ref;}catch{}
+  event.waitUntil(self.registration.showNotification('Lúmina Digital',{
+    body:'Tienes novedades. Abre la campana para revisarlas.',tag:'lumina-updates',icon:'/assets/lumina-192.png',
+    data:{ref:typeof ref==='string'&&/^[0-9a-f]{64}$/.test(ref)?ref:null},
+  }));
+});
 self.addEventListener('notificationclick',event=>{
   event.notification.close();
-  const href=new URL('/notifications',self.location.origin).href;
+  const ref=event.notification.data?.ref;
+  const path=typeof ref==='string'&&/^[0-9a-f]{64}$/.test(ref)?'/notifications/open?ref='+ref:'/notifications';
+  const href=new URL(path,self.location.origin).href;
   event.waitUntil((async()=>{
     const pages=await self.clients.matchAll({type:'window'});
     const current=pages.find(page=>page.url===href);

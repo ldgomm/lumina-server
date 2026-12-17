@@ -1,0 +1,927 @@
+'use strict';
+(()=>{
+  const $=(selector,root=document)=>root.querySelector(selector);
+  const main=$('#main'),sheet=$('#sheet'),nav=$('#nav'),actions=$('#actions');
+  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const paths={
+    wallet:'M20 8H5a2 2 0 0 1-.3-4L17 2v6 M3 6v12a3 3 0 0 0 3 3h14V8 M20 12h-5a2.5 2.5 0 0 0 0 5h5 M16 14.5h.01',
+    gift:'M3 8h18v4H3z M5 12v9h14v-9 M12 8v13 M12 8C1 9 4-3 10 4l2 4c11 1 8-11 2-4z',
+    bell:'M5 10a7 7 0 0 1 14 0c0 4 1 5 2 7H3c1-2 2-3 2-7 M10 20a2.2 2.2 0 0 0 4 0',
+    user:'M20 21v-2a6 6 0 0 0-6-6h-4a6 6 0 0 0-6 6v2 M16 6a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+    qr:'M3 3h6v6H3z M15 3h6v6h-6z M3 15h6v6H3z M13 13h3v3h-3z M20 13v4h-2 M13 20h3 M20 20h1',
+    scan:'M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3 M21 16v3a2 2 0 0 1-2 2h-3 M8 21H5a2 2 0 0 1-2-2v-3 M2 12h20 M7 8V7m5 1V7m5 1V7 M7 17v-1m5 1v-1m5 1v-1',
+    arrow:'M4 12h16m-6-6 6 6-6 6',right:'m9 5 7 7-7 7',back:'M20 12H4m6-6-6 6 6 6',
+    plus:'M5 12h14M12 5v14',close:'M5 5l14 14M5 19 19 5',
+    refresh:'M20 10a8.5 8.5 0 0 0-15-4L3 9m0-6v6h6 M4 14a8.5 8.5 0 0 0 15 4l2-3m0 6v-6h-6',
+    download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',check:'m5 12 4.5 4.5L20 6',
+    coffee:'M3 9h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6z M17 10h2a3 3 0 0 1 0 6h-2 M6 3v2m4-2v2m4-2v2',
+    key:'M14 15a6.5 6.5 0 1 0-5-5l-6 6v5h5v-3h3z M16 7h.01',
+    history:'M3 11a9 9 0 1 1 2 7M3 5v6h6 M12 7v5l4 2',
+    mobile:'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M11 18h2',
+    devices:'M7 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2 M8 20h2m-1-4v4 M14 10h8v11h-8z M18 18h.01',
+    image:'M3 4h18v16H3z M3 17l5-5 5 5 3-3 5 5 M14.5 9h.01',
+    link:'M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 0 0-7-7l-2 2 M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 0 0 7 7l2-2',
+    copy:'M8 8h13v13H8z M4 15H3V3h12v1',
+    shield:'M12 2 4 6v5c0 6 4 9 8 11 4-2 8-5 8-11V6z M9 11l2.5 2.5 4-4',
+    search:'M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0 M16 16l5 5',
+    trash:'M3 6h18 M5 6l1 15h12l1-15 M9 6V3h6v3 M10 10v7 M14 10v7',
+    star:'m12 2 3 6.6 7 .9-5.2 5 1.4 7-6.2-3.6-6.2 3.6 1.4-7L2 9.5l7-.9z',
+    info:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M12 16v-4h-1 M12 8h.01',
+    logout:'M10 4H4v16h6 M9 12h12 M16 7l5 5-5 5'
+  };
+  const icon=name=>`<svg class="ico" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
+  const img=`<img class="app-icon" src="/app/icon-192.png" alt="" width="64" height="64">`;
+  const idPattern=/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/;
+  const color=value=>/^#[a-f\d]{6}$/i.test(value)?value:null;
+  const plain=value=>String(value).toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu,'');
+  const integer=value=>BigInt(value).toLocaleString('es-EC');
+  function money(value,currency='USD'){
+    const v=BigInt(value),amount=integer(v/100n)+','+String(v%100n).padStart(2,'0');
+    return currency==='USD'?'$'+amount:amount+' '+currency;
+  }
+  function units(value,kind,card){
+    if(kind==='CASHBACK')return money(value,card.currency);
+    return integer(value)+' '+(kind==='STAMPS'?'sello':'punto')+(String(value)==='1'?'':'s');
+  }
+  function date(value,card){
+    return new Date(value).toLocaleString('es-EC',{dateStyle:'medium',timeStyle:'short',timeZone:card?.timezone});
+  }
+  const confirmed={confirmed:true};
+  // Keep open tabs in sync on this origin without passing credentials, card data or URLs.
+  let updates;
+  try{
+    updates=new BroadcastChannel('lumina-wallet-state');
+    updates.onmessage=event=>{
+      if(event.data==='changed'&&!document.hidden)refresh(true);
+    };
+  }catch{/* Browsers with storage restrictions still refresh on focus. */}
+  function changed(){try{updates?.postMessage('changed');}catch{}}
+  const installer=window.walletInstall;
+  let account={connected:false,cards:[]},current=null,screen='',iteration=0,controller=new AbortController();
+  let clearSheet=()=>{},snackTimer,loading=false,mutation=false;
+  const byId=id=>account.cards.find(c=>c.id===id);
+  const valid=seq=>iteration===seq&&!controller.signal.aborted;
+  const message=(text,root=main)=>{
+    const area=$('[data-message]',root);
+    if(area)area.textContent=text;
+    else snack(text);
+  };
+  function snack(text){
+    clearTimeout(snackTimer);
+    const toast=$('#toast');toast.textContent=text;toast.hidden=false;
+    snackTimer=setTimeout(()=>{toast.hidden=true;},5500);
+  }
+  async function api(path='',body,blob=false,signal=controller.signal){
+    const headers={'X-Lumina-Wallet':'1'};
+    if(body!==undefined)headers['Content-Type']='application/json';
+    let response;
+    const requestSignal=typeof AbortSignal.any==='function'&&typeof AbortSignal.timeout==='function'?
+      AbortSignal.any([signal,AbortSignal.timeout(body===undefined?12000:30000)]):signal;
+    try{
+      response=await fetch('/api/pocket'+path,{method:body===undefined?'GET':'POST',headers,
+        credentials:'same-origin',cache:'no-store',redirect:'error',signal:requestSignal,body:JSON.stringify(body)});
+    }catch(error){if(error.name==='AbortError')throw error;throw new Error('No hay conexión con Lúmina. Comprueba tu red y vuelve a intentarlo.');}
+    if(blob&&response.ok&&response.headers.get('content-type')?.startsWith('image/png'))return response.blob();
+    const result=await response.json().catch(()=>null);
+    if(!response.ok||!result||blob)throw Object.assign(new Error(result?.message||'No se pudo completar la consulta. Vuelve a intentarlo.'),
+      {status:response.status,code:result?.code});
+    return result;
+  }
+  const cardPath=id=>'/cards/'+encodeURIComponent(id);
+  function modal(title,body,kind=''){
+    dismiss();
+    sheet.innerHTML=`<div class="sheet-top"><h2 id="sheet-title">${esc(title)}</h2>
+      <button type="button" class="round" data-action="close" aria-label="Cerrar">${icon('close')}</button></div>${body}`;
+    sheet.className=kind;sheet.showModal();
+  }
+  function dismiss(){
+    clearSheet();clearSheet=()=>{};
+    if(sheet.open)sheet.close();
+    sheet.replaceChildren();
+  }
+  sheet.addEventListener('cancel',event=>{event.preventDefault();if(!mutation)dismiss();});
+  sheet.addEventListener('click',event=>{
+    if(event.target!==sheet||mutation)return;
+    const b=sheet.getBoundingClientRect();
+    if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)dismiss();
+  });
+  function back(label='Mis tarjetas',route='home'){
+    return `<a class="back" data-go="${esc(route)}" href="/app#${esc(route)}">${icon('back')}${esc(label)}</a>`;
+  }
+  const heading=(title,lead='',actions='')=>`<div class="page-head"><div><h1>${esc(title)}</h1>${lead?'<p>'+esc(lead)+'</p>':''}</div>${actions}</div>`;
+  const hint=(name,title,text,extra='')=>`<div class="hint"><span class="badge-icon">${icon(name)}</span><div><h3>${esc(title)}</h3><p>${esc(text)}</p>${extra}</div></div>`;
+  const row=(name,title,caption,attributes)=>`<button class="row-link" ${attributes}><span class="badge-icon">${icon(name)}</span>
+    <span><strong>${esc(title)}</strong>${caption?'<small>'+esc(caption)+'</small>':''}</span>${icon('right')}</button>`;
+  const go=(name,title,i='arrow',type='primary')=>`<a class="button ${type}" data-go="${esc(name)}" href="/app#${esc(name)}">${icon(i)}${esc(title)}</a>`;
+  const retry=()=>`<button class="button primary" data-action="refresh">${icon('refresh')}Volver a intentar</button>`;
+  function navigation(){
+    const group=screen==='card'?'home':screen;
+    const news=account.cards.reduce((n,c)=>n+c.news+Number(c.ready>0),0);
+    const icons=[['home','Tarjetas','wallet'],['benefits','Beneficios','gift'],['news','Avisos','bell'],['settings','Ajustes','user']];
+    nav.innerHTML=icons.map(([name,label,image])=>`<a href="/app#${name}" data-go="${name}" ${group===name?'aria-current="page"':''}>
+        ${icon(image)}<span>${label}</span>${name==='news'&&news?'<b aria-label="'+news+' avisos vigentes">'+(news>9?'9+':news)+'</b>':''}</a>`).join('');
+    actions.innerHTML=`<a class="round" href="/app/install" data-go="install" data-install-link aria-label="Instalar Lúmina Wallet" title="Instalar Lúmina Wallet" ${screen==='install'?'hidden':''}>${icon('download')}</a>
+      <a class="add" href="/app/add" data-go="add" aria-label="Agregar tarjeta">${icon('plus')}<span>Agregar</span></a>`;
+    if(screen==='install')$('[data-install-link]',actions)?.remove();
+    installer.refresh();
+  }
+  function emptyArt(){
+    return `<div class="art" aria-hidden="true"><div class="art-shadow"></div><div class="art-back"></div><div class="art-mid"></div>
+      <div class="art-face"><div class="art-brand">${icon('coffee')}Café del Río</div><small>Tarjeta de ejemplo</small>
+        <div class="stamps">${Array.from({length:6},(_,i)=>`<span class="${i<4?'lit':''}">${icon(i===5?'gift':'coffee')}</span>`).join('')}</div>
+        <div class="art-foot"><b>4 de 6 sellos</b>${icon('star')}</div></div></div>`;
+  }
+  function welcome(){
+    return `<section class="intro">
+      <div><p class="eyebrow">Mis tarjetas</p><h1>Tus premios,<br>siempre a mano</h1>
+        <p class="lead">Escanea el QR de tu negocio favorito y guarda tu tarjeta. Aquí podrás ver cuánto llevas y qué puedes canjear.</p>
+        <div class="inline">${go('add','Agregar tarjeta','scan')}<button class="button secondary" data-action="code">${icon('key')}Tengo un código</button></div>
+      </div>${emptyArt()}</section>
+      <section class="welcome-links">${row('mobile','Instalar Lúmina Wallet','Ábrela desde el inicio de tu dispositivo.','data-go="install" data-install-link')}
+        ${row('shield','Ya tengo una tarjeta','Cómo recuperarla sin perder mis beneficios.','data-action="help"')}
+        ${row('devices','Vincular otro dispositivo','Accede a las tarjetas que ya guardaste.','data-action="code"')}</section>`;
+  }
+  function installation(){
+    return `<section class="install-grid">
+      <div class="install-intro">${img}<p class="eyebrow">Lúmina Wallet</p><h1>${installer.installed()?'Tu Wallet está lista':'Instala tu Wallet'}</h1>
+        <p class="lead">Guarda las tarjetas de tus negocios favoritos y muestra tu QR en caja desde el teléfono.</p>
+        <div class="inline"><button data-install-button class="button primary" hidden>${icon('download')}Instalar Lúmina Wallet</button>
+          ${go('home','Abrir mi Wallet','wallet',installer.installed()?'primary':'secondary')}</div>
+        <p role="status" data-install-state></p>
+      </div><div class="box install-steps"><h2>Cómo instalarla</h2>${installer.instructions()}</div>
+    </section>
+    ${hint('devices','Si se abre sin tus tarjetas','En el equipo o navegador donde ya las ves, abre Ajustes y pulsa «Vincular dispositivo». Escribe el código en la app nueva.',
+      '<button class="link" data-action="code">Ingresar un código</button>')}`;
+  }
+  function brand(card){
+    const mark=card.theme.logo?`<img src="/wallet/brand/${encodeURIComponent(card.slug)}/logo.png" alt="">`:esc(card.business.trim()[0]?.toUpperCase());
+    return `<span class="brand-mark" aria-hidden="true">${mark}</span>`;
+  }
+  function theme(root=main){
+    for(const el of root.querySelectorAll('[data-theme-card]')){
+      const card=byId(el.dataset.themeCard)||current;
+      if(!card)continue;
+      const conf=card.theme;
+      el.style.setProperty('--face',color(conf.background)||'#11325d');
+      el.style.setProperty('--print',color(conf.foreground)||'#ffffff');
+      el.style.setProperty('--accent',color(conf.accent)||color(conf.foreground)||'#ffffff');
+      el.classList.toggle('flat',conf.style==='SOLID');
+      el.classList.toggle('aurora',conf.style==='AURORA');
+    }
+  }
+  function progress(reward,card,large=false){
+    const completed=BigInt(reward.balance)>=BigInt(reward.goal);
+    const count=completed?BigInt(reward.goal):BigInt(reward.balance);
+    const percent=Number((10000n*count)/BigInt(reward.goal))/100;
+    const unit=units(reward.goal,reward.kind,card);
+    const earned=reward.kind==='CASHBACK'?money(reward.balance,card.currency):integer(reward.balance);
+    const description=esc(completed?'Saldo de '+units(reward.balance,reward.kind,card)+' · Canje por '+unit:earned+' de '+unit);
+    const stamps=reward.kind==='STAMPS'&&reward.mode!=='BAR'&&BigInt(reward.goal)<=10n;
+    const track=stamps?`<div class="stamps" aria-hidden="true">${Array.from({length:Number(reward.goal)},(_,i)=>
+      `<span class="${i<Number(count)?'lit':''}">${i<Number(count)?esc(card.theme.symbol):i===Number(reward.goal)-1?icon('gift'):''}</span>`).join('')}</div>`
+      :`<progress value="${percent}" max="100" aria-label="${description}"></progress>`;
+    return `<div class="progress${large?' large':''}">${track}<div class="values"><span>${description}</span>
+      <b>${completed?icon('check'):Math.floor(percent)+'%'}</b></div></div>`;
+  }
+  function face(card,preview=false){
+    const gift=card.highlight;
+    const body=gift?`<div class="target"><small>${!card.active?'Saldo actual':card.ready?'Disponible en caja':'Tu próximo premio'}</small>
+       <strong>${esc(gift.name)}</strong></div>${progress(gift,card,true)}`:
+       `<div class="target"><small>${esc(card.balance?.name||'Tarjeta activa')}</small><strong>${card.balance?esc(units(card.balance.balance,card.balance.kind,card)):'Muestra tu QR en caja'}</strong></div>`;
+    const inner=`<div class="face-top">${brand(card)}<span class="brand-name">${esc(card.theme.name)}</span>
+      ${preview&&card.favorite?'<span class="starred" aria-label="Favorita">'+icon('star')+'</span>':preview?icon('right'):icon('wallet')}</div>${body}`;
+    const props=`class="face" data-theme-card="${esc(card.id)}"`;
+    return preview?`<a ${props} href="/app#card/${card.id}" data-go="card/${card.id}" aria-label="Abrir tarjeta de ${esc(card.business)}${card.favorite?', favorita':''}">${inner}</a>`:
+      `<div ${props}>${inner}</div>`;
+  }
+  const qrButton=card=>`<button class="button qr-btn" data-qr="${card.id}" aria-label="Mostrar QR de ${esc(card.business)}">${icon('qr')}Mostrar QR</button>`;
+  const filtered=()=>`<p class="none" hidden>Sin coincidencias. Prueba con otro nombre o filtro.</p>`;
+  const search=label=>`<label class="search">${icon('search')}<input id="search" type="search" maxlength="80" aria-label="${label}" placeholder="${label}" autocomplete="off"></label>`;
+  function installCallout(){
+    return `<div class="install-callout" data-install-link>${img}<div><strong>Ten tu Wallet a mano</strong><p>Agrégala a la pantalla de inicio.</p></div>
+      ${go('install','Instalar','download','secondary')}</div>`;
+  }
+  function home(){
+    if(!account.cards.length)return welcome();
+    const total=account.cards.reduce((a,c)=>a+c.ready,0);
+    const summary=total===1?'Tienes un premio disponible.':total?`Tienes ${total} premios disponibles para elegir.`:'Elige una tarjeta para ver todos sus beneficios.';
+    return heading('Mis tarjetas',summary,`<button class="round" data-action="refresh" aria-label="Actualizar tarjetas" title="Actualizar">${icon('refresh')}</button>`)+
+      (account.cards.length>3?search('Buscar un negocio'):'')+`<div class="cards">${account.cards.map(card=>`<article class="card-box" data-search="${esc(card.business+' '+card.theme.name)}">
+        ${face(card,true)}<div class="card-foot">
+        <a class="link" href="/app#card/${card.id}" data-go="card/${card.id}">${card.active?'Ver beneficios':'En pausa'}${icon('right')}</a>
+        ${qrButton(card)}</div></article>`).join('')}
+      <a href="/app/add" data-go="add" class="add-card">${icon('plus')}Agregar otra tarjeta</a></div>${filtered()}${installCallout()}`;
+  }
+  function rewardTile(card,reward,cross=false){
+    const ready=reward.remaining==='0'&&card.active;
+    const condition=!card.active?'El negocio tiene en pausa los canjes.':ready?
+      (reward.conditions?'Solicita el descuento al hacer tu compra.':'Pide el premio en caja y muestra tu QR.'):
+      (reward.kind==='CASHBACK'?'Te faltan ':'Te falta'+(reward.remaining==='1'?' ':'n '))+units(reward.remaining,reward.kind,card)+'.';
+    return `<article class="reward box" data-filter="${!card.active?'paused':ready?'ready':'pending'}" data-search="${esc(card.business+' '+reward.program+' '+reward.name)}">
+      ${cross?`<a class="shop-link" data-go="card/${card.id}" href="/app#card/${card.id}" data-theme-card="${card.id}">
+        ${brand(card)}<b>${esc(card.business)}</b>${icon('right')}</a>`:''}
+      <div class="reward-heading"><small>${esc(reward.program)}</small>
+        <span class="chip ${ready?'positive':''}">${!card.active?'En pausa':ready?'Disponible':'En progreso'}</span></div>
+      ${cross?'<h2>'+esc(reward.name)+'</h2>':'<h3>'+esc(reward.name)+'</h3>'}${progress(reward,card)}
+      <p>${esc(condition)}${ready?'<br>Después del canje tendrás '+esc(units(BigInt(reward.balance)-BigInt(reward.goal),reward.kind,card))+'.':''}${reward.conditions?'<br>'+esc(reward.conditions):''}</p>
+      ${ready?qrButton(card):''}</article>`;
+  }
+  function emptyPage(title,caption){
+    return `<section class="box empty"><span class="badge-icon">${icon('wallet')}</span>
+        <h2>${esc(title)}</h2><p>${esc(caption)}</p>${go('add','Agregar tarjeta','plus')}</section>`;
+  }
+  const filters=(group,choices)=>`<div class="filters" role="group" aria-label="Filtrar ${group}">${choices.map(([key,title],i)=>
+    `<button data-${group}="${key}" aria-pressed="${i===0}">${title}</button>`).join('')}</div>`;
+  function balanceTile(card,program){
+    return `<article class="reward box" data-filter="${card.active?'pending':'paused'}" data-search="${esc(card.business+' '+program.name)}">
+      <a class="shop-link" data-go="card/${card.id}" href="/app#card/${card.id}" data-theme-card="${card.id}">
+        ${brand(card)}<b>${esc(card.business)}</b>${icon('right')}</a>
+      <div class="reward-heading"><small>${esc(program.name)}</small>
+        <span class="chip">${card.active?'Saldo':'En pausa'}</span></div>
+      <h2>${esc(units(program.balance,program.kind,card))}</h2>
+      <p>${card.active?'Abre tu tarjeta para ver cómo acumular.':'El negocio tiene en pausa la acumulación.'}</p>
+      ${card.active?qrButton(card):''}</article>`;
+  }
+  function benefits(){
+    const items=account.cards.flatMap(card=>card.rewards.map(reward=>({card,reward})));
+    const extras=account.cards.flatMap(card=>card.otherBalances.map(item=>balanceTile(card,item)));
+    const title=heading('Mis beneficios','Consulta las metas y condiciones de cada negocio.');
+    if(!items.length&&!extras.length)return title+emptyPage('Todavía no hay premios','Cuando uno de tus negocios tenga premios activos, aparecerán aquí.');
+    items.sort((a,b)=>Number(b.card.active&&b.reward.remaining==='0')-Number(a.card.active&&a.reward.remaining==='0'));
+    return title+`<div class="filter-block">${filters('beneficios',[['all','Todos'],['ready','Disponibles'],['pending','En progreso']])}
+        ${search('Buscar premio o negocio')}</div>
+        <div class="grid">${items.map(({card,reward})=>rewardTile(card,reward,true)).join('')}${extras.join('')}</div>${filtered()}`;
+  }
+  function noticeTile(item,card){
+    return `<article class="box announcement"><div class="shop-link" data-theme-card="${card.id}">${brand(card)}
+      <strong>${esc(card.business)}</strong></div>${screen==='news'?'<h2>'+esc(item.title)+'</h2>':'<h3>'+esc(item.title)+'</h3>'}<p>${esc(item.body)}</p>
+      ${item.until?'<small>Hasta el '+esc(date(item.until,card))+'</small>':''}
+      <a class="link" href="/app#card/${card.id}" data-go="card/${card.id}">Abrir tarjeta ${icon('right')}</a></article>`;
+  }
+  function news(){
+    const title=heading('Avisos','Premios disponibles y mensajes vigentes de tus negocios.');
+    if(!account.connected)return title+emptyPage('Tu primera tarjeta','Agrega una tarjeta y elige los avisos que quieres recibir.');
+    const feed=[];
+    for(const card of account.cards){
+      for(const note of card.announcements)feed.push(noticeTile(note,card));
+      if(card.ready)feed.push(noticeTile({title:card.ready===1?'Tienes un premio disponible':`Tienes ${card.ready} premios disponibles`,
+        body:card.highlight.name+'. Consulta las condiciones y presenta tu QR en caja.'},card));
+    }
+    return title+`<details class="box notify" id="notify">
+        <summary>${icon('bell')}<span>Avisos del dispositivo</span><small id="notify-summary"></small></summary>
+        <p id="notify-state"></p>
+        <button class="button secondary" data-action="notifications" hidden>Activar</button>
+        <div id="device-notices" hidden></div></details>`+
+      (feed.length?`<div class="grid">${feed.join('')}</div>`:'<div class="box empty"><h2>Todo al día</h2><p>Aquí aparecerán tus próximos premios y los mensajes que hayas autorizado.</p></div>')+
+      hint('bell','Tú eliges','Entra en una tarjeta y abre «Mi tarjeta» para cambiar tus preferencias de cumpleaños y novedades.');
+  }
+  function programs(card){
+    const rules=card.programs.map(program=>`<details class="rule">
+      <summary><span>${esc(program.name)}</span><b>${esc(units(program.balance,program.kind,card))}</b></summary>
+      ${card.active?`<ul>${program.rules.map(line=>`<li>${esc(line)}</li>`).join('')}</ul>
+        ${program.branches.length?'<p>Sucursales · '+esc(program.branches.join(' · '))+'</p>':''}`:'<p>La acumulación está pausada.</p>'}
+    </details>`).join('');
+    return `<h2>Beneficios</h2>
+      ${!card.active?hint('info','Servicio en pausa','Tu saldo y tus movimientos se conservan. Consulta al negocio antes de tu próxima compra.'):''}
+      ${card.rewards.length?`<div class="grid rewards">${card.rewards.map(item=>rewardTile(card,item)).join('')}</div>`:
+        hint('gift','Esta tarjeta todavía no tiene premios','Aquí verás las metas que active el negocio.')}
+      ${rules?`<div class="box rules"><h3>Saldos y reglas</h3><p>Abre cada promoción para consultar sus condiciones.</p>${rules}</div>`:''}
+      ${card.announcements.length?`<h2>Para ti</h2>${card.announcements.map(item=>noticeTile(item,card)).join('')}`:''}`;
+  }
+  function cardSettings(card){
+    const birthday=card.preferences.birthday?.split('-')||['',''];
+    const buttons=['apple','google'].filter(key=>card.providers[key]).map(key=>
+      `<button class="button secondary" data-pass="${key}">${icon('wallet')}${key==='apple'?'Apple':'Google'} Wallet</button>`).join('');
+    return `<h2>Mi tarjeta</h2><div class="box"><h3>${esc(card.holder)}</h3><p>${esc(card.usage)}</p>
+      ${buttons?`<p>También puedes guardar esta tarjeta en la aplicación de tu teléfono.</p>
+        <div class="inline">${buttons}</div><div id="pass-link"></div>`:''}</div>
+      <form id="preferences" class="box"><h3>Novedades del negocio</h3>
+        <label class="checkbox"><input type="checkbox" name="consent" ${card.preferences.marketingConsent?'checked':''}>
+          <span>Quiero recibir noticias y felicitaciones de ${esc(card.business)} en mis tarjetas.</span></label>
+        <fieldset><legend>Cumpleaños opcional</legend><div class="birthday">
+          <label>Día<input name="day" type="text" inputmode="numeric" maxlength="2" pattern="[0-9]{1,2}" value="${esc(birthday[1])}" placeholder="DD"></label>
+          <label>Mes<select name="month"><option value="">Mes</option>${Array.from({length:12},(_,i)=>{
+            const number=String(i+1).padStart(2,'0');
+            return `<option value="${number}" ${birthday[0]===number?'selected':''}>${['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'][i]}</option>`;
+          }).join('')}</select></label></div></fieldset>
+        <p>Comparte solo el día y el mes. Para eliminarlos, deja ambos campos vacíos.</p>
+        <button type="submit" class="button primary">Guardar preferencias</button><p data-message role="status"></p>
+      </form>
+      <div class="box">${row('trash','Quitar de mi Wallet','Conserva los puntos en el negocio.','data-action="forget"')}</div>`;
+  }
+  function activity(){
+    return `<h2>Movimientos</h2>${filters('movimientos',[['ALL','Todos'],['PURCHASE','Compras'],['REWARD','Canjes']])}
+      <div class="box history"><div id="events"></div><button data-action="more" class="button secondary" hidden>Ver más movimientos</button>
+      <p data-message role="status"></p></div>`;
+  }
+  function detail(card,tab){
+    const tabs=[['benefits','Beneficios'],['history','Movimientos'],['more','Mi tarjeta']];
+    return `<div class="card-actions">${back()}<button class="link" data-action="favorite" aria-pressed="${card.favorite}" aria-label="Tarjeta favorita">
+        ${icon('star')}<span>${card.favorite?'Favorita':'Destacar'}</span></button></div><div class="detail"><aside>
+      ${face(card)}${qrButton(card)}<h1>${esc(card.business)}</h1><p>${esc(card.welcome)}</p>
+      ${installCallout()}</aside>
+      <section class="card-details"><nav class="sections" aria-label="Secciones de la tarjeta">${tabs.map(([name,title])=>
+        `<a data-go="card/${card.id}/${name}" href="/app#card/${card.id}/${name}" ${name===tab?'aria-current="page"':''}>${title}</a>`).join('')}</nav>
+        ${tab==='history'?activity():tab==='more'?cardSettings(card):programs(card)}</section></div>`;
+  }
+  function historyItem(entry,card){
+    const purchase=entry.kind==='PURCHASE';
+    const amount=purchase?money(entry.paid,card.currency):'−'+units(entry.cost,entry.unit,card);
+    return `<article class="history-item"><span class="badge-icon">${icon(purchase?'history':'gift')}</span>
+      <div><div class="flex"><strong>${purchase?'Compra':esc(entry.name)}</strong><b>${esc(amount)}</b></div>
+        <small>${esc(date(entry.at,card))}${entry.branch?' · '+esc(entry.branch):''}</small>
+        ${entry.saved&&BigInt(entry.saved)>0n?'<p>Descuento · '+esc(money(entry.saved,card.currency))+'</p>':''}
+        ${entry.earned.map(b=>`<p>+${esc(units(b.amount,b.kind,card))} · ${esc(b.program)}</p>`).join('')}</div></article>`;
+  }
+  let activitySeq=0,passSeq=0;
+  async function loadActivity(before){
+    const list=$('#events'),button=$('[data-action="more"]');
+    if(!list||!current)return;
+    const group=$('[data-movimientos][aria-pressed="true"]').dataset.movimientos;
+    const seq=++activitySeq;
+    button.disabled=true;
+    if(!before){list.replaceChildren();button.hidden=true;delete button.dataset.next;}
+    message('Buscando movimientos…');
+    try{
+      const query=new URLSearchParams({kind:group});if(before)query.set('before',before);
+      const data=await api(cardPath(current.id)+'/activity?'+query);
+      if(seq!==activitySeq||!list.isConnected)return;
+      list.insertAdjacentHTML('beforeend',data.items.map(item=>historyItem(item,current)).join(''));
+      message(list.children.length?'':'Todavía no tienes movimientos de este tipo.');
+      button.dataset.next=data.next||'';button.hidden=!data.next;
+      button.textContent='Ver más movimientos';
+    }catch(error){
+      if(seq!==activitySeq||!list.isConnected)return;
+      button.hidden=false;button.textContent='Volver a intentar';message(error.message);
+    }finally{if(seq===activitySeq)button.disabled=false;}
+  }
+  function add(){
+    return back()+heading('Agregar tarjeta','Usa el QR de registro o de recuperación que te entrega el negocio.')+
+      `<section class="split"><div class="box scan-box"><div aria-hidden="true" class="scan-icon">${icon('scan')}</div>
+        <h2>Escanea el QR del negocio</h2><p>Si ya tienes la imagen, también puedes abrirla desde aquí. La lectura se hace en este dispositivo.</p>
+        <div class="inline"><button class="button primary" data-action="scan">${icon('scan')}Abrir cámara</button>
+          <button class="button secondary" data-action="image">${icon('image')}Elegir imagen</button></div>
+        <input type="file" id="photo" accept="image/*" hidden><p id="scan-error" role="status"></p></div>
+        <div><form id="business-link" class="box"><h2>Tengo un enlace</h2>
+          <label>Enlace de registro o recuperación<input type="text" inputmode="url" placeholder="Pega el enlace del negocio" name="join" required maxlength="320" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          <button type="submit" class="button secondary">Continuar ${icon('arrow')}</button><p data-message role="alert"></p></form>
+        <div class="box">${row('key','Ingresar código','Añade la tarjeta que acabas de registrar en otro navegador.','data-action="code"')}
+          ${row('shield','Recuperar mi tarjeta','Conserva tus puntos y premios.','data-action="help"')}</div></div></section>`;
+  }
+  let devices=[];
+  function settings(){
+    return heading('Ajustes','Administra el acceso a tus tarjetas.')+`<section class="split"><div><div class="box">
+        <h2>Mi Wallet</h2>${row('mobile','Instalar Lúmina Wallet','Guía para tu dispositivo.','data-go="install" data-install-link')}
+        ${account.connected?row('devices','Vincular dispositivo','Accede a tus tarjetas desde otro equipo.','data-action="pair"'):row('devices','Tengo un código','Vincula este dispositivo a tu Wallet.','data-action="code"')}
+        ${row('bell','Avisos','Configura tus preferencias.','data-go="news"')}
+        ${row('shield','Recuperar una tarjeta','Si cambias de teléfono o pierdes el acceso.','data-action="help"')}
+        <label class="palette">Apariencia<select id="palette"><option value="system">Sistema</option><option value="light">Claro</option><option value="dark">Oscuro</option></select></label>
+      </div>${hint('info','Tu información','Cada negocio administra su propia tarjeta. Sus puntos y premios son independientes.')}</div>
+      <div>${account.connected?`<div class="box"><h2>Dispositivos con acceso</h2><p>Si no reconoces uno, retira su acceso.</p>
+      ${devices.map(d=>`<div class="device"><div><b>${esc(d.kind)}${d.current?' · Este dispositivo':''}</b>
+        <small>Desde ${esc(date(d.added))}</small><small>Acceso hasta ${esc(date(d.expires))}</small></div>
+        <button class="link danger" data-revoke="${d.id}">${d.current?'Cerrar sesión':'Desvincular'}</button></div>`).join('')}</div>`:
+        emptyPage('Agrega tu primera tarjeta','Tus dispositivos vinculados aparecerán aquí.')}</div></section>`;
+  }
+  function appearance(value){
+    const palette=['light','dark'].includes(value)?value:'system';
+    document.documentElement.dataset.appearance=palette==='system'?
+      (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):palette;
+    if($('#palette'))$('#palette').value=palette;
+  }
+  function readPalette(){
+    try{return localStorage.getItem('lumina.appearance');}catch{return 'system';}
+  }
+  appearance(readPalette());
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>appearance(readPalette()));
+  function help(){
+    modal('Recupera tu tarjeta',`<div class="dialog-body"><p>Si puedes abrir tu Wallet en otro equipo, entra en <b>Ajustes → Vincular dispositivo</b> y usa el código aquí.</p>
+      <button class="button secondary" data-action="code">Tengo un código</button>
+      <h3>Si ya no tienes acceso</h3><ol><li>Visita el negocio y pide al dueño que verifique tu identidad.</li>
+        <li>Escanea el QR de recuperación antes de que venza. Dura cinco minutos y se usa una sola vez.</li>
+        <li>Pulsa <b>Recuperar mi tarjeta</b> y guárdala en Lúmina Wallet.</li></ol>
+      <p>Se conservan tus puntos y premios. El QR que presentas en caja solo identifica tu tarjeta.</p>
+      ${go('add','Agregar tarjeta','scan')}</div>`);
+  }
+  function codeDialog(){
+    modal('Ingresar código',`<form id="connect"><p>Usa solo un código que tú hayas creado en el registro o en Ajustes de tu propia Wallet. Nunca ingreses el código de otra persona.</p>
+      <label>Código de 12 caracteres<input name="code" required class="code" placeholder="XXXX XXXX XXXX" maxlength="17" autocapitalize="characters" spellcheck="false" autocomplete="off"></label>
+      <p data-message role="alert"></p><button class="button primary" type="submit">Vincular ${icon('arrow')}</button></form>`);
+    $('#connect input').focus();
+  }
+  async function perform(root,action){
+    if(mutation)return;
+    mutation=true;
+    const controls=[...root.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled])')];
+    const active=iteration;
+    root.setAttribute('aria-busy','true');controls.forEach(button=>button.disabled=true);
+    try{await action();}
+    catch(error){
+      if(active!==iteration||error.name==='AbortError')return;
+      if(error.status===401){dismiss();await render();snack('Vuelve a vincular este dispositivo.');return;}
+      message(error.message,root);
+    }finally{
+      mutation=false;root.removeAttribute('aria-busy');controls.forEach(button=>button.disabled=false);
+    }
+  }
+  function favorite(button){
+    const card=current;
+    if(!card)return;
+    perform(button.closest('.card-actions'),async()=>{
+      const response=await api(cardPath(card.id)+'/favorite',{favorite:!card.favorite});
+      if(!button.isConnected||current!==card)return;
+      card.favorite=response.favorite;
+      changed();
+      button.setAttribute('aria-pressed',String(response.favorite));
+      button.querySelector('span').textContent=response.favorite?'Favorita':'Destacar';
+      snack(response.favorite?'Esta tarjeta aparecerá primero en tu Wallet.':'Tarjeta retirada de favoritas.');
+    });
+  }
+  function confirmation(title,copy,cta,run,destructive=false){
+    modal(title,`<div class="dialog-body"><p>${esc(copy)}</p><p data-message role="alert"></p>
+      <div class="inline"><button class="button secondary" data-action="close">Cancelar</button>
+        <button id="confirm" class="button ${destructive?'destructive':'primary'}">${esc(cta)}</button></div></div>`);
+    $('#confirm').onclick=()=>perform(sheet,run);
+  }
+  function pair(){
+    confirmation('Vincular dispositivo','Crea un código solo si tienes a mano tu otro dispositivo. Quien lo use podrá ver todas tus tarjetas, tus movimientos y tus QR. Nunca lo envíes a otra persona.','Crear código',async()=>{
+      const data=await api('/device-code',confirmed);
+      modal('Vincula tu otro equipo',`<div class="dialog-body"><p>En el otro equipo abre Lúmina Wallet y toca <b>Tengo un código</b>.</p>
+        <strong class="passcode">${esc(data.code.match(/.{1,4}/g).join(' '))}</strong><p id="expiry"></p>
+        <p>Este código solo puede usarse una vez. No lo compartas.</p><p data-message role="status"></p>
+        <div class="inline"><button class="button secondary" data-action="cancel-code">Anular código</button>
+        <button class="button primary" data-action="close">Listo</button></div></div>`);
+      const until=Date.now()+data.expiresIn*1000;
+      const tick=()=>{
+        const seconds=Math.ceil((until-Date.now())/1000);
+        if(seconds<=0){dismiss();snack('El código venció.');return;}
+        $('#expiry').textContent=`Vence en ${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
+      };
+      const timer=setInterval(tick,1000);clearSheet=()=>clearInterval(timer);tick();
+    });
+  }
+  function revoke(id){
+    const device=devices.find(d=>d.id===id);
+    if(!device)return;
+    const title=device.current?'Cerrar sesión':'Desvincular '+device.kind;
+    const copy=devices.length===1?'Este es tu único acceso. Tus saldos se conservan. Para volver, deberás recuperar cada tarjeta en el negocio.':
+      'Este acceso dejará de funcionar. Las tarjetas seguirán disponibles en tus otros dispositivos vinculados.';
+    confirmation(title,copy,title,async()=>{
+      await api('/disconnect',{id});
+      changed();
+      dismiss();await render();snack(device.current?'Sesión cerrada.':'Dispositivo desvinculado.');
+    },true);
+  }
+  function forget(){
+    const card=current;
+    confirmation('Quitar tarjeta de mi Wallet',`${card.business} dejará de aparecer en tus dispositivos vinculados. Tu saldo se conserva en el negocio. Para volver a agregarla necesitarás recuperar la tarjeta.`,
+      'Quitar tarjeta',async()=>{await api('/forget',{id:card.id});changed();dismiss();await navigate('home');snack('Tarjeta retirada de Lúmina Wallet.');},true);
+  }
+  async function showQr(id){
+    const card=byId(id);
+    if(!card)return;
+    modal(card.business,`<div class="qr-dialog"><p role="status">Abriendo tu QR…</p><div class="qr-frame"></div>
+      <strong>Presenta este código en caja</strong><p>Para canjear, indica el premio y confirma con la persona que te atiende.</p></div>`,'qr-sheet');
+    const frame=$('.qr-frame'),status=$('[role=status]',sheet);
+    try{
+      const blob=await api(cardPath(id)+'/qr',undefined,true);
+      if(!frame.isConnected)return;
+      const url=URL.createObjectURL(blob);
+      const image=new Image();image.alt='QR personal de '+card.business;image.src=url;
+      const timer=setTimeout(()=>{if(frame.isConnected)dismiss();},180000);
+      clearSheet=()=>{clearTimeout(timer);URL.revokeObjectURL(url);};
+      await image.decode();
+      if(frame.isConnected){status.remove();frame.replaceChildren(image);}
+    }catch(error){
+      if(!frame.isConnected)return;
+      dismiss();snack(error.message);
+      if([401,404].includes(error.status))await render();
+    }
+  }
+  async function pass(provider){
+    const name=provider==='apple'?'Apple Wallet':'Google Wallet';
+    const card=current,seq=++passSeq;
+    const host=$('#pass-link');
+    if(!host||!card)return;
+    host.textContent='Preparando tu tarjeta…';
+    const start=Date.now();
+    const controls=[...main.querySelectorAll('[data-pass]')];
+    controls.forEach(el=>el.disabled=true);
+    try{
+      const response=await api(cardPath(card.id)+'/pass/'+provider,confirmed);
+      if(!host.isConnected||seq!==passSeq)return;
+      const url=new URL(response.url);
+      const ok=!url.username&&!url.password&&!url.hash&&!url.search&&(provider==='apple'?
+        url.origin===location.origin&&/^\/wallet\/apple\/download\/[A-Za-z0-9_-]{43}$/.test(url.pathname):
+        url.origin==='https://pay.google.com'&&/^\/gp\/v\/save\/[A-Za-z0-9_.-]+$/.test(url.pathname));
+      if(!ok||!Number.isFinite(response.expiresIn)||response.expiresIn<=0||response.expiresIn>3600)throw new Error('No se pudo comprobar el enlace.');
+      const end=start+response.expiresIn*1000;
+      const link=document.createElement('a');
+      link.className='button primary';link.textContent='Añadir a '+name;link.rel='noreferrer';link.href=url.href;
+      const expire=()=>{if(link.isConnected)host.textContent='El enlace venció. Vuelve a elegir '+name+'.';};
+      link.onclick=event=>{if(Date.now()>=end||current!==card||seq!==passSeq){event.preventDefault();expire();}};
+      host.replaceChildren(link);setTimeout(expire,Math.max(0,end-Date.now()));
+    }catch(error){if(host.isConnected&&seq===passSeq)host.textContent=error.message;}
+    finally{controls.forEach(el=>el.disabled=false);}
+  }
+
+  // Only a QR published by this installation can open a registration or a restore.
+  // Neither the contents of an image nor the camera frames leave the device.
+  function openRegistration(raw){
+    let link;
+    try{link=new URL(raw.trim());}catch{}
+    if(!link||link.origin!==location.origin||link.username||link.password||link.search||
+       !/^\/join\/[a-z0-9][a-z0-9-]{2,59}$/.test(link.pathname)||
+       (link.hash&&!/^#restore=[A-Za-z0-9_-]{43}$/.test(link.hash))){
+      throw new Error('Usa el QR de registro o recuperación del negocio. El QR personal solo se presenta en caja.');
+    }
+    dismiss();
+    $('#business-link')?.reset();
+    location.assign(link.pathname+link.hash);
+  }
+  let codec;
+  function decoder(){
+    if(!codec)codec=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='/jsqr.js';
+      script.onload=()=>typeof window.jsQR==='function'?resolve(window.jsQR):script.onerror();
+      script.onerror=()=>{codec=null;reject(new Error('No pudimos abrir el lector. Puedes pegar el enlace del negocio.'));};
+      document.head.append(script);
+    });
+    return codec;
+  }
+  function decode(input,read){
+    const width=input.videoWidth||input.naturalWidth,height=input.videoHeight||input.naturalHeight;
+    if(!width||!height)return;
+    const scale=Math.min(1,1280/Math.max(width,height));
+    const frame=document.createElement('canvas');
+    frame.width=Math.max(1,Math.round(width*scale));frame.height=Math.max(1,Math.round(height*scale));
+    const context=frame.getContext('2d',{willReadFrequently:true});
+    context.drawImage(input,0,0,frame.width,frame.height);
+    const pixels=context.getImageData(0,0,frame.width,frame.height);
+    return read(pixels.data,pixels.width,pixels.height,{inversionAttempts:'attemptBoth'})?.data;
+  }
+  async function readPhoto(file){
+    const status=$('#scan-error');
+    if(!file||!status)return;
+    if(!file.type.startsWith('image/')||file.size>20*1024*1024){
+      status.textContent='Elige una imagen de hasta 20 MB.';return;
+    }
+    status.textContent='Buscando el QR…';
+    const image=new Image(),url=URL.createObjectURL(file);
+    try{
+      image.src=url;
+      const [read]=await Promise.all([decoder(),image.decode()]);
+      if(!status.isConnected)return;
+      const value=decode(image,read);
+      if(!value){status.textContent='No encontramos un QR. Prueba con una foto más cercana o pega el enlace.';return;}
+      status.textContent='';
+      try{openRegistration(value);}catch(error){status.textContent=error.message;}
+    }catch{if(status.isConnected)status.textContent='No se pudo leer la imagen. Prueba con otra o pega el enlace.';}
+    finally{URL.revokeObjectURL(url);}
+  }
+  async function scan(){
+    const fallback='Puedes elegir una foto o pegar el enlace de registro.';
+    if(!navigator.mediaDevices?.getUserMedia){$('#scan-error').textContent='Cámara no disponible. '+fallback;return;}
+    modal('Escanea el QR',`<div class="camera"><video autoplay muted playsinline></video>
+      <p data-message role="status">Permite usar la cámara y centra el QR del negocio.</p>
+      <button data-action="image" class="button secondary">Elegir imagen</button></div>`,'camera-sheet');
+    const video=$('video',sheet);
+    let timer,stream;
+    function stop(){
+      stream?.getTracks().forEach(track=>track.stop());
+      video.srcObject=null;
+      clearTimeout(timer);
+    }
+    clearSheet=stop;
+    try{
+      const read=await decoder();
+      if(!video.isConnected)return;
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});
+      if(!video.isConnected||document.hidden){stop();return;}
+      video.srcObject=stream;
+      await video.play();
+      const step=()=>{
+        if(!video.isConnected||document.hidden){stop();return;}
+        try{
+          const value=decode(video,read);
+          if(value){openRegistration(value);return;}
+        }catch(error){message(error.message||fallback,sheet);}
+        timer=setTimeout(step,250);
+      };
+      step();
+    }catch{
+      stop();
+      if(video.isConnected)message('No se pudo abrir la cámara. '+fallback,sheet);
+    }
+  }
+
+  const alertsKey='lumina.customer-notices';
+  function alertsEnabled(){
+    try{return Notification.permission==='granted'&&localStorage.getItem(alertsKey)==='yes';}
+    catch{return false;}
+  }
+  function resetAlerts(){
+    try{localStorage.removeItem(alertsKey);}catch{}
+  }
+  async function notificationSettings(){
+    const info=$('#notify-state'),button=$('[data-action="notifications"]');
+    if(!info||!button)return;
+    const push=$('#device-notices'),signal=controller.signal;
+    const supported=await window.luminaDeviceAlerts?.setup(push,{
+      request:body=>api('/alerts',body,false,signal),registration:installer.worker,signal,
+      onChange:active=>{
+        resetAlerts();
+        if(info.isConnected)$('#notify-summary').textContent=active?'Activos':'Configurar';
+        if(active&&info.isConnected&&!document.hidden){
+          api('/alerts/read',{snapshots:account.cards.map(c=>c.snapshot)},false,signal).catch(()=>{});
+        }
+      }
+    });
+    if(!info.isConnected)return;
+    if(supported){info.hidden=true;button.hidden=true;push.hidden=false;return;}
+    if(!('Notification'in window)||!isSecureContext||!(await installer.worker)?.showNotification){
+      info.textContent=/iPhone|iPad|iPod/.test(navigator.userAgent)&&!installer.installed()?
+        'Instala tu Wallet y ábrela desde la pantalla de inicio para activar los avisos.':
+        'Consulta las novedades aquí. Este navegador no ofrece avisos del sistema.';return;
+    }
+    if(Notification.permission==='denied'){
+      info.textContent='Para usar los avisos, permite las notificaciones en los ajustes del dispositivo.';return;
+    }
+    const enabled=alertsEnabled();
+    $('#notify-summary').textContent=enabled?'Activos':'Configurar';
+    info.textContent=enabled?'Recibirás un aviso si llegan novedades mientras usas la app.':'Opcional. Recibe avisos de nuevos premios y mensajes mientras usas la app.';
+    button.hidden=false;button.textContent=enabled?'Desactivar':'Activar';
+  }
+  async function toggleNotifications(){
+    try{
+      if(alertsEnabled())resetAlerts();
+      else{
+        const allowed=await Notification.requestPermission();
+        if(allowed==='granted'&&account.connected)localStorage.setItem(alertsKey,'yes');
+        else snack('Puedes consultar tus avisos aquí en cualquier momento.');
+      }
+    }catch{snack('No fue posible cambiar los avisos en este dispositivo.');}
+    await notificationSettings();
+  }
+  async function announce(previous,next){
+    if(!alertsEnabled()||document.hidden||!document.hasFocus())return;
+    const fresh=next.cards.some(card=>{
+      const before=previous.cards.find(one=>one.id===card.id);
+      return before&&(card.ready>before.ready||card.announcements.some(note=>!before.announcements.some(old=>old.id===note.id)));
+    });
+    if(!fresh)return;
+    try{
+      const worker=await installer.worker;
+      if(!alertsEnabled()||document.hidden)return;
+      await worker?.showNotification('Lúmina Wallet',{body:'Tienes novedades. Abre tu Wallet para verlas.',
+        icon:'/app/icon-192.png',tag:'lumina-wallet-news'});
+    }catch{ /* The in-app announcements remain accessible. */ }
+  }
+
+  function filter(){
+    const query=plain($('#search')?.value||'').trim();
+    const group=$('[data-beneficios][aria-pressed="true"]')?.dataset.beneficios||'all';
+    const entries=[...main.querySelectorAll('[data-search]')];
+    for(const el of entries)el.hidden=(group!=='all'&&el.dataset.filter!==group)||!plain(el.dataset.search).includes(query);
+    if($('.none'))$('.none').hidden=entries.some(item=>!item.hidden);
+  }
+  function select(button,attribute){
+    for(const item of main.querySelectorAll('['+attribute+']'))item.setAttribute('aria-pressed',String(item===button));
+  }
+  const locationFor=name=>['install','add'].includes(name)?'/app/'+name:'/app'+(name==='home'?'':'#'+name);
+  async function navigate(name,replace=false){
+    const target=locationFor(name);
+    $('#toast').hidden=true;
+    if(location.pathname+location.search+location.hash!==target)history[replace?'replaceState':'pushState'](null,'',target);
+    await render();
+  }
+  function destination(){
+    const part=location.pathname.split('/')[2];
+    if(['install','add'].includes(part))return [part];
+    const [name,id,tab]=location.hash.slice(1).split('/');
+    if(name==='card'&&idPattern.test(id))return ['card',id,['more','history'].includes(tab)?tab:'benefits'];
+    return [['home','settings','benefits','news','install','add'].includes(name)?name:'home'];
+  }
+  function normalize(response){
+    if(!response.connected)return {connected:false,cards:[]};
+    if(!Array.isArray(response.cards))throw new Error('No se pudo leer tu Wallet. Vuelve a intentarlo.');
+    return response;
+  }
+  function updateAccount(next){
+    if(!next.connected)resetAlerts();
+    account=next;
+  }
+  function reset(){
+    iteration++;controller.abort();controller=new AbortController();
+    dismiss();current=null;devices=[];passSeq++;activitySeq++;
+  }
+  function focus(){
+    window.scrollTo(0,0);
+    main.focus({preventScroll:true});
+  }
+  const titles={home:'Mis tarjetas',settings:'Ajustes',benefits:'Mis beneficios',news:'Avisos',add:'Agregar tarjeta',install:'Instalación',card:'Mi tarjeta'};
+  let routeKey='',pendingChange=false;
+  async function render(snapshot,quiet=false){
+    const [name,id,tab]=destination();
+    const switchingTab=screen==='card'&&id&&current?.id===id;
+    const oldSearch=$('#search')?.value||'';
+    const choicesOpen=quiet&&$('#notify')?.open;
+    const selection=$('[data-beneficios][aria-pressed="true"]')?.dataset.beneficios;
+    const y=window.scrollY;
+    reset();
+    const seq=iteration;
+    screen=name;routeKey=location.pathname+location.hash;pendingChange=false;loading=true;
+    document.title=titles[screen]+' · Lúmina Wallet';
+    main.setAttribute('aria-busy','true');
+    main.inert=true;
+    const paintTimer=setTimeout(()=>{
+      if(valid(seq)&&!quiet)main.innerHTML=`<div class="loading" role="status">${img}<p>Abriendo tu Wallet…</p></div>`;
+    },220);
+    try{
+      if(screen!=='install'){
+        const next=snapshot||normalize(await api());
+        if(!valid(seq))return;
+        updateAccount(next);
+        if(screen==='card'&&!byId(id)){
+          await navigate('home',true);
+          snack('Esta tarjeta no está en este dispositivo. Puedes vincularlo o recuperar la tarjeta en el negocio.');
+          return;
+        }
+        if(screen==='card'){
+          const card=await api(cardPath(id));
+          if(!valid(seq))return;
+          current=card;
+          account.cards=account.cards.map(c=>c.id===id?{...c,snapshot:card.snapshot}:c);
+        }
+        if(screen==='settings'&&account.connected){
+          const result=await api('/devices');
+          if(!valid(seq))return;
+          devices=result.devices;
+        }
+      }
+      const pages={settings,benefits,home,install:installation,news,add,card:()=>detail(current,tab)};
+      main.innerHTML=pages[screen]();
+      main.inert=false;
+      navigation();theme();appearance(readPalette());
+      if($('#events'))loadActivity();
+      if($('#notify-state'))notificationSettings();
+      if(quiet){
+        if(choicesOpen&&$('#notify'))$('#notify').open=true;
+        if($('#search'))$('#search').value=oldSearch;
+        const button=selection&&$('[data-beneficios="'+selection+'"]');
+        if(button)select(button,'data-beneficios');
+        filter();window.scrollTo(0,y);
+      }else if(switchingTab&&matchMedia('(max-width:740px)').matches){
+        const section=$('.sections');
+        section.querySelector('[aria-current]').focus({preventScroll:true});section.scrollIntoView({block:'start'});
+      }else focus();
+    }catch(error){
+      if(!valid(seq)||error.name==='AbortError')return;
+      if((error.status===401||error.status===404)&&screen==='card'){
+        await navigate('home',true);snack(error.message);return;
+      }
+      account={connected:false,cards:[]};current=null;devices=[];
+      main.innerHTML=`<section class="box empty" role="alert"><h1>No pudimos abrir tu Wallet</h1><p>${esc(error.message)}</p>${retry()}</section>`;
+      main.inert=false;navigation();focus();
+    }finally{
+      clearTimeout(paintTimer);
+      if(valid(seq)){main.removeAttribute('aria-busy');loading=false;}
+    }
+  }
+  let checking=false;
+  async function refresh(foreground=false){
+    if(loading||checking||document.hidden||mutation||screen==='install')return;
+    if(!foreground&&(!account.connected||!navigator.onLine))return;
+    const seq=iteration;
+    checking=true;
+    try{
+      const next=normalize(await api());
+      if(!valid(seq)||mutation)return;
+      const removed=account.cards.some(c=>!next.cards.some(item=>item.id===c.id));
+      const changed=account.connected!==next.connected||next.cards.length!==account.cards.length||
+        next.cards.some(c=>c.snapshot!==byId(c.id)?.snapshot);
+      if(changed||foreground&&screen==='settings'||$('.empty[role=alert]')){
+        if(!removed&&next.connected&&account.connected&&!pendingChange)announce(account,next);
+        if(!removed&&account.connected===next.connected&&(sheet.open||$('#preferences')?.dataset.dirty||$('.browser-alerts[data-dirty],.browser-alerts[aria-busy=true]')||$('#business-link input')?.value||$('#search:focus'))){
+          if(!pendingChange)snack('Hay novedades. Actualiza tus tarjetas al terminar.');
+          pendingChange=true;return;
+        }
+        await render(next,true);
+        if(removed)snack('El acceso a tus tarjetas cambió. Actualizamos la lista.');
+      }
+    }catch(error){
+      if(!valid(seq)||!foreground)return;
+      if(account.connected&&document.documentElement.hasAttribute('data-concealed')){
+        reset();account={connected:false,cards:[]};
+        main.innerHTML=`<section class="box empty" role="alert"><h1>Comprueba tu conexión</h1>
+          <p>Vuelve a conectarte para abrir tus tarjetas de forma segura.</p>${retry()}</section>`;
+        navigation();focus();
+      }else snack('Sin conexión. Vuelve a actualizar cuando tengas señal.');
+    }finally{checking=false;}
+  }
+
+  document.addEventListener('click',event=>{
+    const item=event.target.closest('button,a');
+    if(!item||item.disabled||event.defaultPrevented||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    const data=item.dataset;
+    if(item.matches('.skip')){event.preventDefault();main.focus();return;}
+    if(data.go||item.matches('.logo')){
+      event.preventDefault();if(!mutation)navigate(data.go||'home');return;
+    }
+    if(mutation)return;
+    if(data.qr){showQr(data.qr);return;}
+    if(data.pass){pass(data.pass);return;}
+    if(data.beneficios){select(item,'data-beneficios');filter();return;}
+    if(data.movimientos){select(item,'data-movimientos');loadActivity();return;}
+    if(data.revoke){revoke(data.revoke);return;}
+    switch(data.action){
+      case 'close':dismiss();break;
+      case 'code':codeDialog();break;
+      case 'help':help();break;
+      case 'scan':scan();break;
+      case 'image':dismiss();$('#photo')?.click();break;
+      case 'refresh':render();break;
+      case 'pair':pair();break;
+      case 'cancel-code':perform(sheet,async()=>{await api('/cancel-code',confirmed);dismiss();snack('Código anulado.');});break;
+      case 'more':loadActivity(data.next);break;
+      case 'favorite':favorite(item);break;
+      case 'forget':forget();break;
+      case 'notifications':toggleNotifications();break;
+    }
+  });
+  document.addEventListener('input',event=>{
+    if(event.target.id==='search')filter();
+    const form=event.target.closest('#preferences');if(form)form.dataset.dirty='1';
+  });
+  document.addEventListener('change',event=>{
+    if(event.target.id==='photo'){
+      const file=event.target.files[0];event.target.value='';readPhoto(file);
+    }else if(event.target.id==='palette'){
+      const value=event.target.value;
+      appearance(value);
+      try{localStorage.setItem('lumina.appearance',value);}catch{}
+    }
+  });
+  document.addEventListener('submit',event=>{
+    if(event.defaultPrevented)return;
+    const form=event.target;
+    event.preventDefault();
+    const data=new FormData(form);
+    if(form.id==='business-link'){
+      try{openRegistration(data.get('join'));}catch(error){message(error.message,form);}
+    }else if(form.id==='connect'){
+      const code=data.get('code').trim().replace(/[- ]/g,'').toUpperCase();
+      if(!/^[2-9A-HJ-NP-Z]{12}$/.test(code)){message('Comprueba los 12 caracteres del código.',form);return;}
+      perform(sheet,async()=>{
+        const result=await api('/connect',{code});
+        changed();
+        const next=normalize(await api());
+        if(!next.connected||(result.card&&!next.cards.some(c=>c.id===result.card))){
+          throw new Error('No pudimos comprobar el acceso. Permite las cookies de Lúmina Wallet y revisa tus tarjetas.');
+        }
+        dismiss();await navigate(result.card?'card/'+result.card:'home');
+        snack(result.card?'Tarjeta agregada.':'Dispositivo vinculado.');
+      });
+    }else if(form.id==='preferences'&&current){
+      const day=data.get('day').trim(),month=data.get('month');
+      if(Boolean(day)!==Boolean(month)){message('Completa el día y el mes, o deja ambos vacíos.',form);return;}
+      const body={birthday:day?month+'-'+day.padStart(2,'0'):null,marketingConsent:data.has('consent'),revision:current.revision};
+      perform(form,async()=>{
+        await api(cardPath(current.id)+'/preferences',body);
+        changed();
+        await render(undefined,true);
+        snack('Preferencias guardadas.');
+      });
+    }
+  });
+  function historyNavigation(){if(routeKey!==location.pathname+location.hash)render();}
+  addEventListener('popstate',historyNavigation);
+  addEventListener('hashchange',historyNavigation);
+  addEventListener('pagehide',()=>{
+    reset();account={connected:false,cards:[]};main.replaceChildren();nav.replaceChildren();actions.replaceChildren();
+    $('#toast').hidden=true;
+  });
+  addEventListener('pageshow',event=>{
+    if(event.persisted){
+      document.documentElement.toggleAttribute('data-concealed',document.hidden);
+      render();
+    }
+  });
+  document.addEventListener('visibilitychange',async()=>{
+    if(document.hidden){
+      document.documentElement.setAttribute('data-concealed','');
+      if(!mutation&&sheet.matches('.camera-sheet,.qr-sheet'))dismiss();
+    }else{
+      if(!account.connected)document.documentElement.removeAttribute('data-concealed');
+      try{await refresh(true);}
+      finally{if(!document.hidden)document.documentElement.removeAttribute('data-concealed');}
+    }
+  });
+  addEventListener('online',()=>refresh(true));
+  addEventListener('offline',()=>snack('Sin conexión. Los saldos se actualizarán cuando vuelva la señal.'));
+  navigator.serviceWorker?.addEventListener('message',event=>{if(event.data?.type==='open-news')navigate('news');});
+  setInterval(()=>refresh(),60000);
+  if(installer.installed()&&location.pathname==='/app/install')history.replaceState(null,'','/app');
+  render();
+})();

@@ -7,6 +7,7 @@ import { accountOutlook, planComparison, pricedContracts, walletCutPeriod } from
 import { agencyCut, followUp, recordContact } from '../businesses/follow-up.mjs';
 import { agencyTransferAlerts, alertPage, alertSummary, changeAlerts } from '../production/alert-center.mjs';
 import { alertsView } from '../presentation/pages/alerts.mjs';
+import { browserAlerts } from '../production/browser-alerts.mjs';
 import { installPage } from '../presentation/pages/install.mjs';
 import { agencyFinance, financeCsv } from '../billing/agency-finance.mjs';
 import { financePage } from '../presentation/pages/agency-finance.mjs';
@@ -140,6 +141,8 @@ const assets = {
   '/assets/service-tabs.css':['service-tabs.css','text/css; charset=utf-8'],
   '/assets/service-tabs.js':['service-tabs.js','text/javascript; charset=utf-8'],
   '/assets/alerts.css':['alerts.css','text/css; charset=utf-8'],
+  '/assets/browser-alerts.js':['browser-alerts.js','text/javascript; charset=utf-8'],
+  '/assets/browser-alerts.css':['browser-alerts.css','text/css; charset=utf-8'],
   '/assets/lumina-180.png':['lumina-180.png','image/png'],
   '/assets/lumina-192.png':['lumina-192.png','image/png'],
   '/assets/lumina-512.png':['lumina-512.png','image/png'],
@@ -248,6 +251,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
   const inbox = assistantQueue(db,key,assistant);
   let uploadsInProgress=0;
   const wallets = createWalletWorkspace({db,key,origin:loyaltyUrl,integration});
+  const notices = browserAlerts(db,key,wallets.browserPush);
   const bridge = createLoyaltyBridge({db,key,origin:loyaltyUrl,administration:wallets.teamAdministration});
   const commercialWork=new Map();
   const commercialTurn=async(companyId,work)=>{const previous=commercialWork.get(companyId)||Promise.resolve();const next=previous.catch(()=>{}).then(work);commercialWork.set(companyId,next);try{return await next;}finally{if(commercialWork.get(companyId)===next)commercialWork.delete(companyId);}};
@@ -293,7 +297,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       requireThat(target.origin === origin,'Ruta del portal inválida.');
       path = target.pathname;
       const method = req.method;
-      api = path==='/notifications/summary' || path==='/plans/wallet/status' || path.startsWith('/api/') || path.startsWith('/wallet-api/') || path.startsWith('/management-api/');
+      api = path==='/notifications/device' || path==='/notifications/summary' || path==='/plans/wallet/status' || path.startsWith('/api/') || path.startsWith('/wallet-api/') || path.startsWith('/management-api/');
       securityHeaders(res,['/cashier','/platform','/wallet','/wallet/management','/management/view'].includes(path),path.startsWith('/management'));
       const documentPath = path.endsWith('/') ? path.slice(0, -1) : path;
       if (legalDocuments.has(documentPath)) {
@@ -467,6 +471,18 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const dashboard=await wallets.validate(actor);
         requireThat((actor.kind==='OWNER'||actor.kind==='COLLABORATOR'&&(can(actor,'WALLET_CUSTOMERS','EDIT')||!target.search&&can(actor,'WALLET_DESIGN'))) && path==='/join/'+dashboard.business?.slug,'Negocio no encontrado.',404);
         return redirect(res,loyaltyUrl+path+target.search);
+      }
+      if (path==='/notifications/device' || path==='/notifications/open') {
+        requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Consulta tus propios avisos.',403);
+        if(path==='/notifications/open'){
+          requireThat(method==='GET','Acción no disponible.',405);
+          return redirect(res,notices.destination(actor,target.searchParams.get('ref')));
+        }
+        const input=method==='POST'?await readJson(req):undefined;
+        actor=getSession(db,cookie);
+        requireThat(actor&&equal(actor.csrf,req.headers['x-lumina-csrf']),'La sesión cambió. Vuelve a ingresar.',403);
+        if(actor.company_id)requireOperating(db,actor.company_id);
+        return json(res,200,await (method==='GET'?notices.status(actor):notices.change(actor,input)));
       }
       if (api && path!=='/plans/wallet/status' && path!=='/notifications/summary') {
         const input = method==='POST' ? await readJson(req) : undefined;
@@ -1477,6 +1493,13 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
   let retryRunning=false;
   const retry=()=>{if(retryRunning)return;retryRunning=true;Promise.resolve().then(()=>advanceCalendar(db)).then(()=>syncCalendars(db,wallets.controlRemote)).then(()=>syncServiceRates(db,wallets)).finally(()=>controls.sweep()).catch(()=>{}).finally(()=>{retryRunning=false;});};
   const timer=setInterval(retry,30000);timer.unref();server.once('listening',retry);server.once('close',()=>clearInterval(timer));
+  if(publicOrigin?.startsWith('https://')&&integration.platformToken){
+    const alertsTimer=setInterval(()=>notices.sweep().catch(()=>{
+      process.stderr.write('Lúmina · Se reintentarán los avisos.\n');
+    }),30000);
+    alertsTimer.unref();
+    server.once('close',()=>{clearInterval(alertsTimer);notices.stop();});
+  }
   if (assistant.metaReady) {
     const sweep=setInterval(inbox.wake,5000);
     sweep.unref();

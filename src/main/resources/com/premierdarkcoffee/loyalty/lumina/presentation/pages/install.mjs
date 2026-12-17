@@ -1,4 +1,4 @@
-import { portalVersion } from '../../shared/domain.mjs';
+import { customerWalletUrl,portalVersion } from '../../shared/domain.mjs';
 import { appearanceAssets,appearanceControl } from './appearance.mjs';
 import { icon } from './icons.mjs';
 
@@ -11,11 +11,16 @@ export function installPage(signedIn){
   <body class="install-page">
     <header><a href="/"> <img src="/assets/lumina-192.png" alt="" width="38" height="38">Lúmina Digital</a>${appearanceControl}</header>
     <main>
+      <a href="${customerWalletUrl}/install" class="client-wallet-link" rel="noreferrer">
+        <span class="client-wallet-mark">${icon('wallet')}</span>
+        <span><strong>¿Buscas tus puntos y premios?</strong><small>Instala Lúmina Wallet para clientes y guarda tus tarjetas de distintos negocios.</small></span>
+        <span>Instalar Lúmina Wallet ${icon('arrow')}</span>
+      </a>
       <section class="install-hero">
         <img src="/assets/lumina-192.png" width="84" height="84" alt="">
-        <span>LÚMINA · ${portalVersion}</span>
+        <span>PARA NEGOCIOS · ${portalVersion}</span>
         <h1>Lúmina en tu dispositivo</h1>
-        <p>Abre tu espacio desde el teléfono o la computadora. Tu cuenta, tus servicios y tus avisos estarán en la misma app.</p>
+        <p>Gestiona tu negocio, tu equipo y tus servicios de Wallet y Contenido desde el teléfono o la computadora.</p>
         <div><button type="button" data-install hidden>Instalar Lúmina</button>
         <a href="/home" class="install-open">${signedIn?'Abrir mi espacio':'Ingresar'} ${icon('arrow')}</a></div>
         <p role="status" data-install-state></p>

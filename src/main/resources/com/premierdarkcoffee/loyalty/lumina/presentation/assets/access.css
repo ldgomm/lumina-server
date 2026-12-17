@@ -7,3 +7,7 @@
 @media(forced-colors:active){.access-story,.access-art-card,.access-submit,.feedback-error{border:1px solid CanvasText}}
 
 @media(max-width:760px){.access-layout .access-photo{display:none}}
+.access-panel .customer-entry{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:24px;padding:16px 18px;border:1px solid color-mix(in srgb,var(--ui-ink) 13%,transparent);border-radius:17px;color:var(--ui-ink);background:color-mix(in srgb,#639dfa 10%,var(--ui-surface));font-size:14px;line-height:1.4;text-decoration:none}
+.access-panel .customer-entry span span{display:block;color:var(--ui-secondary);font-size:13px;margin-top:3px}
+.access-panel .customer-entry svg{flex:none;width:20px;height:20px}
+.access-panel .customer-entry:hover b{text-decoration:underline}

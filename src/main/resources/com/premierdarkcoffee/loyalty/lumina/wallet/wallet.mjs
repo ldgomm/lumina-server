@@ -74,6 +74,11 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
       [400,401,403,404,409,422,423,429].includes(response.status)?response.status:503);failure.code=value.code;throw failure;}
     return value;
   }
+  async function browserPush(body){
+    if(body===undefined&&!integration.platformToken)return {publicKey:null};
+    return remote('/api/platform/lumina/browser-push',{
+      method:body===undefined?'GET':'POST',body,token:configured(),timeout:12000});
+  }
   const ensureCompany=createWalletOnboarding({db,remote,configured});
   const ensureBillingAccount=createWalletOnboarding({db,remote,configured,requireWallet:false});
   async function provision(actor) {
@@ -406,7 +411,7 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     requireThat(isId(id) && isId(owner.loyalty_tenant),'Pago no encontrado.',404);
     return readWalletBilling(actor,{id:owner.company_id,loyalty_tenant:owner.loyalty_tenant},'/payments/'+id,{ownerCredential:true});
   }
-  return {ensureBillingAccount,outlook,chargePayments,transferRequest,financeBalances,collectionBalances,firstPurchases,controlRemote,administration,teamAdministration,statusAccount,account,billingStatement,receipt,subscription,prepareActivation,ensureCompany,summary,proxy,asset,artwork,repair,validate:async actor=>{
+  return {browserPush,ensureBillingAccount,outlook,chargePayments,transferRequest,financeBalances,collectionBalances,firstPurchases,controlRemote,administration,teamAdministration,statusAccount,account,billingStatement,receipt,subscription,prepareActivation,ensureCompany,summary,proxy,asset,artwork,repair,validate:async actor=>{
     const {data}=await validated(actor);
     requireThat(!data.walletAccess||data.walletAccess.effectiveState==='ACTIVE','Wallet está suspendida. Revisa Mi cuenta y pagos para reactivarla.',423);
     return data;

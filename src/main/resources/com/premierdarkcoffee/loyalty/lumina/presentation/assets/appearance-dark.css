@@ -206,7 +206,7 @@
   .lumina-loyalty .panel form :is(input:not([type=color],[type=range],[type=checkbox],[type=radio]),select,textarea) {
     color: var(--ui-ink); background-color: var(--ui-raised); border-color: var(--ui-field-edge);
   }
-  .lumina-loyalty .join-sign { color: #152b36; background: white; }
+  .lumina-loyalty .join-sign { color: #fff; background: linear-gradient(145deg,#173862,#0b1d3c); }
 
   /* Secondary text and actions in the business directory, work queues and accounts. */
   .public-access .access-panel .access-help summary,

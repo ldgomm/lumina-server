@@ -70,6 +70,11 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
     }
     if(req.headers.authorization==='Bearer '+platformToken && path.startsWith('/api/platform/')) {
       calls.push({path,method:req.method,role:'PLATFORM'});
+      if(path==='/api/platform/lumina/browser-push'){
+        let raw='';for await(const chunk of req)raw+=chunk;
+        const result=configuration.browserPush?await configuration.browserPush(raw?JSON.parse(raw):undefined):{publicKey:null};
+        return json(res,200,result);
+      }
       if(configuration.collections && path==='/api/platform/wallet-collections' && req.method==='GET'){
         const tenants=new URL(req.url,'http://127.0.0.1').searchParams.getAll('tenant');
         return json(res,200,{rows:await configuration.collections(tenants)});

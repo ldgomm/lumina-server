@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es-EC">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="application-name" content="Lúmina Wallet 5.1.0">
+  <title>Lúmina Wallet · Mis tarjetas</title>
+  <link rel="manifest" href="/app/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/app/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/app/icon-180.png">
+  <meta name="apple-mobile-web-app-title" content="Lúmina Wallet">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f1f5fb">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#091327">
+  <link rel="stylesheet" href="/app/wallet.css">
+  <link rel="stylesheet" href="/assets/browser-alerts.css">
+  <script defer src="/app/install.js"></script>
+  <script defer src="/assets/browser-alerts.js"></script>
+  <script defer src="/app/wallet.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Ir al contenido</a>
+  <header class="top">
+    <div class="top-inner">
+      <a class="logo" href="/app"><img src="/app/icon-192.png" alt="" width="40" height="40"><b>Lúmina <span>Wallet</span></b></a>
+      <nav id="nav" aria-label="Mi Wallet"></nav>
+      <div id="actions"></div>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <section class="loading" role="status"><img src="/app/icon-192.png" width="68" height="68" alt="">
+      <p>Abriendo tu Wallet…</p><noscript>Activa JavaScript para consultar tus tarjetas.</noscript>
+    </section>
+  </main>
+  <footer>
+    <span>Lúmina Wallet · 5.1.0</span>
+    <nav aria-label="Información"><a href="https://lumina.premierdarkcoffee.com/privacy">Privacidad</a>
+      <a href="https://lumina.premierdarkcoffee.com/terms">Términos</a>
+      <a href="https://lumina.premierdarkcoffee.com/deletion">Mis datos</a></nav>
+  </footer>
+  <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+  <p id="toast" role="status" aria-live="polite" hidden></p>
+</body>
+</html>

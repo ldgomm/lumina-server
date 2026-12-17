@@ -199,3 +199,149 @@ test('La agencia abre la transferencia pendiente y conserva la lectura si falta 
   assert.equal((await summary(admin)).count,0);
   assert.doesNotMatch((await admin.get('/notifications')).body,/Revisar transferencia/);
 });
+test('La instalación separa el portal de negocios de las tarjetas de los clientes',async t=>{
+  const w=await portal(t);
+  const guest=w.session();
+  const origin='https://wallet.premierdarkcoffee.com/app';
+  for(const [path,destination] of [['/',origin],['/login',origin],['/install',origin+'/install']]){
+    const page=await guest.get(path);
+    assert.equal(page.status,200);
+    const link=page.body.match(/<a [^>]*>/g)?.find(tag=>tag.includes('href="'+destination+'"'));
+    assert.ok(link,path);assert.match(link,/rel="noreferrer"/);assert.doesNotMatch(link,/target=/);
+    assert.match(page.body,/Lúmina Wallet/);
+    assert.match(page.body,/rel="manifest" href="\/manifest.webmanifest"/);
+    assert.doesNotMatch(page.body,/\/app\/manifest\.webmanifest/);
+  }
+  const selector=await guest.get('/install');
+  assert.match(selector.body,/PARA NEGOCIOS/);
+  assert.match(selector.body,/Lúmina Wallet para clientes/);
+  assert.match(selector.body,/href="\/home"/);
+  assert.doesNotMatch(selector.body,/\/join\/|#restore=|token=/);
+});
+test('Los vínculos de dispositivos, la recuperación y la baja se explican sin exponer datos de clientes',async t=>{
+  const w=await portal(t);
+  const guest=w.session();
+  const privacy=await guest.get('/privacy'),terms=await guest.get('/terms'),deletion=await guest.get('/deletion');
+  assert.match(privacy.body,/180 días/);assert.match(privacy.body,/tres minutos/);
+  assert.match(privacy.body,/desvincular dispositivos/);assert.match(privacy.body,/cumpleaños es opcional/);
+  assert.match(terms.body,/cada tarjeta corresponde a su negocio/);
+  assert.match(deletion.body,/Quitar de mi Wallet/);
+  assert.match(deletion.body,/conserva tu registro y saldo/);
+  for(const doc of [privacy,terms,deletion]){
+    assert.equal(doc.status,200);
+    assert.doesNotMatch(doc.body,/\/api\/pocket|#restore=|lumina-csrf/);
+  }
+});
+
+const devicePath='/notifications/device';
+async function deviceWorld(t){
+  const {fakeLoyalty}=await import('./loyalty-fixture.mjs');
+  const {browserAlerts}=await import('../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/production/browser-alerts.mjs');
+  const {randomBytes}=await import('node:crypto');
+  const key=randomBytes(32),publicKey=randomBytes(65).toString('base64url');
+  const task={sent:[],status:'SENT'};
+  const validate=async input=>{
+    if(!input)return {publicKey};
+    if(task.validate)await task.validate();
+    assert.equal(input.validateOnly,true);
+    assert.equal(input.ref,'0'.repeat(64));
+    return {status:input.key===publicKey?'VALID':'INVALID'};
+  };
+  const provider=await fakeLoyalty(t,null,{browserPush:validate,collections:tenants=>tenants.map(tenant=>({tenant,pendingTransfers:0}))});
+  const w=await portal(t,provider.origin,{platformToken:provider.platformToken},{key});
+  const admin=await agency(w),b=await owner(w,'Taller de colores','colors');
+  await post(admin,scope('/businesses/verify',b.id));
+  const alerts=browserAlerts(w.db,key,async value=>{
+    assert.equal(value.validateOnly,false);
+    task.sent.push(value);
+    return {status:task.status};
+  });
+  const settings={enabled:true,key:publicKey,timezone:'America/Guayaquil',messages:true,rewards:true,quiet:false,
+    subscription:{endpoint:'https://web.push.apple.com/'+randomUUID(),keys:{
+      auth:randomBytes(16).toString('base64url'),p256dh:randomBytes(65).toString('base64url')}}};
+  const set=(client,overrides={},headers={})=>client.post(devicePath,{...settings,...overrides},{json:true,headers});
+  return {...w,...b,admin,alerts,task,settings,set};
+}
+test('Los avisos fuera de la app requieren sesión, origen, permiso y una suscripción validada',async t=>{
+  const w=await deviceWorld(t),a=w.admin;
+  assert.equal((await w.session().get(devicePath)).status,401);
+  assert.equal((await a.get(devicePath,{headers:{'X-Lumina-CSRF':''}})).status,403);
+  assert.equal((await a.get(devicePath+'?company='+w.id)).status,403);
+  assert.equal((await w.set(a,{}, {'X-Lumina-CSRF':'fake'})).status,403);
+  assert.equal((await w.set(a,{}, {Origin:'https://example.test'})).status,403);
+  assert.equal((await w.set(a,{timezone:'No/Existe'})).status,400);
+  assert.equal((await w.set(a,{messages:false,rewards:false})).status,400);
+  assert.equal((await w.set(a,{key:'x'.repeat(87)})).status,409);
+  assert.equal((await w.set(a,{subscription:{endpoint:'file:///etc'}})).status,400);
+  assert.equal((await w.set(a)).status,200);
+  const info=await a.get(devicePath);
+  assert.equal(info.headers.get('cache-control'),'no-store');
+  assert.equal(JSON.parse(info.body).enabled,true);
+  assert.doesNotMatch(info.body,/endpoint|p256dh|apple\.com/);
+  assert.equal((await w.set(w.client)).status,409);
+  assert.equal(JSON.parse((await w.client.get(devicePath)).body).enabled,false);
+  const row=w.db.get('SELECT * FROM browser_alerts');
+  assert.ok(!JSON.stringify(row).includes(w.settings.subscription.keys.auth));
+  assert.ok(!JSON.stringify(row).includes(w.settings.subscription.endpoint));
+  assert.equal(w.task.sent.length,0);
+  await post(a,'/logout');
+  assert.equal(w.db.get('SELECT count(*) total FROM browser_alerts').total,0);
+});
+test('Un aviso vuelve a la conversación permitida y no transmite su texto ni permite redireccionar',async t=>{
+  const w=await deviceWorld(t);
+  await work(w,'Ya existía antes de activar');
+  assert.equal((await w.set(w.admin)).status,200);
+  const start=Date.now()+61000;
+  assert.equal(await w.alerts.sweep(start),0);
+  const job=await work(w,'Visita privada');
+  assert.equal(await w.alerts.sweep(start+91000),1);
+  const message=w.task.sent[0];
+  assert.deepEqual(Object.keys(message).sort(),['key','ref','subscription','validateOnly']);
+  assert.match(message.ref,/^[a-f0-9]{64}$/);
+  assert.doesNotMatch(JSON.stringify(message),/privada|Taller de colores|requests/);
+  const path='/notifications/open?ref='+message.ref;
+  assert.ok((await w.admin.get(path)).location.startsWith(job.thread));
+  assert.equal((await w.client.get(path)).location,'/notifications');
+  assert.equal((await w.admin.get('/notifications/open?ref=https://example.com')).location,'/notifications');
+  assert.equal(await w.alerts.sweep(start+185000),0);
+  const page=await w.admin.get('/notifications');
+  await post(w.admin,'/notifications/read',{change:'page',revision:pick(page.body,'revision')});
+  assert.equal((await w.admin.get(path)).location,'/notifications');
+  assert.equal((await w.set(w.admin,{enabled:false})).status,200);
+  assert.equal(w.db.get('SELECT count(*) total FROM browser_alerts').total,0);
+});
+test('Se agrupan novedades tras el silencio y se descartan las suscripciones vencidas',async t=>{
+  const w=await deviceWorld(t);
+  assert.equal((await w.set(w.admin,{quiet:true})).status,200);
+  const start=new Date(Date.now()+86400000);
+  start.setUTCHours(3,10,0,0);
+  await work(w);
+  assert.equal(await w.alerts.sweep(+start),0);
+  await work(w,'Segundo trabajo');
+  w.task.status='RETRY';
+  const day=+start+36000000;
+  assert.equal(await w.alerts.sweep(day),0);
+  assert.equal(await w.alerts.sweep(day+31000),0);
+  assert.equal(w.task.sent.length,1);
+  w.task.status='GONE';
+  assert.equal(await w.alerts.sweep(day+61000),0);
+  assert.equal(w.task.sent.length,2);
+  assert.equal(w.db.get('SELECT count(*) total FROM browser_alerts').total,0);
+});
+test('Los silencios por categoría, accesos vencidos y cambios de sesión se respetan al enviar',async t=>{
+  const w=await deviceWorld(t);
+  assert.equal((await w.set(w.client,{messages:false})).status,200);
+  const job=await work(w);
+  await post(w.admin,job.thread+'/reply',{key:randomUUID(),body:'Aviso suprimido'});
+  const when=Date.now()+61000;
+  assert.equal(await w.alerts.sweep(when),0);
+  const posted=await piece(w);
+  assert.equal(await w.alerts.sweep(when+92000),1);
+  assert.ok((await w.client.get('/notifications/open?ref='+w.task.sent[0].ref)).location.endsWith('#piece-'+posted.p.id));
+  w.db.run("UPDATE sessions SET expires_at='2000-01-01T00:00:00Z' WHERE digest IN (SELECT session_digest FROM browser_alerts)");
+  assert.equal(await w.alerts.sweep(when+182000),0);
+  assert.equal(w.db.get('SELECT count(*) total FROM browser_alerts').total,0);
+  w.task.validate=()=>post(w.admin,'/logout');
+  assert.equal((await w.set(w.admin)).status,403);
+  assert.equal(w.db.get('SELECT count(*) total FROM browser_alerts').total,0);
+});

@@ -875,6 +875,12 @@ async function customerStart() {
         const d = await api(`/api/public/${encodeURIComponent(state.slug)}`);
         state.business = d.business;
         state.customerPrograms = d.programs;
+        // A successful registration has already committed. Never offer another join on a later read failure.
+        const showCard=async()=>{
+            app.innerHTML='<section class="panel narrow registration-flow"><h1>Tu registro está listo</h1><p role="status">Abriendo tu tarjeta…</p></section>';
+            try { await customerCard(); }
+            catch(error){app.innerHTML=`<section class="panel narrow registration-flow"><h1>Tu registro está listo</h1><p role="alert">${esc(error.message)}</p><p>Tu tarjeta ya fue creada. Reintenta para abrirla.</p><button id="retryRegisteredCard" type="button">Abrir mi tarjeta</button></section>`;document.querySelector('#retryRegisteredCard').onclick=showCard;}
+        };
         const fragment = new URLSearchParams(location.hash.slice(1));
         const restoreToken = fragment.get('restore');
         if (restoreToken) {
@@ -883,11 +889,12 @@ async function customerStart() {
             form('restoreUse', async () => {
                 const r = await api(`/api/public/${encodeURIComponent(state.slug)}/restore`, {token: restoreToken});
                 state.token = r.token;
-                await customerCard();
+                await showCard();
             });
             return;
         }
-        app.innerHTML = `<section class="narrow registration-flow"><p class="eyebrow">${esc(d.business.name)}</p><h1>Tu tarjeta de fidelidad</h1><p class="registration-intro">Completa tus datos y guarda la tarjeta en tu teléfono.</p><ol class="registration-progress" aria-label="Tu tarjeta en dos pasos"><li aria-current="step"><span>1</span> Tus datos</li><li><span>2</span> Guardar en Wallet</li></ol><section class="panel registration-panel"><h2>Crea tu tarjeta</h2><p class="small">Sin contraseña. Una tarjeta para todas las sucursales.</p><form id="enroll">${field('name', 'Nombre y apellido', 'text', '', 'required maxlength="80" autocomplete="name"')}${field('document', 'Cédula', 'text', '', 'required minlength="5" maxlength="40" inputmode="numeric" autocomplete="off"')}${field('phone', 'Teléfono', 'tel', '', 'required maxlength="30" autocomplete="tel" placeholder="099 123 4567" aria-describedby="phoneHint"')}<small id="phoneHint">Para otro país, incluye + y el código del país.</small><label class="check registration-consent"><input name="acceptedTerms" type="checkbox" required>Autorizo el uso de mi nombre, cédula, teléfono y movimientos para administrar mi tarjeta y atenderme en este negocio.</label><button>Crear mi tarjeta</button></form><details class="registration-help"><summary>Ya tengo una tarjeta</summary><p>Ábrela en Apple Wallet o Google Wallet. Si la borraste o cambiaste de teléfono, pide al negocio que te ayude a recuperar la misma tarjeta.</p></details></section></section>`;
+        app.innerHTML = `<section class="narrow registration-flow"><p class="eyebrow">${esc(d.business.name)}</p><h1>Tu tarjeta de fidelidad</h1><p class="registration-intro">Completa tus datos y guarda la tarjeta en tu teléfono.</p><ol class="registration-progress" aria-label="Tu tarjeta en dos pasos"><li aria-current="step"><span>1</span> Tus datos</li><li><span>2</span> Guardar en Wallet</li></ol><section class="panel registration-panel"><h2>Crea tu tarjeta</h2><p class="small">Sin contraseña. Una tarjeta para todas las sucursales.</p><form id="enroll">${field('name', 'Nombre y apellido', 'text', '', 'required maxlength="80" autocomplete="name"')}${field('document', 'Cédula', 'text', '', 'required minlength="5" maxlength="40" inputmode="numeric" autocomplete="off"')}${field('phone', 'Teléfono', 'tel', '', 'required maxlength="30" autocomplete="tel" placeholder="099 123 4567" aria-describedby="phoneHint"')}<small id="phoneHint">Para otro país, incluye + y el código del país.</small><label class="check registration-consent"><input name="acceptedTerms" type="checkbox" required>Autorizo el uso de mi nombre, cédula, teléfono y movimientos para administrar mi tarjeta y atenderme en este negocio.</label><button>Crear mi tarjeta</button></form><details class="registration-help"><summary>Ya tengo una tarjeta</summary><p>Abre <a href="/app">Mis tarjetas en Lúmina Wallet</a>, Apple Wallet o Google Wallet. Para recuperar una tarjeta, pide al dueño del negocio que verifique tu identidad y te dé el QR de recuperación.</p></details></section></section>`;
+        window.customerWallet?.offerExisting(app.querySelector('.registration-flow'),state.slug);
         const enroll=document.querySelector('#enroll'),phoneInput=enroll.elements.phone;
         const validatePhone=()=>{phoneInput.setCustomValidity('');try{contactPhone(phoneInput.value);}catch(error){phoneInput.setCustomValidity(error.message);} };
         phoneInput.addEventListener('input',()=>{phoneInput.setCustomValidity('');phoneInput.removeAttribute('aria-invalid');});
@@ -896,12 +903,6 @@ async function customerStart() {
         form('enroll', async v => {
             const r = await api(`/api/public/${encodeURIComponent(state.slug)}/join`, {name: v.name, document: v.document, phone: contactPhone(v.phone), acceptedTerms: v.acceptedTerms === 'on'});
             state.token = r.token;
-            // A successful registration has already committed. Never offer another join on a later read failure.
-            const showCard=async()=>{
-                app.innerHTML='<section class="panel narrow registration-flow"><h1>Tu registro está listo</h1><p role="status">Abriendo tu tarjeta…</p></section>';
-                try { await customerCard(); }
-                catch(error){app.innerHTML=`<section class="panel narrow registration-flow"><h1>Tu registro está listo</h1><p role="alert">${esc(error.message)}</p><p>Tu tarjeta ya fue creada. Reintenta para abrirla.</p><button id="retryRegisteredCard" type="button">Abrir mi tarjeta</button></section>`;document.querySelector('#retryRegisteredCard').onclick=showCard;}
-            };
             await showCard();
         });
     } catch (e) {
@@ -915,13 +916,16 @@ function rewardCost(reward, balances) {
     return esc(rewardUnits(reward.cost, kind, state.slug ? state.business?.currency : state.data?.business.currency));
 }
 async function customerCard() {
+    const proof=state.token;
     const d = await api('/api/me');
+    if (!proof || state.token!==proof) return;
     exit.hidden = false;
     exit.textContent = 'Terminar';
     app.innerHTML = `<section class="narrow registration-flow"><div class="eyebrow">${esc(state.business.name)}</div><h1>Tu tarjeta está lista,<br>${esc(d.member.name)}.</h1><ol class="registration-progress" aria-label="Tu tarjeta en dos pasos"><li class="complete"><span>✓</span> Tus datos</li><li aria-current="step"><span>2</span> Guardar en Wallet</li></ol><section id="walletMount" class="panel"><p>Preparando las opciones para guardar tu tarjeta…</p></section><section class="card"><h2>Una tarjeta. Todas las sucursales.</h2><p>En cada compra, abre Wallet y muestra el QR. En caja registran tu consumo y tus puntos se actualizan en la misma tarjeta.</p><p>Para un premio, presenta tu tarjeta y pídelo al cajero. El negocio verifica al titular y confirma el canje.</p><div class="balances">${d.balances.map(b => `<div class="balance"><span>${esc(b.name)}</span><strong>${b.kind === 'CASHBACK' ? (b.available / 100).toFixed(2) : b.available}</strong><small>${b.kind === 'CASHBACK' ? esc(state.business.currency) : esc(kinds[b.kind])}</small></div>`).join('')}</div></section><details class="panel"><summary>Ver identificador de esta tarjeta</summary><img id="cardQR" class="qr" alt="QR personal de la tarjeta"><p class="small">Este QR identifica tu tarjeta. La cédula no se incluye en el código. Tu negocio también puede localizarte por cédula.</p></details></section>`;
+    window.customerWallet?.offerSave(app,proof,()=>state.token===proof);
     try {
         const url = await imageFromApi('/api/me/qr');
-        const img = document.querySelector('#cardQR');
+        const img = state.token===proof && document.querySelector('#cardQR');
         if (img) { img.onload = () => URL.revokeObjectURL(url); img.src = url; }
         else URL.revokeObjectURL(url);
     } catch (e) { notice(e.message); }

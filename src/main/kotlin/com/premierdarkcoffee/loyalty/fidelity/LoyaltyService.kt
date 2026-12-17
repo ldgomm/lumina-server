@@ -58,6 +58,7 @@ import java.time.*
 class LoyaltyService(val db: Database, internal val pepper: String, val clock: Clock = Clock.systemUTC()) {
     val commercial = CommercialService(db, clock)
     var wallets = WalletService(this)
+    internal var webPush: com.premierdarkcoffee.loyalty.notifications.WebPush? = null
     private val dummyPassword = Security.password("dummy-password-never-used")
     private fun now() = clock.instant()
         internal fun audit(c: Connection, tenant: String, actor: String, action: String, target: String) {

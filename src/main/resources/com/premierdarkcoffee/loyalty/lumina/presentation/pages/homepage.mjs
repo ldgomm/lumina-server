@@ -1,6 +1,6 @@
 import { appearanceAssets, appearanceControl } from './appearance.mjs';
 import { priceDeck } from './rate-pages.mjs';
-import { portalVersion } from '../../shared/domain.mjs';
+import { customerWalletUrl, portalVersion } from '../../shared/domain.mjs';
 import { esc } from './components.mjs';
 import { engagementGuide } from './engagement-guide.mjs';
 import { brandSocial } from './brand-social.mjs';
@@ -67,7 +67,8 @@ export function homepage({signedIn = false, origin = ''} = {}) {
         <div class="studio-visual"><img src="/assets/studio.webp" srcset="/assets/studio-small.webp 640w, /assets/studio.webp 1200w" sizes="(max-width: 760px) 100vw, 50vw" width="1200" height="800" loading="lazy" alt="Cámara y luz de estudio preparadas para fotografiar un espresso."></div>
         <div class="feature-copy"><p class="kicker">Contenido para redes</p><h3>Tu negocio, en primer plano.</h3><p>Del plato que sale de tu cocina al detalle de tu último producto. Creamos fotos y videos para mostrar lo que haces.</p><a class="text-link" href="#first-video">Ver opciones de video ${arrow}</a></div></article>
         <article id="service-loyalty" class="feature wallet-feature"><div id="loyalty">${walletDemo()}</div>
-        <div class="feature-copy"><p class="kicker">Wallet</p><h3>Tu primer mes de Wallet es gratis.</h3><p>Tus clientes guardan su tarjeta en Apple Wallet o Google Wallet y suman premios en caja. Activa tu prueba en cualquier época del año. Si eliges continuar, tu plan empieza después del mes gratis, desde $5 al mes por sucursal.</p><a class="text-link" href="${signedIn ? '/wallet' : '/register?service=WALLET'}">${signedIn ? 'Ir a Wallet' : 'Probar Wallet gratis'} ${arrow}</a></div></article>
+        <div class="feature-copy"><p class="kicker">Wallet</p><h3>Tu primer mes de Wallet es gratis.</h3><p>Tus clientes guardan su tarjeta en Lúmina Wallet, Apple Wallet o Google Wallet y suman premios en caja. Activa tu prueba en cualquier época del año. Si eliges continuar, tu plan empieza después del mes gratis, desde $5 al mes por sucursal.</p><a class="text-link" href="${signedIn ? '/wallet' : '/register?service=WALLET'}">${signedIn ? 'Ir a Wallet' : 'Probar Wallet gratis'} ${arrow}</a>
+        <p class="customer-link">¿Ya tienes una tarjeta de cliente? <a href="${customerWalletUrl}" rel="noreferrer">Ver mis beneficios ${arrow}</a></p></div></article>
       </div><div class="service-cards">${services.map(([id, name, title, copy]) => `<article id="service-${id}" class="small-service"><div class="service-art art-${id}" aria-hidden="true">${serviceArt(id)}</div><div class="small-copy"><p class="kicker">${name}</p><h3>${title}</h3><p>${copy}</p></div></article>`).join('')}</div>
     </section>
     <section id="first-video" class="offer" aria-labelledby="offer-title"><div class="wrap offer-inner"><div><p class="kicker">Videos para redes</p>
@@ -79,5 +80,5 @@ export function homepage({signedIn = false, origin = ''} = {}) {
     ${engagementGuide()}
     <section class="wrap section faq" id="questions" aria-labelledby="questions-title"><div><p class="kicker">Antes de empezar</p><h2 id="questions-title">¿Tienes <em>preguntas?</em></h2></div><div class="faq-list">${[['¿Cómo pido los videos a $10?','En Precios, elige Pagos únicos y ajusta la cantidad de videos. Entra en tu cuenta para revisar y confirmar el pedido.'],...questions].map(([q,a]) => `<details><summary>${q}<span aria-hidden="true"></span></summary><p>${a}</p></details>`).join('')}</div></section>
     <section class="contact" id="contact" aria-labelledby="contact-title"><div class="wrap contact-row"><div><p class="kicker">Contacto</p><h2 id="contact-title">Hablemos de <em>tu negocio.</em></h2></div><a class="button primary" href="https://www.instagram.com/luminadigital360/" target="_blank" rel="noopener noreferrer">Escribir en Instagram ${arrow}<span class="sr-only"> (abre otra pestaña)</span></a></div></section>
-    </main><footer class="public-footer"><div class="wrap foot-row">${publicBrand(true)}${brandSocial(true)}<a href="/activate">Activar mi invitación de equipo</a><a href="/install">Instalar Lúmina</a><a href="#main">Volver arriba ↑</a>${legalLinks()}</div></footer></body></html>`;
+    </main><footer class="public-footer"><div class="wrap foot-row">${publicBrand(true)}${brandSocial(true)}<a href="/activate">Activar mi invitación de equipo</a><a href="/install">Instalar Lúmina</a><a href="${customerWalletUrl}/install" rel="noreferrer">Lúmina Wallet para clientes</a><a href="#main">Volver arriba ↑</a>${legalLinks()}</div></footer></body></html>`;
 }

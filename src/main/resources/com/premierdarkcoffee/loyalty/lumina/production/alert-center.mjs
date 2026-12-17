@@ -110,6 +110,14 @@ function allAlerts(db,actor,account){
   return [...known,...withReadState(db,actor,other)].map(r=>({...r,category:category(r.kind)})).sort(order);
 }
 
+// Device notices use the same access checks and read state as the bell.
+export function deviceFeed(db,actor,{messages,rewards}){
+  return allAlerts(db,actor,null).filter(row=>!row.seen&&(
+    messages&&['messages','comments'].includes(row.category)||
+    rewards&&['deliveries','visits'].includes(row.category)
+  )).map(row=>({ref:stamp(row),path:row.path}));
+}
+
 function unreadSnapshot(all){
   const rows=all.filter(row=>!row.seen);
   return {count:rows.length,recent:rows.slice(0,40).map(stamp),snapshot:digest(rows.map(stamp).sort())};

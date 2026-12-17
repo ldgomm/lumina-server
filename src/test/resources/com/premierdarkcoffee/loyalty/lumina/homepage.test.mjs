@@ -77,6 +77,9 @@ test('public homepage links and section anchors resolve without private destinat
  for(const [,href] of response.body.matchAll(/href="([^"]+)"/g)){
   if(href.startsWith('#'))assert.ok(ids.includes(href.slice(1)),href);
   else if(href.startsWith('/')){assert.equal(canonicalPath(href),href);paths.add(href);}
+  else if(href.startsWith('https://wallet.'))assert.ok([
+    'https://wallet.premierdarkcoffee.com/app','https://wallet.premierdarkcoffee.com/app/install'
+  ].includes(href),href);
   else assert.ok(/^https:\/\/www\.(instagram\.com\/luminadigital360\/|tiktok\.com\/@luminadigital360)$/.test(href),href);
  }
  for(const path of paths)assert.equal((await client.get(path)).status,200,path);

@@ -40,11 +40,17 @@ class WalletArtworkGatewayTests(unittest.TestCase):
             if path in ['/wallet/art/v27/AURORA/32/0b1f3a/9/5.png','/wallet/art/v27/GRADIENT/5/34241f/4/5.png?layout=html','/wallet/art/v24/GRADIENT/32/0b1f3a/9/5.png','/wallet/art/v20/GRADIENT/5/0b1f3a/9/5.png','/wallet/art/v22/GRADIENT/5/0b1f3a/9/5.png']:return 400,b''
             if path in ['/assets/appearance.css','/assets/appearance-dark.css','/assets/workspace-surfaces.css','/assets/appearance.js'] and method=='GET':return 200,b''
             if path in ['/join/demo','/api/public/demo','/engagement.js','/experience.js','/wallet/brand/demo/logo.png']:return 200,b''
+            if path in ('/app','/app/install','/app/add','/app/manifest.webmanifest','/wallet-sw.js','/app/wallet.js',
+                        '/app/wallet.css','/app/join.js','/app/join.css','/app/offline','/app/icon-192.png',
+                        '/app/icon-512.png','/app/icon-180.png','/app/install.js','/app/offline.css','/app/offline.js'):
+                return 200,b''
+            if path in ('/assets/browser-alerts.css','/assets/browser-alerts.js') and method=='GET':return 200,b''
+            if path in ('/api/pocket','/api/pocket/cards','/api/pocket/alerts','/api/pocket/alerts/read','/api/pocket/cards/00000000-0000-0000-0000-000000000000/favorite'):return 403,b''
             if path in ['/api/me/wallet-status','/api/me/access']:return 401,b''
             if path=='/api/public/demo/join':return 400,b''
             return 404,b''
-        with patch.object(w,'request',side_effect=respond):self.assertEqual(121,w.verify_gateway('http://local','demo'))
-        self.assertEqual(121,len(calls))
+        with patch.object(w,'request',side_effect=respond):self.assertEqual(150,w.verify_gateway('http://local','demo'))
+        self.assertEqual(150,len(calls))
         self.assertIn(('http://local/api/platform/lumina/businesses','POST'),calls)
         for endpoint,methods in [('/api/staff/administration',['GET']),('/api/staff/branch-directory',['GET','POST']),('/api/staff/branch-directory/example',['PUT']),('/api/platform/tenants/example/administration',['GET']),('/api/platform/tenants/example/branch-directory',['GET','POST']),('/api/platform/tenants/example/branch-directory/example',['PUT'])]:
             for method in methods:self.assertIn(('http://local'+endpoint,method),calls)

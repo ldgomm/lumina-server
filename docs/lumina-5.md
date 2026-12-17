@@ -1,4 +1,6 @@
-# Lúmina 5.0
+# Lúmina Digital 5.1
+
+Si quieres consultar puntos o premios, sigue la [guía de Lúmina Wallet para clientes](lumina-wallet.md).
 
 ## Instala la aplicación
 
@@ -23,7 +25,9 @@ Pulsa la campana o abre el [Centro de avisos](https://lumina.premierdarkcoffee.c
 
 ## Avisos en el dispositivo
 
-En un navegador compatible, pulsa **Activar avisos del dispositivo** y acepta el permiso si lo deseas. Lúmina consulta las novedades cada minuto con la pestaña visible y al volver a ella. El mensaje del sistema es genérico para proteger tus datos. Para dejar de recibirlo, pulsa **Silenciar avisos del dispositivo**. El permiso de Lúmina se activa para esa sesión en esa pestaña. Con la aplicación cerrada puedes revisar las novedades al volver a entrar.
+Abre el [Centro de avisos](https://lumina.premierdarkcoffee.com/notifications) y elige en **Avisos en tu dispositivo** las solicitudes y comentarios, las entregas y grabaciones o ambas opciones. Activa el permiso si deseas recibir avisos con la aplicación cerrada. La opción para silenciar de 21:00 a 08:00 usa la zona horaria del equipo cuando guardas los ajustes. El aviso del sistema es genérico. Al abrirlo, Lúmina comprueba que la novedad siga disponible para tu cuenta.
+
+Puedes pulsar **Desactivar** en cualquier momento. Los avisos de Lúmina Digital se detienen al cerrar la sesión o al vencer el acceso de ocho horas. Si el navegador solo ofrece avisos mientras usas Lúmina, puedes activar esa opción para tu pestaña. La campana siempre permite consultar tus novedades. Los permisos de [Lúmina Wallet](lumina-wallet.md) se configuran por separado.
 
 ## Si se interrumpe la conexión
 
@@ -31,4 +35,4 @@ Una vez preparada la aplicación, se guardan localmente la pantalla de reconexi�
 
 ## Validación de la versión
 
-El control del servidor verifica 263 pruebas de herramientas, 716 del portal en 50 archivos, 314 de la aplicación nativa y 376 con PostgreSQL. El portal se ejecuta en serie, con 1.050 segundos como máximo y 60 segundos adicionales para la limpieza y el informe del proceso exterior. Los fallos, omisiones, cancelaciones o cantidades inesperadas detienen la publicación del servicio. El despliegue también exige el entorno aislado, el respaldo verificado y las comprobaciones por HTTPS.
+El control del servidor verifica 263 pruebas de herramientas, 722 del portal en 50 archivos, 317 del servidor de fidelización y 402 con PostgreSQL. El portal se ejecuta en serie, con 1.050 segundos como máximo y 60 segundos adicionales para la limpieza y el informe del proceso exterior. Los fallos, omisiones, cancelaciones o cantidades inesperadas detienen la publicación del servicio. El despliegue también exige el entorno aislado, el respaldo verificado y las comprobaciones por HTTPS.

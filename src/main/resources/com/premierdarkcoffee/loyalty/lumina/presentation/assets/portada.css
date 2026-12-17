@@ -259,3 +259,7 @@ summary::-webkit-details-marker { display: none; }
     background: Canvas; color: CanvasText; box-shadow: none; border-color: CanvasText;
   }
 }
+.wallet-feature .feature-copy .customer-link {font-size:.91rem;border-top:1px solid var(--line);width:100%;margin-top:20px;padding-top:18px}
+.wallet-feature .customer-link a {color:var(--ink);font-weight:670;min-height:44px;display:inline-flex;gap:7px;align-items:center}
+.wallet-feature .customer-link a:hover {text-decoration:underline}
+.wallet-feature .customer-link svg {width:17px;height:17px}

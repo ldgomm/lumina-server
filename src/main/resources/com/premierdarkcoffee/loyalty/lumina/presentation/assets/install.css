@@ -46,3 +46,24 @@ html[data-appearance=dark] .install-hero::before {background-image:linear-gradie
   .install-page section {border-radius:26px}
   .install-page .install-hero :is(button,a) {font-size:15px;padding:12px 16px}
 }
+.install-page .client-wallet-link {
+  grid-column:1/-1;display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;
+  padding:20px 26px;border:1px solid var(--edge);border-radius:26px;
+  background:linear-gradient(120deg,#369de415,#30a88511),var(--tile);box-shadow:var(--lens-bevel)
+}
+.client-wallet-link .client-wallet-mark {width:50px;height:50px;border-radius:16px;background:linear-gradient(140deg,#2554a9,#0c224b);color:#fff;display:grid;place-items:center}
+.client-wallet-link strong,.client-wallet-link small {display:block}
+.client-wallet-link strong {font-size:1.14rem;letter-spacing:-.03em}
+.client-wallet-link small {font-size:.92rem;color:var(--ui-secondary);margin-top:3px;line-height:1.45}
+.client-wallet-link>span:last-child {display:flex;align-items:center;justify-content:center;color:var(--ui-ink);background:var(--ui-surface);border-radius:16px;
+  min-height:46px;border:1px solid var(--edge);font-size:.94rem;font-weight:650;padding:10px 16px;gap:10px}
+.client-wallet-link:hover>span:last-child {box-shadow:0 4px 18px #102a6020}
+.client-wallet-link svg {width:25px;height:25px;flex:none}
+.client-wallet-link span:last-child svg {width:18px;height:18px}
+@media(max-width:760px){
+  .install-page .client-wallet-link {grid-template-columns:auto 1fr;gap:12px;padding:18px;border-radius:23px}
+  .client-wallet-link .client-wallet-mark {width:42px;height:42px;border-radius:13px}
+  .client-wallet-link strong {font-size:1rem;line-height:1.3}
+  .client-wallet-link small {font-size:.86rem}
+  .client-wallet-link>span:last-child {grid-column:1/-1}
+}
