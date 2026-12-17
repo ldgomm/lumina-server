@@ -140,7 +140,12 @@ footer a {display:grid;align-items:center;min-height:44px}
 .intro .inline,.install-intro .inline {margin-top:28px}
 .intro .inline .button {padding-inline:17px}
 .welcome-links {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:var(--gap);margin-top:var(--gap)}
-.art {display:block;width:min(100%,430px);height:auto;justify-self:center}
+/* Compose the illustration separately so a cold start on Android cannot
+   overwrite the nearby instructions with parts of the card. */
+.art {
+  display:block;width:min(100%,430px);height:auto;justify-self:center;
+  contain:paint;transform:translateZ(0)
+}
 .install-grid {margin-bottom:var(--gap)}
 .install-intro {padding:clamp(24px,4vw,48px)}
 .install-intro .eyebrow {margin:24px 0 10px}
