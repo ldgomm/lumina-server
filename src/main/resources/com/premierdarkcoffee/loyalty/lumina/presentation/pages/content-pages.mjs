@@ -1,3 +1,4 @@
+import { correctionPage } from './corrections.mjs';
 import { taskPanel } from './task-panel.mjs';
 import { workdayAgenda, paging } from './workday-pages.mjs';
 import { priceGuide } from './request-composer.mjs';
@@ -20,6 +21,7 @@ function emptyContent(view,q,url,blocked=false) {
 }
 export function contentPage({actor,company,url,data,metricsHtml='',calendar=null,plans=[],contracts=[]}) {
   const {view,counts,rows}=data;
+  if(view==='corrections')return correctionPage(actor,company,url,data);
   if(view==='calendar'&&calendar) {
     const agendaUrl=(path,params={})=>{
       if(path!=='/calendar'&&path!=='/agency-calendar')return url(path,params);
@@ -70,5 +72,6 @@ export function contentPage({actor,company,url,data,metricsHtml='',calendar=null
       action:ready?'Completar entrega':review?(decision?'Revisar entrega':'Ver entrega'):production?'Ver producción':requestable?'Enviar una idea':'Ver solicitudes',href});
   }
   const create=view==='requests'&&company&&can(actor,'SOCIAL','REQUEST')?'<details class="disclosure content-create"'+(!counts.requests&&!data.q?' open':'')+'><summary>Nueva solicitud de contenido</summary><div class="request-workspace">'+card('Cuéntanos tu idea',requestForm(actor,url,false,'SOCIAL',true,{phone:company.phone}),'')+priceGuide(actor,url,'SOCIAL',plans,contracts)+'</div></details>' : '';
-  return focus+stats+create+(view==='metrics'?'':lanes+requestTabs+filter)+(data.q?`<p class="filter-result">Resultados para «${esc(data.q)}»</p>`:'')+`<div data-content-list>${body}</div>`;
+  const correctionLink=(view==='overview'&&counts.corrections||view==='reviews')?localLink(url('/content',{view:'corrections',...(view==='reviews'&&data.q?{q:data.q}:{})}),view==='reviews'?'Ver correcciones →':counts.corrections+(counts.corrections===1?' corrección sin resolver →':' correcciones sin resolver →'),'btn secondary rs-correction-link'):'';
+  return focus+stats+correctionLink+create+(view==='metrics'?'':lanes+requestTabs+filter)+(data.q?`<p class="filter-result">Resultados para «${esc(data.q)}»</p>`:'')+`<div data-content-list>${body}</div>`;
 }

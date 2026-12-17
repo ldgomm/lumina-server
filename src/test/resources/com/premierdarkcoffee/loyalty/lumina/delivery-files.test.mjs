@@ -308,3 +308,182 @@ test('el estudio conserva el modo consulta y respeta permisos revocados',async t
  assert.ok(!(await member.session.get('/home')).body.includes(file.id));
  assert.equal((await member.session.get(filePath(w,file))).status,404);
 });
+
+const inbox='/content?view=corrections';
+const movie=Buffer.concat([Buffer.from([0,0,0,24]),Buffer.from('ftypisom'),Buffer.alloc(20)]);
+async function changeRequest(w,fields={}) {
+  const request_key=uuid();
+  const posted=await w.client.post(w.path+'/comment',{correction:'yes',comment:'Corregir la iluminación',request_key,...fields});
+  assert.equal(posted.status,303);
+  return w.db.get('SELECT id FROM piece_comments WHERE request_key=?',request_key).id;
+}
+async function queueBody(client,path=inbox) {
+  const result=await client.get(path);
+  assert.equal(result.status,200,result.body.slice(-500));
+  // The separate promotion form echoes the full incoming URL in its return_to field.
+  return result.body.split('data-rc-board')[1].split(/<details class="journey-info"|<\/main>/)[0];
+}
+const queueLink=(html,cls='rc-primary')=>html.match(new RegExp('<a class="[^"]*'+cls+'" href="([^"]+)"'))[1].replaceAll('&amp;','&');
+
+test('bandeja: una nueva versión propone un cambio y solo un vínculo explícito lo resuelve',async t=>{
+  const w=await setup(t);
+  const upload=asset=>w.upload({name:'prueba.mp4',bytes:movie,values:{asset}});
+  await upload('');
+  const source=files(w)[0];
+  await w.admin.post(selected(w.path+'/edit',w.id),{status:'REVIEW',revision:w.revision()});
+  const id=await changeRequest(w,{file:source.id,seconds:'0'});
+  await upload(''); // Another file in the same piece is never a candidate.
+  const pending=await queueBody(w.client);
+  assert.match(pending,/Pendientes <b>1<\/b>/);
+  assert.match(pending,/Por verificar <b>0<\/b>/);
+  assert.ok(pending.includes(filePath(w,source)+'#t=0'));
+  assert.match((await w.client.get('/home')).body,/1 corrección sin resolver/);
+  await upload(source.asset_id);
+  const v2=files(w).find(f=>f.version===2);
+  await upload(source.asset_id);
+  const v3=files(w).find(f=>f.version===3);
+  const ready=await queueBody(w.client,inbox+'&filter=ready');
+  assert.ok(ready.includes(v3.id)&&!ready.includes(v2.id));
+  assert.match(ready,/Por verificar <b>1<\/b>/);
+  assert.doesNotMatch(ready,/Verificar cambio/);
+  assert.match((await w.client.get('/content')).body,/1 corrección sin resolver/);
+  const choice={comment_id:id,file:v2.id,moment:'0'};
+  assert.equal((await w.client.post(w.path+'/resolve',choice)).status,403);
+  assert.equal((await w.admin.post(w.path+'/resolve?company='+w.id,choice)).status,403);
+  assert.equal((await w.admin.post(selected(w.path+'/resolve',w.id),choice)).status,303);
+  const done=await queueBody(w.client,inbox+'&filter=done');
+  assert.match(done,/Resueltas <b>1<\/b>/);
+  assert.match(done,/Comparar cambio/);
+  assert.ok(done.includes(filePath(w,v2)+'#t=0')&&!done.includes(v3.id));
+  assert.doesNotMatch((await w.client.get('/home')).body,/corrección sin resolver/);
+  assert.equal(w.db.get('SELECT status FROM pieces WHERE id=?',w.piece.id).status,'REVIEW');
+  assert.equal((await w.client.post(w.path+'/review',{status:'APPROVED',revision:w.revision()})).status,303);
+});
+
+test('bandeja: aísla negocios, limita las plataformas y retira las entregas canceladas o en pausa',async t=>{
+  const w=await setup(t);
+  await w.upload();
+  const file=files(w)[0],id=await changeRequest(w,{file:file.id,comment:'Reservado para el equipo'});
+  const other=await owner(w,'Otro cliente','correction-other');
+  const member=await colleague(w,w.client,{name:'Editor',document:documentFor('queue-editor'),'INSTAGRAM.VIEW':'yes'});
+  const hidden=html=>{assert.doesNotMatch(html,/Reservado para el equipo/);assert.ok(!html.includes(id)&&!html.includes(file.id));assert.match(html,/Todas <b>0<\/b>/);};
+  hidden(await queueBody(other.client,inbox+'&company='+w.id+'&item='+id));
+  hidden(await queueBody(w.admin,'/agency'+inbox+'&company='+other.id));
+  assert.ok((await queueBody(member.session)).includes(id));
+  w.db.run('INSERT INTO request_platforms VALUES(?,?,?)',w.id,w.piece.request_id,'TIKTOK');
+  hidden(await queueBody(member.session));
+  assert.doesNotMatch((await member.session.get('/home')).body,/corrección sin resolver/);
+  w.db.run('DELETE FROM grants WHERE account_id=?',member.id);
+  assert.equal((await member.session.get(inbox)).status,403);
+  assert.ok((await queueBody(w.admin,'/agency'+inbox)).includes(id));
+  w.db.run("UPDATE pieces SET status='CANCELLED' WHERE id=?",w.piece.id);
+  hidden(await queueBody(w.admin,'/agency'+inbox));
+  w.db.run("UPDATE pieces SET status='PRODUCTION' WHERE id=?",w.piece.id);
+  w.db.run("INSERT INTO business_controls(company_id,state,reason,revision,updated_at) VALUES(?,'PAUSED','Pausa',1,?)",w.id,new Date().toISOString());
+  hidden(await queueBody(w.admin,'/agency'+inbox));
+  assert.ok(w.db.get('SELECT 1 FROM piece_corrections WHERE comment_id=?',id));
+});
+
+test('bandeja: búsqueda sin acentos, texto escapado y paginación estable sin duplicados',async t=>{
+  const w=await setup(t);
+  const id=await changeRequest(w,{comment:'Iluminación <img src=x onerror=alert(1)>'});
+  const original=w.db.get('SELECT * FROM piece_comments WHERE id=?',id);
+  for(let i=1;i<23;i++){
+    const key=uuid();
+    w.db.run('INSERT INTO piece_comments VALUES(?,?,?,?,?,?,?,?,?)',key,w.id,w.piece.id,null,original.actor_id,
+      original.actor_name,'Iluminación '+i,uuid(),original.created_at);
+    w.db.run('INSERT INTO piece_corrections(comment_id) VALUES(?)',key);
+  }
+  await w.client.post(w.path+'/comment',{comment:'Una nota que no se solicitó corregir',request_key:uuid()});
+  const path=inbox+'&filter=pending&q=iluminacion';
+  const first=await queueBody(w.client,path),second=await queueBody(w.client,path+'&page=99');
+  const ids=html=>[...html.matchAll(/data-rc-row="([^"]+)"/g)].map(m=>m[1]);
+  assert.equal(ids(first).length,20);
+  assert.equal(ids(second).length,3);
+  assert.equal(new Set([...ids(first),...ids(second)]).size,23);
+  assert.match(first,/Pendientes <b>23<\/b>/);
+  assert.match(first,/q=iluminacion&amp;page=1/);
+  assert.match(first+second,/&lt;img src=x/);
+  assert.doesNotMatch(first+second,/<img src=x|Una nota que/);
+  for(const q of ['privadas','principal',original.actor_name])assert.match(await queueBody(w.client,inbox+'&q='+encodeURIComponent(q)),/Todas <b>23<\/b>/);
+  assert.match(await queueBody(w.client,inbox+'&q=imposible'),/Sin coincidencias/);
+  for(const args of ['filter=constructor','filter=open','page=-1','q='+'x'.repeat(101)])assert.equal((await w.client.get(inbox+'&'+args)).status,400);
+});
+
+test('bandeja: acceso global y consulta del negocio mantienen el ámbito, la búsqueda y el comentario tras verificar',async t=>{
+  const w=await setup(t);
+  await w.upload();
+  const first=files(w)[0],id=await changeRequest(w,{file:first.id});
+  const query=inbox+'&filter=all&q=iluminacion&item='+id;
+  const pending=await queueBody(w.admin,'/agency'+query);
+  const target=new URL(queueLink(pending),w.origin);
+  assert.equal(target.pathname,'/agency'+w.requestPath);
+  assert.equal(target.searchParams.get('company'),w.id);
+  assert.equal(target.hash,'#comment-'+id);
+  const upload=await w.upload({values:{asset:first.asset_id},target:'/agency'+w.path+'/upload'+target.search});
+  assert.equal(upload.status,303);
+  const fixed=files(w)[1];
+  const verify=await w.admin.get(upload.location);
+  assert.match(verify.body,/correction-form/);
+  assert.ok(verify.body.includes('data-proposal="'+fixed.id+'"'));
+  const consult=await queueBody(w.admin,query+'&company='+w.id);
+  const detail=await w.admin.get(queueLink(consult));
+  assert.doesNotMatch(consult,/Verificar cambio/);
+  assert.doesNotMatch(detail.body,/correction-form|data-file-upload/);
+  assert.ok(queueLink(detail.body,'rs-queue-link').includes('company='+w.id));
+  assert.match(await queueBody(w.admin,'/agency'+query),/Verificar cambio/);
+  const path='/agency'+w.path+'/resolve'+target.search+'&returnTo=https://example.org';
+  const invalid=await w.admin.post(path,{file:first.id,comment_id:id});
+  assert.equal(invalid.status,400);
+  assert.ok(queueLink(invalid.body,'rs-queue-link').includes('q=iluminacion'));
+  assert.ok(invalid.body.includes('/resolve?via=corrections'));
+  const result=await w.admin.post(path,{file:fixed.id,comment_id:id});
+  assert.equal(result.status,303);
+  assert.ok(!result.location.includes('example.org'));
+  const restored=await w.admin.get(result.location);
+  const back=new URL(queueLink(restored.body,'rs-queue-link'),w.origin);
+  assert.equal(back.pathname,'/agency/content');
+  assert.equal(back.searchParams.has('company'),false);
+  assert.equal(back.searchParams.get('q'),'iluminacion');
+  assert.equal(back.searchParams.get('item'),id);
+  assert.equal(back.hash,'#rc-focus');
+  assert.match(await queueBody(w.admin,back.pathname+back.search),/Resueltas <b>1<\/b>/);
+});
+
+test('bandeja: el enlace recupera una corrección anterior a las 100 notas sin abrir un destino ajeno',async t=>{
+  const w=await setup(t);
+  await w.upload();const first=files(w)[0];
+  const id=await changeRequest(w,{file:first.id});
+  await w.upload({values:{asset:first.asset_id}});
+  await w.admin.post(selected(w.path+'/resolve',w.id),{file:files(w)[1].id,comment_id:id});
+  const source=w.db.get('SELECT * FROM piece_comments WHERE id=?',id);
+  w.db.transaction(()=>{
+    for(let i=0;i<101;i++)w.db.run('INSERT INTO piece_comments VALUES(?,?,?,?,?,?,?,?,?)',
+      uuid(),w.id,w.piece.id,null,source.actor_id,source.actor_name,'Otra nota',uuid(),'2050-03-01T00:00:00Z');
+  });
+  const link=queueLink(await queueBody(w.client,inbox+'&filter=done'));
+  const html=(await w.client.get(link.replace('#','&scope=global&company='+uuid()+'&redirect=//example.org#'))).body;
+  assert.ok(html.includes('id="comment-'+id+'"'));
+  const back=queueLink(html,'rs-queue-link');
+  assert.ok(back.startsWith('/content?')&&back.includes('filter=done'));
+  assert.doesNotMatch(back,/scope|company|example.org/);
+  const invalid=await w.client.get(w.requestPath+'?via=corrections&comment='+uuid());
+  assert.doesNotMatch(invalid.body,/rs-queue-link/);
+});
+
+test('bandeja: las observaciones generales y los PDF ofrecen una ruta sin visor y no crean avisos al consultar',async t=>{
+  const w=await setup(t);
+  const id=await changeRequest(w);
+  const general=await queueBody(w.client);
+  assert.match(general,/Sobre toda la entrega/);
+  assert.match(general,/Ver comentario/);
+  assert.doesNotMatch(general,/rc-media/);
+  assert.equal((await w.upload({name:'prueba.pdf',bytes:Buffer.from('%PDF-1.4\n%%EOF')})).status,303);
+  const before=w.db.all('SELECT * FROM audit');
+  const body=await queueBody(w.admin,'/agency'+inbox+'&filter=ready');
+  assert.ok(body.includes(id));
+  assert.match(body,/Ver comentario/);
+  assert.doesNotMatch(body,/rc-media|Abrir en estudio/);
+  assert.equal((await w.admin.get(queueLink(body))).status,200);
+  assert.deepEqual(w.db.all('SELECT * FROM audit'),before);
+});

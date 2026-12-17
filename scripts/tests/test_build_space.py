@@ -94,20 +94,28 @@ class BuildSpaceTests(unittest.TestCase):
 
     def test_transforms_keep_foreign_files_and_symlinks(self):
         base = self.root / ".local-staging/gradle/caches/9.5.1/transforms"
-        dirs = [base / (k * 32) for k in "abc"]
+        dirs = [base / (k * 32) for k in "abcd"]
         for key in dirs:
             (key / "transformed").mkdir(parents=True)
             (key / "metadata.bin").touch()
             (key / "results.bin").touch()
         (dirs[1] / "extra").touch()
         (dirs[2] / "transformed/alias").symlink_to(dirs[1] / "extra")
+        # Use an isolated mount table on every host, including macOS. A bind mount
+        # can share the device id of the cache and must still be preserved.
+        mountinfo = self.root / "mountinfo"
+        mounted = str(dirs[3] / "transformed").replace(" ", r"\040")
+        mountinfo.write_text(f"27 1 8:1 / {mounted} rw - ext4 /dev/test rw\n")
+        def fixture_path(*args):
+            return mountinfo if args == ("/proc/self/mountinfo",) else Path(*args)
         with patch.object(cap, "gradle_busy", return_value=False), patch.object(
             cap, "free", return_value=0
-        ):
+        ), patch.object(cap, "Path", side_effect=fixture_path):
             cap.transforms(100)
         self.assertFalse(dirs[0].exists())
         self.assertTrue(dirs[1].is_dir())
         self.assertTrue(dirs[2].is_dir())
+        self.assertTrue((dirs[3] / "transformed").is_dir())
 
     def test_retired_test_images_require_exclusive_tag_and_no_containers(self):
         receipts = self.root / ".local-staging/deploy"

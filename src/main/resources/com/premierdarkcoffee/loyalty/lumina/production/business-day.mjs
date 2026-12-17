@@ -1,5 +1,6 @@
 import { requestAccessSql } from '../access/content-policy.mjs';
-import { requireBusinessActor } from '../access/accounts.mjs';
+import { pendingCorrections } from '../content/corrections.mjs';
+import { can, requireBusinessActor } from '../access/accounts.mjs';
 import { now, zone } from '../shared/domain.mjs';
 
 const hour=new Intl.DateTimeFormat('es-EC',{timeZone:zone,hour:'2-digit',hourCycle:'h23'});
@@ -60,5 +61,6 @@ export function dayActivity(db,actor,companyId,overview){
   const reviewable=new Set(overview.reviews.map(r=>r.id));
   const reviewCount=overview.reviews.reduce((n,r)=>n+r.in_review,0);
   const videoReviews=overview.reviews.reduce((n,r)=>n+(r.channel==='SOCIAL'?r.review_videos:0),0);
-  return {activity,reviewCount,videoReviews,pieces:pieces.map(p=>({...p,canReview:p.status==='REVIEW'&&reviewable.has(p.request_id)}))};
+  const pending=can(actor,'SOCIAL')?pendingCorrections(db,actor,{id:companyId}):0;
+  return {activity,reviewCount,videoReviews,pending,pieces:pieces.map(p=>({...p,canReview:p.status==='REVIEW'&&reviewable.has(p.request_id)}))};
 }

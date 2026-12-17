@@ -11,7 +11,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 SUITE_PATH = Path('src/test/resources/com/premierdarkcoffee/loyalty/lumina')
 EXPECTED_SUITES = 48
-EXPECTED_TESTS = 694
+EXPECTED_TESTS = 700
 TEST_TIMEOUT_SECONDS = 900
 CLEANUP_TIMEOUT_SECONDS = 10
 
@@ -42,7 +42,11 @@ def run_node(command, *, cwd, timeout=TEST_TIMEOUT_SECONDS):
         raise RuntimeError('Revisa la carpeta temporal del proyecto.')
     temporary.mkdir(mode=0o700,parents=True,exist_ok=True)
     environment=dict(os.environ,TMPDIR=str(temporary),TMP=str(temporary),TEMP=str(temporary))
-    with tempfile.TemporaryFile(mode='w+', encoding='utf-8', errors='replace', dir=temporary) as log:
+    # Never discover or reuse the developer's existing installation during migration tests.
+    environment.pop('LUMINA_DATA_DIR', None)
+    with tempfile.TemporaryDirectory(prefix='portal-home-', dir=temporary) as home, \
+            tempfile.TemporaryFile(mode='w+', encoding='utf-8', errors='replace', dir=temporary) as log:
+        environment['HOME'] = home
         old_sigterm = signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
         process = None
         interrupted = False

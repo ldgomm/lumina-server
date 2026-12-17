@@ -62,6 +62,11 @@
           </div>
           <div class="rs-stream" tabindex="0" role="region" aria-label="Conversación de la entrega"></div>
           <div class="rs-compose" hidden><button type="button" class="rs-back">‹ Volver a comentarios</button></div>
+          <div class="rs-compose rs-resolver" hidden>
+            <button type="button" class="rs-undo rs-text">‹ Volver a comentarios</button>
+            <div class="rs-question"><strong></strong><p></p></div>
+            <div class="rs-choice"></div>
+          </div>
           <div class="rs-actions">
             <button type="button" class="rs-comment"></button>
             <button type="button" class="rs-decision">Ver decisión de entrega ${icon('M4 12h16m-6-6 6 6-6 6')}</button>
@@ -77,7 +82,17 @@
   const zoomButtons = get('.rs-zoom').querySelectorAll('button');
   let files, notes, opener, destination, form, placeholder, decision;
   let current, other, media, mirror, group, zoom, focused;
-  let offset = 0, autoDraft = false;
+  let offset = 0, autoDraft = false, resolving = null;
+  const resolver = get('.rs-resolver');
+  const queueLink = document.querySelector('a.rs-queue-link');
+  if (queueLink) {
+    const back = element('a', 'rs-inbox', '');
+    back.href = queueLink.href;
+    back.title = 'Volver a correcciones';
+    back.setAttribute('aria-label', back.title);
+    back.innerHTML = icon('M15 5l-7 7 7 7');
+    get('.rs-logo').replaceWith(back);
+  }
   const findFile = id => files.find(f => f.id === id);
   const isVideo = () => current.kind === 'video';
   const version = f => 'Versión ' + f.number;
@@ -118,6 +133,11 @@
   function updateClock() {
     if (!media) return;
     const time = Math.floor(fileTime());
+    if (resolving) {
+      const {capture} = resolving;
+      capture.disabled = !media.readyState || !Number.isFinite(media.duration);
+      capture.textContent = 'Usar ' + clock(time);
+    }
     const draft = form?.elements;
     const label = draft && (draft.comment.value.trim() || draft.file.value || draft.correction?.checked) ? 'Retomar comentario' :
       isVideo() && media.readyState ? 'Comentar en ' + clock(time) : 'Comentar versión';
@@ -245,6 +265,9 @@
       } else showFile(file, other, time);
     }
     renderNotes();
+    highlightNote();
+  }
+  function highlightNote() {
     const active = stream.querySelector('.rs-selected');
     if (active) {
       active.focus({preventScroll:true});
@@ -257,6 +280,10 @@
   function renderNotes() {
     const related = n => n.file === current.id || n.file === other?.id;
     const selected = notes.filter(n => group === 'all' || (group === 'version' ? related(n) : n.state === 'open'));
+    if (queueLink && focused && window.matchMedia('(max-width:780px)').matches) {
+      const i = selected.findIndex(n => n.node.id === focused);
+      if (i > 0) selected.unshift(...selected.splice(i,1));
+    }
     const pending = notes.filter(n => n.state === 'open').length;
     for (const filter of filters) {
       filter.setAttribute('aria-pressed', String(filter.dataset.group === group));
@@ -291,9 +318,16 @@
       const state = element('div', 'rs-state', '');
       state.append(element('span','', file ? (file.family === current.family ? '' : file.name + ' · ') + version(file) :
         note.file ? note.label : 'Toda la entrega'));
-      if (note.state !== 'note') state.append(element('b', 'rs-' + note.state, note.state === 'open' ? 'Pendiente' : 'Resuelta'));
+      if (note.state !== 'note') {
+        const ready = note.state === 'open' && note.proposal;
+        state.append(element('b', ready ? 'rs-ready' : 'rs-' + note.state, ready ? 'Por verificar' : note.state === 'open' ? 'Pendiente' : 'Resuelta'));
+      }
       row.append(by, element('p','',note.body), state);
       if (note.fixed && findFile(note.fixed)) row.append(action('Ver corrección' + (note.fixAt !== '' ? ' · ' + clock(Number(note.fixAt)) : ''), 'rs-text', () => cue(note, true)));
+      if (note.state === 'open') {
+        if (canVerify(note)) row.append(action('Verificar cambio', 'rs-text', () => beginResolution(note)));
+        else if (!note.proposal && uploadFor(note)) row.append(action('Subir versión', 'rs-text', () => startUpload(note)));
+      }
       if (note.node.querySelector('form') || note.file && !file || note.fixed && !findFile(note.fixed)) {
         row.append(action('Ver detalle', 'rs-text', () => goTo(note.node)));
       }
@@ -301,7 +335,7 @@
     }
     stream.scrollTop = 0;
     marks.replaceChildren();
-    if (isVideo()) {
+    if (isVideo() && !resolving && !placeholder) {
       const list = notes.filter(n => n.file === current.id && n.at !== '').sort((a,b) => Number(a.at)-Number(b.at));
       if (list.length) marks.append(element('span','','Momentos'));
       for (const note of list) {
@@ -353,15 +387,128 @@
       form.closest('details').open = true;
     }
     compose.hidden = !on;
-    get('.rs-actions').hidden = on;
+    lockDesk(on);
+    marks.hidden = on || !marks.childElementCount;
+    if (on) form.elements.comment.focus();
+    else if (dialog.open) {updateClock(); comment.focus();}
+  }
+  function lockDesk(on) {
+    get('.rs-actions').hidden = on || (!decision && !form);
     get('.rs-filters').hidden = on;
     get('.rs-section').hidden = on;
     stream.hidden = on;
     primary.disabled = compare.disabled = reference.disabled = on;
     get('.rs-expand').disabled = on;
-    if (on) form.elements.comment.focus();
-    else if (dialog.open) {updateClock(); comment.focus();}
   }
+  // Keep the company selected by the server. Only the list state may travel
+  // with an upload or resolution, never a client-supplied return URL.
+  function carryQueue(target, note) {
+    if (!queueLink) return;
+    const url = new URL(target.action);
+    const params = new URLSearchParams(location.search);
+    for (const k of ['via','scope','filter','q','page']) if (params.has(k)) url.searchParams.set(k, params.get(k));
+    url.searchParams.set('comment', note.node.id.slice('comment-'.length));
+    target.action = url.href;
+  }
+  const uploadFor = note => note.node.closest('[data-delivery-review]').querySelector('[data-file-upload]');
+  function startUpload(note) {
+    const upload = uploadFor(note);
+    const label = findFile(note.file)?.name;
+    if (!upload.elements.file.files.length) {
+      if (note.asset && [...upload.elements.asset.options].some(o => o.value === note.asset)) {
+        upload.elements.asset.value = note.asset;
+        if (label) upload.elements.label.value = label;
+      }
+      carryQueue(upload, note);
+    }
+    goTo(upload);
+  }
+  const canVerify = note => note.state === 'open' && findFile(note.proposal) && note.node.querySelector('form.correction-form');
+  function beginResolution(note) {
+    const target = canVerify(note);
+    if (!target || resolving || placeholder) return;
+    const {file, moment} = target.elements;
+    const marker = document.createComment('resolution');
+    const original = findFile(note.file);
+    const timing = moment?.closest('details');
+    const capture = action('', 'rs-capture', () => {
+      pause();
+      const seconds = Math.floor(fileTime());
+      moment.value = clock(seconds);
+      moment.dispatchEvent(new Event('input', {bubbles:true}));
+      offset = other && note.at !== '' ? Number(note.at) - seconds : 0;
+      sync();
+      if (other) info.textContent = 'Alineadas por la corrección';
+      updateStamp();
+    });
+    const clear = action('Quitar', 'rs-text', () => {
+      moment.value = '';
+      moment.dispatchEvent(new Event('input', {bubbles:true}));
+      offset = 0;
+      sync();
+      if (other) info.textContent = 'Reproducción sincronizada';
+      updateStamp();
+      capture.focus();
+    });
+    const stamp = element('span','','');
+    stamp.setAttribute('role','status');
+    const tools = element('div','rs-time','');
+    tools.append(capture, stamp, clear);
+    function updateStamp() {
+      clear.hidden = !moment?.value;
+      stamp.textContent = moment?.value ? 'Momento elegido · ' + moment.value : 'Momento opcional';
+    }
+    function selectCut() {
+      const cut = findFile(file.value);
+      if (!cut) return goTo(note.node);
+      const pair = original && original.family === cut.family && original.kind === cut.kind;
+      tools.hidden = cut.kind !== 'video' || !moment;
+      updateStamp();
+      showFile(cut, pair ? original : null, pair && note.at !== '' ? Number(note.at) : 0);
+    }
+    // Reuse the real permission-checked form, its CSRF and its validation.
+    // Preserve any unfinished manual selection outside the studio on cancel.
+    resolving = {note,target,marker,tools,capture,selectCut,value:file.value,
+      previous:moment?.value,action:target.getAttribute('action')};
+    target.before(marker);
+    carryQueue(target,note);
+    get('.rs-choice').append(target);
+    if (timing) timing.before(tools);
+    file.addEventListener('change', selectCut);
+    get('.rs-question strong').textContent = [note.author, original && 'V' + original.number,
+      note.at !== '' && clock(Number(note.at))].filter(Boolean).join(' · ');
+    get('.rs-question p').textContent = note.body;
+    lockDesk(true);
+    resolver.hidden = false;
+    file.value = note.proposal;
+    file.dispatchEvent(new Event('change',{bubbles:true}));
+    resolver.scrollTop = get('.rs-layout').scrollTop = 0;
+    get('.rs-undo').focus({preventScroll:true});
+  }
+  function endResolution() {
+    if (!resolving) return;
+    const {target,note,marker,tools,selectCut,value,previous,action} = resolving;
+    const {file,moment} = target.elements;
+    resolving = null;
+    file.removeEventListener('change',selectCut);
+    tools.remove();
+    target.setAttribute('action',action);
+    marker.replaceWith(target);
+    file.value = value;
+    file.dispatchEvent(new Event('change',{bubbles:true}));
+    if (moment) {
+      moment.value = previous;
+      moment.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    resolver.hidden = true;
+    lockDesk(false);
+    if (dialog.open) {
+      group = 'all';
+      if (findFile(note.file)) cue(note);
+      else {focused = note.node.id; renderNotes(); highlightNote();}
+    }
+  }
+  get('.rs-undo').addEventListener('click',endResolution);
   function openStudio(entry, trigger, pair = false) {
     if (dialog.open || placeholder) return;
     const piece = entry.closest('.delivery-card');
@@ -410,10 +557,11 @@
   get('.rs-expand').addEventListener('click', () => focusMode(!dialog.classList.contains('rs-wide')));
   get('.rs-decision').addEventListener('click', () => goTo(decision));
   dialog.addEventListener('close', () => {
+    if (resolving) endResolution();
     if (placeholder) writing(false);
     releaseMedia();
     const target = destination || opener;
-    if (location.hash === '#' + opener.closest('.delivery-asset').id) {
+    if (location.hash === '#' + opener.closest('.delivery-asset').id || queueLink && location.hash.startsWith('#comment-')) {
       history.replaceState(history.state,'',location.pathname + location.search + '#' + opener.closest('.delivery-card').id);
     }
     if (destination) {
@@ -439,7 +587,29 @@
     entry.querySelector('[data-rs-pair]')?.addEventListener('click', e => openStudio(entry, e.currentTarget, true));
   }
   function openLink() {
-    if (!location.hash.startsWith('#studio-') || document.querySelector('[data-detail-error]')) return;
+    if (dialog.open || document.querySelector('[data-detail-error]')) return;
+    if (queueLink && location.hash.startsWith('#comment-')) {
+      const node = document.getElementById(location.hash.slice(1));
+      if (!node?.matches('li[data-rs-comment]') || node.dataset.rsComment === 'note') return;
+      const panel = node.closest('[data-delivery-review]');
+      const visuals = [...panel.querySelectorAll('[data-rs-id]')];
+      const item = [node.dataset.fixed, node.dataset.file, node.dataset.proposal]
+        .map(id => visuals.find(el => el.dataset.rsId === id)).find(Boolean);
+      const entry = item?.closest('.rs-entry');
+      if (!entry) return;
+      openStudio(entry, entry.querySelector('[data-rs-open]'));
+      const note = notes.find(n => n.node === node);
+      if (!note) return;
+      if (canVerify(note)) beginResolution(note);
+      else if (findFile(note.fixed) || findFile(note.file)) cue(note, Boolean(findFile(note.fixed)));
+      else {
+        focused = node.id;
+        showFile(findFile(item.dataset.rsId));
+        highlightNote();
+      }
+      return;
+    }
+    if (!location.hash.startsWith('#studio-')) return;
     const entry = document.getElementById(location.hash.slice(1))?.querySelector('.rs-entry');
     if (entry) openStudio(entry, entry.querySelector('[data-rs-open]'));
   }

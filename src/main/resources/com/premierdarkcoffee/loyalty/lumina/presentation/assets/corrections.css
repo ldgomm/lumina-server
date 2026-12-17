@@ -1,0 +1,145 @@
+@media screen {
+  .content-app #content .content-title {padding:14px 20px;margin-bottom:14px}
+  .content-app #content .content-title h1 {margin:4px 0;font-size:clamp(28px,2.5vw,36px)}
+  .content-app #content .content-breadcrumb {margin-bottom:12px}
+  .content-app #content .consultation-notice {margin-block:10px 14px}
+  html body.content-app #content .rc-board {
+    --rc-edge:color-mix(in srgb,var(--ui-ink) 13%,transparent);
+    --rc-paper:color-mix(in srgb,var(--ui-surface) 66%,transparent);
+    --rc-lake:color-mix(in srgb,var(--ui-active) 78%,var(--rc-paper));
+    --rc-tint:linear-gradient(145deg,var(--crystal-rim),transparent 24%),var(--ui-glass);
+    --rc-shadow:var(--lens-bevel),0 18px 54px #091d4819;
+    --rc-height:clamp(490px,62vh,730px);
+    min-width:0;scroll-margin:6rem;max-width:1400px;margin:0 auto 25px;color:var(--ui-ink);
+    font-size:15px;line-height:1.45
+  }
+  .rc-board *, .rc-board *::before, .rc-board *::after {box-sizing:border-box;min-width:0}
+  html body #content .rc-board [hidden] {display:none!important}
+  html body #content .rc-board :is(p,h2,h3,form,nav,button) {margin:0}
+  .content-app .rc-board :where(button,input,.rc-controls a,.rc-row,.rc-all) {font:inherit;line-height:1.35;letter-spacing:normal;text-decoration:none}
+  html body #content .rc-board :is(button,a,input):focus-visible {outline:3px solid var(--ui-focus);outline-offset:2px}
+  .rc-board :is(.rc-controls,.rc-index,.rc-focus,.rc-empty) {
+    border:1px solid var(--rc-edge);border-radius:26px;background:var(--rc-tint);
+    -webkit-backdrop-filter:blur(32px) saturate(155%);backdrop-filter:blur(32px) saturate(155%);box-shadow:var(--rc-shadow);
+  }
+  .rc-board :is(.rc-controls,.rc-controls nav,.rc-controls form,.rc-controls a,.rc-row-meta,.rc-person,.rc-steps,.rc-actions,.rc-by,.rc-subject,.rc-strip,.rc-state,.rc-result) {
+    display:flex;gap:10px;align-items:center
+  }
+  .rc-board :is(.rc-controls,.rc-row-meta,.rc-person,.rc-subject) {justify-content:space-between}
+  .rc-board .rc-controls {flex-wrap:wrap;padding:8px 10px;margin-bottom:16px}
+  html body #content .rc-controls nav {gap:4px;flex-wrap:wrap;padding:0}
+  html body #content .rc-controls a {font-size:14px;font-weight:610;gap:7px;min-height:42px;border-radius:24px;padding:8px 13px;color:var(--ui-secondary);justify-content:center}
+  html body #content .rc-controls a[aria-current] {background:var(--ui-action);color:var(--ui-action-text);box-shadow:var(--lens-bevel)}
+  .rc-controls nav b {font-size:12px;font-weight:690;border-radius:16px;background:color-mix(in srgb,currentColor 11%,transparent);padding:2px 7px}
+  html body #content .rc-controls form {flex:1 1 242px;max-width:355px;min-width:min(100%,248px);padding:0 3px 0 13px;border:1px solid var(--rc-edge);background:var(--rc-paper);border-radius:26px;gap:4px;box-shadow:inset 0 1px 4px #1327510c}
+  html body #content .rc-controls input {border:none;background:none;box-shadow:none;border-radius:10px;margin:0;flex:1 1 0;width:0;min-height:42px;padding:7px 2px;font-size:14px;color:var(--ui-ink)}
+  html body #content .rc-controls a.rc-clear {min-height:36px;padding:2px 5px;font-size:12px;color:var(--ui-link)}
+  html body #content .rc-board :is(.rc-controls button,.rc-steps button) {flex:none;display:grid;place-items:center;color:var(--ui-link);border:1px solid var(--rc-edge);background:var(--ui-active);min-height:36px;height:36px;width:36px;box-shadow:var(--lens-bevel);padding:0;border-radius:50%}
+  .rc-panes {display:grid;grid-template-columns:minmax(258px,34%) minmax(0,1fr);gap:16px;align-items:start}
+  .rc-index {overflow:hidden;padding:9px}
+  .rc-index #rc-index {position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;max-height:var(--rc-height);overflow:auto;scrollbar-width:thin;scroll-padding:4px;padding:5px;scrollbar-color:var(--rc-edge) transparent}
+  html body #content .rc-index a.rc-row {display:grid;grid-template-columns:minmax(0,1fr);gap:7px;border:1px solid transparent;padding:14px;border-radius:18px;color:var(--ui-ink);background:none;text-align:left;overflow-wrap:anywhere}
+  html body #content .rc-index a[aria-current] {border-color:color-mix(in srgb,var(--ui-link) 36%,transparent);background:var(--rc-lake);box-shadow:var(--lens-bevel)}
+  .rc-row-meta time,.rc-person {font-size:12px;color:var(--ui-secondary);font-weight:520}
+  .rc-row-meta time,.rc-person b,.rc-by time {flex:none}
+  .rc-person {overflow-wrap:anywhere}
+  .rc-row .rc-person b {color:var(--ui-link);font-variant-numeric:tabular-nums}
+  html body #content .rc-row strong {font-size:16px;line-height:1.24;font-weight:680;letter-spacing:-.017em}
+  .rc-row .rc-summary,.rc-row strong {overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .rc-row .rc-summary {white-space:normal;overflow-wrap:anywhere;color:var(--ui-secondary);font-size:14px;line-height:1.4}
+  .rc-board .rc-state {gap:6px;font-size:12px;font-weight:650;border-radius:14px;line-height:1.4;background:var(--ui-warn-bg);color:var(--ui-warn);padding:4px 10px;flex:none}
+  .rc-board .rc-state::before {content:"";border-radius:50%;width:6px;height:6px;background:currentColor}
+  .rc-board .rc-state[data-state="done"] {background:var(--ui-good-bg);color:var(--ui-good)}
+  .rc-board .rc-state[data-state="ready"] {background:var(--ui-active);color:var(--ui-link)}
+  html body #content .rc-index .workday-paging {font-size:13px;color:var(--ui-secondary);padding:9px 12px 5px;margin:3px 0 2px;flex-wrap:wrap;border-top:1px solid var(--rc-edge)}
+  .rc-board .rc-focus {padding:17px 22px 22px;scroll-margin-top:6rem;outline:0}
+  .rc-steps {gap:7px;justify-content:flex-end;margin-bottom:8px;font-size:13px;color:var(--ui-secondary);font-variant-numeric:tabular-nums}
+  html body #content .rc-all {display:none;margin-right:auto;font-weight:650;color:var(--ui-link)}
+  html body #content .rc-board .rc-steps button:disabled {opacity:.42;cursor:default}
+  .rc-steps button[data-rc-move="-1"] svg {transform:rotate(180deg)}
+  .rc-subject {flex-wrap:wrap;margin-bottom:15px}
+  .rc-subject>div {flex:1 1 190px;overflow-wrap:anywhere}
+  .rc-board :is(.rc-subject,.rc-message) small {color:var(--ui-secondary);font-size:13px;line-height:1.35}
+  html body #content .rc-board h2 {font-size:clamp(21px,2.1vw,31px);letter-spacing:-.036em;line-height:1.14;margin-top:4px;color:var(--ui-ink);font-weight:670}
+  .rc-media {background:radial-gradient(ellipse at 45% 42%,#263650,#0b162b 82%);border:1px solid #718db653;border-radius:19px;overflow:hidden;color:white;box-shadow:inset 0 1px 0 #b9d2fb26}
+  .rc-media .rc-strip {gap:5px;padding:8px;justify-content:center;flex-wrap:wrap;border-bottom:1px solid #d2e4ff23}
+  html body #content .rc-strip button {flex:1 1 115px;max-width:238px;line-height:1.35;padding:7px 10px;min-height:36px;color:#d4e6ff;font-weight:600;font-size:13px;font-variant-numeric:tabular-nums;background:none;border:1px solid transparent;box-shadow:none;border-radius:21px}
+  html body #content .rc-strip button[aria-pressed="true"] {color:#fff;border-color:#afcfff4a;background:linear-gradient(#d8edff1c,#adc8ff08),#93b4fb26;box-shadow:inset 0 1px 2px #ffffff32}
+  .rc-frame {height:clamp(190px,32vh,354px);display:flex;justify-content:center;align-items:center}
+  html body #content .rc-frame :is(img,video){display:block;height:100%;width:100%;max-height:none;object-fit:contain;background:transparent;border:0;box-shadow:none;border-radius:0}
+  html body #content .rc-unavailable {display:block;text-align:center;padding:12px;color:#ffe1bc}
+  .rc-message {padding:16px 0;overflow-wrap:anywhere}
+  .rc-by {flex-wrap:wrap;gap:7px 10px;line-height:1.3;font-size:14px}
+  .rc-by b {flex:1 1 90px;overflow-wrap:anywhere}
+  .rc-by time {font-size:12px;color:var(--ui-secondary)}
+  .rc-by>span {display:grid;place-items:center;background:linear-gradient(145deg,#499ee9,#3445b2);font-size:12px;font-weight:700;color:white;width:31px;height:31px;border-radius:50%;box-shadow:inset 0 1px 2px #fff8}
+  html body #content .rc-message p {margin:11px 0 9px;white-space:pre-wrap;font-size:16px;color:var(--ui-ink);line-height:1.48}
+  .rc-result {gap:7px;font-size:14px;color:var(--ui-secondary);align-items:flex-start}
+  .rc-result small {margin-top:3px;display:block}
+  .rc-result svg {flex:none;color:var(--ui-link)}
+  .rc-actions {flex-wrap:wrap;padding-top:14px;border-top:1px solid var(--rc-edge)}
+  html body #content .rc-actions a.btn {flex:1 1 130px;min-height:45px;text-align:center;line-height:1.28;border-radius:24px;font-weight:640;font-size:15px}
+  html body #content .rc-actions a.rc-primary {flex:1.4 1 160px;background:linear-gradient(135deg,#1264c6,#3944b3);color:#fff;box-shadow:inset 0 1px 2px #ffffff56,0 5px 14px #12379825;border:1px solid #86b1ff64}
+  html body #content .rc-empty {text-align:center;padding:clamp(22px,6vw,67px)}
+  html body #content .rc-empty svg {width:42px;height:42px;color:var(--ui-link);margin-bottom:12px}
+  html body #content .rc-empty p {color:var(--ui-secondary);margin:8px auto 21px}
+  @media (prefers-reduced-transparency:reduce),(forced-colors:active) {
+    html body #content .rc-board :is(.rc-controls,.rc-index,.rc-focus,.rc-empty) {background:var(--ui-surface);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+  }
+  html[data-material="solid"] body #content .rc-board :is(.rc-controls,.rc-index,.rc-focus,.rc-empty) {background:var(--ui-surface);-webkit-backdrop-filter:none;backdrop-filter:none}
+  @media (hover:hover){
+    html body #content .rc-board :is(.rc-row:not([aria-current]),.rc-controls a:not([aria-current])):hover {background:var(--rc-paper)}
+  }
+  @media(max-width:1170px) {
+    html body #content .rc-board .rc-controls form {max-width:100%}
+    .rc-subject {gap:6px}
+  }
+  @media(max-width:930px) {
+    .rc-panes {gap:10px;grid-template-columns:minmax(236px,35%) minmax(0,1fr)}
+    .rc-board .rc-focus {padding:14px}
+    .rc-board .rc-index {padding:4px}
+    html body #content .rc-index a.rc-row {padding:12px}
+  }
+  @media(max-width:760px) {
+    html body.content-app #content .rc-board[data-detail] ~ .mobile-shortcuts {display:none}
+    html body.content-app:has(#content .rc-board[data-detail])::after {content:none}
+    html body.content-app #content:has(.rc-board[data-detail]) > :is(.content-breadcrumb,.content-title) {display:none}
+    .rc-board .rc-controls {display:grid;grid-template-columns:minmax(0,1fr);padding:8px;margin-bottom:10px;border-radius:22px}
+    html body #content .rc-controls nav {display:grid;width:100%;grid-template-columns:1fr 1fr;gap:3px}
+    .content-app #content .content-title {padding:12px 16px}
+    .rc-board .rc-focus {padding:10px 13px 15px}
+    .rc-subject {margin-bottom:10px}
+    .rc-message {padding:12px 0}
+    .rc-actions {padding-top:10px}
+    .rc-actions a {scroll-margin-bottom:calc(6rem + env(safe-area-inset-bottom))}
+    .rc-board .rc-result {font-size:13px}
+    html body #content .rc-message p {margin:8px 0;font-size:15px}
+    .rc-board .rc-strip {padding:6px;gap:3px}
+    html body #content .rc-strip button {flex:1 1 0%;min-height:39px;padding:5px}
+    .rc-subject>div {flex-basis:125px}
+    .rc-board .rc-controls form {justify-self:stretch}
+    html body #content .rc-controls nav a {font-size:14px;min-height:39px;gap:4px;padding:7px 3px}
+    html body #content .rc-controls input {font-size:16px}
+    .rc-panes {display:block}
+    .rc-index #rc-index {max-height:none}
+    .rc-index #rc-index,.rc-focus {scroll-margin-top:6rem}
+    html body #content .rc-board[data-detail] :is(.rc-index,.rc-controls),
+    html body #content .rc-board:not([data-detail]) .rc-focus {display:none}
+    html body #content .rc-board .rc-all {display:inline-flex;align-items:center;min-height:42px}
+    .rc-controls form {width:100%}
+    .rc-frame {height:clamp(160px,26dvh,310px)}
+    html body #content .rc-board .rc-steps {font-size:13px;gap:5px}
+    html body #content .rc-board .rc-steps button {width:39px;height:39px}
+    html body #content .rc-index a[aria-current] {background:transparent;box-shadow:none;border:1px solid var(--rc-edge)}
+    html body #content .rc-actions a.btn {flex-basis:110px;font-size:14px}
+  }
+  @media(max-width:400px){
+    html body #content .rc-controls nav a {font-size:13px}
+    .rc-row .rc-person b {font-size:11px}
+    .rc-by time {font-size:11px}
+    .rc-by b {flex-basis:70px}
+    .rc-board .rc-result {font-size:12px}
+    html body #content .rc-actions a.btn {font-size:13px;padding-inline:7px}
+    html body #content .rc-strip button {font-size:12px;padding:6px}
+  }
+}

@@ -43,7 +43,8 @@ export function deliveryFiles({actor,request,piece,route,base,editable,feedback}
     ${hidden('_csrf',actor.csrf)+hidden('request_key',commentDraft.request_key||uuid())}${files.length?select('file','Sobre',[['','El entregable'],...files.map(f=>[f.id,f.label+' · versión '+f.version])],commentDraft.file||''):''}
     ${hidden('seconds',commentDraft.seconds||'')}<p data-draft-moment hidden><span role="status"></span> <button type="button" class="text-button" data-clear-moment>Quitar momento</button></p>
     ${textarea('comment','Comentario','required maxlength="2000" rows="3" placeholder="Escribe una observación sobre esta entrega…"',commentDraft.comment||'')}${request.status==='PRODUCTION'&&piece.status!=='DELIVERED'?`<label class="check"><input type="checkbox" name="correction" value="yes" ${commentDraft.correction==='yes'?'checked':''}> Solicitar una corrección</label>`:''}${button('Comentar')}</form>`:'';
-  function correctionState(c) {
+  const alternatives=c=>files.filter(f=>c.file_id?f.asset_id===c.asset_id&&f.version>c.file_version:f.created_at>=c.created_at);
+  function correctionState(c,versions) {
     if(!c.correction)return editable?`<form method="post" action="${esc(route('/track'))}">${hidden('_csrf',actor.csrf)+hidden('comment_id',c.id)}${button('Dar seguimiento como corrección','secondary')}</form>`:'';
     if(c.resolved_file){
       const version=c.resolved_label+' · versión '+c.resolved_version;
@@ -52,7 +53,6 @@ export function deliveryFiles({actor,request,piece,route,base,editable,feedback}
         : localLink(fileUrl({id:c.resolved_file}),'Ver '+version);
       return '<p><strong>Resuelta</strong> · '+link+' · '+esc(c.resolved_name)+' · '+esc(timestamp(c.resolved_at))+'</p>';
     }
-    const versions=files.filter(f=>c.file_id?f.asset_id===c.asset_id&&f.version>c.file_version:f.created_at>=c.created_at);
     if(actor.kind!=='AGENCY'||!actor.agencyWork||actor.readOnlyCompany||!['PRODUCTION','DELIVERED'].includes(request.status)||piece.status==='CANCELLED'||!versions.length)return '<p class="badge">Corrección pendiente</p>';
     const state=formState(feedback,'/pieces/'+piece.id+'/resolve',{comment_id:c.id});
     const time=state.value('moment');
@@ -65,6 +65,9 @@ export function deliveryFiles({actor,request,piece,route,base,editable,feedback}
   }
   const pending=comments.filter(c=>c.correction&&!c.resolved_file).length;
   const thread=comments.length||commentForm?`<details class="disclosure delivery-comments"${comments.length||commentDraft.comment?' open':''}><summary>Comentarios${pending?' · '+pending+(pending===1?' corrección pendiente':' correcciones pendientes'):''}${comments.length?' · '+comments.length:''}</summary>
-    ${commentForm}<ol>${comments.map(c=>`<li id="comment-${esc(c.id)}" data-rs-comment="${c.correction?(c.resolved_file?'done':'open'):'note'}" data-file="${esc(c.file_id||'')}" data-at="${c.seconds??''}" data-fixed="${esc(c.resolved_file||'')}" data-fix-at="${c.resolved_seconds??''}"><div class="split"><strong>${esc(c.actor_name)}</strong><time datetime="${esc(c.created_at)}">${esc(timestamp(c.created_at))}</time></div>${c.file_label?`<small>${esc(c.file_label)} · versión ${c.file_version}</small>`:''}${Number.isSafeInteger(c.seconds)&&c.file_id?momentLink(c.file_id,c.seconds,'Ver '+momentLabel(c.seconds)):''}<p class="prewrap">${esc(c.body)}</p>${correctionState(c)}</li>`).join('')}</ol>${comments.length>=100?'<p class="muted">Se muestran los comentarios recientes y las correcciones pendientes.</p>':''}</details>`:'';
+    ${commentForm}<ol>${comments.map(c=>{
+      const versions=c.correction&&!c.resolved_file?alternatives(c):[];
+      return `<li id="comment-${esc(c.id)}" data-asset="${esc(c.asset_id||'')}" data-proposal="${esc(versions[0]?.id||'')}" data-rs-comment="${c.correction?(c.resolved_file?'done':'open'):'note'}" data-file="${esc(c.file_id||'')}" data-at="${c.seconds??''}" data-fixed="${esc(c.resolved_file||'')}" data-fix-at="${c.resolved_seconds??''}"><div class="split"><strong>${esc(c.actor_name)}</strong><time datetime="${esc(c.created_at)}">${esc(timestamp(c.created_at))}</time></div>${c.file_label?`<small>${esc(c.file_label)} · versión ${c.file_version}</small>`:''}${Number.isSafeInteger(c.seconds)&&c.file_id?momentLink(c.file_id,c.seconds,'Ver '+momentLabel(c.seconds)):''}<p class="prewrap">${esc(c.body)}</p>${correctionState(c,versions)}</li>`;
+    }).join('')}</ol>${comments.length>=100?'<p class="muted">Se muestran los comentarios recientes y las correcciones pendientes.</p>':''}</details>`:'';
   return `<div data-delivery-review><div class="delivery-assets">${cards}</div>${upload}${thread}</div>`;
 }

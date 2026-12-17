@@ -298,3 +298,37 @@
     border-radius:24px
   }
 }
+
+@media screen {
+  .content-app :is(.rs-queue-link,.rs-correction-link) {margin:0 0 16px}
+  html body dialog.rs-studio a.rs-inbox {
+    display:grid;place-items:center;flex:none;width:42px;height:42px;color:var(--ui-link);background:var(--ui-active);
+    text-decoration:none;border-radius:50%;border:1px solid var(--rs-line);box-shadow:var(--rs-rim)
+  }
+  .rs-studio .rs-resolver .rs-question {
+    margin:10px 0 20px;padding:14px 16px;background:var(--ui-active);border-radius:20px;border:1px solid var(--rs-line);
+    overflow-wrap:anywhere;color:var(--ui-ink)
+  }
+  .rs-studio .rs-question strong {font-size:13px;color:var(--ui-link)}
+  .rs-studio .rs-question p {margin:7px 0 0;font-size:15px;line-height:1.48;white-space:pre-wrap;max-height:11em;overflow:auto}
+  html body dialog.rs-studio .rs-resolver .correction-timing {display:none}
+  html body dialog.rs-studio .rs-resolver .correction-form {padding:0;border:none;background:none;box-shadow:none}
+  .rs-studio .rs-resolver .rs-time {display:flex;gap:9px;align-items:center;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+  .rs-studio .rs-time span {color:var(--ui-secondary);font-size:13px}
+  html body dialog.rs-studio .rs-time :is(.rs-text,.rs-capture) {margin:0;font-size:14px}
+  html body dialog.rs-studio .rs-time .rs-capture {background:var(--ui-active);color:var(--ui-link)}
+  html body dialog.rs-studio .rs-resolver form button[type=submit] {
+    width:100%;min-height:46px;background:var(--ui-action);color:var(--ui-action-text);font-weight:650
+  }
+  .rs-studio .rs-state .rs-ready {background:var(--ui-active);color:var(--ui-link);padding:4px 8px;border-radius:10px}
+  @media (max-width:780px) {
+    .rs-studio:has(.rs-resolver:not([hidden])) .rs-main {height:clamp(290px,43dvh,430px)}
+    .rs-studio .rs-resolver .rs-question {margin:6px 0 12px;padding:10px 12px}
+    .rs-studio .rs-resolver .rs-question p {font-size:14px;margin:5px 0 0}
+    .rs-studio .rs-resolver .rs-time {gap:6px}
+  }
+  @media (max-width:390px) {
+    html body dialog.rs-studio a.rs-inbox {width:36px;height:36px}
+    .rs-studio .rs-header:has(.rs-inbox) .rs-heading span {font-size:10px}
+  }
+}

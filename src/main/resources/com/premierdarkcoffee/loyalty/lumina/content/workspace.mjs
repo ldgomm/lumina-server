@@ -1,3 +1,4 @@
+import { correctionInbox, pendingCorrections } from './corrections.mjs';
 import { promoUnits } from '../campaigns/december-video.mjs';
 import { operatingSql, requestBusinessSql } from '../businesses/operation-state.mjs';
 import { can, requireAccess } from '../access/accounts.mjs';
@@ -5,7 +6,7 @@ import { canRequest, requestAccessSql } from '../access/content-policy.mjs';
 import { integer, requireThat, socialChannels, text } from '../shared/domain.mjs';
 import { requestProgressSql, requestStages } from '../production/request-progress.mjs';
 
-export const contentViews=Object.freeze({overview:'Resumen',requests:'Solicitudes',production:'Producción',reviews:'Revisión',deliveries:'Entregas',publications:'Publicaciones',metrics:'Métricas',calendar:'Grabaciones'});
+export const contentViews=Object.freeze({overview:'Resumen',requests:'Solicitudes',production:'Producción',reviews:'Revisión',corrections:'Correcciones',deliveries:'Entregas',publications:'Publicaciones',metrics:'Métricas',calendar:'Grabaciones'});
 export function contentData(db,actor,company,query) {
   requireAccess(actor,'SOCIAL');
   requireThat(company||actor.kind==='AGENCY','Selecciona un negocio.',404);
@@ -14,6 +15,7 @@ export function contentData(db,actor,company,query) {
   requireThat(Object.hasOwn(contentViews,view),'Vista de contenido no encontrada.',404);
   const requestedPage=integer(query.get('page')||'0','página',{min:0,max:100000});
   const q=text(query.get('q')||'','búsqueda',0,100),filter=query.get('filter')||'all';
+  if(view==='corrections')return correctionInbox(db,actor,company,{q,filter,requestedPage,item:query.get('item')});
   requireThat(Object.hasOwn(requestStages,filter),'Filtro de solicitudes no disponible.',400);
   const policy=requestAccessSql(actor);
   const scope=`r.channel='SOCIAL' AND ${policy.sql} AND (? IS NULL OR r.company_id=?)`;
@@ -29,6 +31,7 @@ export function contentData(db,actor,company,query) {
   Object.assign(counts,db.get(`SELECT count(*) AS pieces,coalesce(sum(${review}),0) AS review,
     coalesce(sum(p.status='DELIVERED'),0) AS delivered,coalesce(sum(${production}),0) AS production
     FROM ${pieceFrom} WHERE ${pieceWhere} AND p.status<>'CANCELLED'`,...params));
+  if(view==='overview')counts.corrections=pendingCorrections(db,actor,company);
   const directFrom=`FROM courtesy_deliveries r JOIN companies c ON c.id=r.company_id
     WHERE r.request_id IS NULL AND (? IS NULL OR r.company_id=?) AND instr(search_text('Video de cortesía '||c.name),search_text(?))>0`;
   const directParams=[company?.id||null,company?.id||null,q];

@@ -266,7 +266,7 @@ class DeploymentTests(unittest.TestCase):
    (folder/'RESULTADO.json').write_text(json.dumps({'status':'STAGING_FAILED_NO_COMMIT','staging_error':'Exact staging cause','staging':failure,'checks':{'attempt_1_local_staging':{'exit_code':1}}}));return 1
   with contextlib.ExitStack() as stack:
    stack.enter_context(patch.dict(sys.modules,{'checkpoint':checkpoint}))
-   for name,value in {'SOURCE':source,'WORK':source,'STATE':state,'EVIDENCE':evidence,'safe':safe}.items():stack.enter_context(patch.object(r,name,value))
+   for name,value in {'SOURCE':source,'WORK':source,'STATE':state,'CONFIG':self.root/'production.json','EVIDENCE':evidence,'safe':safe}.items():stack.enter_context(patch.object(r,name,value))
    stack.enter_context(patch.object(r.os,'geteuid',return_value=0));stack.enter_context(patch.object(r.sys,'platform','linux'))
    stack.enter_context(patch.object(r,'git',side_effect=lambda *args,**kw:'a'*40 if args[0]=='rev-parse' else ''))
    command=stack.enter_context(patch.object(r,'run',side_effect=lambda args,**kw:'v24.0.0' if args[0]=='node' else ''))

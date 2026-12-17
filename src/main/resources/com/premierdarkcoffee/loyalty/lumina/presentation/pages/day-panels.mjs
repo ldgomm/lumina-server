@@ -74,7 +74,7 @@ export function balanceCard({model,walletRead}){
 
 export function workQueue(day,upcoming){
   const {pieces,visits}=day;
-  if(!pieces.length&&!visits.length)return '';
+  if(!pieces.length&&!visits.length&&!day.pending)return '';
   const schedule=visits.length?`<section class="db-glass db-events">
     <div class="db-title"><h2>Grabaciones</h2>${localLink('/calendar?view=upcoming',upcoming>visits.length?'Ver las '+upcoming:'Ver agenda','db-link')}</div>
     ${visits.map(v=>{
@@ -83,9 +83,10 @@ export function workQueue(day,upcoming){
         <time datetime="${esc(v.starts_at)}"><b>${t.day.slice(-2)}</b>${esc(month)}</time>
         <span><b>${esc(v.title)}</b><small>${esc([t.relative||t.date,t.time,v.place].filter(Boolean).join(' · '))}</small></span>${icon('chevron')}</a>`;
     }).join('')}</section>`:'';
-  const deliveries=pieces.length?`<section class="db-glass db-pieces">
+  const deliveries=pieces.length||day.pending?`<section class="db-glass db-pieces">
     <div class="db-title"><h2>Entregas</h2>${day.reviewCount?
       localLink('/attention?view=deliveries',day.reviewCount+' por revisar','db-link'):localLink('/requests?view=open','Ver solicitudes','db-link')}</div>
+    ${day.pending?`<a class="db-line" href="/content?view=corrections"><span class="db-kind">${icon('conversation')}</span><span><b>${day.pending} ${day.pending===1?'corrección sin resolver':'correcciones sin resolver'}</b><small>Ver comentarios y versiones</small></span>${icon('chevron')}</a>`:''}
     ${pieces.map(piece=>{
       const stage=piece.canReview?'Revisar':piece.status==='APPROVED'?'Aprobada':piece.status==='REVIEW'?'En revisión':'En producción';
       const fragment=piece.studio_file?'studio-'+piece.studio_file:'piece-'+piece.id;

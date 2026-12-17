@@ -96,6 +96,7 @@ import { mapsPage, metricsPage } from '../presentation/pages/service-pages.mjs';
 import { cashierHtml, loyaltyWorkspaceHtml, walletPage, walletReportPage } from '../presentation/pages/wallet-pages.mjs';
 import { agencyOverview, agencyProduction, channelWorkspace } from '../presentation/pages/workspace-pages.mjs';
 
+import { correctionContext } from '../content/corrections.mjs';
 import { contentData } from '../content/workspace.mjs';
 import { contentShell } from '../presentation/pages/content-shell.mjs';
 import { recordingForm } from '../presentation/pages/content-forms.mjs';
@@ -142,6 +143,8 @@ const assets = {
   '/assets/homepage.css':['homepage.css','text/css; charset=utf-8'],
   '/assets/deliveries.css':['deliveries.css','text/css; charset=utf-8'],
   '/assets/deliveries.js':['deliveries.js','text/javascript; charset=utf-8'],
+  '/assets/corrections.css':['corrections.css','text/css; charset=utf-8'],
+  '/assets/corrections.js':['corrections.js','text/javascript; charset=utf-8'],
   '/assets/studio.css':['studio.css','text/css; charset=utf-8'],
   '/assets/studio.js':['studio.js','text/javascript; charset=utf-8'],
   '/assets/welcome.css':['welcome.css','text/css; charset=utf-8'],
@@ -190,7 +193,9 @@ const operations = {
 const pieceOperations = {
   edit:editPiece, review:reviewPiece, evidence:addEvidence, publication:addPublication, measure:addSocialMetric, comment:commentPiece, track:trackCorrection, resolve:resolveComment,
 };
-function getRequestPage(db,actor,company,url,request,feedback=null,focusedComment=null) {
+function getRequestPage(db,actor,company,url,request,feedback=null,query=null) {
+  const context=query&&correctionContext(query,actor);
+  const focusedComment=query?.get('comment')||null;
   const pieces = db.all('SELECT * FROM pieces WHERE company_id=? AND request_id=? ORDER BY created_at,id',company.id,request.id)
     .map(piece=>({...fileDetails(db,company.id,piece.id,focusedComment),
       ...piece,
@@ -203,11 +208,21 @@ function getRequestPage(db,actor,company,url,request,feedback=null,focusedCommen
   const quote = actor.kind === 'COLLABORATOR' ? null : currentQuote(db,company.id,request.id);
   const plan = request.plan_id ? getPlan(db,request.plan_id) : null;
   const contracts = actor.kind === 'AGENCY' ? contractsFor(db,company.id) : [];
+  let back='',detailUrl=url;
+  if(context&&request.channel==='SOCIAL'&&can(actor,'SOCIAL')&&pieces.some(p=>p.comments.some(c=>c.id===focusedComment&&c.correction))){
+    const {comment,via,scope,...options}=context;
+    const href=pathFor(actor,scope==='global'?null:company)('/content',{view:'corrections',...options,item:comment});
+    back=localLink(href+'#rc-focus','‹ Volver a correcciones','btn secondary rs-queue-link');
+    if(feedback) {
+      const retry='/requests/'+request.id+feedback.action;
+      detailUrl=(path,params)=>url(path,path===retry?context:params);
+    }
+  }
   return {title:request.title,description:'',
     layout:request.channel==='SOCIAL'&&(actor.kind!=='OWNER'||can(actor,'SOCIAL'))?'content':undefined,contentView:'requests',
     omitCourtesy:request.type==='COURTESY'||request.directRate,
-    body:(request.directRate&&actor.kind==='OWNER'?localLink('/plans?view=agreements#rate-'+request.id,'Ver condiciones y pagos','btn secondary'):'')+
-      (caseFolder(db,actor,company.id,'work',request.id)==='removed'?'':localLink(url(casePath('work',request.id)),'Conversación de la solicitud','btn secondary'))+requestDetail({actor,company,url,request,quote,pieces,visits,audit,contracts,plan,feedback})};
+    body:back+(request.directRate&&actor.kind==='OWNER'?localLink('/plans?view=agreements#rate-'+request.id,'Ver condiciones y pagos','btn secondary'):'')+
+      (caseFolder(db,actor,company.id,'work',request.id)==='removed'?'':localLink(url(casePath('work',request.id)),'Conversación de la solicitud','btn secondary'))+requestDetail({actor,company,url:detailUrl,request,quote,pieces,visits,audit,contracts,plan,feedback})};
 }
 
 export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integration = {}, readiness = null, fileStore = null, assistant = assistantProviders() }) {
@@ -475,6 +490,8 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           company=companyFor(db,actor,target.searchParams.get('company'));
           const saved=saveFile(db,actor,company,uploadMatch[1],uploadMatch[2],upload);
           keep=!saved.duplicate;
+          const context=correctionContext(target.searchParams,actor);
+          if(context)return redirect(res,pathFor(actor,company)('/requests/'+uploadMatch[1],context)+'#comment-'+context.comment);
           return redirect(res,pathFor(actor,company)('/requests/'+uploadMatch[1])+'#piece-'+uploadMatch[2]);
         }finally{if(!keep)await upload.remove();}
         }catch(issue){
@@ -483,7 +500,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           actor={...actor,agencyWork,readOnlyCompany:false};company=companyFor(db,actor,target.searchParams.get('company'));
           requireOperating(db,company.id);
           const latest=getRequest(db,actor,company.id,uploadMatch[1]);
-          return render(getRequestPage(db,actor,company,pathFor(actor,company),latest,{action:'/pieces/'+uploadMatch[2]+'/upload',values:{},error:issue.message+' Selecciona el archivo de nuevo para reintentar.'}),issue.status);
+          return render(getRequestPage(db,actor,company,pathFor(actor,company),latest,{action:'/pieces/'+uploadMatch[2]+'/upload',values:{},error:issue.message+' Selecciona el archivo de nuevo para reintentar.'},target.searchParams),issue.status);
         }finally{uploadsInProgress--;}
       }
       let data;
@@ -957,7 +974,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const calendar=data.view==='calendar'?agendaData(db,actor,company?.id||null,agendaParams,true):null;
         const metricsHtml=data.view==='metrics'&&company?metricsPage(actor,url,analytics(db,actor,company.id,
           {from:target.searchParams.get('from'),to:target.searchParams.get('to')}),'/content'):'';
-        return render({layout:'content',contentView:data.view,title:data.view==='overview'?'Tu espacio de contenido':data.title,description:'De la idea a la entrega, en un solo lugar.',body:contentPage({actor,company,url,data,metricsHtml,calendar,plans:actor.kind==='OWNER'?listPlans(db,false,company?.id):[],contracts:actor.kind==='OWNER'&&company?contractsFor(db,company.id):[]})});
+        return render({layout:'content',contentView:data.view,title:data.view==='overview'?'Tu espacio de contenido':data.title,description:data.view==='corrections'?'': 'De la idea a la entrega, en un solo lugar.',body:contentPage({actor,company,url,data,metricsHtml,calendar,plans:actor.kind==='OWNER'?listPlans(db,false,company?.id):[],contracts:actor.kind==='OWNER'&&company?contractsFor(db,company.id):[]})});
       }
       if(method==='GET'&&path.startsWith('/services/')) {
         const channel=path==='/content'?'SOCIAL':path.slice('/services/'.length).toUpperCase();
@@ -1140,7 +1157,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if (requestMatch && isId(requestMatch[1])) {
         const [,requestId,rest] = requestMatch;
         const request = getRequest(db,actor,company.id,requestId);
-        if (method==='GET' && !rest) return render(getRequestPage(db,actor,company,url,request,null,target.searchParams.get('comment')));
+        if (method==='GET' && !rest) return render(getRequestPage(db,actor,company,url,request,null,target.searchParams));
         const fileMatch=rest.match(/^\/files\/([^/]+)$/);
         if(method==='GET'&&fileMatch&&isId(fileMatch[1])) {
           const file=db.get('SELECT f.* FROM content_files f JOIN pieces p ON p.id=f.piece_id AND p.company_id=f.company_id WHERE f.id=? AND f.company_id=? AND p.request_id=?',fileMatch[1],company.id,request.id);
@@ -1162,9 +1179,13 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
             // can recover its values, against a fresh, tenant-scoped request.
             if (!(issue instanceof Problem) || ![400,409].includes(issue.status)) throw issue;
             const latest=getRequest(db,actor,company.id,request.id);
-            return render(getRequestPage(db,actor,company,url,latest,{action:rest,values:data,error:issue.message}),issue.status);
+            return render(getRequestPage(db,actor,company,url,latest,{action:rest,values:data,error:issue.message},target.searchParams),issue.status);
           }
-          if(commentId)return redirect(res,url('/requests/'+request.id,{comment:commentId})+'#comment-'+commentId);
+          if(commentId){
+            const context=correctionContext(target.searchParams,actor);
+            const params=context?.comment===commentId?context:{comment:commentId};
+            return redirect(res,url('/requests/'+request.id,params)+'#comment-'+commentId);
+          }
           const anchor=pieceMatch?'#piece-'+pieceMatch[1]:rest.startsWith('/visits')?'#visits':rest==='/quote'||rest==='/accept'?'#quote':rest==='/pieces'?'#deliverables':'#details';
           return redirect(res,url('/requests/'+request.id)+anchor);
         }

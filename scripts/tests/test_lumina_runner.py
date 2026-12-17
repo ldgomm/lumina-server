@@ -97,6 +97,20 @@ class LuminaRunnerTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.invoke(output=self.output()+'LUMINA_TEST_TIMEOUT seconds=900\n', returncode=124)
 
+    def test_portal_run_is_isolated_from_an_existing_installation(self):
+        original = self.root/'developer'
+        original.mkdir()
+        probe = "import os; print(os.path.expanduser('~')); print('LUMINA_DATA_DIR' in os.environ)"
+        with patch.dict(os.environ, HOME=str(original), LUMINA_DATA_DIR=str(original/'agency')):
+            result = runner.run_node([sys.executable, '-c', probe], cwd=self.root)
+            self.assertEqual(os.environ['HOME'], str(original))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        folder, inherited = result.stdout.splitlines()
+        self.assertEqual(Path(folder).parent, self.root/'.local-staging'/'tmp')
+        self.assertEqual(inherited, 'False')
+        self.assertFalse(Path(folder).exists())
+        self.assertTrue(original.is_dir())
+
     def test_real_timeout_preserves_partial_tap_and_stops_child_servers(self):
         pid_file = self.root/'child.pid'
         fixture = self.root/'hang.py'
