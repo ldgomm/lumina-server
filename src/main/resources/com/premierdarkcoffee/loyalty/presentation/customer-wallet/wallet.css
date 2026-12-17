@@ -206,11 +206,17 @@ progress::-webkit-progress-bar {background:var(--track);border-radius:8px}
 progress::-webkit-progress-value {background:currentColor;border-radius:8px}
 progress::-moz-progress-bar {background:currentColor;border-radius:8px}
 .values {justify-content:space-between;font-size:.86rem;font-weight:600;margin-top:8px;line-height:1.22}
-.values b {display:flex;align-items:center}
+.values b {display:flex;align-items:center;flex:none}
 .values .ico {width:17px;height:17px;stroke-width:2.8}
 .stamps {display:flex;align-items:center;gap:clamp(4px,1.1vw,8px);justify-content:flex-start}
-.stamps span {display:grid;place-items:center;flex:1;max-width:35px;border:1px dashed var(--track);border-radius:50%;aspect-ratio:1;
+.stamps[data-columns] {display:grid;grid-template-columns:repeat(var(--columns,10),minmax(0,35px));gap:5px 4px}
+.stamps[data-columns="6"] {--columns:6}
+.stamps[data-columns="7"] {--columns:7}
+.stamps[data-columns="8"] {--columns:8}
+.stamps[data-columns="9"] {--columns:9}
+.stamps span {display:grid;place-items:center;flex:1;min-width:0;max-width:35px;border:1px dashed var(--track);border-radius:50%;aspect-ratio:1;
   font-weight:700;font-size:.96rem;line-height:1;color:inherit}
+.stamps[data-columns] span {width:100%}
 .stamps span .ico {width:54%;height:54%}
 .stamps span.lit {background:var(--action);border-color:transparent;color:var(--paper)}
 .progress:not(.large) .stamps span:not(.lit) {border-color:var(--muted);background:var(--soft)}
@@ -227,6 +233,7 @@ progress::-moz-progress-bar {background:currentColor;border-radius:8px}
 .reward p,.announcement p {font-size:.94rem;white-space:pre-line}
 .box:is(.reward,.announcement) :is(h2,h3)+p {margin-top:0}
 .reward .qr-btn {margin-top:auto}
+.shared-balance {color:var(--muted);line-height:1.45;border-top:1px solid var(--edge);padding-top:12px}
 .chip {display:inline-flex;align-items:center;justify-content:center;font-size:.76rem;font-weight:650;letter-spacing:-.005em;border-radius:999px;
   padding:5px 10px;white-space:nowrap;color:var(--action);background:var(--active)}
 .chip.positive {color:var(--mint);background:var(--mint-bg)}
@@ -267,6 +274,8 @@ aside .install-callout .app-icon {width:40px;height:40px}
 aside .install-callout .button {width:100%}
 .sections {width:100%;background:var(--soft)}
 .card-details>h2 {margin:25px 0 16px}
+.benefits-heading {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;margin:15px 0 8px}
+.benefits-heading .link {font-size:.87rem;gap:6px}
 .card-details .grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:16px}
 .card-details .hint+.grid,.card-details .hint+.rules {margin-top:16px}
 .card-details>.announcement+.announcement {margin-top:16px}

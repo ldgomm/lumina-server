@@ -11,8 +11,14 @@ const staff={role:'OWNER',business:{id:'fiction',name:'Café de barrio',currency
  await page.route('**/*',async route=>{
   const req=route.request(),u=new URL(req.url());assert.equal(u.origin,'https://loyalty.test');
   if(u.pathname.startsWith('/wallet/art/')){assert.ok(await require('./wallet-artwork-fixture.cjs')(route,u));return;}
+  if(u.pathname==='/api/staff/access'){assert.equal(req.method(),'GET');return route.fulfill({json:{canOperate:true}});}
   if(u.pathname.startsWith('/api/')){assert.equal(u.pathname,'/api/staff/wallet-design');assert.equal(req.method(),'GET');calls.push(u.pathname);return route.fulfill({json:{version:3,design:initial}});}
-  const name=u.pathname==='/'?'index.html':u.pathname.slice(1);if(!/^[\w.-]+$/.test(name)||!fs.existsSync(path.join(web,name)))return route.fulfill({status:404});let body=fs.readFileSync(path.join(web,name));if(name==='index.html')body=body.toString().replace('</head>','<script src="/engagement.js" defer></script><script src="/experience.js" defer></script></head>');return route.fulfill({body,contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html'});
+  const name=u.pathname==='/'?'index.html':u.pathname.slice(1);
+  const file= /^assets\/[\w-]+\.(css|js)$/.test(name)?path.resolve(web,'../../lumina/presentation',name):
+    /^app\/join\.(css|js)$/.test(name)?path.resolve(web,'../customer-wallet',path.basename(name)):
+    /^[\w-]+\.(js|css|html)$/.test(name)?path.join(web,name):null;
+  if(!file||!fs.existsSync(file))return route.fulfill({status:404});
+  return route.fulfill({body:fs.readFileSync(file),contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html'});
  });
  const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow');
  const shot=async(name,selector)=>{if(!evidence)return;fs.mkdirSync(evidence,{recursive:true});await page.locator(selector).screenshot({path:path.join(evidence,name+'.png')});};
@@ -27,6 +33,25 @@ const staff={role:'OWNER',business:{id:'fiction',name:'Café de barrio',currency
   for(const id of ['appleStampArtwork','googleStampArtwork'])await page.locator('#'+id).evaluate(i=>i.decode());await both('11 de 12 sellos');await fit();
   for(const card of ['#designPreview','#googleDesignPreview'])assert.ok(await page.locator(card).evaluate(e=>e.scrollWidth<=e.clientWidth+1));
   if(width===1440 || width===390)await shot(width+'-featured-both','.studio-wallet-pair');
+  const comparison=page.locator('#studioComparison');
+  await comparison.locator('summary').click();
+  await comparison.locator('[data-program=s]').fill('4');
+  await comparison.locator('[data-program=p]').fill('100');
+  await both('4 de 5 sellos');
+  await comparison.locator('[data-program=p]').fill('190');
+  await both('190 de 200 puntos');
+  assert.equal(await comparison.locator('.is-leading [data-comparison-result]').textContent(),'Al frente · 95% · Premio por 200 puntos');
+  for(const name of ['appleStampArtwork','googleStampArtwork']){
+    const art=page.locator('#'+name);await art.evaluate(i=>i.decode());assert.match(await art.getAttribute('src'),/\/95\/100\.png/);
+  }
+  await fit();await shot(width+'-comparacion','#studioComparison');
+  await comparison.locator('[data-program=s]').fill('5');
+  await comparison.locator('[data-comparison-redeem]').click();
+  await both('190 de 200 puntos');
+  assert.equal(await comparison.locator('[data-program=p]').inputValue(),'190');
+  assert.equal(await comparison.locator('[data-program=s]').inputValue(),'0');
+  await comparison.locator('summary').click();
+  await page.waitForFunction(()=>!document.querySelector('#studioPreviewControls .wallet-preview-modes').hidden);
   await page.locator('#studioPreviewControls summary').click();await page.locator('[data-apple-layout=classic]').click();await both('11 de 12 sellos');
  await page.locator('[data-wallet-example=surplus]').click();await page.locator('#simulateWalletRedemption').click();await both('18 sellos disponibles');
   await page.locator('#studioBackToEditing').click();await page.locator('[data-studio-step="2"]').click();await page.locator('#featuredProgramId').selectOption('p');assert.equal(await page.locator('#featuredRewardId').inputValue(),'');await both('199 de 200 puntos');assert.ok(await page.locator('#restoreWalletSimulation').isHidden());

@@ -69,7 +69,7 @@
   body:is(.signed-in,.content-app) :is(.request-price-guide,.format-choice,.request-options,.directory-overview,.workday-empty,.service-roster)
     :is(h2,h3,h4,strong,summary),
   body:is(.signed-in,.content-app) .team-help strong,
-  body:is(.lumina-loyalty,.wallet-native) :is(.studio-simulator,.studio-review-values,.studio-canje-metrics,
+  body:is(.lumina-loyalty,.wallet-native) :is(.studio-simulator,.studio-comparison,.promotion-guide,.studio-review-values,.studio-canje-metrics,
     .studio-progress-metrics,.wallet-preview-more,.admin-branch,.commercial-stat,.promotion-review,
     .setup-step,.report-day-detail,.radar-customer,.studio-featured-summary)
     :is(h2,h3,h4,strong,summary,label,dt,dd) { color: var(--ui-ink); }
@@ -160,7 +160,7 @@
     background: var(--ui-action); color: var(--ui-action-text); border-color: transparent;
   }
   body:is(.lumina-loyalty,.wallet-native) :is(.promotion-controls,.lookup-entry,.admin-search,dialog,.customer-filters,.commercial-search,
-    .promotion-wizard,.wallet-design-panel form,.radar-toolbar,.registration-flow,.registration-panel,.commercial-period)
+    .promotion-wizard,.wallet-design-panel form,.studio-comparison,.radar-toolbar,.registration-flow,.registration-panel,.commercial-period)
     :is(input:not([type=hidden],[type=checkbox],[type=radio],[type=range],[type=color],[type=button],[type=submit]),select,textarea) {
     background: var(--ui-surface); color: var(--ui-ink); border-color: var(--ui-field-edge); caret-color: var(--ui-ink);
   }

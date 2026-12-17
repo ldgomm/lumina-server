@@ -57,7 +57,7 @@
     panel.className='client-save';
     panel.innerHTML=`<div class="client-id"><img src="/app/icon-192.png" alt="" width="44" height="44">
       <div><span>Lúmina Wallet</span><h2>Todos tus beneficios</h2></div></div>
-      <p>Consulta tus puntos, premios y compras junto a tus otras tarjetas. Guarda el acceso solo en un dispositivo tuyo.</p>
+      <p>Consulta tus sellos, puntos, saldo promocional y premios junto a tus otras tarjetas. Guarda el acceso solo en un dispositivo tuyo.</p>
       <button type="button" data-save>Guardar en Lúmina Wallet</button>
       <details><summary>Ya uso la app en otro navegador</summary>
         <p>Si ya instalaste Lúmina Wallet, abre <b>Agregar tarjeta</b> allí e ingresa este código para añadir solo esta tarjeta.</p>

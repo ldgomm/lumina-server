@@ -737,11 +737,16 @@ input[data-money]{appearance:textfield;-moz-appearance:textfield}input[data-mone
 .promo-stamp-example .marked { background:#285669; color:white; border-style:solid; }
 .promotion-wallet-label { color:#345769; font-weight:600; }
 .counter-shared-balance { border-inline-start:3px solid #b58d4d; padding-inline-start:.7rem; }
-.studio-comparison { margin:.75rem 0; padding:.8rem 1rem; border:1px solid #bacbd8; border-radius:.8rem; background:#f6f9fb; }
-.studio-comparison summary { cursor:pointer; font-weight:700; }
-.studio-comparison p { margin:.65rem 0; }
+.studio-comparison,.promotion-guide { min-width:0; margin:.75rem 0; padding:.8rem 1rem; border:1px solid var(--ui-rule,#bacbd8); border-radius:.8rem; background:var(--ui-raised,#f6f9fb); color:var(--ui-ink,#13243b); overflow-wrap:anywhere; }
+.studio-comparison summary,.promotion-guide summary { cursor:pointer; font-weight:700; line-height:1.5; }
+.studio-comparison p,.promotion-guide p { margin:.65rem 0; color:var(--ui-secondary,#435872); line-height:1.5; }
+.promotion-guide p { max-width:78ch; }
 .comparison-balances { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap:.6rem; }
-.comparison-balances label { min-width:0; overflow-wrap:anywhere; }
-.comparison-balances input { width:100%; margin:.2rem 0 0; }
-.comparison-balances input[aria-invalid="true"] { border-color:#9a372e; }
+.comparison-choice { display:flex; flex-direction:column; gap:.4rem; min-width:0; padding:.65rem; border:1px solid var(--ui-rule,#cdd8e6); border-radius:.8rem; background:var(--ui-surface,#fff); }
+.comparison-choice label,.comparison-choice label small { min-width:0; margin:0; line-height:1.4; color:var(--ui-ink,#13243b); }
+.comparison-choice input { width:100%; min-width:0; margin:0; font-variant-numeric:tabular-nums; transition-property:border-color,box-shadow; }
+.comparison-choice input[aria-invalid="true"] { border-color:var(--ui-bad,#922d42); }
+.comparison-choice [data-comparison-result] { font-size:.84rem; line-height:1.45; color:var(--ui-secondary,#435872); }
+.comparison-choice.is-leading { border-color:var(--ui-link,#254e87); background:var(--ui-active,#e5efff); }
+.comparison-choice.is-leading [data-comparison-result] { color:var(--ui-link,#254e87); font-weight:700; }
 .comparison-actions { display:flex; flex-wrap:wrap; gap:.5rem; }

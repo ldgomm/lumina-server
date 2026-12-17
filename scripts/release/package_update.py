@@ -21,8 +21,9 @@ CUSTOMER_FILES={**{'/app/'+name:CUSTOMER/name for name in (
     'install.js','offline.js','offline.css','join.css','join.js')},
     '/app':CUSTOMER/'app.html','/app/install':CUSTOMER/'app.html','/app/add':CUSTOMER/'app.html',
     '/app/offline':CUSTOMER/'offline.html','/wallet-sw.js':CUSTOMER/'wallet-sw.js',
-    '/join/lumina-verificacion':REGISTRATION/'index.html','/app.js':REGISTRATION/'app.js',
-    '/jsqr.js':REGISTRATION/'jsqr.js','/wallet-ui.js':REGISTRATION/'wallet-ui.js'}
+    '/join/lumina-verificacion':REGISTRATION/'index.html',
+    **{'/'+name:REGISTRATION/name for name in (
+        'app.js','style.css','promotion-editor.js','engagement.js','jsqr.js','wallet-ui.js')}}
 FILES=('inbox.css','legal.css','portada.css','access.css','lumina-2.css','appearance.css','appearance-dark.css','appearance.js','liquid-glass.css','workspace-surfaces.css',
        'workspace-4.css','account-center.css','billing-workspace.js','payments.css','finance.css','finance.js','service-center.css','business-home.css','studio.css','studio.js','corrections.css','corrections.js','liquid-workspace.css','liquid-workspace.js','service-rates.css','service-rates.js','requests.js','wallet-status.js','workspace-tasks.mjs','quick-tasks.mjs','task-search.mjs',
        'crystal-pearl.webp','crystal-night.webp','lumina-prism.webp',

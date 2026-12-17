@@ -7,6 +7,7 @@ import com.premierdarkcoffee.loyalty.application.key
 import com.premierdarkcoffee.loyalty.businesses.identity
 import com.premierdarkcoffee.loyalty.infrastructure.persistence.SqlFingerprint
 import com.premierdarkcoffee.loyalty.infrastructure.persistence.instant
+import com.premierdarkcoffee.loyalty.marketing.WalletDesign
 import com.premierdarkcoffee.loyalty.shared.id
 import com.premierdarkcoffee.loyalty.shared.json
 import com.premierdarkcoffee.loyalty.shared.obj
@@ -77,6 +78,85 @@ class WalletDomainTest {
         val hashes=json.parseToJsonElement(signed.toString(Charsets.UTF_8)).jsonObject
         for((name,hash)in hashes)assertEquals(hash.jsonPrimitive.content,MessageDigest.getInstance("SHA-1").digest(files.getValue(name)).joinToString(""){"%02x".format(it)})
     }
+    @Test fun `same Apple package and Google object replace the front art and both labels per member`() {
+        val template=pass()
+        val apple=object:AppleWalletProvider {
+            override val passType=requireNotNull(template.appleType)
+            override val team="ABCDEFGHIJ"
+            override fun sign(manifest:ByteArray)=byteArrayOf(1,2,3)
+            override fun push(token:String)=error("No APNs in tests")
+        }
+        val calls=mutableListOf<Triple<String,String,String?>>()
+        val responses=mutableListOf(WalletHttpResponse(200,"""{"access_token":"local","expires_in":3600}"""))
+        repeat(6){ responses+=WalletHttpResponse(200,"{}") }
+        val google=fakeGoogle(responses,calls)
+        val design=WalletDesign(background="#144946",displayName="Café del Parque",stampSymbol="★",
+            artworkStyle="AURORA",artworkAccent="#12bca2")
+        fun card(points:Long,cash:Long) = template.copy(snapshot=JsonObject(template.snapshot+obj(
+            "businessName" to design.displayName,"design" to json.encodeToJsonElement(design),"designVersion" to 1,
+            "balances" to listOf(
+                obj("programId" to "s","name" to "Visitas","kind" to "STAMPS","available" to 9),
+                obj("programId" to "p","name" to "Puntos","kind" to "POINTS","available" to points),
+                obj("programId" to "c","name" to "Saldo","kind" to "CASHBACK","available" to cash)),
+            "rewardProgress" to listOf(
+                obj("id" to "rs","programId" to "s","name" to "Café de la casa","kind" to "STAMPS",
+                    "goal" to 12,"walletProgressMode" to "AUTOMATIC"),
+                obj("id" to "rp","programId" to "p","name" to "Postre de temporada","kind" to "POINTS","goal" to 100),
+                obj("id" to "rc","programId" to "c","name" to "Bono de $5","kind" to "CASHBACK","goal" to 500)))))
+        fun verify(p:WalletPass, name:String, label:String, amount:String, second:String, path:String):List<ByteArray> {
+            val files=mutableMapOf<String,ByteArray>()
+            ZipInputStream(ByteArrayInputStream(applePackage(p,apple,origin))).use { zip ->
+                while(true){ val entry=zip.nextEntry?:break; files[entry.name]=zip.readBytes() }
+            }
+            val pass=json.parseToJsonElement(files.getValue("pass.json").decodeToString()).jsonObject
+            assertEquals(JsonPrimitive(p.serial),pass["serialNumber"])
+            assertEquals(JsonPrimitive(p.token),pass["authenticationToken"])
+            assertEquals(p.snapshot["cardCode"],pass.getValue("barcodes").jsonArray.single().jsonObject["message"])
+            for (style in listOf("storeCard","posterGeneric")){
+                val front=pass.getValue(style).jsonObject
+                val header=front.getValue("headerFields").jsonArray.single().jsonObject
+                assertEquals(if(label=="USD") "SALDO" else label.uppercase(),header.getValue("label").jsonPrimitive.content)
+                val fields=listOf("primaryFields","secondaryFields","auxiliaryFields")
+                    .flatMap { front[it]?.jsonArray.orEmpty() }.map { it.jsonObject }
+                assertEquals(JsonPrimitive(name),fields.single { it["key"]==JsonPrimitive("featured_reward") }["value"])
+            }
+            google.sync(p,origin)
+            val request=calls.last { it.second.endsWith("/loyaltyObject/"+p.googleId) }
+            assertEquals("PATCH",request.first)
+            val body=json.parseToJsonElement(requireNotNull(request.third)).jsonObject
+            assertEquals(JsonPrimitive(p.googleId),body["id"])
+            assertEquals(JsonPrimitive(p.googleClass),body["classId"])
+            assertEquals(p.snapshot["cardCode"],body.getValue("barcode").jsonObject["value"])
+            val primary=body.getValue("loyaltyPoints").jsonObject
+            assertEquals(JsonPrimitive(label),primary["label"])
+            assertEquals(JsonPrimitive(amount),primary.getValue("balance").jsonObject["string"])
+            assertEquals(JsonPrimitive(second),body.getValue("secondaryLoyaltyPoints").jsonObject.getValue("balance").jsonObject["string"])
+            val modules=body.getValue("textModulesData").jsonArray.map { it.jsonObject }
+            assertEquals(JsonPrimitive(name),modules.single { it["id"]==JsonPrimitive("headline") }["body"])
+            val uri=body.getValue("heroImage").jsonObject.getValue("sourceUri").jsonObject.getValue("uri").jsonPrimitive.content
+            assertEquals(origin+p.artwork().path(),uri)
+            assertTrue(uri.endsWith(path),uri)
+            return listOf("strip","artwork").flatMap { base ->
+                listOf("", "@2x", "@3x").map { files.getValue(base+it+".png") }
+            } + listOf(p.artwork().png())
+        }
+        val stamps=verify(card(50,250),"Café de la casa","Sellos","9/12","3 sellos","/9/12.png")
+        val points=verify(card(95,250),"Postre de temporada","Puntos","95","5 puntos","/95/100.png")
+        val cash=verify(card(95,550),"Bono de $5","USD","5.50","1 canje","/100/100.png")
+        val redeemed=verify(card(95,50),"Postre de temporada","Puntos","95","5 puntos","/95/100.png")
+        for(i in stamps.indices){
+            assertFalse(stamps[i].contentEquals(points[i]))
+            assertFalse(points[i].contentEquals(cash[i]))
+            assertContentEquals(points[i],redeemed[i])
+        }
+        val other=card(25,50).copy(serial="other",googleId="12345.other",token="other-test-credential",
+            snapshot=JsonObject(card(25,50).snapshot+obj("cardCode" to "other-qr")))
+        verify(other,"Café de la casa","Sellos","9/12","3 sellos","/9/12.png")
+        assertEquals(1,calls.count { it.second.contains("/loyaltyClass/") })
+        assertEquals(4,calls.count { it.second.endsWith("/loyaltyObject/"+template.googleId) })
+        assertTrue(responses.isEmpty())
+    }
+
     @Test fun `Apple CMS signature verifies and certificate identifier mismatch fails`() {
         val dir=Files.createTempDirectory("loyalty-apple-test-")
         fun run(vararg args:String) {val p=ProcessBuilder("openssl",*args).directory(dir.toFile()).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();assertEquals(0,p.waitFor())}

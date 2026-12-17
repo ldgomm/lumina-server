@@ -5,12 +5,22 @@ import com.premierdarkcoffee.loyalty.analytics.CustomerRemoval
 import com.premierdarkcoffee.loyalty.analytics.removeCustomer
 import com.premierdarkcoffee.loyalty.application.loyaltyRoutes
 import com.premierdarkcoffee.loyalty.billing.AccessChange
+import com.premierdarkcoffee.loyalty.businesses.ManagedBranchChange
+import com.premierdarkcoffee.loyalty.businesses.SimplePromotionSetup
+import com.premierdarkcoffee.loyalty.businesses.createSimplePromotion
+import com.premierdarkcoffee.loyalty.businesses.editManagedBranch
 import com.premierdarkcoffee.loyalty.fidelity.LoyaltyService
 import com.premierdarkcoffee.loyalty.infrastructure.persistence.*
 import com.premierdarkcoffee.loyalty.marketing.*
 import com.premierdarkcoffee.loyalty.notifications.*
 import com.premierdarkcoffee.loyalty.shared.*
 import com.premierdarkcoffee.loyalty.wallet.*
+import com.premierdarkcoffee.loyalty.wallet.artwork.artwork
+import com.premierdarkcoffee.loyalty.wallet.presentation.rewardFocus
+import com.premierdarkcoffee.loyalty.wallet.providers.appleExperienceFields
+import com.premierdarkcoffee.loyalty.wallet.providers.applePosterFields
+import com.premierdarkcoffee.loyalty.wallet.providers.googleExperienceFields
+import com.premierdarkcoffee.loyalty.wallet.providers.walletLogo
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import io.ktor.client.request.*
@@ -23,6 +33,7 @@ import org.junit.jupiter.api.*
 import org.junit.jupiter.api.Test
 import java.sql.DriverManager
 import java.time.*
+import java.util.Base64
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -76,6 +87,9 @@ class CustomerWalletPostgresTest {
     private fun save(shop: Shop, session: String?=null) = service.saveCard(session,shop.token,"iPhone")
     private fun Saved.card()=response.str("card")
     private fun Saved.detail()=service.customerCard(cookie,card())
+    private fun Saved.summary()=service.customerWallet(cookie).list("cards").single { it.str("id")==card() }
+    private fun nativeWallet()=WalletService(service,"https://example.test",
+        WalletCipher(Base64.getEncoder().encodeToString(ByteArray(32){7})))
     private fun buy(shop: Shop, amount: Long=2000) =
         service.purchase(shop.staff,Purchase(shop.member.id,shop.branch,id(),amount,"USD"),id())
     private fun code(access: Saved)=service.deviceCode(access.cookie).str("code")
@@ -266,6 +280,230 @@ class CustomerWalletPostgresTest {
         assertTrue(after.list("rewards").filter{it.str("kind")=="STAMPS"}.all{it.str("balance")=="1"})
         assertTrue(after.list("programs").all{it.getValue("rules").jsonArray.isNotEmpty()})
     }
+    @Test fun `one membership switches between stamps points and cashback across checkout app and both passes`() {
+        val shop=shop(kind=Kind.STAMPS)
+        val owner=shop.staff
+        val access=save(shop)
+        val wallet=nativeWallet()
+        val qr=service.customerQr(access.cookie,access.card())
+        val design=WalletDesign(featuredProgramId=shop.program,featuredRewardId=shop.reward,
+            composition="TICKET",stampSymbol="☕",displayName="Café del Río")
+        service.saveDesign(owner,WalletDesignChange(0,design))
+        val original=wallet.materialize(shop.member)
+        val points=service.createSimplePromotion(owner,SimplePromotionSetup(
+            Program("Puntos",Kind.POINTS),"Postre",100),id())
+        val cash=service.createSimplePromotion(owner,SimplePromotionSetup(
+            Program("Saldo",Kind.CASHBACK,cashbackBps=500),"Bono",500),id())
+        val pointId=points.str("programId")
+        val cashId=cash.str("programId")
+        val selected=setOf(shop.program,pointId,cashId)
+        fun sale(amount:Long,programs:Set<String>) : JsonObject {
+            val p=Purchase(shop.member.id,shop.branch,id(),amount,"USD",programIds=programs)
+            val review=service.receiptQuote(owner,p)
+            return service.purchase(owner,p.copy(expectedEarningReview=review.str("earningReview")),id())
+        }
+        fun balance(id:String)=access.detail().list("programs").single{it.str("id")==id}.str("balance").toLong()
+        fun winner(id:String, name:String, filled:Int, total:Int) {
+            val detail=access.detail()
+            val highlight=detail.getValue("highlight").jsonObject
+            assertEquals(id,highlight.str("id"))
+            assertEquals(highlight,access.summary()["highlight"])
+            assertEquals(highlight,detail.list("rewards").first())
+            assertEquals(id,service.lookup(owner,Lookup(memberId=shop.member.id)).list("rewards").first().str("id"))
+            val pass=wallet.materialize(shop.member)
+            assertEquals(id,pass.rewardFocus().target?.id)
+            assertEquals(original.serial,pass.serial)
+            assertEquals(original.token,pass.token)
+            assertEquals(original.snapshot["cardCode"],pass.snapshot["cardCode"])
+            assertEquals(qr,service.customerQr(access.cookie,access.card()))
+            assertEquals(design,pass.design())
+            assertEquals(filled,pass.artwork().filled)
+            assertEquals(total,pass.artwork().total)
+            assertEquals(if(total==100) "TICKET" else "STAMPBOOK",pass.artwork().composition)
+            for(fields in listOf(pass.appleExperienceFields(),pass.applePosterFields())) {
+                val front=listOf("primaryFields","secondaryFields","auxiliaryFields")
+                    .flatMap { fields[it]?.jsonArray.orEmpty() }.map { it.jsonObject }
+                assertEquals(name,front.single { it.str("key")=="featured_reward" }.str("value"))
+            }
+            assertEquals(name,pass.googleExperienceFields().list("textModulesData").single { it.str("id")=="headline" }.str("body"))
+        }
+        winner(shop.reward,"Café gratis",0,5)
+        val first=sale(1000,selected)
+        assertEquals(3,first.list("earned").size)
+        assertEquals(listOf(1L,10L,50L),selected.map(::balance))
+        assertTrue(sale(9999,emptySet()).list("earned").isEmpty())
+        assertEquals(listOf(1L,10L,50L),selected.map(::balance))
+        winner(shop.reward,"Café gratis",1,5)
+        sale(1000,setOf(pointId)) // 20% for both, the shop prefers stamps.
+        winner(shop.reward,"Café gratis",1,5)
+        sale(6000,setOf(pointId))
+        winner(points.str("rewardId"),"Postre",80,100)
+        sale(9000,setOf(cashId))
+        winner(cash.str("rewardId"),"Bono",100,100)
+        val redeem=CounterRedemption(shop.member.id,shop.branch,cash.str("rewardId"),access.detail().str("revision").toLong(),1,true,true)
+        val result=service.redeemAtCounter(owner,redeem,id())
+        assertEquals(points.str("rewardId"),result.getValue("walletReward").jsonObject.str("id"))
+        winner(points.str("rewardId"),"Postre",80,100)
+        repeat(4){ sale(100,setOf(shop.program)) }
+        winner(shop.reward,"Café gratis",5,5)
+        sale(2000,setOf(pointId))
+        assertEquals("2",access.summary().str("ready"))
+        winner(shop.reward,"Café gratis",5,5)
+        service.saveDesign(owner,WalletDesignChange(1,design.copy(featuredProgramId=pointId,featuredRewardId=points.str("rewardId"))))
+        assertEquals(points.str("rewardId"),access.summary().getValue("highlight").jsonObject.str("id"))
+        assertEquals(points.str("rewardId"),wallet.materialize(shop.member).rewardFocus().target?.id)
+        assertEquals(listOf(5L,100L,0L),selected.map(::balance))
+    }
+
+    @Test fun `a points business can add unit and visit stamps with a different leading prize per customer`() {
+        val first=shop()
+        val staff=first.staff
+        val token=service.enrollWithoutPassword(first.slug,WalletEnrollment("Sol","DEMO10002",true,phone="0992222222")).str("token")
+        val second=first.copy(token=token,member=service.member(token))
+        val a=save(first)
+        val b=save(second)
+        val wallet=nativeWallet()
+        val initial=wallet.materialize(second.member)
+        val item=service.createPromotion(staff,PromotionTemplate("Bebidas","Café",4,5000,true,"Café al 50 %"),id())
+        val basket=service.createPromotion(staff,PromotionTemplate("Visitas","Café",2,2500,false,"Descuento en cafés"),id())
+        val units=item.str("programId")
+        val visits=basket.str("programId")
+        val selected=setOf(first.program,units,visits)
+        fun balances()=b.detail().list("programs").associate { it.str("id") to it.str("balance").toLong() }
+        service.purchase(staff,Purchase(first.member.id,first.branch,id(),400,"USD",programIds=setOf(first.program)),id())
+        service.purchase(staff,Purchase(second.member.id,second.branch,id(),500,"USD",
+            listOf(PurchaseItem("Cortado","Café",3,100),PurchaseItem("Pastel","Postres",1,200)),setOf(units)),id())
+        val points=wallet.materialize(first.member)
+        val stamps=wallet.materialize(second.member)
+        assertEquals(mapOf(first.program to 0L,units to 3L,visits to 0L),balances())
+        assertEquals(first.reward,a.summary().getValue("highlight").jsonObject.str("id"))
+        assertEquals(item.str("rewardId"),b.detail().getValue("highlight").jsonObject.str("id"))
+        assertEquals(first.reward,points.rewardFocus().target?.id)
+        assertEquals(item.str("rewardId"),stamps.rewardFocus().target?.id)
+        assertEquals(initial.serial,stamps.serial)
+        assertNotEquals(points.serial,stamps.serial)
+        assertEquals(points.googleBrand("https://example.test"),stamps.googleBrand("https://example.test"))
+        assertEquals(80,points.artwork().filled)
+        assertEquals(100,points.artwork().total)
+        assertEquals(3,stamps.artwork().filled)
+        assertEquals(3,stamps.artwork().total)
+        val otherSnapshot=a.summary().str("snapshot")
+        fun redeem(reward:String,discount:Long) {
+            val purchase=Purchase(second.member.id,second.branch,id(),600-discount,"USD",
+                listOf(PurchaseItem("Latte","Café",1,300),PurchaseItem("Cortado","Café",1,100),PurchaseItem("Pastel","Postres",1,200)),
+                selected,reward,b.detail().str("revision").toLong(),1,true,true)
+            val quote=service.receiptQuote(staff,purchase)
+            assertEquals(discount,quote.str("discountMinor").toLong())
+            val result=service.purchase(staff,purchase.copy(expectedEarningReview=quote.str("earningReview")),id())
+            assertEquals(quote["amountMinor"],result["amountMinor"])
+            assertEquals(quote["discountMinor"],result["discountMinor"])
+        }
+        // Only the cheapest coffee gets 50% off. The other programs count the paid total and one visit.
+        redeem(item.str("rewardId"),50)
+        assertEquals(mapOf(first.program to 5L,units to 0L,visits to 1L),balances())
+        // 25% of all coffees, excluding the cake. The redeemed visit earns no new visit.
+        redeem(basket.str("rewardId"),100)
+        assertEquals(mapOf(first.program to 10L,units to 2L,visits to 0L),balances())
+        assertEquals(first.reward,wallet.materialize(second.member).rewardFocus().target?.id)
+        assertEquals(points.tag,wallet.materialize(first.member).tag)
+        assertEquals(otherSnapshot,a.summary().str("snapshot"))
+    }
+
+    @Test fun `new programs refresh existing cards and the 20 stamp boundary and bar override match both passes`() {
+        val s=shop()
+        val a=save(s)
+        val wallet=nativeWallet()
+        val first=wallet.materialize(s.member)
+        val program=Program("Visitas",Kind.STAMPS)
+        val visits=service.newProgram(s.staff,program).str("id")
+        assertTrue(db.tx { c->c.one("SELECT next_scan_at<=? FROM wallet_passes WHERE serial=?",
+            java.sql.Timestamp.from(clock.instant()),first.serial){it.getBoolean(1)}!! })
+        val reward=service.saveReward(s.staff,Reward(visits,"Visita gratis",20)).str("id")
+        service.saveDesign(s.staff,WalletDesignChange(0,WalletDesign(featuredProgramId=visits)))
+        fun checkMode(individual:Boolean) {
+            val featured=a.summary().getValue("highlight").jsonObject
+            assertEquals(reward,featured.str("id"))
+            assertEquals(individual,featured.getValue("individualStamps").jsonPrimitive.boolean)
+            val pass=wallet.materialize(s.member)
+            assertEquals(first.serial,pass.serial)
+            assertEquals(individual,pass.rewardFocus().target?.individualStamps)
+            assertEquals(if(individual) 20 else 100,pass.artwork().total)
+        }
+        checkMode(true)
+        service.editProgram(s.staff,visits,ProgramChange(1,program.copy(walletProgressMode=WalletProgressMode.BAR)))
+        checkMode(false)
+        service.editProgram(s.staff,visits,ProgramChange(2,program))
+        checkMode(true)
+        service.saveReward(s.staff,Reward(visits,"Visita gratis",21),reward,1)
+        checkMode(false)
+    }
+
+    @Test fun `changing only earning rules refreshes an open card with no change to its money or identity`() {
+        val s=shop()
+        val a=save(s)
+        buy(s)
+        val before=a.detail()
+        val program=Program("Acumula",Kind.POINTS,cashbackBps=500,pointsPerUnit=3,branchIds=setOf(s.branch))
+        service.editProgram(s.staff,s.program,ProgramChange(1,program))
+        val after=a.detail()
+        assertNotEquals(before.str("snapshot"),a.summary().str("snapshot"))
+        assertEquals(after.str("snapshot"),a.summary().str("snapshot"))
+        assertEquals(before["rewards"],after["rewards"])
+        assertEquals(before["revision"],after["revision"])
+        assertContains(after.list("programs").single().getValue("rules").toString(),"3 puntos")
+        assertEquals(JsonArray(listOf(JsonPrimitive("Centro"))),after.list("programs").single()["branches"])
+        assertEquals("UNIT_CHANGE_REQUIRES_NEW_PROGRAM",assertFailsWith<Problem>{
+            service.editProgram(s.staff,s.program,ProgramChange(2,program.copy(kind=Kind.STAMPS)))
+        }.code)
+        assertEquals(after,a.detail())
+    }
+
+    @Test fun `an eligible branch rename or logo replacement refreshes existing cards independently of purchases`() {
+        val s=shop()
+        val a=save(s)
+        val wallet=nativeWallet()
+        service.editProgram(s.staff,s.program,ProgramChange(1,Program("Acumula",Kind.POINTS,branchIds=setOf(s.branch))))
+        val before=a.detail()
+        service.editManagedBranch(s.staff,s.branch,ManagedBranchChange(1,"Centro histórico","01","Cambio de nombre comercial"),id())
+        val renamed=a.detail()
+        assertNotEquals(before.str("snapshot"),renamed.str("snapshot"))
+        assertEquals(renamed.str("snapshot"),a.summary().str("snapshot"))
+        assertEquals(JsonArray(listOf(JsonPrimitive("Centro histórico"))),renamed.list("programs").single()["branches"])
+        fun logo(size:Int)=WalletDesign(logoPng=Base64.getEncoder().encodeToString(walletLogo(size)))
+        service.saveDesign(s.staff,WalletDesignChange(0,logo(29)))
+        val one=wallet.materialize(s.member)
+        val previous=a.summary()
+        service.saveDesign(s.staff,WalletDesignChange(1,logo(87)))
+        val two=wallet.materialize(s.member)
+        val latest=a.detail()
+        assertNotEquals(previous.str("snapshot"),latest.str("snapshot"))
+        assertNotEquals(previous.getValue("theme").jsonObject["logoVersion"],latest.getValue("theme").jsonObject["logoVersion"])
+        assertEquals(latest.str("snapshot"),a.summary().str("snapshot"))
+        assertEquals(one.serial,two.serial)
+        assertEquals(one.token,two.token)
+        assertFalse(one.brandLogo(3).contentEquals(two.brandLogo(3)))
+        assertNotEquals(one.googleBrand("https://example.test")["programLogo"],two.googleBrand("https://example.test")["programLogo"])
+        assertEquals(before["highlight"],latest["highlight"])
+        assertEquals(before["revision"],latest["revision"])
+    }
+
+    @Test fun `without rewards the app and native passes choose the same preferred balance`() {
+        val s=shop()
+        val a=save(s)
+        val wallet=nativeWallet()
+        val other=service.newProgram(s.staff,Program("Z visitas",Kind.STAMPS)).str("id")
+        service.saveDesign(s.staff,WalletDesignChange(0,WalletDesign(featuredProgramId=other)))
+        assertEquals(s.reward,a.summary().getValue("highlight").jsonObject.str("id"))
+        service.saveReward(s.staff,Reward(s.program,"Café gratis",5,active=false),s.reward,1)
+        val detail=a.detail()
+        assertEquals(JsonNull,detail["highlight"])
+        assertEquals(other,detail.getValue("balance").jsonObject.str("id"))
+        assertEquals(other,wallet.materialize(s.member).rewardFocus().balances.first().str("programId"))
+        assertEquals(2,detail.list("otherBalances").size)
+        service.editProgram(s.staff,other,ProgramChange(1,Program("Z visitas",Kind.STAMPS,active=false)))
+        assertEquals(s.program,a.summary().getValue("balance").jsonObject.str("id"))
+    }
+
     @Test fun `paused promotion never leaks its balances rewards or redemptions`() {
         val s=shop();val access=save(s);buy(s)
         val revision=access.detail().str("revision").toLong()

@@ -8,6 +8,7 @@ import com.premierdarkcoffee.loyalty.infrastructure.persistence.*
 import com.premierdarkcoffee.loyalty.marketing.*
 import com.premierdarkcoffee.loyalty.shared.*
 import com.premierdarkcoffee.loyalty.wallet.presentation.walletEarningRules
+import com.premierdarkcoffee.loyalty.wallet.presentation.usesIndividualStamps
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import java.sql.Connection
@@ -22,13 +23,13 @@ import java.time.ZoneId
 private data class Card(
     val id: String, val member: Member, val company: String, val slug: String, val currency: String,
     val zone: ZoneId, val state: String, val revision: Long, val holder: String,
-    val preferences: CustomerPreferences, val design: WalletDesign, val logo: Boolean, val favorite: Boolean
+    val preferences: CustomerPreferences, val design: WalletDesign, val designVersion: Int, val logo: Boolean, val favorite: Boolean
 )
 
 private fun Connection.cards(wallet: String, only: String? = null) = rows("""
     SELECT c.id,c.tenant_id,c.member_id,c.favorite,t.name AS company,t.slug,t.currency,t.timezone,a.state,
            m.revision,m.name AS holder,p.birthday,p.marketing_consent,(d.config::jsonb - 'logoPng')::text AS design,
-           (d.config->>'logoPng' IS NOT NULL) AS has_logo
+           d.version AS design_version,(d.config->>'logoPng' IS NOT NULL) AS has_logo
     FROM customer_wallet_cards c JOIN members m ON m.tenant_id=c.tenant_id AND m.id=c.member_id
     JOIN tenants t ON t.id=c.tenant_id
     JOIN business_access a ON a.tenant_id=c.tenant_id
@@ -41,7 +42,8 @@ private fun Connection.cards(wallet: String, only: String? = null) = rows("""
         r.getString("company"), r.getString("slug"), r.getString("currency"), ZoneId.of(r.getString("timezone")),
         r.getString("state"), r.getLong("revision"), r.getString("holder"),
         CustomerPreferences(r.getString("birthday"), r.getBoolean("marketing_consent")),
-        r.getString("design")?.let { json.decodeFromString<WalletDesign>(it) } ?: WalletDesign(), r.getBoolean("has_logo"), r.getBoolean("favorite"))
+        r.getString("design")?.let { json.decodeFromString<WalletDesign>(it) } ?: WalletDesign(),
+        r.getInt("design_version"), r.getBoolean("has_logo"), r.getBoolean("favorite"))
 }
 
 private fun Connection.card(device: Device, card: String): Card =
@@ -63,24 +65,24 @@ private fun rewards(c: Connection, card: Card): List<JsonObject> {
         obj("id" to r.getString("id"), "name" to r.getString("name"), "program" to r.getString("program"),
             "programId" to r.getString("program_id"), "kind" to r.getString("kind"), "balance" to balance.toString(),
             "goal" to goal.toString(), "remaining" to maxOf(0L, goal - balance).toString(), "mode" to r.getString("mode"),
+            "individualStamps" to usesIndividualStamps(r.getString("kind"),goal,r.getString("mode")),
             "conditions" to rewardBenefitDescription(r.getString("benefit")))
     }
 }
 
-private fun rules(c: Connection, card: Card, active: Boolean): List<JsonObject> {
-    val branches = if (!active) emptyMap() else c.rows("SELECT id,name FROM branches WHERE tenant_id=? ORDER BY name", card.member.tenant) {
-        it.getString(1) to it.getString(2)
-    }.toMap()
-    return c.rows("""SELECT p.id,p.config::text,coalesce(b.available,0) AS balance FROM customer_programs p
+private data class CardProgram(val balance: JsonObject, val version: Int, val program: Program)
+
+// Match the native balance fallback when there is no active reward. A preference wins,
+// followed by booked balances and finally programs with no ledger entry yet.
+private fun programs(c: Connection, card: Card) =
+    c.rows("""SELECT p.id,p.current_version,p.config::text,coalesce(b.available,0) AS balance FROM customer_programs p
         LEFT JOIN balances b ON b.tenant_id=p.tenant_id AND b.program_id=p.id AND b.member_id=?
-        WHERE p.tenant_id=? ORDER BY p.config->>'name',p.id""", card.member.id, card.member.tenant) { r ->
+        WHERE p.tenant_id=? ORDER BY CASE WHEN p.id=? THEN 0 WHEN b.program_id IS NOT NULL THEN 1 ELSE 2 END,p.id""",
+        card.member.id, card.member.tenant, card.design.featuredProgramId) { r ->
         val program = json.decodeFromString<Program>(r.getString("config"))
-        obj("id" to r.getString("id"), "name" to program.name, "kind" to program.kind.name,
-            "balance" to r.getString("balance"),
-            "rules" to if (active) walletEarningRules(program, card.currency, card.zone).lines().drop(1) else emptyList<String>(),
-            "branches" to if (active) program.branchIds.mapNotNull { branches[it] } else emptyList<String>())
+        CardProgram(obj("id" to r.getString("id"), "name" to program.name, "kind" to program.kind.name,
+            "balance" to r.getString("balance")), r.getInt("current_version"), program)
     }
-}
 
 private fun announcements(c: Connection, card: Card, now: Instant, active: Boolean): List<JsonObject> {
     if (!active || !card.preferences.marketingConsent) return emptyList()
@@ -129,26 +131,38 @@ internal fun LoyaltyService.alertMarks(c: Connection, wallet: String, now: Insta
 private fun LoyaltyService.describe(c: Connection, card: Card, now: Instant, detail: Boolean): JsonObject {
     val active = activeCard(c,card,now)
     val rewards = rewards(c, card)
-    val programs = rules(c, card, detail && active)
-    val balances = programs.map { JsonObject(it - "rules" - "branches") }
+    val programs = programs(c, card)
+    val balances = programs.map { it.balance }
+    val branchIds = programs.flatMapTo(mutableSetOf()) { it.program.branchIds }
+    val branches = if (!active || branchIds.isEmpty()) emptyMap() else c.rows(
+        "SELECT id,name FROM branches WHERE tenant_id=? ORDER BY id", card.member.tenant
+    ) { it.getString(1) to it.getString(2) }.filter { it.first in branchIds }.toMap()
     val rewardedPrograms = rewards.mapTo(mutableSetOf()) { it.getValue("programId") }
     val otherBalances = balances.filterNot { it["id"] in rewardedPrograms }
-    val first = rewards.firstOrNull { it.getValue("remaining").jsonPrimitive.content == "0" } ?: rewards.firstOrNull()
+    val first = rewards.firstOrNull() // rewardProgressOrder already ranks all affordable rewards first.
     val news = announcements(c, card, now, active)
     val design = card.design
     val base = obj("id" to card.id, "business" to card.company, "slug" to card.slug, "active" to active,
         "currency" to card.currency, "timezone" to card.zone.id,
         "theme" to obj("name" to design.displayName.ifBlank { card.company }, "background" to design.background,
             "foreground" to design.foreground, "accent" to design.artworkAccent, "symbol" to design.stampSymbol,
-            "logo" to card.logo, "style" to design.artworkStyle, "composition" to design.composition),
+            "logo" to card.logo, "logoVersion" to card.designVersion, "style" to design.artworkStyle, "composition" to design.composition),
         "ready" to if (active) rewards.count { it.getValue("remaining").jsonPrimitive.content == "0" } else 0,
         "highlight" to first, "balance" to if (first != null) null else balances.firstOrNull(),
         "favorite" to card.favorite, "otherBalances" to otherBalances,
         "news" to news.size, "announcements" to news, "rewards" to rewards,
-        "snapshot" to Security.hash(listOf(card.id, card.company, active, card.revision, design, card.logo, card.favorite, balances, rewards, news).joinToString("|")))
+        // Compute the same fingerprint for list and detail, even if only the earning rules,
+        // an eligible branch name or the logo changed since the customer's last purchase.
+        "snapshot" to Security.hash(listOf(card.id, card.company, card.slug, card.zone, card.currency, active, card.revision,
+            design, card.designVersion, card.logo, card.favorite, balances, programs.map { it.version }, branches, rewards, news).joinToString("|")))
     if (!detail) return base
+    val rules = programs.sortedBy { it.program.name }.map { (balance, _, program) ->
+        JsonObject(balance + obj(
+            "rules" to if (active) walletEarningRules(program, card.currency, card.zone).lines().drop(1) else emptyList<String>(),
+            "branches" to program.branchIds.mapNotNull { branches[it] }))
+    }
     return JsonObject(base + obj("holder" to card.holder, "usage" to design.usage, "welcome" to design.welcome,
-        "programs" to programs,
+        "programs" to rules,
         "preferences" to obj("marketingConsent" to card.preferences.marketingConsent, "birthday" to card.preferences.birthday),
         "revision" to card.revision.toString(), "providers" to wallets.availability()))
 }

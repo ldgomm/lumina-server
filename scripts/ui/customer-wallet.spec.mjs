@@ -317,6 +317,100 @@ async function verifyGuides(){
   }
   console.log('Guías de iPhone, iPad, Android, Safari en Mac, Chrome, Edge y navegador integrado correctas.');
 }
+// Exercise the owner's editor through the actual portal bridge. The customer has
+// already saved the card, and the design simulation must not make any purchases.
+async function verifyOwnerPromotions(desk,guest){
+  const [before]=(await pocket(guest)).cards;
+  await desk.locator('.module-track [data-tab=programs]').click();
+  const guide=desk.locator('.promotion-guide');
+  await guide.locator('summary').click();
+  await fit(desk,'Guía de promociones');
+  assert.match(await guide.innerText(),/Apple Wallet y Google Wallet/);
+  const setups=[
+    ['POINTS','Club de puntos','Postre de la casa',{pointCost:'100'}],
+    ['STAMPS','Visitas','Bebida de cortesía',{group:'Bebidas',nth:'13'}],
+    ['CASHBACK','Saldo del club','Bono de cinco dólares',{cashback:'5',cashbackCost:'5'}],
+    ['DISCOUNT','Meriendas','Descuento para llevar',{group:'Postres',nth:'6',percent:'25'}]
+  ];
+  for(const [method,name,reward,values] of setups){
+    await desk.locator('#newPromotion').click();
+    await desk.locator('[data-promotion-method='+method+']').click();
+    const next=desk.locator('#promotionNext');
+    await next.click();
+    for(const [key,value] of Object.entries({promoName:name,rewardName:reward,...values}))
+      await desk.locator('#promotionTemplate [name='+key+']').fill(value);
+    await next.click();
+    await desk.locator('#promotionReview').waitFor();
+    await fit(desk,'Revisión de '+method);
+    await next.click();
+    await desk.locator('#newPromotion').waitFor();
+  }
+  await guest.locator('[data-action=reload-card]').click();
+  await guest.locator('.reward').filter({hasText:'Bono de cinco dólares'}).waitFor();
+  const [after]=(await pocket(guest)).cards;
+  assert.equal(after.id,before.id);
+  const rewardOf=name=>after.rewards.find(r=>r.name===name);
+  for(const [method,name,reward] of setups){
+    const entry=rewardOf(reward);
+    assert.equal(entry.kind,method==='DISCOUNT'?'STAMPS':method);
+    assert.equal(entry.program,name);
+    assert.equal(entry.balance,'0');
+  }
+  assert.equal(rewardOf(setups[1][2]).goal,'12');
+  assert.equal(rewardOf(setups[2][2]).goal,'500');
+  assert.equal(rewardOf(setups[3][2]).goal,'5');
+  await desk.locator('.module-track [data-tab=design]').click();
+  const panel=desk.locator('#studioComparison');
+  await panel.locator('summary').click();
+  await desk.locator('[data-preview-provider=both]').click();
+  const input=i=>panel.locator('[data-program="'+rewardOf(setups[i][2]).programId+'"]');
+  const checkLeader=async(i,suffix)=>{
+    assert.ok((await panel.locator('.is-leading [data-comparison-result]').textContent()).endsWith(setups[i][2]));
+    for(const name of ['appleStampArtwork','googleStampArtwork']){
+      const image=desk.locator('#'+name);
+      await image.evaluate(el=>el.decode());
+      assert.ok(new URL(await image.evaluate(el=>el.src)).pathname.endsWith(suffix));
+    }
+  };
+  await input(1).fill('9');await checkLeader(1,'/9/12.png');
+  await input(0).fill('95');await checkLeader(0,'/95/100.png');
+  for(const [width,colorScheme] of [[320,'dark'],[1440,'light']]){
+    await desk.setViewportSize({width,height:900});
+    await desk.emulateMedia({colorScheme});
+    await fit(desk,'Comparación '+colorScheme);
+    await panel.scrollIntoViewIfNeeded();
+    await desk.waitForFunction(scheme=>matchMedia('(prefers-color-scheme: '+scheme+')').matches&&
+      getComputedStyle(document.documentElement).colorScheme===scheme,colorScheme);
+    await panel.evaluate(el=>Promise.allSettled(el.getAnimations({subtree:true})
+      .filter(a=>a.playState==='running'&&Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished)));
+    const contrast=await panel.evaluate(el=>{
+      const luminance=color=>color.match(/\d+/g).slice(0,3).reduce((sum,v,i)=>{
+        const c=Number(v)/255;
+        return sum+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+      },0);
+      return [...el.querySelectorAll('label,label small,input,[data-comparison-result]')].map(node=>{
+        const fg=luminance(getComputedStyle(node).color);
+        const bg=luminance(getComputedStyle(node.matches('input')?node:node.closest('.comparison-choice')).backgroundColor);
+        return (Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05);
+      });
+    });
+    assert.ok(contrast.length>0&&contrast.every(value=>value>=4.5),colorScheme+' '+contrast);
+    if(output&&engine==='chromium'){
+      await desk.locator('#notice').waitFor({state:'hidden'});
+      const height=Math.max(900,Math.ceil((await panel.boundingBox()).height+220));
+      await desk.setViewportSize({width,height});
+      await panel.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+      await panel.screenshot({path:resolve(output,'comparador-'+colorScheme+'.png'),animations:'disabled'});
+    }
+  }
+  await input(2).fill('5,50');await checkLeader(2,'/100/100.png');
+  await panel.locator('[data-comparison-redeem]').click();
+  await checkLeader(0,'/95/100.png');
+  assert.equal(await input(2).inputValue(),'0.50');
+  assert.equal((await pocket(guest)).cards[0].snapshot,after.snapshot);
+  assert.equal(desk.context().pages().length,1);
+  console.log('Cuatro tipos de promoción creados desde el portal. Tarjeta original, ambas vistas previas y canje simulado verificados.');
+}
 async function verifyPoster(){
   const cleanup=[];
   const desk=await fresh(1440,1024);
@@ -415,6 +509,8 @@ async function verifyPoster(){
     await guest.locator('.detail .face').waitFor();
     assert.equal((await pocket(guest)).cards.length,1);
     await desk.emulateMedia({media:'screen',colorScheme:'light'});
+    await desk.setViewportSize({width:390,height:844});
+    await verifyOwnerPromotions(desk,guest);
     await desk.setViewportSize({width:390,height:844});
     await desk.locator('.module-track [data-tab=sales]').click();
     await desk.locator('#kind').selectOption('document');
@@ -520,6 +616,103 @@ async function installCheck(page){
   await shot(page,'instalar');
   await show(page,'home');
 }
+// Keep one card open while the merchant adds rules, sells, redeems, and edits the display.
+async function verifyMixedPromotions(){
+  const shop=await business('Café del Parque','#144946','Visitas','STAMPS',12,'Café de la casa','#12bca2');
+  const staff=shop.staff,stamps=shop.programId;
+  const page=await fresh(390);
+  try{
+    await register(page,shop);await save(page,shop);
+    const [original]=(await pocket(page)).cards;
+    const face=page.locator('.detail .face'),marks=face.locator('.stamps span');
+    const update=async action=>{
+      await action();
+      const changed=page.waitForResponse(r=>r.url()===origin+'/api/pocket/cards/'+original.id);
+      await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+      assert.ok((await changed).ok());await page.locator('main:not([aria-busy])').waitFor();
+    };
+    const checkout=async action=>{
+      await page.locator('aside [data-qr]').click();
+      await page.locator('#sheet .qr-frame img').waitFor();
+      const previous=await face.innerText();
+      await action();
+      assert.equal(await face.innerText(),previous);
+      const changed=page.waitForResponse(r=>r.url()===origin+'/api/pocket/cards/'+original.id);
+      await page.locator('#sheet [data-action=close]').click();
+      assert.ok((await changed).ok());await page.locator('main:not([aria-busy])').waitFor();
+    };
+    const buy=(amountMinor,programIds)=>staff('purchases',{memberId:shop.memberId,branchId:shop.branchId,
+      currency:'USD',receipt:randomUUID(),amountMinor,programIds});
+    const edit=(expectedVersion,extras)=>staff('programs/'+stamps,{expectedVersion,
+      program:{name:'Visitas',kind:'STAMPS',...extras}},'PUT');
+    const model=async(expected,filled=0)=>{
+      assert.equal(await marks.count(),expected);
+      assert.equal(await face.locator('progress').count(),expected?0:1);
+      assert.equal(await face.locator('.stamps .lit').count(),filled);
+      if(!expected)return;
+      const layout=await marks.evaluateAll(items=>items.map(el=>{
+        const {left,right,top,width,height}=el.getBoundingClientRect();
+        const parent=el.closest('.face').getBoundingClientRect();
+        return {top:Math.round(top),fits:left>=parent.left&&right<=parent.right&&width>=15&&Math.abs(width-height)<2};
+      }));
+      assert.ok(layout.every(item=>item.fits),JSON.stringify(layout));
+      assert.equal(new Set(layout.map(item=>item.top)).size,expected>10?2:1);
+    };
+    await model(12);
+    await page.locator('.rule summary').click();
+    await update(()=>edit(1,{stampsPerPurchase:9}));
+    assert.match(await page.locator('.rule[open]').innerText(),/9 sellos/);
+    const points=await staff('promotion-setups',{program:{name:'Puntos',kind:'POINTS'},rewardName:'Postre de temporada',rewardCost:100});
+    const cash=await staff('promotion-setups',{program:{name:'Saldo',kind:'CASHBACK',cashbackBps:500},rewardName:'Bono de $5',rewardCost:500});
+    await checkout(()=>buy(5000,[stamps,points.programId,cash.programId]));
+    await model(12,9);
+    assert.equal(await page.locator('.reward').count(),3);
+    assert.match(await face.innerText(),/9 de 12 sellos/);
+    await shot(page,'mixta-sellos');
+    await checkout(()=>buy(4500,[points.programId]));
+    await model(0);assert.match(await face.innerText(),/95 de 100 puntos/);
+    await shot(page,'mixta-puntos');
+    await checkout(()=>buy(6000,[cash.programId]));
+    await model(0);assert.match(await face.innerText(),/Bono de \$5/);
+    await shot(page,'mixta-saldo');
+    const detail=()=>pocket(page,'/cards/'+original.id);
+    const state=await detail();
+    await checkout(()=>staff('counter-redemptions',{memberId:shop.memberId,branchId:shop.branchId,
+      rewardId:cash.rewardId,expectedRevision:Number(state.revision),expectedRewardVersion:1,
+      identityVerified:true,customerConfirmed:true}));
+    await model(0);assert.match(await face.innerText(),/95 de 100 puntos/);
+    assert.equal((await detail()).rewards.find(r=>r.id===cash.rewardId).balance,'50');
+    await shot(page,'mixta-canje');
+    await update(()=>staff('programs/'+points.programId,{expectedVersion:1,
+      program:{name:'Puntos',kind:'POINTS',active:false}},'PUT'));
+    await model(12,9);assert.equal(await page.locator('.reward').count(),2);
+    let version=1;
+    for(const cost of [10,11,20,21,12]){
+      await update(()=>staff('rewards/'+shop.prize.id,{expectedVersion:version++,reward:{programId:stamps,name:shop.reward,cost}},'PUT'));
+      for(const width of [320,390,820,1440]){
+        await page.setViewportSize({width,height:870});
+        await fit(page,'Metas de sellos');
+        await model(cost<=20?cost:0,cost<=20?9:0);
+        if(cost===20&&width===320)await shot(page,'mixta-20');
+      }
+    }
+    await update(()=>edit(2,{walletProgressMode:'BAR'}));await model(0);
+    await update(()=>edit(3,{walletProgressMode:'AUTOMATIC'}));await model(12,9);
+    await update(()=>staff('rewards',{programId:stamps,name:'Premio con saldo compartido',cost:15}));
+    assert.equal(await page.locator('.shared-balance').count(),2);
+    await update(()=>staff('programs/'+points.programId,{expectedVersion:2,
+      program:{name:'Puntos',kind:'POINTS',active:true}},'PUT'));
+    assert.match(await face.innerText(),/95 de 100 puntos/);
+    await show(page,'benefits');
+    assert.equal(await page.locator('.reward').count(),4);
+    assert.equal(await page.locator('.shared-balance').count(),2);
+    await show(page,'home');
+    assert.equal(await page.locator('.card-box').count(),1);
+    assert.match(await page.locator('.face').innerText(),/95 de 100 puntos/);
+    assert.equal((await pocket(page)).cards[0].id,original.id);
+    console.log('Una tarjeta con tres promociones, reglas en vivo, canje, pausa, reactivación y cambios de diseño verificados.');
+  }finally{await page.context().close();}
+}
 try{
   const cafe=await business('Café del Río','#125248','Círculo de café','STAMPS',6,'Capuchino de cortesía','#12bca2');
   await cafe.staff('rewards',{programId:cafe.programId,name:'Tostada de la casa',cost:3});
@@ -528,6 +721,7 @@ try{
   browser=await (engine==='webkit'?webkit.launch({headless:true}):chromium.launch(chromiumOptions));
   await verifyGuides();
   await verifyPoster();
+  await verifyMixedPromotions();
   const page=await fresh(390);
   await simulateNotices(page);
   await page.addInitScript(()=>Object.defineProperty(navigator,'mediaDevices',{value:{

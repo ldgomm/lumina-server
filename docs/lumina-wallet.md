@@ -18,6 +18,23 @@ En [iPhone](https://support.apple.com/es-mx/guide/iphone/iphea86e5236/ios), abre
 - En la tarjeta, **Saldos y reglas** explica cómo acumular y dónde aplica la promoción. **Movimientos** separa compras y canjes. **Mi tarjeta** permite cambiar el permiso de novedades, editar el cumpleaños y acceder a Apple Wallet o Google Wallet cuando estén disponibles.
 - En caja pulsa **Mostrar QR**. El personal verifica tu identidad y confirma contigo el beneficio antes de canjearlo. El QR de caja es personal. Mantén privados tus códigos y enlaces de recuperación.
 
+## Cómo se elige el premio
+
+La misma tarjeta puede acumular sellos, puntos y saldo promocional. Cada promoción lleva su propia cuenta. Al frente aparece primero un premio que ya tiene saldo suficiente. Si aún estás acumulando, verás la meta que lleva el mayor porcentaje de avance. En un empate se respeta la preferencia del negocio, si corresponde.
+
+| Qué ocurre en una misma tarjeta | Qué aparece al frente |
+| --- | --- |
+| Llevas 9 de 12 sellos, 50 de 100 puntos y USD 2,50 para un bono de USD 5 | El café por sellos va al 75 %. |
+| Llegas a 95 puntos | El postre va al 95 %. Conservas los 9 sellos. |
+| El saldo promocional sube a USD 5,50 | El bono de USD 5 está disponible. |
+| Canjeas el bono | Vuelve el postre con 95 puntos. Quedan USD 0,50 y los 9 sellos. |
+
+**En Lúmina Wallet** abre la tarjeta para consultar todos los beneficios. Puedes ver una libreta con hasta 20 sellos o una barra de avance. Al cerrar el QR de caja se vuelven a consultar tus saldos. Con conexión, también puedes pulsar **Actualizar** en Beneficios.
+
+**En Apple Wallet y Google Wallet** el premio se elige con la misma regla. La ilustración cambia con la meta y el diseño del negocio. Puedes ver casillas, una barra, un anillo, un medidor o un recorrido. Cada sistema decide cómo distribuir los campos y cuándo mostrar los cambios. Un cambio de premio conserva tu tarjeta y su QR. Si acabas de comprar, guarda el recibo y consulta Lúmina Wallet mientras se actualiza el pase.
+
+[Apple Wallet](https://developer.apple.com/documentation/walletpasses/adding-a-web-service-to-update-passes) descarga la nueva versión del pase registrado. [Google Wallet](https://developers.google.com/wallet/retail/loyalty-cards/use-cases/updates) permite actualizar la tarjeta de cada cliente por separado. Para añadir un pase, abre **Mi tarjeta** y elige el proveedor disponible en tu equipo.
+
 ## Controla tus avisos
 
 En **Avisos → Avisos del dispositivo**, elige premios, novedades o ambos. Pulsa **Activar avisos** y acepta el permiso del navegador si quieres recibirlos. Puedes silenciarlos de 21:00 a 08:00 según la zona horaria guardada. Revisa el permiso de cada negocio en **Mi tarjeta**. Los mensajes comerciales y las felicitaciones dependen de ese permiso.
@@ -39,5 +56,22 @@ En **Ajustes** revisa los dispositivos y sus vencimientos. Desvincula los que ya
 Se necesita internet para abrir saldos, consultar movimientos y mostrar el QR. La pantalla de reconexión solo guarda archivos públicos. Una operación pendiente requiere una nueva comprobación del usuario.
 
 ## Si administras un negocio
+
+En **Wallet → Promociones** puedes combinar estos beneficios en cualquier orden.
+
+| Opción del asistente | Qué se acumula | Cómo se canjea |
+| --- | --- | --- |
+| Un producto o servicio gratis | Sellos por unidad o por compra de la categoría elegida | Se aplica el 100 % de descuento al alcance configurado. |
+| Un descuento por volver | Sellos por unidad o por compra de la categoría elegida | Se aplica el porcentaje elegido por el negocio. |
+| Puntos por sus compras | Puntos por cada tramo completo de gasto elegible | El cliente puede solicitar el premio al alcanzar su costo en puntos. |
+| Saldo promocional | Una parte del gasto elegible como cashback | El saldo se usa para los premios de esa promoción. |
+
+Con sellos por unidad, el descuento se aplica a una unidad elegible de menor precio. Con sellos por compra, se aplica al total de la categoría. Las dos opciones piden detallar productos en Caja. Si el negocio ofrece la cuarta unidad gratis, la meta es de tres sellos pagados. El cliente puede canjear en una compra posterior.
+
+En **Caja** elige una, varias o ninguna de las promociones. Revisa lo que acumulará el cliente antes de confirmar. El horario, la sucursal, el mínimo y la categoría pueden limitar la acumulación. En una compra con descuento, la promoción canjeada no genera saldo nuevo. Las demás aplican sus reglas sobre el importe pagado que les corresponde.
+
+Para cambiar de sellos a puntos, crea otra promoción. Las dos pueden seguir activas. Si pausas una, sus saldos quedan guardados y sus premios se ocultan hasta que la reactives. Eliminarla es irreversible. Si varios premios pertenecen a la misma promoción, todos consumen el mismo saldo.
+
+Con dos o más premios activos, abre **Mi tarjeta → Comparar promociones**. Prueba los saldos de la tabla anterior, compara las dos vistas y usa **Simular canje**. Puedes deshacer la simulación. Ninguno de estos pasos modifica cuentas de clientes ni emite un pase.
 
 Abre [Lúmina Digital](https://lumina.premierdarkcoffee.com/home) y entra en **Wallet**. En **QR de registro** puedes copiar el enlace, imprimir el QR o descargar un cartel para el mostrador. Si el dispositivo lo permite, **Compartir invitación** abre el menú de tu teléfono con el registro de tu negocio. Para enviar la guía de instalación sin solicitar otro registro, abre **Si ya tiene una tarjeta** y elige **Compartir guía** o **Copiar guía**. Prueba el QR con la cámara y verifica que aparezca el nombre de tu negocio antes de imprimir. Comparte únicamente ese QR público. Si la persona ya está registrada y no tiene acceso, usa la recuperación de su ficha después de verificarla en persona.

@@ -95,9 +95,12 @@
     sheet.className=kind;sheet.showModal();
   }
   function dismiss(){
+    const checkout=sheet.open&&sheet.classList.contains('qr-sheet');
     clearSheet();clearSheet=()=>{};
     if(sheet.open)sheet.close();
     sheet.replaceChildren();
+    // Leave the QR steady while it is being scanned. Check the sale as soon as it closes.
+    if(checkout&&!document.hidden)queueMicrotask(()=>{if(!sheet.open&&!loading)refresh(true);});
   }
   sheet.addEventListener('cancel',event=>{event.preventDefault();if(!mutation)dismiss();});
   sheet.addEventListener('click',event=>{
@@ -184,7 +187,7 @@
       '<button class="link" data-action="code">Ingresar un código</button>')}`;
   }
   function brand(card){
-    const mark=card.theme.logo?`<img src="/wallet/brand/${encodeURIComponent(card.slug)}/logo.png" alt="">`:esc(card.business.trim()[0]?.toUpperCase());
+    const mark=card.theme.logo?`<img src="/wallet/brand/${encodeURIComponent(card.slug)}/logo.png?v=${encodeURIComponent(card.theme.logoVersion??0)}" alt="">`:esc(card.business.trim()[0]?.toUpperCase());
     return `<span class="brand-mark" aria-hidden="true">${mark}</span>`;
   }
   function theme(root=main){
@@ -206,18 +209,23 @@
     const unit=units(reward.goal,reward.kind,card);
     const earned=reward.kind==='CASHBACK'?money(reward.balance,card.currency):integer(reward.balance);
     const description=esc(completed?'Saldo de '+units(reward.balance,reward.kind,card)+' · Canje por '+unit:earned+' de '+unit);
-    const stamps=reward.kind==='STAMPS'&&reward.mode!=='BAR'&&BigInt(reward.goal)<=10n;
-    const track=stamps?`<div class="stamps" aria-hidden="true">${Array.from({length:Number(reward.goal)},(_,i)=>
-      `<span class="${i<Number(count)?'lit':''}">${i<Number(count)?esc(card.theme.symbol):i===Number(reward.goal)-1?icon('gift'):''}</span>`).join('')}</div>`
+    // Older servers during a rolling update only provide the mode and the unit.
+    const goal=Number(reward.goal);
+    const stamps=goal>=1&&goal<=20&&(reward.individualStamps??(reward.kind==='STAMPS'&&reward.mode!=='BAR'));
+    const columns=stamps&&goal>10?Math.ceil(goal/2):0;
+    const track=stamps?`<div class="stamps" ${columns?'data-columns="'+columns+'"':''} aria-hidden="true">${Array.from({length:goal},(_,i)=>
+      `<span class="${i<Number(count)?'lit':''}">${i<Number(count)?esc(card.theme.symbol):i===goal-1?icon('gift'):''}</span>`).join('')}</div>`
       :`<progress value="${percent}" max="100" aria-label="${description}"></progress>`;
     return `<div class="progress${large?' large':''}">${track}<div class="values"><span>${description}</span>
       <b>${completed?icon('check'):Math.floor(percent)+'%'}</b></div></div>`;
   }
   function face(card,preview=false){
     const gift=card.highlight;
-    const body=gift?`<div class="target"><small>${!card.active?'Saldo actual':card.ready?'Disponible en caja':'Tu próximo premio'}</small>
+    const balance=gift||card.balance;
+    const multiple=gift&&(card.otherBalances.length||card.rewards.some(item=>item.programId!==gift.programId));
+    const body=gift&&card.active?`<div class="target"><small>${card.ready?'Disponible en caja':'Tu próximo premio'}${multiple?' · '+esc(gift.program):''}</small>
        <strong>${esc(gift.name)}</strong></div>${progress(gift,card,true)}`:
-       `<div class="target"><small>${esc(card.balance?.name||'Tarjeta activa')}</small><strong>${card.balance?esc(units(card.balance.balance,card.balance.kind,card)):'Muestra tu QR en caja'}</strong></div>`;
+       `<div class="target"><small>${!card.active?'En pausa · ':''}${esc(gift?.program||balance?.name||'Tarjeta')}</small><strong>${balance?esc(units(balance.balance,balance.kind,card)):card.active?'Muestra tu QR en caja':'Servicio en pausa'}</strong></div>`;
     const inner=`<div class="face-top">${brand(card)}<span class="brand-name">${esc(card.theme.name)}</span>
       ${preview&&card.favorite?'<span class="starred" aria-label="Favorita">'+icon('star')+'</span>':preview?icon('right'):icon('wallet')}</div>${body}`;
     const props=`class="face" data-theme-card="${esc(card.id)}"`;
@@ -242,7 +250,15 @@
         ${qrButton(card)}</div></article>`).join('')}
       <a href="/app/add" data-go="add" class="add-card">${icon('plus')}Agregar otra tarjeta</a></div>${filtered()}${installCallout()}`;
   }
-  function rewardTile(card,reward,cross=false){
+  function sharedBalances(card){
+    const seen=new Set(),shared=new Set();
+    for(const {programId} of card.rewards){
+      if(seen.has(programId))shared.add(programId);
+      seen.add(programId);
+    }
+    return shared;
+  }
+  function rewardTile(card,reward,shared,cross=false){
     const ready=reward.remaining==='0'&&card.active;
     const condition=!card.active?'El negocio tiene en pausa los canjes.':ready?
       (reward.conditions?'Solicita el descuento al hacer tu compra.':'Pide el premio en caja y muestra tu QR.'):
@@ -252,8 +268,9 @@
         ${brand(card)}<b>${esc(card.business)}</b>${icon('right')}</a>`:''}
       <div class="reward-heading"><small>${esc(reward.program)}</small>
         <span class="chip ${ready?'positive':''}">${!card.active?'En pausa':ready?'Disponible':'En progreso'}</span></div>
-      ${cross?'<h2>'+esc(reward.name)+'</h2>':'<h3>'+esc(reward.name)+'</h3>'}${progress(reward,card)}
+      ${cross?'<h2>'+esc(reward.name)+'</h2>':'<h3>'+esc(reward.name)+'</h3>'}${card.active?progress(reward,card):'<b>Saldo conservado · '+esc(units(reward.balance,reward.kind,card))+'</b>'}
       <p>${esc(condition)}${ready?'<br>Después del canje tendrás '+esc(units(BigInt(reward.balance)-BigInt(reward.goal),reward.kind,card))+'.':''}${reward.conditions?'<br>'+esc(reward.conditions):''}</p>
+      ${card.active&&shared.has(reward.programId)?'<small class="shared-balance">Este premio comparte saldo con otros de la misma promoción. Cada canje descuenta de ese saldo.</small>':''}
       ${ready?qrButton(card):''}</article>`;
   }
   function emptyPage(title,caption){
@@ -273,14 +290,17 @@
       ${card.active?qrButton(card):''}</article>`;
   }
   function benefits(){
-    const items=account.cards.flatMap(card=>card.rewards.map(reward=>({card,reward})));
+    const items=account.cards.flatMap(card=>{
+      const shared=sharedBalances(card);
+      return card.rewards.map(reward=>({card,reward,shared}));
+    });
     const extras=account.cards.flatMap(card=>card.otherBalances.map(item=>balanceTile(card,item)));
     const title=heading('Mis beneficios','Consulta las metas y condiciones de cada negocio.');
     if(!items.length&&!extras.length)return title+emptyPage('Todavía no hay premios','Cuando uno de tus negocios tenga premios activos, aparecerán aquí.');
     items.sort((a,b)=>Number(b.card.active&&b.reward.remaining==='0')-Number(a.card.active&&a.reward.remaining==='0'));
     return title+`<div class="filter-block">${filters('beneficios',[['all','Todos'],['ready','Disponibles'],['pending','En progreso']])}
         ${search('Buscar premio o negocio')}</div>
-        <div class="grid">${items.map(({card,reward})=>rewardTile(card,reward,true)).join('')}${extras.join('')}</div>${filtered()}`;
+        <div class="grid">${items.map(({card,reward,shared})=>rewardTile(card,reward,shared,true)).join('')}${extras.join('')}</div>${filtered()}`;
   }
   function noticeTile(item,card){
     return `<article class="box announcement"><div class="shop-link" data-theme-card="${card.id}">${brand(card)}
@@ -306,14 +326,15 @@
       hint('bell','Tú eliges','Entra en una tarjeta y abre «Mi tarjeta» para cambiar tus preferencias de cumpleaños y novedades.');
   }
   function programs(card){
-    const rules=card.programs.map(program=>`<details class="rule">
+    const shared=sharedBalances(card);
+    const rules=card.programs.map(program=>`<details class="rule" data-program="${esc(program.id)}">
       <summary><span>${esc(program.name)}</span><b>${esc(units(program.balance,program.kind,card))}</b></summary>
       ${card.active?`<ul>${program.rules.map(line=>`<li>${esc(line)}</li>`).join('')}</ul>
         ${program.branches.length?'<p>Sucursales · '+esc(program.branches.join(' · '))+'</p>':''}`:'<p>La acumulación está pausada.</p>'}
     </details>`).join('');
-    return `<h2>Beneficios</h2>
+    return `<div class="benefits-heading"><h2>Beneficios</h2><button type="button" class="link" data-action="reload-card">${icon('refresh')}Actualizar</button></div>
       ${!card.active?hint('info','Servicio en pausa','Tu saldo y tus movimientos se conservan. Consulta al negocio antes de tu próxima compra.'):''}
-      ${card.rewards.length?`<div class="grid rewards">${card.rewards.map(item=>rewardTile(card,item)).join('')}</div>`:
+      ${card.rewards.length?`<div class="grid rewards">${card.rewards.map(item=>rewardTile(card,item,shared)).join('')}</div>`:
         hint('gift','Esta tarjeta todavía no tiene premios','Aquí verás las metas que active el negocio.')}
       ${rules?`<div class="box rules"><h3>Saldos y reglas</h3><p>Abre cada promoción para consultar sus condiciones.</p>${rules}</div>`:''}
       ${card.announcements.length?`<h2>Para ti</h2>${card.announcements.map(item=>noticeTile(item,card)).join('')}`:''}`;
@@ -337,7 +358,7 @@
         <p>Comparte solo el día y el mes. Para eliminarlos, deja ambos campos vacíos.</p>
         <button type="submit" class="button primary">Guardar preferencias</button><p data-message role="status"></p>
       </form>
-      <div class="box">${row('trash','Quitar de mi Wallet','Conserva los puntos en el negocio.','data-action="forget"')}</div>`;
+      <div class="box">${row('trash','Quitar de mi Wallet','Conserva tus saldos en el negocio.','data-action="forget"')}</div>`;
   }
   function activity(){
     return `<h2>Movimientos</h2>${filters('movimientos',[['ALL','Todos'],['PURCHASE','Compras'],['REWARD','Canjes']])}
@@ -396,7 +417,7 @@
           <label>Enlace de registro o recuperación<input type="text" inputmode="url" placeholder="Pega el enlace del negocio" name="join" required maxlength="320" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
           <button type="submit" class="button secondary">Continuar ${icon('arrow')}</button><p data-message role="alert"></p></form>
         <div class="box">${row('key','Ingresar código','Añade la tarjeta que acabas de registrar en otro navegador.','data-action="code"')}
-          ${row('shield','Recuperar mi tarjeta','Conserva tus puntos y premios.','data-action="help"')}</div></div></section>`;
+          ${row('shield','Recuperar mi tarjeta','Conserva tus saldos y premios.','data-action="help"')}</div></div></section>`;
   }
   let devices=[];
   function settings(){
@@ -406,7 +427,7 @@
         ${row('bell','Avisos','Configura tus preferencias.','data-go="news"')}
         ${row('shield','Recuperar una tarjeta','Si cambias de teléfono o pierdes el acceso.','data-action="help"')}
         <label class="palette">Apariencia<select id="palette"><option value="system">Sistema</option><option value="light">Claro</option><option value="dark">Oscuro</option></select></label>
-      </div>${hint('info','Tu información','Cada negocio administra su propia tarjeta. Sus puntos y premios son independientes.')}</div>
+      </div>${hint('info','Tu información','Cada negocio administra su propia tarjeta. Los saldos de cada promoción se mantienen separados.')}</div>
       <div>${account.connected?`<div class="box"><h2>Dispositivos con acceso</h2><p>Si no reconoces uno, retira su acceso.</p>
       ${devices.map(d=>`<div class="device"><div><b>${esc(d.kind)}${d.current?' · Este dispositivo':''}</b>
         <small>Desde ${esc(date(d.added))}</small><small>Acceso hasta ${esc(date(d.expires))}</small></div>
@@ -430,7 +451,7 @@
       <h3>Si ya no tienes acceso</h3><ol><li>Visita el negocio y pide al dueño que verifique tu identidad.</li>
         <li>Escanea el QR de recuperación antes de que venza. Dura cinco minutos y se usa una sola vez.</li>
         <li>Pulsa <b>Recuperar mi tarjeta</b> y guárdala en Lúmina Wallet.</li></ol>
-      <p>Se conservan tus puntos y premios. Al confirmar la recuperación se retira esta tarjeta de los equipos anteriores en Lúmina Wallet. Si perdiste un equipo, desvincúlalo en Ajustes.</p>
+      <p>Se conservan tus saldos y premios. Al confirmar la recuperación se retira esta tarjeta de los equipos anteriores en Lúmina Wallet. Si perdiste un equipo, desvincúlalo en Ajustes.</p>
       <p>El QR que presentas en caja solo identifica tu tarjeta.</p>
       ${go('add','Agregar tarjeta','scan')}</div>`);
   }
@@ -758,6 +779,7 @@
     const switchingTab=screen==='card'&&id&&current?.id===id;
     const oldSearch=$('#search')?.value||'';
     const choicesOpen=quiet&&$('#notify')?.open;
+    const openRules=quiet&&switchingTab?new Set([...main.querySelectorAll('.rule[open]')].map(el=>el.dataset.program)):null;
     const selection=$('[data-beneficios][aria-pressed="true"]')?.dataset.beneficios;
     const y=window.scrollY;
     reset();
@@ -783,7 +805,7 @@
           const card=await api(cardPath(id));
           if(!valid(seq))return;
           current=card;
-          account.cards=account.cards.map(c=>c.id===id?{...c,snapshot:card.snapshot}:c);
+          account.cards=account.cards.map(c=>c.id===id?card:c);
         }
         if(screen==='settings'&&account.connected){
           const result=await api('/devices');
@@ -799,6 +821,7 @@
       if($('#notify-state'))notificationSettings();
       if(quiet){
         if(choicesOpen&&$('#notify'))$('#notify').open=true;
+        if(openRules?.size)for(const rule of main.querySelectorAll('.rule'))rule.open=openRules.has(rule.dataset.program);
         if($('#search'))$('#search').value=oldSearch;
         const button=selection&&$('[data-beneficios="'+selection+'"]');
         if(button)select(button,'data-beneficios');
@@ -873,6 +896,7 @@
       case 'scan':scan();break;
       case 'image':dismiss();$('#photo')?.click();break;
       case 'refresh':render();break;
+      case 'reload-card':render(undefined,true);break;
       case 'pair':pair();break;
       case 'cancel-code':perform(sheet,async()=>{await api('/cancel-code',confirmed);dismiss();snack('Código anulado.');});break;
       case 'more':loadActivity(data.next);break;

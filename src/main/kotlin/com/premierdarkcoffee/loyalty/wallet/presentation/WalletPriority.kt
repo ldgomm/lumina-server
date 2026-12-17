@@ -6,6 +6,9 @@ import com.premierdarkcoffee.loyalty.wallet.WalletPass
 import kotlinx.serialization.json.*
 import java.math.BigInteger
 
+internal fun usesIndividualStamps(kind: String, goal: Long, mode: String?) =
+    kind == "STAMPS" && goal in 1L..20L && mode != WalletProgressMode.BAR.name
+
 internal data class WalletReward(val source: JsonObject, val balance: JsonObject) {
     val id = source.getValue("id").jsonPrimitive.content
     val name = source.getValue("name").jsonPrimitive.content
@@ -15,7 +18,7 @@ internal data class WalletReward(val source: JsonObject, val balance: JsonObject
     val available = balance.getValue("available").jsonPrimitive.long.coerceAtLeast(0)
     val remaining = (goal - available).coerceAtLeast(0)
     private val progressMode = source["walletProgressMode"]?.jsonPrimitive?.contentOrNull
-    val individualStamps = kind == "STAMPS" && goal in 1L..20L && progressMode != WalletProgressMode.BAR.name
+    val individualStamps = usesIndividualStamps(kind, goal, progressMode)
     // Older snapshots keep their illustration until the next materialization reads current program rules.
     val stampBooklet = individualStamps && progressMode == WalletProgressMode.AUTOMATIC.name
 

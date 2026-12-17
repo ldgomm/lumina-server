@@ -1,4 +1,4 @@
-# Lúmina Digital 5.1
+# Lúmina Digital 5.1.4
 
 Si quieres consultar puntos o premios, sigue la [guía de Lúmina Wallet para clientes](lumina-wallet.md).
 
@@ -11,6 +11,12 @@ Puedes consultar las instrucciones de [Apple para iPhone](https://support.apple.
 ## Pasa de Wallet a Contenido
 
 Abre cualquiera de los dos servicios desde el menú de Lúmina. En la computadora verás las opciones del servicio en una fila encima del área de trabajo. Puedes desplazarte con las flechas de los extremos o usar el teclado. En el teléfono, desliza la fila con el dedo y usa la barra inferior para cambiar de servicio. Cada persona ve las secciones que tiene autorizadas.
+
+## Combina promociones en una tarjeta
+
+En **Wallet → Promociones** puedes añadir sellos, puntos y cashback a un negocio que ya tenga clientes. Cada promoción mantiene su propio saldo. Con dos o más premios activos, abre **Mi tarjeta → Comparar promociones**. Escribe saldos de ejemplo, cambia la vista entre Apple y Google y prueba un canje. El simulador deja intactos los movimientos del negocio.
+
+Consulta [cómo se elige el premio y qué pasa cuando cambia](lumina-wallet.md#cómo-se-elige-el-premio).
 
 ## Revisa tus avisos
 

@@ -16,6 +16,7 @@ import com.premierdarkcoffee.loyalty.shared.text
 import com.premierdarkcoffee.loyalty.wallet.WalletPass
 import com.premierdarkcoffee.loyalty.wallet.presentation.WalletJourney
 import com.premierdarkcoffee.loyalty.wallet.presentation.googleWalletTemplate
+import com.premierdarkcoffee.loyalty.wallet.presentation.usesIndividualStamps
 import com.premierdarkcoffee.loyalty.wallet.presentation.walletEarningRules
 import com.premierdarkcoffee.loyalty.wallet.providers.walletLogo
 
@@ -99,7 +100,7 @@ fun WalletPass.googleBrand(origin:String):JsonObject {
 }
 fun WalletPass.progressFields():List<JsonObject> = snapshot["rewardProgress"]?.jsonArray.orEmpty().map { value ->
     val p=value.jsonObject;val goal=p.getValue("goal").jsonPrimitive.long;val amount=p.getValue("available").jsonPrimitive.long
-    val stamps=if(p.getValue("kind").jsonPrimitive.content=="STAMPS" && p["walletProgressMode"]?.jsonPrimitive?.content!="BAR" && goal in 1L..20L) "\n"+design().stampSymbol.repeat(minOf(amount,goal).toInt())+"○".repeat(maxOf(0,goal-amount).toInt()) else ""
+    val stamps=if(usesIndividualStamps(p.getValue("kind").jsonPrimitive.content,goal,p["walletProgressMode"]?.jsonPrimitive?.contentOrNull)) "\n"+design().stampSymbol.repeat(minOf(amount,goal).toInt())+"○".repeat(maxOf(0,goal-amount).toInt()) else ""
     val field=obj("key" to "reward_${p.getValue("id").jsonPrimitive.content}","label" to p.getValue("name"),"value" to (p.getValue("message").jsonPrimitive.content+stamps))
     // Account progress only; birthday and marketing text never use an Apple change message.
     if(snapshot["canOperate"]?.jsonPrimitive?.booleanOrNull!=false && p.getValue("remaining").jsonPrimitive.long<=1 && p.getValue("kind").jsonPrimitive.content=="STAMPS")JsonObject(field+obj("changeMessage" to "%@"))else field

@@ -3,12 +3,14 @@ const app = document.querySelector('#app'), exit = document.querySelector('#exit
 const state = {token:'', member:null, data:null, tab:'sales', slug:location.pathname.startsWith('/join/')?location.pathname.split('/')[2]:null};
 const esc = x => String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const kinds={POINTS:'Puntos',CASHBACK:'Cashback',STAMPS:'Sellos'};
-function walletPromotionDisplay(kind, goal, mode = 'AUTOMATIC') {
+function walletPromotionDisplay(kind, goal, mode = 'AUTOMATIC', composition) {
     if (!kind || !Number.isSafeInteger(goal) || goal < 1) return {type:'empty', label:'Define una meta para ver el diseño'};
     if (kind === 'STAMPS' && goal <= 20 && mode !== 'BAR') {
         return {type:'stamps', label:'Libreta de sellos · ' + goal + (goal === 1 ? ' casilla' : ' casillas')};
     }
-    return {type:'bar', label:'Barra de progreso'};
+    // BAR means continuous progress. Apple and Google use the selected composition.
+    const shapes={SIGNATURE:'Anillo de progreso',PRECISION:'Medidor semicircular',PATH:'Recorrido hacia la meta'};
+    return {type:'bar', label:composition ? (shapes[composition] || 'Barra de progreso') : 'Progreso continuo'};
 }
 
 function compareWalletProgress(balanceA, costA, balanceB, costB) {

@@ -138,6 +138,7 @@ class LoyaltyService(val db: Database, internal val pepper: String, val clock: C
          validateBranches(c,s.tenant,program); val programId = id()
             c.exec("INSERT INTO programs(tenant_id,id,kind,current_version) VALUES(?,?,?,1)",s.tenant,programId,program.kind.name)
             c.exec("INSERT INTO program_versions(tenant_id,program_id,version,config) VALUES(?,?,1,?::jsonb)",s.tenant,programId,json.encodeToString(program))
+            if (program.active) queuePromotionCards(c,s.tenant)
             audit(c,s.tenant,s.id,"CREATE_PROGRAM",programId); obj("id" to programId,"version" to 1)
         }
     }
