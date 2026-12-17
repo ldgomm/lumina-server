@@ -97,15 +97,20 @@ def load_config(path):
     need(not folder.is_relative_to(ROOT),'DATA_INSIDE_SOURCE')
     c['_path']=str(p);return c
 
-def run(argv,env=None,timeout=60,input=None,cwd=None,log_path=None):
+def run(argv,env=None,timeout=60,input=None,cwd=None,log_path=None,*,stdin=None,restore_step=None):
     try:
-        result=subprocess.run(argv,input=input,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,timeout=timeout,cwd=cwd)
+        result=subprocess.run(argv,input=input,stdin=stdin,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,timeout=timeout,cwd=cwd)
     except subprocess.TimeoutExpired as error:
+        if restore_step:
+            raise Blocked('RESTORE_'+restore_step+'_TIMEOUT') from None
         if log_path:
             write_private(log_path, (error.stdout or b'')+b'\n'+(error.stderr or b'')+b'\nCOMMAND_TIMEOUT\n')
         raise Blocked('COMMAND_TIMEOUT:'+Path(argv[0]).name) from None
     if log_path:
         write_private(log_path,result.stdout+b'\n'+result.stderr)
+    if result.returncode and restore_step:
+        reason=restore_failure(result.stderr)
+        raise Blocked(f'RESTORE_{restore_step}_{reason}_EXIT={result.returncode}')
     need(result.returncode==0,'COMMAND_FAILED:'+Path(argv[0]).name+':EXIT='+str(result.returncode))
     return result.stdout
 
@@ -318,8 +323,120 @@ def backup(c):
     save_json(folder/'backup.json',manifest,True)
     return {'backup':str(folder),'restore_test':'PENDING'}
 
+def restore_failure(stderr):
+    """Return a public category, never stderr (it may contain rows, tokens or SQL)."""
+    error = (stderr or b'').lower()
+    for name, phrases in (
+        ('DISK_FULL', (b'no space left on device', b'disk quota exceeded')),
+        ('MEMORY', (b'out of memory', b'cannot allocate memory', b'oomkilled')),
+        ('ARCHIVE_VERSION', (b'unsupported version', b'unrecognized configuration parameter')),
+        ('BAD_ARCHIVE', (b'not a valid archive', b'did not find magic string', b'unexpected end of file',
+                         b'could not read from input file', b'could not uncompress data')),
+        ('ACCESS_DENIED', (b'permission denied', b'authentication failed', b'no pg_hba.conf entry')),
+        ('IMAGE', (b'pull access denied', b'manifest unknown', b'no such image', b'toomanyrequests')),
+        ('DOCKER_UNAVAILABLE', (b'cannot connect to the docker daemon', b'error during connect')),
+        ('CONTAINER_STOPPED', (b'is not running', b'no such container')),
+        ('SCHEMA', (b'does not exist', b'already exists', b'violates ', b'membership_schema_mismatch')),
+        ('CONNECTION', (b'connection refused', b'server closed the connection unexpectedly',
+                        b'connection to server was lost', b'connection reset by peer',
+                        b'database system is starting up', b'database system is shutting down')),
+    ):
+        if any(phrase in error for phrase in phrases):
+            return name
+    return 'FAILED'
+
+
+# Every connection is made inside --network none. The image's temporary
+# initialization server can accept Unix socket connections before restarting.
+RESTORE_DB = ['-h', '127.0.0.1', '-p', '5432', '-U', 'postgres', '-d', 'postgres']
+
+
+def restore_docker(step, *args, **options):
+    return run(['docker', *args], restore_step=step, **options)
+
+
+def await_restore_database(container):
+    deadline = time.monotonic() + 90
+    for _ in range(90):
+        try:
+            response = restore_docker('READY', 'exec', container, 'psql', '-X', '-qAt', *RESTORE_DB,
+                                      '-v', 'ON_ERROR_STOP=1', '-c', 'SELECT 1', timeout=5)
+            need(response.strip() == b'1', 'RESTORE_READY_INVALID_RESPONSE')
+            return
+        except Blocked as failure:
+            if not str(failure).startswith(('RESTORE_READY_CONNECTION_', 'RESTORE_READY_TIMEOUT')):
+                raise
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(1)
+    raise Blocked('RESTORE_READY_TIMEOUT')
+
+
+@contextlib.contextmanager
+def restore_container(image):
+    name = 'lumina-restore-' + uuid.uuid4().hex
+    raw = restore_docker('START', 'run', '-d', '--name', name, '--network', 'none',
+                         '--tmpfs', '/var/lib/postgresql/data', '-e', 'POSTGRES_HOST_AUTH_METHOD=trust',
+                         image, 'postgres', '-c', 'listen_addresses=127.0.0.1', timeout=120)
+    # Use the ID returned by this run, never a container selected by name or label.
+    need(re.fullmatch(rb'[a-f0-9]{64}', raw.strip()), 'RESTORE_CONTAINER_ID_INVALID')
+    container = raw.strip().decode('ascii')
+    original = None
+    try:
+        yield container
+    except BaseException as failure:
+        original = failure
+        raise
+    finally:
+        try:
+            restore_docker('CLEANUP', 'rm', '-f', container, timeout=30)
+        except (Blocked, OSError):
+            if original is None:
+                raise
+            # Keep the first failure visible, but do not retry after incomplete cleanup.
+            original.cleanup_failed = True
+            print('RESTORE_CLEANUP_FAILED=1', file=sys.stderr, flush=True)
+
+
+def rehearse_wallet(image, folder):
+    for attempt in (1, 2):
+        try:
+            print('RESTORE_ATTEMPT=' + str(attempt), file=sys.stderr, flush=True)
+            with restore_container(image) as container:
+                await_restore_database(container)
+                # A custom dump is streamed to the isolated server. No bind mounts,
+                # temporary copies in the Docker layer or host database credentials.
+                with private(folder/'wallet.dump').open('rb') as archive:
+                    restore_docker('PG_RESTORE', 'exec', '-i', container, 'pg_restore',
+                                   '--exit-on-error', '--no-owner', '--no-acl', *RESTORE_DB,
+                                   stdin=archive, timeout=900)
+                def scalar(step, sql):
+                    return restore_docker(step, 'exec', container, 'psql', '-X', '-qAt',
+                                          *RESTORE_DB, '-v', 'ON_ERROR_STOP=1', '-c', sql)
+                count = scalar('MIGRATIONS', 'SELECT count(*) FROM comeback_migrations')
+                need(count.strip() == b'17', 'RESTORE_SCHEMA_MISMATCH')
+                rows = scalar('REGISTRATIONS', "SELECT COALESCE(json_agg(json_build_array(company_id,tenant_id)),'[]'::json) FROM lumina_business_registrations")
+                links = dict(json.loads(rows))
+                with sqlite3.connect((folder/'agency.sqlite').as_uri()+'?mode=ro', uri=True) as db:
+                    need(not db.execute('PRAGMA foreign_key_check').fetchall(), 'PORTAL_FOREIGN_KEYS_FAILED')
+                    companies = dict(db.execute('SELECT id,loyalty_tenant FROM companies'))
+                need(all(company in companies and (companies[company] is None or companies[company] == tenant)
+                         for company, tenant in links.items()), 'CROSS_STORE_RECONCILIATION_REQUIRED')
+                need(all(not tenant or links.get(company) == tenant for company, tenant in companies.items()),
+                     'CROSS_STORE_RECONCILIATION_REQUIRED')
+                restore_docker('EXTENSIONS', 'exec', '-i', container, 'psql', '-X', '-q', *RESTORE_DB,
+                               '-v', 'ON_ERROR_STOP=1', input=pg_calendar_script().encode(), timeout=120)
+            return
+        except Blocked as failure:
+            transient = re.fullmatch(r'RESTORE_(?:PG_RESTORE|MIGRATIONS|REGISTRATIONS|EXTENSIONS)_CONNECTION_EXIT=-?\d+|RESTORE_READY_TIMEOUT', str(failure))
+            if attempt == 2 or not transient or getattr(failure, 'cleanup_failed', False):
+                raise
+            print('RESTORE_RETRY=' + str(failure), file=sys.stderr, flush=True)
+            time.sleep(2)
+
+
 def verify_backup(c,folder):
-    folder=private(folder,True);m=json.loads(private(folder/'backup.json').read_text());sealed=check(c)
+    folder=private(folder,True);manifest=private(folder/'backup.json').read_bytes();m=json.loads(manifest);sealed=check(c)
     need(m['seal_sha']==digest(json.dumps(sealed,sort_keys=True)),'BACKUP_IDENTITY_MISMATCH')
     for name,sha in m['files'].items():
         need(Path(name).name==name and file_digest(private(folder/name))==sha,'BACKUP_CORRUPT')
@@ -327,38 +444,23 @@ def verify_backup(c,folder):
         need(db.execute('PRAGMA integrity_check').fetchone()[0]=='ok','SQLITE_BACKUP_CORRUPT')
     verify_files(folder/'agency.sqlite',folder/'uploads.tar',need)
     # Restore only into a fresh, network-isolated container with no host ports or live volume.
-    container='lumina-restore-'+uuid.uuid4().hex
     image=c.get('postgres_image','postgres:16')
     need(bool(re.fullmatch(r'postgres:16(?:\.[0-9]+)?(?:@sha256:[a-f0-9]{64})?',image)),'RESTORE_IMAGE_INVALID')
-    run(['docker','run','-d','--name',container,'--network','none','--tmpfs','/var/lib/postgresql/data','-e','POSTGRES_HOST_AUTH_METHOD=trust',image],timeout=120)
-    try:
-        for i in range(30):
-            try:run(['docker','exec',container,'pg_isready','-U','postgres'],timeout=5);break
-            except Blocked:
-                if i==29:raise
-                time.sleep(1)
-        run(['docker','cp',str(folder/'wallet.dump'),container+':/tmp/wallet.dump'],timeout=300)
-        run(['docker','exec',container,'pg_restore','--exit-on-error','--no-owner','--no-acl','-U','postgres','-d','postgres','/tmp/wallet.dump'],timeout=900)
-        count=run(['docker','exec',container,'psql','-X','-qAt','-U','postgres','-c','SELECT count(*) FROM comeback_migrations']).decode().strip()
-        need(count=='17','RESTORE_SCHEMA_MISMATCH')
-        rows=json.loads(run(['docker','exec',container,'psql','-X','-qAt','-U','postgres','-c',"SELECT COALESCE(json_agg(json_build_array(company_id,tenant_id)),'[]'::json) FROM lumina_business_registrations"]).decode())
-        links=dict(rows)
-        with sqlite3.connect((folder/'agency.sqlite').as_uri()+'?mode=ro',uri=True) as db:
-            need(not db.execute('PRAGMA foreign_key_check').fetchall(),'PORTAL_FOREIGN_KEYS_FAILED')
-            companies=dict(db.execute('SELECT id,loyalty_tenant FROM companies'))
-        need(all(company in companies and (companies[company] is None or companies[company]==tenant) for company,tenant in links.items()),'CROSS_STORE_RECONCILIATION_REQUIRED')
-        need(all(not tenant or links.get(company)==tenant for company,tenant in companies.items()),'CROSS_STORE_RECONCILIATION_REQUIRED')
-        run(['docker','exec','-i',container,'psql','-X','-q','-U','postgres','-v','ON_ERROR_STOP=1'],input=pg_calendar_script().encode(),timeout=120)
-        staging=ROOT/'.local-staging'/'tmp'
-        need(staging.resolve()==staging,'SYMLINK_FORBIDDEN')
-        staging.mkdir(mode=0o700,parents=True,exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=staging) as temporary:
-            copy=Path(temporary)/'agency.sqlite'
-            shutil.copyfile(folder/'agency.sqlite',copy)
-            apply_portal_calendar(copy)
-        result={'format':1,'status':'RESTORE_PASS','checked':time.time(),'membership_schema':{n:file_digest(SQL_ROOT/n) for n in MEMBERSHIP_SQL},'backup_manifest':digest((folder/'backup.json').read_bytes()),'seal_sha':m['seal_sha']}
-        save_json(folder/'verified.json',result);return result
-    finally:run(['docker','rm','-f',container],timeout=30)
+    need({'wallet.dump', 'agency.sqlite'} <= m['files'].keys(), 'BACKUP_INCOMPLETE')
+    rehearse_wallet(image, folder)
+    staging=ROOT/'.local-staging'/'tmp'
+    need(staging.resolve()==staging,'SYMLINK_FORBIDDEN')
+    staging.mkdir(mode=0o700,parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=staging) as temporary:
+        copy=Path(temporary)/'agency.sqlite'
+        shutil.copyfile(folder/'agency.sqlite',copy)
+        apply_portal_calendar(copy)
+    # Bind the receipt to the exact input that passed both rehearsals and cleanup.
+    need(private(folder/'backup.json').read_bytes()==manifest,'BACKUP_MANIFEST_CHANGED')
+    for name in ('wallet.dump','agency.sqlite'):
+        need(file_digest(private(folder/name))==m['files'][name],'BACKUP_CORRUPT')
+    result={'format':1,'status':'RESTORE_PASS','checked':time.time(),'membership_schema':{n:file_digest(SQL_ROOT/n) for n in MEMBERSHIP_SQL},'backup_manifest':digest(manifest),'seal_sha':m['seal_sha']}
+    save_json(folder/'verified.json',result);return result
 
 def gateway(c,slot,sha):
     import wallet_local

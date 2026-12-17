@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import time
@@ -191,10 +192,151 @@ class ProductionTests(unittest.TestCase):
             calls.append(argv)
             if 'SELECT count(*) FROM comeback_migrations' in argv:return b'17\n'
             if any('lumina_business_registrations' in a for a in argv):return b'[]\n'
-            return b'container\n'
+            if 'SELECT 1' in argv:return b'1\n'
+            if 'pg_restore' in argv:self.assertEqual(kw['stdin'].read(),b'fictional')
+            return b'a'*64+b'\n'
         with patch.object(p,'check',return_value=s),patch.object(p,'run',run):result=p.verify_backup(self.c,b)
         self.assertEqual(result['status'],'RESTORE_PASS');first=calls[0];self.assertIn('--network',first);self.assertIn('none',first);self.assertIn('--tmpfs',first);self.assertNotIn('-p',first);self.assertNotIn('-v',first)
         self.assertTrue(all('loyalty-staging' not in ' '.join(a) for a in calls));self.assertEqual(calls[-1][:3],['docker','rm','-f'])
+        self.assertFalse(any('cp' in cmd for cmd in calls))
+        for cmd in calls[1:-1]:
+            self.assertIn('a'*64,cmd)
+            self.assertEqual(cmd[cmd.index('-h')+1],'127.0.0.1')
+            self.assertEqual(cmd[cmd.index('-d')+1],'postgres')
+        self.assertEqual(calls[-1][-1],'a'*64)
+
+    def restore_fixture(self):
+        seal = self.sealed()
+        folder = self.verified(seal)
+        (folder/'verified.json').unlink()
+        self.started, self.deleted, self.archive_inputs, self.probes = [], [], [], 0
+        self.failures = {}
+        self.cleanup_error = False
+
+        def process(argv, **options):
+            self.assertEqual(argv[0], 'docker')
+            def result(stdout=b'', stderr=b'', rc=0):
+                return subprocess.CompletedProcess(argv,rc,stdout,stderr)
+            if argv[1]=='run':
+                self.assertEqual(argv[argv.index('--network')+1],'none')
+                self.assertIn('--tmpfs',argv)
+                self.assertIn('listen_addresses=127.0.0.1',argv)
+                self.assertFalse(set(argv)&{'-p','-v','--mount'})
+                cid = format(len(self.started)+1,'064x')
+                self.started.append(cid)
+                return result(cid.encode()+b'\n')
+            self.assertIn(self.started[-1],argv)
+            if argv[1]=='rm':
+                self.assertEqual(argv,['docker','rm','-f',self.started[-1]])
+                self.assertFalse((folder/'verified.json').exists())
+                if self.cleanup_error:return result(stderr=b'cleanup failed',rc=1)
+                self.deleted.append(argv[-1])
+                return result()
+            self.assertEqual(argv[1],'exec')
+            self.assertIn('127.0.0.1',argv)
+            self.assertNotIn('pg_isready',argv)
+            if 'SELECT 1' in argv:
+                step='ready';self.probes+=1
+            elif 'pg_restore' in argv:
+                self.assertEqual(argv[2],'-i')
+                self.assertIn('--exit-on-error',argv)
+                self.assertNotIn('wallet.dump',' '.join(argv))
+                self.archive_inputs.append(options['stdin'].read())
+                step='archive'
+            elif 'SELECT count(*) FROM comeback_migrations' in argv:step='schema'
+            elif any('lumina_business_registrations' in v for v in argv):step='links'
+            else:
+                self.assertIn(b'pg_advisory_xact_lock',options['input'])
+                step='extensions'
+            if self.failures.get(step):
+                error=self.failures[step].pop(0)
+                return result(stderr=error+b' row: DO_NOT_LOG',rc=1)
+            return result({'ready':b'1\n','schema':b'17\n','links':b'[]\n'}.get(step,b''))
+
+        def verify():
+            with patch.object(p,'check',return_value=seal),patch.object(p.subprocess,'run',side_effect=process),patch.object(p.time,'sleep'):
+                return p.verify_backup(self.c,folder)
+        return folder,verify
+
+    def test_temporary_server_is_not_accepted_and_dump_is_streamed(self):
+        folder,verify=self.restore_fixture()
+        self.failures['ready']=[b'Connection refused', b'the database system is starting up']
+        self.assertEqual(verify()['status'],'RESTORE_PASS')
+        self.assertEqual(self.probes,3)
+        self.assertEqual(self.archive_inputs,[b'fictional'])
+        self.assertEqual(self.deleted,self.started)
+        self.assertTrue((folder/'verified.json').is_file())
+
+    def test_restore_interruption_uses_a_new_container_and_new_stream(self):
+        _,verify=self.restore_fixture()
+        self.failures['archive']=[b'server closed the connection unexpectedly']
+        self.assertEqual(verify()['status'],'RESTORE_PASS')
+        self.assertEqual(len(set(self.started)),2)
+        self.assertEqual(self.deleted,self.started)
+        self.assertEqual(self.archive_inputs,[b'fictional', b'fictional'])
+
+    def test_restore_interruption_stops_after_second_failure(self):
+        folder,verify=self.restore_fixture()
+        self.failures['archive']=[b'connection to server was lost']*3
+        with self.assertRaisesRegex(p.Blocked,'^RESTORE_PG_RESTORE_CONNECTION_EXIT=1$'):verify()
+        self.assertEqual(len(self.started),2)
+        self.assertEqual(self.deleted,self.started)
+        self.assertFalse((folder/'verified.json').exists())
+
+    def test_restore_readiness_has_a_deadline(self):
+        folder,verify=self.restore_fixture()
+        self.failures['ready']=[b'connection refused']*200
+        with self.assertRaisesRegex(p.Blocked,'^RESTORE_READY_TIMEOUT$'):verify()
+        self.assertLessEqual(self.probes,180)
+        self.assertEqual(self.deleted,self.started)
+        self.assertEqual(self.archive_inputs,[])
+        self.assertFalse((folder/'verified.json').exists())
+
+    def test_restore_rejects_incompatible_archives_without_retry_or_leaking_stderr(self):
+        folder,verify=self.restore_fixture()
+        self.failures['archive']=[b'pg_restore: unsupported version (1.16) in file header']
+        with self.assertRaisesRegex(p.Blocked,'^RESTORE_PG_RESTORE_ARCHIVE_VERSION_EXIT=1$'):verify()
+        self.assertEqual(len(self.started),1)
+        self.assertEqual(self.deleted,self.started)
+        self.assertFalse((folder/'verified.json').exists())
+
+    def test_restore_reports_the_actual_failed_query(self):
+        folder,verify=self.restore_fixture()
+        self.failures['links']=[b'relation does not exist']
+        with self.assertRaisesRegex(p.Blocked,'^RESTORE_REGISTRATIONS_SCHEMA_EXIT=1$'):verify()
+        self.assertEqual(len(self.started),1)
+        self.assertFalse((folder/'verified.json').exists())
+
+    def test_restore_disk_failure_does_not_destroy_or_retry_the_backup(self):
+        folder,verify=self.restore_fixture()
+        self.failures['extensions']=[b'No space left on device']
+        with self.assertRaisesRegex(p.Blocked,'^RESTORE_EXTENSIONS_DISK_FULL_EXIT=1$'):verify()
+        self.assertEqual(len(self.started),1)
+        self.assertEqual(self.deleted,self.started)
+        self.assertEqual((folder/'wallet.dump').read_bytes(),b'fictional')
+        self.assertFalse((folder/'verified.json').exists())
+
+    def test_cleanup_cannot_mask_a_restore_failure_or_start_another_container(self):
+        folder,verify=self.restore_fixture()
+        self.cleanup_error=True
+        self.failures['archive']=[b'connection to server was lost']
+        with self.assertRaisesRegex(p.Blocked,'^RESTORE_PG_RESTORE_CONNECTION_EXIT=1$'):verify()
+        self.assertEqual(len(self.started),1)
+        self.assertFalse((folder/'verified.json').exists())
+
+    def test_cleanup_required_before_backup_receipt(self):
+        folder,verify=self.restore_fixture()
+        self.cleanup_error=True
+        with self.assertRaisesRegex(p.Blocked,'^RESTORE_CLEANUP_FAILED_EXIT=1$'):verify()
+        self.assertFalse((folder/'verified.json').exists())
+
+    def test_verify_refuses_backup_changed_during_rehearsal(self):
+        folder,verify=self.restore_fixture()
+        with patch.object(p,'apply_portal_calendar',side_effect=lambda _:p.write_private(folder/'wallet.dump',b'changed')):
+            with self.assertRaisesRegex(p.Blocked,'^BACKUP_CORRUPT$'):verify()
+        self.assertEqual(self.deleted,self.started)
+        self.assertFalse((folder/'verified.json').exists())
+
     def test_prepare_gateway_refuses_existing_configuration(self):
         s=self.sealed();d,m=self.candidate();p.write_private(Path(self.c['runtime_dir'])/'nginx.conf','live')
         with patch.object(p,'check',return_value=s),patch.object(p,'run') as run,self.assertRaises(p.Blocked):p.prepare_gateway(self.c,d,'green')

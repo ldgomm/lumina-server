@@ -344,6 +344,37 @@ def checkpoint_note(latest_only=True):
     return ''
 
 
+def previous_backup_operation():
+    # These two published source layouts share the same verify_backup line map.
+    # Only report a known frame from the last attempt. Logs can contain secrets.
+    frames = {'333':'START', '336':'READY', '340':'COPY', '341':'PG_RESTORE',
+              '342':'MIGRATIONS', '344':'REGISTRATIONS', '351':'EXTENSIONS', '361':'CLEANUP'}
+    for sha in ('2f3fa4b55dd1740c673c70c7261635b7ac03efce', 'bea5b7a3a07ccb8fe99d9dba08b014f3054197ea'):
+        path = EVIDENCE.parent / sha / 'deploy.log'
+        try:
+            if path.resolve() != path or not path.is_file():
+                continue
+            attempt = tail(path).rsplit('STEP=PREFLIGHT\n', 1)[-1]
+        except OSError:
+            continue
+        stages = re.findall(r'^STEP=([A-Z0-9_]+)$', attempt, re.M)
+        if not stages or stages[-1] != 'VERIFIED_BACKUP':
+            return ''
+        block = attempt.rsplit('STEP=VERIFIED_BACKUP\n', 1)[-1]
+        if not re.search(r'^(?:[\w.]+\.)?Blocked: COMMAND_FAILED:docker:EXIT=\d+$', block, re.M):
+            return ''
+        for line in re.findall(r'File "[^"\n]*/scripts/production\.py", line (\d+), in verify_backup\b', block):
+            if line in frames:
+                return 'RESPALDO_ANTERIOR='+frames[line]+' COMMIT='+sha[:12]
+    return ''
+
+
+def backup_note():
+    current = tail(EVIDENCE/'deploy.log').rsplit('STEP=VERIFIED_BACKUP\n',1)[-1]
+    events = re.findall(r'^(RESTORE_ATTEMPT=[12]|RESTORE_RETRY=RESTORE_[A-Z_0-9=-]+|RESTORE_CLEANUP_FAILED=1)$',current,re.M)
+    return events[-1] if events else ''
+
+
 def prepare_publication():
     announced = False
     while current_job() == 'otra operación':
@@ -351,6 +382,9 @@ def prepare_publication():
             say('Otra versión se está desplegando. Esperando a que termine…')
             announced = True
         time.sleep(WAIT)
+    previous = previous_backup_operation()
+    if previous:
+        say(previous)
     return 0
 
 
@@ -474,8 +508,8 @@ def report(state, detail):
         stage = last_stage()
         if stage and detail != 'otra operación':
             say('ULTIMA_ETAPA_REGISTRADA='+stage)
-            if stage in ('PREFLIGHT','FULL_CHECKPOINT'):
-                note = preflight_note() if stage == 'PREFLIGHT' else checkpoint_note()
+            if stage in ('PREFLIGHT','FULL_CHECKPOINT','VERIFIED_BACKUP'):
+                note = {'PREFLIGHT':preflight_note,'FULL_CHECKPOINT':checkpoint_note,'VERIFIED_BACKUP':backup_note}[stage]()
                 if note:
                     say(note)
         say('RESULTADO=OPERACION_EN_CURSO')
@@ -484,9 +518,23 @@ def report(state, detail):
     stage = last_stage()
     if stage:
         say('ULTIMA_ETAPA_REGISTRADA='+stage)
+    else:
+        previous = previous_backup_operation()
+        if previous:
+            say(previous)
     failure = last_failure()
     if failure:
         say(failure)
+        if stage=='VERIFIED_BACKUP':
+            note = backup_note()
+            if note:
+                say(note)
+            if '_ARCHIVE_VERSION_' in failure:
+                say('El formato del respaldo o una opción de PostgreSQL es incompatible con la imagen de verificación.')
+            elif '_DISK_FULL_' in failure or '_MEMORY_' in failure:
+                say('Faltan recursos para el ensayo aislado de PostgreSQL. Se conservaron las copias.')
+            elif 'RESTORE_' in failure:
+                say('La verificación de la copia se detuvo antes del cambio de versión.')
         if 'LUMINA_TESTS_FAILED' in failure:
             note = portal_failure()
             if note:
@@ -525,7 +573,7 @@ def monitor(mode):
         if detail == 'despliegue':
             started = True
         stage = '' if detail == 'otra operación' else last_stage()
-        progress = preflight_note() if stage == 'PREFLIGHT' else checkpoint_note() if stage == 'FULL_CHECKPOINT' else ''
+        progress = {'PREFLIGHT':preflight_note,'FULL_CHECKPOINT':checkpoint_note,'VERIFIED_BACKUP':backup_note}.get(stage,lambda:'')()
         note = (detail,stage,progress)
         if note != last:
             if last is None or last[:2] != note[:2]:
@@ -644,7 +692,7 @@ def publish(command):
 
 
 def main():
-    cli = argparse.ArgumentParser(description='Lúmina @VERSION@ · Estudio de revisión con despliegue automático.')
+    cli = argparse.ArgumentParser(description='Lúmina @VERSION@ · Estudio de revisión y verificación del respaldo con despliegue automático.')
     modes = cli.add_mutually_exclusive_group()
     modes.add_argument('--desplegar',action='store_true',help='Publicar, desplegar y verificar el portal y Wallet. Acción predeterminada.')
     modes.add_argument('--local',action='store_true',help='Preparar la revisión en una rama local del clon.')

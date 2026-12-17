@@ -40,6 +40,14 @@ El primer comando usa la API de backup de SQLite (incluye transacciones WAL conf
 
 Los dos motores tienen instantáneas consistentes por separado, no una transacción distribuida. Si hay altas concurrentes y el respaldo no coincide entre motores, la comprobación lo rechaza: repetir en un momento coherente o realizar una recuperación coordinada. Conservar los respaldos anteriores y nunca publicar una copia como verificada sólo porque `pg_dump` terminó.
 
+### Si el despliegue se detiene en VERIFIED_BACKUP
+
+El ensayo espera que el proceso definitivo acepte una consulta SQL en el puerto interno del contenedor. El servidor temporal de inicialización puede responder por socket antes de que PostgreSQL reinicie. La verificación utiliza la dirección de bucle local dentro del contenedor aislado, sin publicar el puerto. El volcado entra por la entrada estándar de pg_restore. La copia de producción queda intacta.
+
+Si se agota el tiempo de inicio o se interrumpe la conexión de PostgreSQL durante el ensayo, el verificador elimina su contenedor y permite un segundo intento completo con la misma copia. Un fallo al eliminarlo impide el reintento y la emisión del comprobante. Los errores de espacio, permisos, integridad, referencias o esquema detienen la promoción. La causa pública identifica la operación y el tipo de fallo sin imprimir filas de datos ni consultas de la aplicación.
+
+El actualizador de 4.17.1 reconoce en los registros de 4.16.0 y 4.17.0 la última operación de verificación que falló. La muestra como `RESPALDO_ANTERIOR` cuando puede identificarla. Para consultar la nueva ejecución se usa `--estado`. La activación exige comprobar por HTTPS la versión exacta del portal y Wallet.
+
 ## Arranque y cambio de versión
 
 Hay dos posiciones: blue (Wallet 9101, portal 9199) y green (Wallet 9201, portal 9299), siempre en 127.0.0.1. Ambas usan las mismas bases y claves persistentes. Copiar las unidades `lumina-wallet@.service` y `lumina-portal@.service` a systemd y crear un archivo privado `/etc/lumina/slots/green.env` con `RELEASE=/opt/lumina/releases/CANDIDATA`. Sustituir green por la posición libre. No editar la posición activa.
