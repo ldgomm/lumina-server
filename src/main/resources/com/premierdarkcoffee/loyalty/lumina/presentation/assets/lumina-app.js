@@ -9,19 +9,29 @@
   if(button && info){
     const ua=navigator.userAgent;
     const platform=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)?'ios':
-      /Android/.test(ua)?'android':/Macintosh/.test(ua)&&!/(Chrome|Edg)\//.test(ua)?'mac':'desktop';
-    document.querySelectorAll('[data-platform]').forEach(section=>{section.open=section.dataset.platform===platform;});
-    let prompt;
+      /Android/.test(ua)?'android':/Edg\//.test(ua)?'edge':/Macintosh/.test(ua)&&!/Chrome\//.test(ua)?'mac':'desktop';
+    const instructions=document.querySelector('.install-steps');
+    const platformGuide=instructions?.querySelector('[data-platform="'+platform+'"]');
+    if(platformGuide)instructions.querySelector('h2').after(platformGuide);
+    document.querySelectorAll('[data-platform]').forEach(section=>{section.open=section===platformGuide;});
+    let prompt,completed=false;
     function installed(){
+      completed=true;
       prompt=null;
       button.hidden=true;
       info.textContent='Lúmina ya está instalada en este dispositivo.';
     }
-    if(standalone())installed();
+    if(standalone()){
+      // Some Home Screen shortcuts save the installation URL itself.
+      if(!document.referrer&&performance.getEntriesByType('navigation')[0]?.type==='navigate'){
+        location.replace('/home');return;
+      }
+      installed();
+    }
     window.addEventListener('appinstalled',installed);
     window.addEventListener('beforeinstallprompt',event=>{
       event.preventDefault();
-      if(standalone())return;
+      if(completed||standalone())return;
       prompt=event;
       button.hidden=false;
     });
@@ -32,7 +42,8 @@
       button.hidden=true;
       try{
         await current.prompt();
-        if((await current.userChoice).outcome==='dismissed')info.textContent='Puedes instalarla más adelante.';
+        const choice=await current.userChoice;
+        if(!completed)info.textContent=choice.outcome==='dismissed'?'Puedes instalarla más adelante.':'Se está instalando Lúmina…';
       }catch{info.textContent='Puedes instalarla desde el menú del navegador.';}
     });
   }

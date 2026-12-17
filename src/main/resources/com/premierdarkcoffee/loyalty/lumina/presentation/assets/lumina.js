@@ -73,7 +73,7 @@ const restoreForm = form => {
 };
 document.addEventListener('submit', event => {
   const form = event.target;
-  if (!form.matches('form[method="post"]') || event.defaultPrevented) return;
+  if (form.closest('#wallet-workspace #app') || !form.matches('form[method="post"]') || event.defaultPrevented) return;
   if (form.dataset.busy === 'yes') { event.preventDefault(); return; }
   form.dataset.busy = 'yes';
   form.setAttribute('aria-busy', 'true');

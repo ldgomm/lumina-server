@@ -12,9 +12,5 @@ export function managementFramePage(slug,params=new URLSearchParams()) {
  return `<p>${localLink('/management','← Administración de Lúmina')}</p>${slug==='branches'?'<p>'+localLink('/plans/wallet','Ver mi suscripción de Wallet')+'</p>':''}${slug==='history'?card('Cargos y pagos de Wallet',`<p>Consulta los cargos de tu suscripción y los acuerdos anteriores de Wallet.</p><p>Toda contratación nueva se realiza desde Paquetes y servicios.</p>${localLink('/plans/wallet','Ver mi suscripción Wallet','btn')}`):''}<iframe class="management-frame" title="${esc(managementTitles[slug])}" src="/management/view?${esc(query.toString())}" data-management-frame></iframe><p class="muted" data-frame-status role="status"></p>`;
 }
 export function managementDocument(actor,company,section) {
- return loyaltyWorkspaceHtml(actor,section,[section],company)
-  .replace('name="lumina-wallet-mode"','name="lumina-management" content="yes"><meta name="lumina-wallet-mode"')
-  .replace('name="lumina-wallet-back" content="/home"','name="lumina-wallet-back" content="/management"')
-  .replace('<body class="lumina-loyalty">','<body class="lumina-loyalty lumina-embedded">')
-  .replace('src="/assets/loyalty-launch.js"','src="/assets/management-launch.js"');
+ return loyaltyWorkspaceHtml(actor,section,[section],company,null,null,true);
 }

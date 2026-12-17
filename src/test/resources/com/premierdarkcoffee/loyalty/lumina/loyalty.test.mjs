@@ -33,7 +33,9 @@ test('una cuenta combina TikTok, Instagram y Caja, con compras y canjes independ
   assert.ok(original.sealed_token && original.sealed_token!==remote.token);
   const counter = await member.session.get('/cashier');
   assert.equal(counter.status,200);
-  assert.match(counter.body,/Caja · Wallet de Lúmina/);
+  assert.match(counter.body,/<title>Caja · Wallet · Lúmina Digital<\/title>/);
+  assert.match(counter.body,/id="workspace-nav"/);
+  assert.doesNotMatch(counter.body,/Volver a Lúmina/);
   assert.ok(!counter.body.includes(remote.token));
   const dash = await member.session.get('/api/staff/dashboard');
   assert.equal(dash.status,200);

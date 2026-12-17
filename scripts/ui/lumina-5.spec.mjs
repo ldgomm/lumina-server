@@ -178,6 +178,52 @@ try{
     await isolated.close();
     console.log('SIMULATED DEVICE ALERTS OK');
   }
+  const guides=[
+    ['ios',390,'iPhone; CPU iPhone OS 18_6 like Mac OS X','Version/18.6 Mobile/15E148 Safari/604.1','Agregar a la pantalla de inicio'],
+    ['android',360,'Linux; Android 16; Pixel 9','Chrome/143.0.0.0 Mobile Safari/537.36','Instalar aplicación'],
+    ['mac',1366,'Macintosh; Intel Mac OS X 10_15_7','Version/26.0 Safari/605.1.15','Agregar al Dock'],
+    ['desktop',1280,'Windows NT 10.0; Win64; x64','Chrome/143.0.0.0 Safari/537.36','Instalar página como aplicación'],
+    ['edge',1280,'Windows NT 10.0; Win64; x64','Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0','Más herramientas'],
+  ];
+  for(const [name,width,platform,agent,marker] of guides){
+    // Exercise the guide shown to each platform independently of OS installation.
+    const context=await browser.newContext({viewport:{width,height:width<=390?890:940},locale:'es-EC',
+      userAgent:`Mozilla/5.0 (${platform}) AppleWebKit/605.1.15 (KHTML, like Gecko) ${agent}`,
+      ...(width<=390?{isMobile:true,hasTouch:true}:{}),colorScheme:name==='ios'?'dark':'light'});
+    try{
+      const guide=await context.newPage();
+      await guide.goto(world.origin+'/install');
+      const section=guide.locator('[data-platform][open]');
+      assert.equal(await section.count(),1);
+      assert.equal(await section.getAttribute('data-platform'),name);
+      assert.ok((await section.innerText()).includes(marker));
+      assert.equal(await guide.locator('details').first().getAttribute('data-platform'),name);
+      assert.ok(await guide.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      const apple=guide.locator('link[rel=apple-touch-icon]');
+      assert.equal(await apple.getAttribute('sizes'),'180x180');
+      if(output&&engine==='chromium')await guide.screenshot({caret:'initial',path:resolve(output,'guia-'+name+'.png')});
+      if(name==='android'){
+        // Verify the optional installation button without changing the host device.
+        await guide.evaluate(()=>{
+          const fake=new Event('beforeinstallprompt',{cancelable:true});
+          window.invocations=0;
+          fake.prompt=async()=>{window.invocations++;};
+          fake.userChoice=Promise.resolve({outcome:'dismissed'});
+          window.dispatchEvent(fake);
+        });
+        await guide.locator('[data-install]').click();
+        await guide.getByText('Puedes instalarla más adelante.').waitFor();
+        assert.equal(await guide.evaluate(()=>window.invocations),1);
+        assert.equal(await guide.locator('[data-install]').isVisible(),false);
+      }
+      if(name==='ios'){
+        await guide.addInitScript(()=>Object.defineProperty(navigator,'standalone',{value:true}));
+        await guide.goto(world.origin+'/install');
+        await guide.waitForURL(world.origin+'/login',{timeout:5500});
+      }
+      console.log('GUIDE OK',engine,name);
+    }finally{await context.close();}
+  }
   const noScript=await browser.newContext({javaScriptEnabled:false});
   await noScript.addCookies([{name:'lumina_session',value:admin.cookie.split('=')[1],url:world.origin,httpOnly:true,sameSite:'Strict'}]);
   const plain=await noScript.newPage();

@@ -92,19 +92,19 @@ try {
   }
   if(width>760){
    await page.goto(w.origin+'/home');const principal=await page.locator('.site-header').boundingBox(),row=await page.locator('#workspace-nav>a').first().boundingBox();
-   await page.goto(w.origin+'/content');const module=await page.locator('.content-sidebar').boundingBox(),moduleRow=await page.locator('.content-sidebar nav>a').first().boundingBox();
+   await page.goto(w.origin+'/content');const module=await page.locator('.site-header').boundingBox(),moduleRow=await page.locator('#workspace-nav>a').first().boundingBox();
    assert.equal(module.width,principal.width,'Identical sidebar width');assert.equal(moduleRow.height,row.height,'Identical navigation row height');assert.ok(Math.abs(moduleRow.width-row.width)<=1,'Identical navigation insets');
-   await page.goto(w.origin+'/wallet/management?section=programs');await page.locator('.workspace-sidebar').waitFor();const wallet=await page.locator('.workspace-sidebar').boundingBox(),walletRow=await page.locator('.workspace-nav button').first().boundingBox();assert.equal(wallet.width,principal.width,'Wallet sidebar width');assert.equal(walletRow.height,row.height,'Wallet navigation row height');assert.ok(Math.abs(walletRow.width-row.width)<=1,'Wallet navigation insets');await fit();
+   await page.goto(w.origin+'/wallet/management?section=programs');await page.locator('.module-tabs [data-tab=programs]').waitFor();const wallet=await page.locator('.site-header').boundingBox(),walletRow=await page.locator('#workspace-nav>a').first().boundingBox();assert.equal(wallet.width,principal.width,'Wallet sidebar width');assert.equal(walletRow.height,row.height,'Wallet navigation row height');assert.ok(Math.abs(walletRow.width-row.width)<=1,'Wallet navigation insets');await fit();
   }
   await page.goto(w.origin+'/content?view=requests');
-  assert.ok(await page.locator('.content-header').evaluate(bar=>{
-    const r=bar.getBoundingClientRect();
-    return [...bar.querySelectorAll('.content-brand,.content-header-actions > *')].every(el=>{
-      const b=el.getBoundingClientRect();
+  assert.ok(await page.locator('.workspace-chrome').evaluate(bar=>{
+    return [...bar.querySelectorAll('.site-header .brand,.workspace-topbar > *')].every(el=>{
+      const container=matchMedia('(max-width:760px)').matches?bar:el.closest('.site-header,.workspace-topbar');
+      const r=container.getBoundingClientRect(),b=el.getBoundingClientRect();
       return !b.width || (b.left>=r.left-1 && b.right<=r.right+1 && b.top>=r.top-1 && b.bottom<=r.bottom+1);
     });
   }),'Content controls must stay inside the navigation bar');
-  if(width<760){await page.getByRole('button',{name:'Abrir menú de Contenido'}).click();assert.equal(await page.locator('.content-sidebar').isVisible(),true);await page.getByRole('button',{name:'Cerrar navegación',exact:true}).first().focus();await page.keyboard.press('Escape');assert.equal(await page.locator('.content-sidebar').isVisible(),false);}
+  if(width<760){await page.getByRole('button',{name:'Abrir navegación'}).click();assert.equal(await page.locator('#workspace-nav').isVisible(),true);await page.getByRole('button',{name:'Cerrar navegación',exact:true}).first().focus();await page.keyboard.press('Escape');assert.equal(await page.locator('#workspace-nav').isVisible(),false);}
   await page.getByLabel('Diseño para redes',{exact:false}).check();assert.equal(await page.locator('[data-price-service=VIDEO]').isVisible(),false);assert.equal(await page.locator('[data-price-service=GRAPHIC]').isVisible(),true);
   await page.goto(w.origin+'/plans');
   await page.getByRole('button',{name:'Añadir una unidad de Video individual',exact:true}).click();await page.getByRole('button',{name:'Añadir una unidad de Contenido mensual',exact:true}).click();

@@ -4,7 +4,11 @@
 
 Abre [Instalar Lúmina](https://lumina.premierdarkcoffee.com/install) en el dispositivo donde quieras usarla. También puedes entrar desde **Mi cuenta**. Pulsa **Instalar Lúmina** si aparece el botón o despliega las instrucciones de tu navegador. Al abrir el icono verás tu espacio de trabajo o la pantalla de ingreso si necesitas iniciar sesión.
 
-Puedes consultar las instrucciones de [Apple para iPhone](https://support.apple.com/es-mx/guide/iphone/iphea86e5236/ios), [Apple para Mac](https://support.apple.com/en-us/104996) y [Google para Android](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=es_ALL).
+Puedes consultar las instrucciones de [Apple para iPhone](https://support.apple.com/es-mx/guide/iphone/iphea86e5236/ios), [Apple para Mac](https://support.apple.com/es-lamr/104996), [Google para Android](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=es_ALL), [Chrome en computadora](https://support.google.com/chrome/answer/9658361?hl=es&co=GENIE.Platform%3DDesktop) y [Microsoft Edge](https://support.microsoft.com/es-es/edge/install-manage-or-uninstall-apps-in-microsoft-edge).
+
+## Pasa de Wallet a Contenido
+
+Abre cualquiera de los dos servicios desde el menú de Lúmina. En la computadora verás las opciones del servicio en una fila encima del área de trabajo. Puedes desplazarte con las flechas de los extremos o usar el teclado. En el teléfono, desliza la fila con el dedo y usa la barra inferior para cambiar de servicio. Cada persona ve las secciones que tiene autorizadas.
 
 ## Revisa tus avisos
 

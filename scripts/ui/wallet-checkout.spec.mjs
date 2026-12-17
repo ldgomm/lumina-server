@@ -118,8 +118,8 @@ try {
   await page.getByRole('heading',{name:'Suscripción confirmada',exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Aceptar y activar Wallet',exact:true}).count(),0);
   await page.getByRole('link',{name:'Abrir Wallet',exact:true}).click();await page.waitForURL(w.origin+'/wallet');
-  assert.equal(await page.getByRole('link',{name:'Volver a Lúmina',exact:true}).count(),1);
-  assert.equal(await page.locator('main#app').count(),1);
+  assert.equal(await page.getByRole('link',{name:'Volver a Lúmina',exact:true}).count(),0);
+  assert.equal(await page.locator('main#wallet-workspace #app').count(),1);
   const company=w.db.get('SELECT company_id FROM accounts WHERE document=?',document);
   assert.equal(w.db.get("SELECT status FROM company_services WHERE company_id=? AND service='WALLET'",company.company_id).status,'ACTIVE');
   assert.equal(w.db.get('SELECT count(*) n FROM contracts WHERE company_id=?',company.company_id).n,1);

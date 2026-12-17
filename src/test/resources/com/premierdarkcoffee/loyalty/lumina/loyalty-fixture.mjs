@@ -34,7 +34,7 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
   const ownerToken = createOwner(business);
   const foreignToken = createOwner(other);
   const platformToken=configuration.platformToken||randomCode();
-  const health={configuration:{apple:true,google:true},summary:{total:2,attention:1,pending:1,accepted:1,unissued:0},items:[{name:'Cliente de prueba',provider:'APPLE',state:'PENDING',lastAcceptedAt:null}],hasMore:false};
+  const health={offset:0,recentRequests:[],configuration:{apple:true,google:true},summary:{total:2,attention:1,pending:1,accepted:1,unissued:0},items:[{name:'Cliente de prueba',provider:'APPLE',state:'PENDING',lastAcceptedAt:null}],hasMore:false};
   const json = (res,status,data) => {
     res.writeHead(status,{'Content-Type':'application/json'});
     res.end(JSON.stringify(data));
@@ -196,6 +196,11 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
       business:p.company,enrollmentUrl:origin+'/join/'+p.company.slug,role:p.role,branchId:p.branchId,permissions:p.permissions,
       branches:p.branchId ? b.filter(item=>item.id===p.branchId) : b,programs:configuration.programs||[],rewards:configuration.rewards||[],
     });
+    if (req.method==='GET' && p.role==='OWNER'){
+      if(path==='/api/staff/return-radar' && configuration.radar)return json(res,200,configuration.radar);
+      if(path==='/api/staff/customer-events' && configuration.events)return json(res,200,{events:configuration.events});
+      if(path==='/api/staff/birthday-settings' && configuration.birthdays)return json(res,200,configuration.birthdays);
+    }
     if (req.method==='GET' && path==='/api/staff/customer-activity' && p.role==='OWNER' && configuration.customerActivity) {
       const days=Number(new URL(req.url,'http://127.0.0.1').searchParams.get('days') || 30);
       return json(res,200,configuration.customerActivity(days));

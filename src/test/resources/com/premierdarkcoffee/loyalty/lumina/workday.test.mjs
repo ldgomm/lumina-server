@@ -121,7 +121,7 @@ test('filtros inválidos se rechazan y los filtros de agencia conservan empresa'
 test('la agenda de Contenido mantiene módulo, período, empresa y modo de consulta',async t=>{
  const w=await setup(t),r=await request(w);visit(w,r,{date:'2001-01-01T15:00:00.000Z',place:'Lugar guardado'});
  for(const prefix of ['','/agency']){
-  const page=await w.admin.get(prefix+'/content?company='+w.id+'&view=calendar&period=pending');assert.equal(page.status,200);assert.match(page.body,/class="content-app"/);assert.match(page.body,/Lugar guardado/);assert.match(page.body,/name="view" value="calendar"/);assert.match(page.body,/name="period" value="pending"/);assert.ok(page.body.includes('action="'+prefix+'/content"'));
+  const page=await w.admin.get(prefix+'/content?company='+w.id+'&view=calendar&period=pending');assert.equal(page.status,200);assert.match(page.body,/class="signed-in module-content"/);assert.match(page.body,/Lugar guardado/);assert.match(page.body,/name="view" value="calendar"/);assert.match(page.body,/name="period" value="pending"/);assert.ok(page.body.includes('action="'+prefix+'/content"'));
  }
  assert.equal((await w.client.get('/content?view=calendar&period=falso')).status,400);
 });

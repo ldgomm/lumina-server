@@ -10,7 +10,7 @@ test('public entry pages share branded access layout without private navigation 
  const w=await portal(t),client=w.session(),before=snapshot(w.db);
  for(const path of ['/login','/register','/activate','/legacy-login']){
   const response=await client.get(path);assert.equal(response.status,200,path);assert.match(response.body,/class="public-access"/);assert.equal((response.body.match(/<h1\b/g)||[]).length,1);
-  assert.match(response.body,/href="\/">Volver a Lúmina/);assert.match(response.body,new RegExp('action="'+path+'"'));
+  assert.match(response.body,/href="\/">Inicio/);assert.match(response.body,new RegExp('action="'+path+'"'));
   assert.doesNotMatch(response.body,/href="\/(team|plans|account|wallet)"|lumina-csrf|name="_csrf"/);
  }
  assert.deepEqual(snapshot(w.db),before);

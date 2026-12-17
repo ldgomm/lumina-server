@@ -43,7 +43,7 @@ try{
  // Reuse the native administration suite’s fictional fixtures with no network.
  const source=readFileSync(new URL('./administration.spec.cjs',import.meta.url),'utf8');
  const f=runInNewContext(source.slice(source.indexOf('const business='),source.indexOf('(async()=>{'))+';({business,baseBranches,baseProfile,account,users,daily})');
- const actor={kind:'OWNER',company_id:'fictional',csrf:'fictional-csrf'},company={id:'fictional',name:f.business.name},calls=[];
+ const actor={kind:'OWNER',name:'Dueña de muestra',company_id:'fictional',csrf:'fictional-csrf'},company={id:'fictional',name:f.business.name},calls=[];
  const saleId='a1054484-a8b7-4afd-b30c-167bedee8b73';
  let corrected=false;
  async function native(section,central=false,branchResponse=null){
@@ -67,11 +67,11 @@ try{
    else throw Error('Unexpected endpoint '+path);
    return{ok:true,status:200,json:async()=>structuredClone(data)};
   };
-  load(win,'loyalty-context.js');for(const name of ['app.js','commercial.js','promotion-editor.js','jsqr.js','scanner.js','wallet-ui.js','engagement.js','experience.js'])load(win,name,true);load(win,central?'management-launch.js':'loyalty-launch.js');return win;
+  load(win,'service-tabs.js');load(win,'loyalty-context.js');for(const name of ['app.js','commercial.js','promotion-editor.js','jsqr.js','scanner.js','wallet-ui.js','engagement.js','experience.js'])load(win,name,true);load(win,central?'management-launch.js':'loyalty-launch.js');return win;
  }
  const wallet=await native('programs');await settle(()=>wallet.document.querySelector('.workspace-nav'));
  for(const tab of ['account','reports','operations','team','business','branches','activity','administration'])assert.equal(wallet.document.querySelector('[data-tab='+tab+']'),null);
- assert.ok(wallet.document.querySelector('[data-tab=design]'));assert.equal(wallet.document.querySelector('.workspace-search'),null);assert.match(wallet.document.querySelector('.workspace-business small').textContent,/Wallet de tu negocio/);
+ assert.ok(wallet.document.querySelector('[data-tab=design]'));assert.equal(wallet.document.querySelector('.workspace-search'),null);assert.equal(wallet.document.querySelector('.workspace-sidebar'),null);assert.ok(wallet.document.querySelector('.module-track [data-tab=design]'));
  let adminGuard=0,operationGuard=0,designGuard=0;wallet.loyaltyAdminLeave=f=>{adminGuard++;f();};wallet.loyaltyOperationLeave=f=>{operationGuard++;f();};wallet.loyaltyDesignLeave=()=>designGuard++;wallet.document.querySelector('#exit').click();assert.deepEqual([adminGuard,operationGuard,designGuard],[1,1,1]);
  const taskEntry=wallet.document.querySelector('[data-task-entry]');assert.equal(taskEntry.getAttribute('href'),'/actions#task-query');taskEntry.click();assert.deepEqual([adminGuard,operationGuard,designGuard],[2,2,2]);checks.push('Actual Wallet scripts remove common administration and preserve exit draft guards');
  for(const [section,selector] of [['branches','.admin-branch'],['business','.business-profile'],['activity','#managementFilters'],['operations','#operationsFilters'],['account','.admin-account-card'],['reports','#reportChart svg']]){

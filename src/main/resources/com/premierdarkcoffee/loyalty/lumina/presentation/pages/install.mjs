@@ -15,7 +15,7 @@ export function installPage(signedIn){
         <img src="/assets/lumina-192.png" width="84" height="84" alt="">
         <span>LÚMINA · ${portalVersion}</span>
         <h1>Lúmina en tu dispositivo</h1>
-        <p>Abre tu espacio desde la pantalla de inicio. Tu cuenta, tus servicios y tus avisos estarán en la misma app.</p>
+        <p>Abre tu espacio desde el teléfono o la computadora. Tu cuenta, tus servicios y tus avisos estarán en la misma app.</p>
         <div><button type="button" data-install hidden>Instalar Lúmina</button>
         <a href="/home" class="install-open">${signedIn?'Abrir mi espacio':'Ingresar'} ${icon('arrow')}</a></div>
         <p role="status" data-install-state></p>
@@ -24,7 +24,7 @@ export function installPage(signedIn){
         <h2>Cómo instalarla</h2>
         <details data-platform="ios" open><summary>iPhone y iPad</summary>
           <ol><li>Abre esta página en Safari y pulsa <b>Compartir</b>.</li>
-            <li>Elige <b>Agregar a la pantalla de inicio</b>.</li>
+            <li>Elige <b>Agregar a la pantalla de inicio</b>. Si no aparece, búscala en <b>Editar acciones</b>.</li>
             <li>Si aparece <b>Abrir como app web</b>, actívalo. Pulsa <b>Agregar</b>.</li></ol>
         </details>
         <details data-platform="android"><summary>Android</summary>
@@ -32,13 +32,20 @@ export function installPage(signedIn){
             <li>En el menú de los tres puntos, elige <b>Instalar aplicación</b> o <b>Agregar a la pantalla de inicio</b>.</li>
             <li>Confirma con <b>Instalar</b>.</li></ol>
         </details>
-        <details data-platform="mac"><summary>Mac</summary>
-          <ol><li>En Safari, abre el menú <b>Archivo</b>.</li>
-            <li>Elige <b>Agregar al Dock</b> y confirma el nombre de Lúmina.</li></ol>
+        <details data-platform="mac"><summary>Safari en Mac</summary>
+          <ol><li>Abre esta página en Safari con macOS Sonoma 14 o posterior.</li>
+            <li>En <b>Archivo</b>, elige <b>Agregar al Dock</b>.</li>
+            <li>Confirma con <b>Agregar</b> y abre Lúmina desde el Dock.</li></ol>
         </details>
-        <details data-platform="desktop"><summary>Chrome y Edge en computadora</summary>
-          <ol><li>Busca el icono de instalación en la barra de direcciones o abre el menú del navegador.</li>
-            <li>Elige la opción de instalar Lúmina y confirma.</li></ol>
+        <details data-platform="desktop"><summary>Chrome en computadora</summary>
+          <ol><li>Pulsa el icono de instalación en la barra de direcciones.</li>
+            <li>También puedes abrir el menú de Chrome y elegir <b>Enviar, guardar y compartir</b> y <b>Instalar página como aplicación</b>.</li>
+            <li>Si se ofrece <b>Abrir como ventana</b>, selecciónalo. Confirma con <b>Instalar</b>.</li></ol>
+        </details>
+        <details data-platform="edge"><summary>Microsoft Edge en computadora</summary>
+          <ol><li>Busca el icono de instalación de la barra de direcciones o abre el menú de los tres puntos.</li>
+            <li>En <b>Más herramientas</b>, abre <b>Aplicaciones</b> y elige <b>Instalar este sitio como una aplicación</b>.</li>
+            <li>Confirma la instalación.</li></ol>
         </details>
         <p>Si tu navegador no ofrece la instalación, puedes seguir usando Lúmina desde la web.</p>
       </section>

@@ -16,7 +16,7 @@ test('activar Wallet prepara un registro propio y contacto sin verificación man
  const {loyalty,world}=await setup(t);const {client,id}=await owner(world,'Panadería Sol','1');
  const company=world.db.get('SELECT * FROM companies WHERE id=?',id);assert.equal(company.approved,0);assert.ok(company.loyalty_tenant);assert.notEqual(company.loyalty_tenant,loyalty.business.id);
  assert.equal(loyalty.registrations.size,1);assert.equal(loyalty.branches.get(company.loyalty_tenant).length,1);
- const view=await client.get('/wallet');assert.equal(view.status,200);assert.match(view.body,/<body class="lumina-loyalty">/);assert.match(view.body,/Panadería Sol/);assert.match(view.body,/name="lumina-wallet-back" content="\/home"/);
+ const view=await client.get('/wallet');assert.equal(view.status,200);assert.match(view.body,/<body class="signed-in lumina-loyalty">/);assert.match(view.body,/Panadería Sol/);assert.match(view.body,/name="lumina-wallet-back" content="\/home"/);
  assert.equal(world.db.get("SELECT document FROM accounts WHERE company_id=? AND kind='OWNER'",id).document,'1748639844');assert.equal(world.db.get('SELECT phone FROM companies WHERE id=?',id).phone,'+593991234567');
  assert.doesNotMatch(view.body,/Asociar negocio|Café Loyalty|Registro de Loyalty|name="credential"/);
  const dashboard=JSON.parse((await client.get('/wallet-api/api/staff/dashboard')).body);assert.equal(dashboard.business.name,'Panadería Sol');assert.deepEqual(dashboard.programs,[]);assert.deepEqual(dashboard.rewards,[]);

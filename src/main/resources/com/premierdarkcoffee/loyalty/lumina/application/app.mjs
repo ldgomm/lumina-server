@@ -137,6 +137,8 @@ const assets = {
   '/assets/offline.css':['offline.css','text/css; charset=utf-8'],
   '/assets/install.css':['install.css','text/css; charset=utf-8'],
   '/assets/lumina-app.js':['lumina-app.js','text/javascript; charset=utf-8'],
+  '/assets/service-tabs.css':['service-tabs.css','text/css; charset=utf-8'],
+  '/assets/service-tabs.js':['service-tabs.js','text/javascript; charset=utf-8'],
   '/assets/alerts.css':['alerts.css','text/css; charset=utf-8'],
   '/assets/lumina-180.png':['lumina-180.png','image/png'],
   '/assets/lumina-192.png':['lumina-192.png','image/png'],

@@ -29,7 +29,7 @@ try{
  checks.push('Historical request details retain working section links without progress claims or editable forms');
  const agenda=await read(admin,prefix+'&view=calendar&period=blocked');
  assert.equal(agenda.document.querySelectorAll('.calendar-download').length,0);
- assert.match(agenda.document.querySelector('[aria-current="page"]').textContent,/Grabaciones|Detenidas/);
+ assert.match(agenda.document.querySelector('.module-track [aria-current="page"]').textContent,/Grabaciones|Detenidas/);
  const agendaSearch=agenda.document.querySelector('.workday-search'),fields=new agenda.FormData(agendaSearch);assert.equal(fields.get('view'),'calendar');assert.equal(fields.get('period'),'blocked');assert.equal(fields.get('company'),business.id);
  checks.push('Stopped appointments cannot be exported and Content calendar retains its selected business and period');
  const production=await read(admin,'/production?scope=blocked&q=Video&channel=SOCIAL');

@@ -14,9 +14,9 @@ async function offer(w,extra={}){
  const r=await w.admin.post('/plans',data);assert.equal(r.status,303,r.body);return w.db.get('SELECT * FROM plans WHERE name=?',data.name);
 }
 
-test('Wallet entra al módulo sin presentación y el botón vuelve al inicio sin bucles ni nuevas credenciales',async t=>{
+test('Wallet entra al módulo sin presentación con el menú de Lúmina sin bucles ni nuevas credenciales',async t=>{
  const w=await setup(t),r=await w.client.get('/wallet');assert.equal(r.status,200);assert.equal(r.location,null);
- assert.match(r.body,/<body class="lumina-loyalty">/);assert.match(r.body,/lumina-wallet-section" content="overview"/);assert.match(r.body,/lumina-wallet-back" content="\/home"/);
+ assert.match(r.body,/<body class="signed-in lumina-loyalty">/);assert.match(r.body,/lumina-wallet-section" content="overview"/);assert.match(r.body,/lumina-wallet-back" content="\/home"/);
  assert.doesNotMatch(r.body,/wallet-hero|Tu Wallet ya tiene|name="credential"|name="password"/);
  assert.match(r.headers.get('content-security-policy'),/style-src 'self' 'unsafe-inline'/);
  const account=w.db.get('SELECT * FROM wallet_access');await w.client.get('/wallet');assert.deepEqual(w.db.get('SELECT * FROM wallet_access'),account);
@@ -68,7 +68,7 @@ test('catálogo muestra precios reales, cantidades, modalidades y valores a coti
 
 test('solicitud guiada ofrece solo áreas autorizadas y tres formatos comunes, sin redes',async t=>{
  const w=await setup(t);const page=await w.client.get('/requests/new');assert.equal(page.status,200);for(const area of ['SOCIAL','WALLET','MAPS','WEB','BRAND'])assert.ok(page.body.includes('area='+area));
- const r=await w.client.get('/requests/new?area=SOCIAL');assert.match(r.body,/<body class="content-app">/);assert.match(r.body,/name="channel" value="SOCIAL"/);
+ const r=await w.client.get('/requests/new?area=SOCIAL');assert.match(r.body,/<body class="signed-in module-content">/);assert.match(r.body,/name="channel" value="SOCIAL"/);
  assert.deepEqual([...r.body.matchAll(/type="radio" name="service" value="([^"]+)"/g)].map(m=>m[1]),['VIDEO','PHOTO','GRAPHIC']);assert.doesNotMatch(r.body,/name="platform|value="REEL"|value="STORY"/);
  const member=await colleague(w,w.client,{name:'Solo contenido',document:'1747189064','SOCIAL.VIEW':'yes','SOCIAL.REQUEST':'yes'});
  const selection=await member.session.get('/requests/new');assert.ok(selection.body.includes('area=SOCIAL'));assert.ok(!selection.body.includes('area=WEB'));

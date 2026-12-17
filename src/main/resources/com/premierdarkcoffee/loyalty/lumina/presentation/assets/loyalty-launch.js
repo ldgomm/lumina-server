@@ -1,7 +1,7 @@
 'use strict';
 (async()=>{
- const back=document.querySelector('meta[name="lumina-wallet-back"]')?.content||'/home';
- document.addEventListener('click',event=>{const link=event.target.closest('[data-task-entry],[data-task-route],[data-lumina-account],[data-lumina-back],.wallet-subscription-note a,.wallet-status-action,.loyalty-breadcrumb a');if(link?.matches('[data-task-entry],[data-task-route]') && (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey))return;if(link){event.preventDefault();leave(link.getAttribute('href'));}},true);
+ exit.onclick=null;
+ document.addEventListener('click',event=>{const link=event.target.closest('[data-task-entry],[data-task-route],[data-lumina-account],[data-lumina-back],.workspace-chrome a[href],.mobile-shortcuts a,.wallet-subscription-note a,.wallet-status-action,.wallet-plan-link,body>footer a[href]');if(link?.matches('[data-task-entry],[data-task-route]') && (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey))return;if(link){event.preventDefault();leave(link.getAttribute('href'));}},true);
  const central={administration:'/management',business:'/management/business',branches:'/management/branches',team:'/team',activity:'/management/activity',operations:'/management/operations',account:'/plans?view=agreements',reports:'/management/reports'};
  const leave=path=>{if(document.querySelector('form[aria-busy=true]')){notice('Espera a que termine el guardado.');return;}const go=()=>location.assign(path),design=()=>window.loyaltyDesignLeave?window.loyaltyDesignLeave(go):go(),operation=()=>window.loyaltyOperationLeave?window.loyaltyOperationLeave(design):design();window.loyaltyAdminLeave?window.loyaltyAdminLeave(operation):operation();};
  try{
@@ -60,10 +60,9 @@
     }
    }
   };
-  renderMerchant=function(){if(central[state.tab]){leave(central[state.tab]);return;}if(!allowed.includes(state.tab))state.tab=allowed[0];render();restrict();if(owner)document.dispatchEvent(new CustomEvent('lumina-wallet-section',{detail:state.tab}));};
+  renderMerchant=function(){if(central[state.tab]){leave(central[state.tab]);return;}if(!allowed.includes(state.tab))state.tab=allowed[0];render();restrict();window.luminaWalletTabs(app,state.tab);if(owner)document.dispatchEvent(new CustomEvent('lumina-wallet-section',{detail:state.tab}));};
   document.addEventListener('click',event=>{const control=event.target.closest('[data-tab],[data-destination],[data-branch-team],#openTeam');if(!control)return;const tab=control.dataset.tab||control.dataset.destination||'team';if(central[tab]){event.preventDefault();event.stopImmediatePropagation();leave(central[tab]);}else if(control.dataset.tab&&!allowed.includes(tab)){event.preventDefault();event.stopImmediatePropagation();}},true);
   new MutationObserver(restrict).observe(app,{childList:true,subtree:true});
   state.tab=document.querySelector('meta[name="lumina-wallet-section"]').content;exit.hidden=false;renderMerchant();
-  exit.textContent='Volver a Lúmina';exit.onclick=()=>leave(back);
- }catch(error){app.textContent=error.message;exit.hidden=false;exit.textContent='Volver a Lúmina';exit.onclick=()=>location.assign(back);}
+ }catch(error){app.textContent=error.message;}
 })();

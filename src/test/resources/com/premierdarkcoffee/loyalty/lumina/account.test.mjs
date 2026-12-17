@@ -130,10 +130,10 @@ test('cerrar sesión bloquea también el proxy de Wallet sin cambiar asociacione
  const w=await portal(t);const a=await owner(w,'Cuenta',1);const company=w.db.get('SELECT * FROM companies WHERE id=?',a.id);
  assert.equal((await a.client.post('/logout')).status,303);assert.equal((await a.client.get('/wallet-api/api/staff/dashboard')).status,401);assert.equal((await a.client.get('/account')).location,'/login');assert.deepEqual(w.db.get('SELECT * FROM companies WHERE id=?',a.id),company);
 });
-test('Wallet y Caja enlazan la cuenta central y conservan Volver a Lúmina',()=>{
+test('Wallet y Caja enlazan la cuenta central desde la navegación principal',()=>{
  const actor={kind:'COLLABORATOR',name:'Equipo',company_id:'c',csrf:'test',grants:[{scope:'WALLET',action:'VIEW'},{scope:'WALLET_DESIGN',action:'VIEW'}]};
  for(const html of [cashierHtml(actor,{name:'Prueba'},{branch_name:'Principal'}),loyaltyWorkspaceHtml(actor,'design',['design'],{id:'c',name:'Prueba'})]) {
-  assert.match(html,/data-lumina-account href="\/account"/);assert.match(html,/id="exit"[^>]*>Volver a Lúmina/);assert.doesNotMatch(html,/action="\/logout"/);
+  assert.match(html,/data-lumina-account href="\/account"/);assert.match(html,/id="workspace-nav"/);assert.doesNotMatch(html,/Volver a Lúmina/);assert.doesNotMatch(html,/action="\/logout"/);
  }
 });
 test('Mi cuenta escapa nombres y no muestra credenciales internas',async t=>{

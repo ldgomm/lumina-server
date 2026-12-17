@@ -55,7 +55,7 @@ export function contentPage({actor,company,url,data,metricsHtml='',calendar=null
   const stats=view==='overview'?`<div class="metric-grid content-overview">${[['Solicitudes abiertas',counts.open,'requests'],['En producción',counts.production,'production'],['En revisión',counts.review,'reviews'],['Piezas entregadas',counts.delivered,'deliveries']].map(([caption,value,target])=>
     `<a class="metric-card${target==='reviews'&&value?' metric-pending':''}" href="${esc(url('/content',{view:target,q:data.q,...(target==='requests'?{filter:'open'}:{})}))}"><span>${caption}</span><strong>${value}</strong><small>${target==='reviews'?'Ver entregas en revisión':'Ver '+contentViews[target].toLowerCase()} ${icon('arrow')}</small></a>`).join('')}</div>`:'';
   let focus='';
-  if(view==='overview'&&!actor.businessBlocked) {
+  if(view==='overview'&&!actor.businessBlocked&&(data.nextPiece||counts.review||counts.production||!can(actor,'SOCIAL','REQUEST'))) {
     const review=counts.review>0, production=counts.production>0;
     const requestable=company&&can(actor,'SOCIAL','REQUEST');
     const direct=data.nextPiece;

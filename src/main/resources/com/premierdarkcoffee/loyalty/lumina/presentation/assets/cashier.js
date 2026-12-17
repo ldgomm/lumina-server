@@ -31,11 +31,12 @@
   if(nav)for(const section of sections.filter(s=>Object.hasOwn(titles,s))){
    const a=document.createElement('a');a.className='wallet-section-link';a.href='/wallet?section='+encodeURIComponent(section);a.textContent=titles[section];a.dataset.cashDestination='yes';nav.append(a);
   }
+  window.luminaWalletTabs(app,'sales');
   const heading=app.querySelector('.workspace-heading');
   if(heading){const p=document.createElement('p');p.className='cash-operations';p.textContent=[state.data.permissions?.purchases?'Registrar compras':null,state.data.permissions?.rewards?'Canjear premios y descuentos':null].filter(Boolean).join(' · ');heading.after(p);}
  };
- document.addEventListener('click',event=>{const link=event.target.closest('[data-cash-destination],[data-task-entry],[data-task-route],[data-lumina-account],[data-lumina-back]');if(link?.matches('[data-task-entry],[data-task-route]') && (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey))return;if(link){event.preventDefault();leave(link.getAttribute('href'));}});
- exit.onclick=()=>leave('/home');exit.textContent='Volver a Lúmina';
+ document.addEventListener('click',event=>{const link=event.target.closest('[data-cash-destination],[data-task-entry],[data-task-route],[data-lumina-account],[data-lumina-back],.workspace-chrome a[href],.mobile-shortcuts a,body>footer a[href]');if(link?.matches('[data-task-entry],[data-task-route]') && (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey))return;if(link){event.preventDefault();leave(link.getAttribute('href'));}});
+ exit.onclick=null;
  state.token='lumina-delegated-session';state.member=null;
  merchant().catch(issue=>{
   app.replaceChildren();const panel=document.createElement('section');panel.className='panel narrow';

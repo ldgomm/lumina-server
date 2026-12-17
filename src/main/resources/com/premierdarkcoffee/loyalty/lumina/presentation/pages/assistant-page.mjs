@@ -5,7 +5,7 @@ import { assistantStage, editorSheet, reviewLabel, sheetFields } from '../../ass
 import { sheetDetails } from './assistant-review-pages.mjs';
 import { badge,button,card,check,disclosure,esc,form,hidden,input,localLink,textarea,timestamp } from './components.mjs';
 
-const back = localLink('/assistant','← Volver a Lúmina IA');
+const back = localLink('/assistant','← Lúmina IA');
 const rev = p => hidden('revision',p.revision);
 const shortTime = n => timestamp(new Date(n*1000).toISOString());
 
@@ -81,7 +81,7 @@ export function assistantPage({actor,profile,platform,threads,pageNo,more,previe
   const script=showEditor?'<script defer src="/assets/assistant-draft.js"></script>':'';
   const trial=owner?previewPanel(actor,profile,platform,preview,showEditor):'';
   if (approved && showEditor) {
-    return {title:'Editar ficha de Lúmina IA',notice,omitCourtesy:true,body:`<div class="ai-workspace">${localLink('/assistant','← Volver a Lúmina IA','ai-back')}${alert}<div class="ai-grid">${editor}${trial}</div></div>${script}`};
+    return {title:'Editar ficha de Lúmina IA',notice,omitCourtesy:true,body:`<div class="ai-workspace">${localLink('/assistant','← Lúmina IA','ai-back')}${alert}<div class="ai-grid">${editor}${trial}</div></div>${script}`};
   }
   let columns='';
   if (owner) {

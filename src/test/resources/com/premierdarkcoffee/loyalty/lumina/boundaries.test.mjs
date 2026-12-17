@@ -20,12 +20,12 @@ async function api(w,session,path,method,body={},company=w.id) {
 }
 const postActions=html=>[...html.matchAll(/<form method="post" action="([^"]+)"/g)].map(m=>m[1]);
 
-test('Contenido tiene interfaz propia, salida a Lúmina y navegación completa también dentro de una solicitud',async t=>{
+test('Contenido mantiene la navegación general y las pestañas también dentro de una solicitud',async t=>{
   const w=await setup(t),request=await w.client.post('/requests',idea);
   for(const path of [...['overview','requests','production','reviews','deliveries','publications','metrics','calendar'].map(v=>'/content?view='+v),request.location,'/reports','/content/recording']) {
     const r=await w.client.get(path);assert.equal(r.status,200,path);
-    assert.match(r.body,/<body class="content-app">/);assert.match(r.body,/href="\/home"[^>]*>Volver a Lúmina/);
-    assert.match(r.body,/aria-label="Módulo de contenido"/);assert.doesNotMatch(r.body,/class="signed-in"|aria-label="Área de trabajo"|name="credential"|name="password"/);
+    assert.match(r.body,/<body class="signed-in module-content">/);assert.match(r.body,/id="workspace-nav" aria-label="Área de trabajo"/);assert.doesNotMatch(r.body,/Volver a Lúmina|content-sidebar/);
+    assert.match(r.body,/aria-label="Módulo de contenido"/);assert.doesNotMatch(r.body,/name="credential"|name="password"/);
     for(const view of ['overview','requests','production','reviews','deliveries','publications','metrics','calendar'])assert.ok(r.body.includes('view='+view),path+' '+view);
   }
   assert.match((await w.client.get('/home')).body,/class="signed-in"/);

@@ -16,7 +16,7 @@ test('entrega presenta siguiente paso, archivos y decisiones explícitas sin sel
  const w=await setup(t),r=await reviewing(w);await w.admin.post(selected(r.piecePath+'/evidence',w.id),{label:'Video para revisar',url:'https://example.test/video'});
  const page=await w.client.get(r.path);assert.equal(page.status,200);assert.match(page.body,/Tienes una entrega por revisar/);assert.match(page.body,/href="#piece-/);assert.match(page.body,/class="delivery-files"/);
  const review=actionForms(page.body,'/review');assert.equal(review.length,2);assert.match(review[0],/Aprobar entrega/);assert.match(review[1],/Enviar cambios/);assert.match(review[1],/required minlength="5" maxlength="1000"/);assert.doesNotMatch(review.join(''),/<select/);
- assert.match(page.body,/Volver a Lúmina/);assert.doesNotMatch(page.body,/Publicar la misma pieza en/);
+ assert.match(page.body,/class="module-track"/);assert.doesNotMatch(page.body,/Volver a Lúmina/);assert.doesNotMatch(page.body,/Publicar la misma pieza en/);
 });
 test('pedir cambios conserva el texto ante un error y permite corregir sin duplicar movimientos',async t=>{
  const w=await setup(t),r=await reviewing(w),version=String(piece(w,r.p).revision),before=w.db.all('SELECT * FROM audit');

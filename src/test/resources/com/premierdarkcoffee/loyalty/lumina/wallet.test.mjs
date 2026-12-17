@@ -21,7 +21,7 @@ test('navegación unifica redes y mantiene servicios, cartera, agenda y Wallet',
 });
 test('dueño accede sin credenciales y mantiene el mismo acceso después de cerrar y volver a ingresar',async t=>{
  const {client,loyalty,world}=await context(t);
- const page=await client.get('/wallet');assert.equal(page.status,200);assert.match(page.body,/<body class="lumina-loyalty">/);assert.doesNotMatch(page.body,/name="credential"|Conecta el Wallet/);
+ const page=await client.get('/wallet');assert.equal(page.status,200);assert.match(page.body,/<body class="signed-in lumina-loyalty">/);assert.doesNotMatch(page.body,/name="credential"|Conecta el Wallet/);
  const row=world.db.get('SELECT * FROM wallet_access');assert.equal(row.status,'ACTIVE');const token=loyalty.staff.get(row.staff_id).token;
  for(const path of ['/wallet','/wallet/management?section=design','/team']){const view=await client.get(path);assert.equal(view.status,200);assert.ok(!view.body.includes(token));assert.ok(!view.body.includes(loyalty.platformToken));assert.doesNotMatch(view.body,/name="credential"/);}
  assert.ok(!JSON.stringify(world.db.all('SELECT * FROM wallet_access')).includes(token));

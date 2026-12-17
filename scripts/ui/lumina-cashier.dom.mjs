@@ -39,8 +39,8 @@ try{
    return fetch(url,{...options,headers:h});
   };
   for(const name of ['app.js','commercial.js','promotion-editor.js','jsqr.js','scanner.js','wallet-ui.js','engagement.js','experience.js'])load(w,name,true);
-  load(w,'cashier.js');await settle(()=>w.document.querySelector('#lookup'));
-  assert.equal(w.document.querySelector('[data-tab=qr]'),null);assert.equal(w.document.querySelector('[data-tab=design]'),null);assert.equal(w.document.querySelector('#staffLogin'),null);assert.equal(w.document.querySelector('#exit').textContent,'Volver a Lúmina');return w;
+  load(w,'service-tabs.js');load(w,'cashier.js');await settle(()=>w.document.querySelector('#lookup'));
+  assert.equal(w.document.querySelector('[data-tab=qr]'),null);assert.equal(w.document.querySelector('[data-tab=design]'),null);assert.equal(w.document.querySelector('#staffLogin'),null);assert.equal(w.document.querySelector('.workspace-sidebar'),null);assert.ok(w.document.querySelector('.module-track [data-tab=sales]'));assert.doesNotMatch(w.document.body.textContent,/Volver a Lúmina/);return w;
  }
  async function lookup(w){const f=w.document.querySelector('#lookup');f.elements.value.value='FICTIONAL-CARD';f.requestSubmit(f.querySelector('button'));await settle(()=>w.document.querySelector('#counterChoose')&&!f.hasAttribute('aria-busy'));}
  const w=await open({purchases:'yes',rewards:'yes'});await lookup(w);
