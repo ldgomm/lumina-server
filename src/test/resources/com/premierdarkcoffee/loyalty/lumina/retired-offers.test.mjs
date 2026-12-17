@@ -29,8 +29,20 @@ test('Wallet permite publicar solamente al dueño y al editor autorizado, y revo
  assert.equal((await reader.session.post(endpoint,retired,opts)).status,403);
  const own=await business.client.post(endpoint,payload,opts),edited=await editor.session.post(endpoint,payload,opts);assert.equal(own.status,200);assert.equal(edited.status,200);assert.equal(JSON.parse(own.body).company,JSON.parse(edited.body).company);
  const before=l.calls.filter(c=>c.path==='/api/staff/promotion-setups').length;
+ const impactEndpoint='/wallet-api/api/staff/rewards/'+JSON.parse(own.body).rewardId+'/impact';
+ const review={expectedVersion:1,cost:6};
+ for(const session of [business.client,editor.session]){
+   const result=await session.post(impactEndpoint,review,{json:true});
+   assert.equal(result.status,200);
+   assert.deepEqual(JSON.parse(result.body),{impact:'review-6',eligibleCustomers:2,redemptions:'3',atRisk:1,reserved:0});
+ }
+ for(const session of [reader.session,admin])assert.equal((await session.post(impactEndpoint,review,opts)).status,403);
+ assert.equal((await business.client.post(impactEndpoint.replace('/wallet-api/','/management-api/'),review,opts)).status,403);
+ assert.equal((await editor.session.get(impactEndpoint)).status,403);
  assert.equal((await reader.session.post(endpoint,payload,opts)).status,403);assert.equal((await admin.post(endpoint,payload,opts)).status,403);
  await business.client.post('/team/'+editor.id+'/permissions',{revision:teamRevision(w,editor.id),'WALLET.VIEW':'yes','WALLET_PROGRAMS.VIEW':'yes'});
+ assert.equal((await editor.session.post(impactEndpoint,review,opts)).status,403);
+ assert.equal(l.calls.filter(c=>c.path.endsWith('/impact')).length,2);
  assert.equal((await editor.session.post(endpoint,payload,opts)).status,403);assert.equal(l.calls.filter(c=>c.path==='/api/staff/promotion-setups').length,before);
 });
 

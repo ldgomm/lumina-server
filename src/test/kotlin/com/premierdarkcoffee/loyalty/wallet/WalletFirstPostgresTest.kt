@@ -1,5 +1,7 @@
 package com.premierdarkcoffee.loyalty.wallet
 
+import com.premierdarkcoffee.loyalty.fidelity.applyNewGoal
+
 import com.premierdarkcoffee.loyalty.access.Member
 import com.premierdarkcoffee.loyalty.access.Security
 import com.premierdarkcoffee.loyalty.access.Staff
@@ -137,7 +139,7 @@ class WalletFirstPostgresTest {
     }
     @Test fun `edited or inactive reward requires renewed review`() {
         val f=fixture();earn(f);val input=request(f)
-        service.saveReward(f.staff,Reward(f.program,"Premio nuevo",7),f.reward,1)
+        service.applyNewGoal(f.staff,Reward(f.program,"Premio nuevo",7),f.reward,1)
         assertEquals("REWARD_CHANGED",assertFailsWith<Problem>{service.redeemAtCounter(f.staff,input,id())}.code)
         service.saveReward(f.staff,Reward(f.program,"Premio nuevo",7,false),f.reward,2)
         assertEquals(404,assertFailsWith<Problem>{service.redeemAtCounter(f.staff,input.copy(expectedRewardVersion=3),id())}.status);assertEquals(20L,balance(f))

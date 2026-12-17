@@ -1,5 +1,9 @@
 package com.premierdarkcoffee.loyalty.marketing
 
+import com.premierdarkcoffee.loyalty.fidelity.goalJoin
+import com.premierdarkcoffee.loyalty.fidelity.effectiveGoal
+import com.premierdarkcoffee.loyalty.fidelity.goalDetails
+import com.premierdarkcoffee.loyalty.fidelity.memberGoalFields
 import com.premierdarkcoffee.loyalty.access.Member
 import com.premierdarkcoffee.loyalty.access.Security
 import com.premierdarkcoffee.loyalty.application.body
@@ -36,17 +40,18 @@ fun walletDesign(c:Connection,tenant:String):WalletDesign=c.one("SELECT config::
 fun WalletPass.design():WalletDesign=snapshot["design"]?.let{json.decodeFromString<WalletDesign>(it.toString())}?:WalletDesign()
 // Fifty fractional digits distinguish progress even for two near-equal BIGINT ratios before LIMIT.
 internal const val rewardProgressOrder = """
-    least(coalesce(b.available,0),r.cost)::numeric(80,50)/r.cost DESC,
+    least(coalesce(b.available,0),$effectiveGoal)::numeric(80,50)/$effectiveGoal DESC,
     CASE WHEN r.id=? AND r.program_id=? THEN 0 ELSE 1 END,
-    CASE WHEN r.program_id=? THEN 0 ELSE 1 END, r.program_id,r.cost,r.id
+    CASE WHEN r.program_id=? THEN 0 ELSE 1 END, r.program_id,$effectiveGoal,r.id
 """
 private fun <T> orderedWalletRewards(c: Connection, member: Member, programId: String?, rewardId: String?, limit: Int, read: (ResultSet) -> T): List<T> =
     c.rows("""
-        SELECT r.id,r.name,r.cost,r.program_id,r.benefit,p.kind,coalesce(b.available,0) AS available,
+        SELECT r.id,r.name,$memberGoalFields,r.program_id,r.benefit,p.kind,coalesce(b.available,0) AS available,
                coalesce(v.config->>'walletProgressMode','AUTOMATIC') AS wallet_progress_mode
         FROM rewards r JOIN programs p ON p.tenant_id=r.tenant_id AND p.id=r.program_id
         JOIN program_versions v ON v.tenant_id=p.tenant_id AND v.program_id=p.id AND v.version=p.current_version
         LEFT JOIN balances b ON b.tenant_id=r.tenant_id AND b.program_id=r.program_id AND b.member_id=?
+        $goalJoin
         WHERE r.tenant_id=? AND r.active AND p.id IN (SELECT id FROM customer_programs WHERE tenant_id=p.tenant_id)
         ORDER BY $rewardProgressOrder LIMIT ?
     """.trimIndent(), member.id, member.tenant, rewardId, programId, programId, limit, read = read)
@@ -57,9 +62,9 @@ internal fun receiptWalletReward(c: Connection, member: Member): JsonObject? {
         it.getString(1) to it.getString(2)
     }
     return orderedWalletRewards(c, member, preferred?.first, preferred?.second, 1) { row ->
-        obj("id" to row.getString("id"), "name" to row.getString("name"), "kind" to row.getString("kind"),
+        JsonObject(row.goalDetails(row.getLong("available")) + obj("id" to row.getString("id"), "name" to row.getString("name"), "kind" to row.getString("kind"),
             "goal" to row.getLong("cost"), "available" to row.getString("available"),
-            "walletProgressMode" to row.getString("wallet_progress_mode"), "requiresPurchase" to (row.getString("benefit") != null))
+            "walletProgressMode" to row.getString("wallet_progress_mode"), "requiresPurchase" to (row.getString("benefit") != null)))
     }.firstOrNull()
 }
 
@@ -76,7 +81,7 @@ fun walletEngagement(c:Connection,member:Member,at:Instant,canOperate:Boolean=tr
             remaining == 0L -> "Ya puedes canjear: ${it.getString("name")}"
             else -> WalletJourney(available, cost, it.getString("kind"), currency).guidance
         }
-        val reward = obj("id" to it.getString("id"),"name" to it.getString("name"),"programId" to it.getString("program_id"),"goal" to cost,"available" to available,"remaining" to remaining,"kind" to it.getString("kind"),"message" to message,"benefitText" to rewardBenefitDescription(it.getString("benefit")))
+        val reward = JsonObject(it.goalDetails(available) + obj("id" to it.getString("id"),"name" to it.getString("name"),"programId" to it.getString("program_id"),"goal" to cost,"available" to available,"remaining" to remaining,"kind" to it.getString("kind"),"message" to message,"benefitText" to rewardBenefitDescription(it.getString("benefit"))))
         if (it.getString("kind") == "STAMPS") JsonObject(reward + obj("walletProgressMode" to it.getString("wallet_progress_mode"))) else reward
     }
     val announcements=mutableListOf<JsonObject>()

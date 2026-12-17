@@ -31,6 +31,8 @@ import com.premierdarkcoffee.loyalty.shared.Purchase
 import com.premierdarkcoffee.loyalty.shared.Reserve
 import com.premierdarkcoffee.loyalty.shared.Reward
 import com.premierdarkcoffee.loyalty.shared.RewardChange
+import com.premierdarkcoffee.loyalty.shared.GoalPreview
+import com.premierdarkcoffee.loyalty.fidelity.goalImpact
 import com.premierdarkcoffee.loyalty.shared.id
 import com.premierdarkcoffee.loyalty.shared.json
 import com.premierdarkcoffee.loyalty.shared.need
@@ -227,7 +229,8 @@ fun Application.loyaltyRoutes(service: LoyaltyService, platformToken: String, pu
         get("/api/staff/programs/{id}/deletion-preview") { val s=io { service.staff(call.bearer()) }; call.respond(io { service.previewPromotionRemoval(s,call.parameters["id"]!!) }) }
         delete("/api/staff/programs/{id}") { val s=io { service.staff(call.bearer()) }; val input=call.body<DeletePromotion>(); call.respond(io { service.deletePromotion(s,call.parameters["id"]!!,input,call.key()) }) }
         post("/api/staff/rewards") { val s = io { service.staff(call.bearer()) }; val input = call.body<Reward>(); call.respond(HttpStatusCode.Created,io { service.saveReward(s,input) }) }
-        put("/api/staff/rewards/{id}") { val s = io { service.staff(call.bearer()) }; val input = call.body<RewardChange>(); call.respond(io { service.saveReward(s,input.reward,call.parameters["id"]!!,input.expectedVersion) }) }
+        post("/api/staff/rewards/{id}/impact") { val s = io { service.staff(call.bearer()) }; val input = call.body<GoalPreview>(); call.respond(io { service.goalImpact(s,call.parameters["id"]!!,input) }) }
+        put("/api/staff/rewards/{id}") { val s = io { service.staff(call.bearer()) }; val input = call.body<RewardChange>(); call.respond(io { service.saveReward(s,input.reward,call.parameters["id"]!!,input.expectedVersion,input.goalDecision) }) }
         post("/api/staff/members/lookup") { val s = io { service.staff(call.bearer()) }; val input = call.body<Lookup>(); call.respond(io { service.lookup(s,input) }) }
         post("/api/staff/purchases") { val s = io { service.staff(call.bearer()) }; val input = call.body<Purchase>(); call.respond(io { service.purchase(s,input,call.key()) }) }
         post("/api/staff/redemptions/confirm") { val s = io { service.staff(call.bearer()) }; val input = call.body<Confirm>(); call.respond(io { service.confirm(s,input,call.key()) }) }

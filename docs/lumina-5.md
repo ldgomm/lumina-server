@@ -1,4 +1,4 @@
-# Lúmina Digital 5.1.5
+# Lúmina Digital 5.1.6
 
 Si quieres consultar puntos o premios, sigue la [guía de Lúmina Wallet para clientes](lumina-wallet.md).
 

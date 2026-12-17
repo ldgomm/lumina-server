@@ -12,6 +12,8 @@ import com.premierdarkcoffee.loyalty.marketing.Benefit
 import com.premierdarkcoffee.loyalty.marketing.PurchaseItem
 import com.premierdarkcoffee.loyalty.marketing.receiptQuote
 import com.premierdarkcoffee.loyalty.shared.Confirm
+import com.premierdarkcoffee.loyalty.shared.GoalDecision
+import com.premierdarkcoffee.loyalty.shared.GoalPreview
 import com.premierdarkcoffee.loyalty.shared.Kind
 import com.premierdarkcoffee.loyalty.shared.NewBranch
 import com.premierdarkcoffee.loyalty.shared.NewStaff
@@ -47,6 +49,12 @@ import java.time.*
 import java.util.Base64
 import java.util.concurrent.*
 import kotlin.test.*
+
+/** Existing business scenarios that explicitly choose the new cost for future redemptions. */
+internal fun LoyaltyService.applyNewGoal(owner:Staff, input:Reward, reward:String, version:Int):JsonObject {
+    val preview = goalImpact(owner,reward,GoalPreview(version,input.cost))
+    return saveReward(owner,input,reward,version,GoalDecision(false,preview.getValue("impact").jsonPrimitive.content))
+}
 
 @Tag("postgres") @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class RewardGoalPostgresTest {
@@ -88,7 +96,16 @@ class RewardGoalPostgresTest {
     private fun count(f:F,table:String)=db.tx { c -> c.one("SELECT count(*) FROM $table WHERE tenant_id=?",f.owner.tenant){it.getLong(1)}!! }
     private fun current(f:F)=service.dashboard(f.owner).getValue("rewards").jsonArray.first{it.jsonObject.str("id")==f.reward}.jsonObject
     private fun request(f:F)=CounterRedemption(f.member.id,f.branch,f.reward,service.card(f.member).getValue("member").jsonObject.num("revision"),1,true,true)
-    private fun edit(f:F,cost:Long,version:Int=1)=service.saveReward(f.owner,f.input.copy(cost=cost),f.reward,version)
+    private fun preview(f:F,cost:Long,version:Int=1)=service.goalImpact(f.owner,f.reward,GoalPreview(version,cost))
+    private fun edit(f:F,cost:Long,version:Int=1,protect:Boolean=false):JsonObject {
+        val decision = if (cost>current(f).num("cost") && cost<=1_000_000_000)
+            GoalDecision(protect,preview(f,cost,version).str("impact")) else null
+        return service.saveReward(f.owner,f.input.copy(cost=cost),f.reward,version,decision)
+    }
+    private fun memberReward(f:F)=service.card(f.member).getValue("rewards").jsonArray.first { it.jsonObject.str("id")==f.reward }.jsonObject
+    private fun use(f:F,version:Int)=service.redeemAtCounter(f.owner,request(f).copy(expectedRewardVersion=version),id())
+    private fun stamps(f:F,units:Int)=service.purchase(f.owner,Purchase(f.member.id,f.branch,id(),units*100L,"USD",
+        listOf(PurchaseItem("Café","café",units,100))),id())
     private fun assertNative(pass:WalletPass,summary:String) {
         assertTrue(pass.appleExperienceFields().toString().contains(summary))
         assertTrue(pass.googleExperienceFields().toString().contains(summary))
@@ -165,9 +182,167 @@ class RewardGoalPostgresTest {
     @Test fun `concurrent edit and counter redemption never debit an unreviewed cost`() {
         val f=fixture();earn(f,20000);wallet.materialize(f.member);val input=request(f)
         val results=parallel({edit(f,200)},{service.redeemAtCounter(f.owner,input,id())})
+        if (results[0] is Problem) {
+            assertEquals("GOAL_IMPACT_CHANGED",(results[0] as Problem).code)
+            assertIs<JsonObject>(results[1]);assertEquals(100,balance(f));assertEquals(100,current(f).num("cost"))
+            return
+        }
         assertIs<JsonObject>(results[0]);val redemption=results[1]
         if (redemption is Problem) { assertEquals("REWARD_CHANGED",redemption.code);assertEquals(200,balance(f));assertEquals(0,count(f,"redemptions")) }
         else { assertIs<JsonObject>(redemption);assertEquals(100,balance(f));assertEquals(1,count(f,"redemptions")) }
         assertEquals(200,current(f).num("cost"))
+    }
+
+    @Test fun `protecting two stamp rewards leaves five stamps and the same native passes`() {
+        val f=fixture(Kind.STAMPS,10)
+        stamps(f,25)
+        val before=wallet.materialize(f.member)
+        val review=preview(f,15)
+        assertEquals(1,review.num("eligibleCustomers"))
+        assertEquals(0,review.num("atRisk"))
+        assertEquals("2",review.str("redemptions"))
+        assertFalse(review.toString().contains(f.member.id))
+        val ledger=count(f,"ledger")
+        edit(f,15,protect=true)
+        val after=wallet.materialize(f.member)
+        assertEquals(25,balance(f));assertEquals(ledger,count(f,"ledger"))
+        assertEquals(before.serial,after.serial);assertEquals(before.snapshot["cardCode"],after.snapshot["cardCode"])
+        assertEquals(15,current(f).num("cost"));assertEquals(10,memberReward(f).num("cost"))
+        assertNative(after,"Meta protegida de 10 sellos para 2 canjes")
+        val first=request(f).copy(expectedRewardVersion=2)
+        val key=id()
+        val receipt=service.redeemAtCounter(f.owner,first,key)
+        assertEquals(10,receipt.num("cost"))
+        assertEquals(receipt.str("receipt"),service.redeemAtCounter(f.owner,first,key).str("receipt"))
+        assertEquals("1",memberReward(f).getValue("protection").jsonObject.str("uses"))
+        assertEquals(10,use(f,2).num("cost"));assertEquals(5,balance(f))
+        assertFalse("protection" in memberReward(f));assertEquals(15,memberReward(f).num("cost"))
+        assertEquals("INSUFFICIENT_BALANCE",assertFailsWith<Problem>{use(f,2)}.code)
+        assertNative(wallet.materialize(f.member),"5 de 15 sellos")
+    }
+
+    @Test fun `a review is owner only and cannot be reused for another cohort price or tenant`() {
+        val f=fixture();val other=fixture()
+        val cashier=service.staff(service.newStaff(f.owner,NewStaff("CASHIER",f.branch)).str("token"))
+        assertEquals(403,assertFailsWith<Problem>{service.goalImpact(cashier,f.reward,GoalPreview(1,150))}.status)
+        assertEquals(404,assertFailsWith<Problem>{service.goalImpact(other.owner,f.reward,GoalPreview(1,150))}.status)
+        for (cost in listOf(99L,100L,1_000_000_001L))
+            assertEquals("INVALID_COST",assertFailsWith<Problem>{preview(f,cost)}.code)
+        val empty=preview(f,150)
+        earn(f,9900)
+        assertEquals("0",preview(f,150).str("redemptions"))
+        earn(f,100)
+        val atRisk=preview(f,150)
+        assertEquals(1,atRisk.num("atRisk"));assertEquals("1",atRisk.str("redemptions"))
+        fun save(review: JsonObject?)=service.saveReward(f.owner,f.input.copy(cost=150),f.reward,1,
+            review?.let{GoalDecision(true,it.str("impact"))})
+        assertEquals("GOAL_REVIEW_REQUIRED",assertFailsWith<Problem>{save(null)}.code)
+        for (stale in listOf(empty,preview(f,200),preview(other,150)))
+            assertEquals("GOAL_IMPACT_CHANGED",assertFailsWith<Problem>{save(stale)}.code)
+        assertEquals(100,current(f).num("cost"));assertEquals(0,count(f,"reward_goal_credits"))
+        earn(f,5000)
+        assertEquals("GOAL_IMPACT_CHANGED",assertFailsWith<Problem>{save(atRisk)}.code)
+        edit(f,150)
+        assertEquals(150,memberReward(f).num("cost"));assertEquals(150,balance(f))
+        assertEquals(0,count(other,"reward_goal_credits"))
+    }
+
+    @Test fun `successive raises protect only additional full awards and apply the lowest cost first`() {
+        val f=fixture()
+        earn(f,10500);edit(f,150,protect=true)
+        earn(f,14500)
+        assertEquals("1",preview(f,200,2).str("redemptions"))
+        edit(f,200,2,true)
+        earn(f,5000)
+        val pass=wallet.materialize(f.member)
+        assertEquals(300,balance(f));assertEquals(2,pass.journey()!!.affordableRedemptions)
+        assertNative(pass,"Saldo para 2 canjes")
+        assertEquals(150,memberReward(f).getValue("protection").jsonObject.num("nextCost"))
+        assertEquals(100,use(f,3).num("cost"));assertEquals(150,memberReward(f).num("cost"))
+        assertEquals(150,use(f,3).num("cost"));assertEquals(200,memberReward(f).num("cost"))
+        assertEquals(50,balance(f))
+    }
+
+    @Test fun `cashback respects cents and cheaper terms without renewing spent rights`() {
+        val f=fixture(Kind.CASHBACK,505)
+        earn(f,20300);edit(f,1025,protect=true)
+        assertEquals(1015,balance(f))
+        assertNative(wallet.materialize(f.member),"Meta protegida de 5.05 USD para 2 canjes")
+        edit(f,450,2)
+        assertEquals(450,use(f,3).num("cost"))
+        edit(f,900,3,false)
+        assertEquals(450,use(f,4).num("cost"));assertEquals(115,balance(f))
+        assertEquals(900,memberReward(f).num("cost"))
+        assertFalse("protection" in memberReward(f))
+    }
+
+    @Test fun `cancellation and expiration return a protected reservation once and confirmation consumes it`() {
+        val f=fixture()
+        earn(f,10000)
+        val pending=service.reserve(f.member,Reserve(f.reward),id())
+        val review=preview(f,150)
+        assertEquals(1,review.num("reserved"))
+        assertEquals("0",review.str("redemptions"))
+        edit(f,150,protect=true)
+        assertEquals(0,balance(f));assertEquals(1,count(f,"reward_goal_holds"))
+        service.cancel(f.member,pending.str("id"),id())
+        service.cancel(f.member,pending.str("id"),id())
+        assertEquals(100,balance(f));assertEquals("1",memberReward(f).getValue("protection").jsonObject.str("uses"))
+        val expires=service.reserve(f.member,Reserve(f.reward),id())
+        assertEquals(100,expires.num("cost"));assertEquals(0,balance(f))
+        db.tx { c -> c.exec("UPDATE redemptions SET expires_at=? WHERE tenant_id=? AND id=?",
+            Timestamp.from(at.minusSeconds(1)),f.owner.tenant,expires.str("id")) }
+        service.expireBatch()
+        assertEquals(100,balance(f));assertEquals(0,count(f,"reward_goal_holds"))
+        assertEquals("1",memberReward(f).getValue("protection").jsonObject.str("uses"))
+        val last=service.reserve(f.member,Reserve(f.reward),id())
+        service.confirm(f.owner,Confirm(last.str("token"),f.branch),id())
+        assertEquals(0,count(f,"reward_goal_holds"));assertEquals(0,balance(f))
+        assertEquals(150,memberReward(f).num("cost"))
+    }
+
+    @Test fun `protected discount quote and checkout consume the same stamps with fixed purchase conditions`() {
+        val f=fixture(Kind.STAMPS,4,Benefit(5000,"café"))
+        stamps(f,5)
+        edit(f,7,protect=true)
+        val p=Purchase(f.member.id,f.branch,id(),150,"USD",listOf(PurchaseItem("Café","café",1,300)),
+            rewardId=f.reward,expectedRevision=request(f).expectedRevision,expectedRewardVersion=2,
+            identityVerified=true,customerConfirmed=true)
+        val quote=service.receiptQuote(f.owner,p)
+        assertEquals(150,quote.num("discountMinor"));assertEquals(5,balance(f))
+        assertEquals(4,memberReward(f).num("cost"))
+        val key=id()
+        val reviewed=p.copy(expectedEarningReview=quote.str("earningReview"))
+        val sale=service.purchase(f.owner,reviewed,key)
+        assertEquals(1,balance(f));assertEquals(7,memberReward(f).num("cost"))
+        assertEquals(7,sale.getValue("walletReward").jsonObject.num("goal"))
+        assertEquals("true",service.purchase(f.owner,reviewed,key).str("replayed"))
+        assertEquals(1,count(f,"redemptions"))
+    }
+
+    @Test fun `spending on a sibling reward does not mint funds or consume the protected price`() {
+        val f=fixture()
+        val other=service.saveReward(f.owner,f.input.copy(name="Otra opción",cost=70)).str("id")
+        earn(f,12000)
+        edit(f,175,protect=true)
+        service.redeemAtCounter(f.owner,request(f).copy(rewardId=other),id())
+        assertEquals(50,balance(f));assertEquals(100,memberReward(f).num("cost"))
+        assertEquals("INSUFFICIENT_BALANCE",assertFailsWith<Problem>{use(f,2)}.code)
+        assertEquals("0",memberReward(f).getValue("protection").jsonObject.str("affordable"))
+        earn(f,5000)
+        assertEquals(100,use(f,2).num("cost"));assertEquals(0,balance(f))
+        assertEquals(175,memberReward(f).num("cost"))
+    }
+
+    @Test fun `only one counter can redeem a protected unit at the same revision`() {
+        val f=fixture()
+        earn(f,10000)
+        edit(f,180,protect=true)
+        val input=request(f).copy(expectedRewardVersion=2)
+        val results=parallel({service.redeemAtCounter(f.owner,input,id())},{service.redeemAtCounter(f.owner,input,id())})
+        assertEquals(100,results.filterIsInstance<JsonObject>().single().num("cost"))
+        assertEquals("CARD_CHANGED",results.filterIsInstance<Problem>().single().code)
+        assertEquals(0,balance(f));assertEquals(180,memberReward(f).num("cost"))
+        assertEquals(1,count(f,"redemptions"))
     }
 }

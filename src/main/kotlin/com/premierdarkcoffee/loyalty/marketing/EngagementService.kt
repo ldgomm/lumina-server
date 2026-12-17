@@ -1,5 +1,6 @@
 package com.premierdarkcoffee.loyalty.marketing
 
+import com.premierdarkcoffee.loyalty.fidelity.redemptionCost
 import com.premierdarkcoffee.loyalty.access.Member
 import com.premierdarkcoffee.loyalty.access.Security
 import com.premierdarkcoffee.loyalty.access.Staff
@@ -79,10 +80,11 @@ fun LoyaltyService.prepareReceipt(c:Connection,s:Staff,p:Purchase):ReceiptCalcul
     need(reward["benefit"]!=JsonNull,"SEPARATE_REDEMPTION","Este premio se entrega desde Canjear un premio.")
     val benefit=json.decodeFromString<Benefit>(reward.getValue("benefit").toString());benefit.validate()
     val balance=c.one("SELECT available FROM balances WHERE tenant_id=? AND member_id=? AND program_id=?",s.tenant,p.memberId,reward.getValue("programId").jsonPrimitive.content){it.getLong(1)}?:0
-    need(balance>=reward.getValue("cost").jsonPrimitive.long,"INSUFFICIENT_BALANCE","Todavía no tiene saldo para este premio.",409)
+    val cost=redemptionCost(c,s.tenant,p.memberId,p.rewardId,reward.getValue("cost").jsonPrimitive.long)
+    need(balance>=cost,"INSUFFICIENT_BALANCE","Todavía no tiene saldo para este premio.",409)
     val discount=benefit.discount(p.items)
     need(discount>0,"DISCOUNT_TOO_SMALL","El descuento calculado es menor a un centavo.")
-    return ReceiptCalculation(gross,discount,reward)
+    return ReceiptCalculation(gross,discount,JsonObject(reward + obj("cost" to cost)))
 }
 
 fun LoyaltyService.receiptQuote(s:Staff,input:Purchase):JsonObject {

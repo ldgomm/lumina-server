@@ -28,6 +28,7 @@ import com.premierdarkcoffee.loyalty.marketing.normalizedReceipt
 import com.premierdarkcoffee.loyalty.marketing.prepareReceipt
 import com.premierdarkcoffee.loyalty.marketing.requireCounterReward
 import com.premierdarkcoffee.loyalty.shared.Confirm
+import com.premierdarkcoffee.loyalty.shared.GoalDecision
 import com.premierdarkcoffee.loyalty.shared.Enrollment
 import com.premierdarkcoffee.loyalty.shared.Login
 import com.premierdarkcoffee.loyalty.shared.Lookup
@@ -158,11 +159,13 @@ class LoyaltyService(val db: Database, internal val pepper: String, val clock: C
             queuePromotionCards(c,s.tenant); audit(c,s.tenant,s.id,"EDIT_PROGRAM",programId); obj("id" to programId,"version" to version)
         }
     }
-    fun saveReward(s: Staff, input: Reward, rewardId: String? = null, expectedVersion: Int? = null): JsonObject { s.owner(); uuid(input.programId); text(input.name); need(input.cost in 1..1_000_000_000,"INVALID_COST","Costo inválido.")
+    fun saveReward(s: Staff, input: Reward, rewardId: String? = null, expectedVersion: Int? = null, goalDecision: GoalDecision? = null): JsonObject { s.owner(); uuid(input.programId); text(input.name); need(input.cost in 1..1_000_000_000,"INVALID_COST","Costo inválido.")
         input.benefit?.validate()
         return db.tx { c ->
-        authorizeStaff(c,s); commercial.requireActive(c, s.tenant);
-        
+            if (rewardId != null) lockPromotionBusiness(c,s.tenant)
+            authorizeStaff(c,s)
+            commercial.requireActive(c, s.tenant)
+
             need(c.one("SELECT id FROM programs WHERE tenant_id=? AND id=? AND deleted_at IS NULL",s.tenant,input.programId) { it.getString(1) } != null,"NOT_FOUND","Programa no encontrado.",404)
             val target = rewardId?.let(::uuid) ?: id()
             val version = if (rewardId == null) 1 else {
@@ -170,14 +173,19 @@ class LoyaltyService(val db: Database, internal val pepper: String, val clock: C
                 need(row.first == expectedVersion,"VERSION_CONFLICT","El premio cambió; recarga antes de guardar.",409)
                 need(row.second == input.programId,"IMMUTABLE_PROGRAM","Crea otro premio para cambiar de programa.",409)
                 val previous = c.one("SELECT cost,benefit::text FROM rewards WHERE tenant_id=? AND id=?",s.tenant,target){it.getLong(1) to it.getString(2)?.let{value->json.decodeFromString<Benefit>(value)}}!!
-                                need(previous.second==input.benefit,"BENEFIT_CHANGE_REQUIRES_NEW_REWARD","Crea otro premio para cambiar el tipo de descuento. Puedes editar su meta, nombre o disponibilidad.",409)
+                need(previous.second==input.benefit,"BENEFIT_CHANGE_REQUIRES_NEW_REWARD","Crea otro premio para cambiar el tipo de descuento. Puedes editar su meta, nombre o disponibilidad.",409)
+                changeGoal(c,s.tenant,target,row.first,previous.first,input,goalDecision)
+                if (input.cost > previous.first) {
+                    val action = if (goalDecision?.protect == true) "PROTECT_EARNED_REWARDS" else "APPLY_HIGHER_GOAL"
+                    audit(c,s.tenant,s.id,action,target)
+                }
                 row.first + 1
             }
             if (rewardId == null) c.exec("INSERT INTO rewards(tenant_id,id,program_id,name,cost,active,version) VALUES(?,?,?,?,?,?,?)",s.tenant,target,input.programId,input.name.trim(),input.cost,input.active,version)
             else c.exec("UPDATE rewards SET name=?,cost=?,active=?,version=? WHERE tenant_id=? AND id=?",input.name.trim(),input.cost,input.active,version,s.tenant,target)
             c.exec("UPDATE rewards SET benefit=?::jsonb WHERE tenant_id=? AND id=?",input.benefit?.let{json.encodeToString(it)},s.tenant,target)
             c.exec("INSERT INTO reward_versions(tenant_id,reward_id,version,config) VALUES(?,?,?,?::jsonb)",s.tenant,target,version,json.encodeToString(input))
-                        queuePromotionCards(c,s.tenant)
+            queuePromotionCards(c,s.tenant)
             audit(c,s.tenant,s.id,"SAVE_REWARD",target); obj("id" to target,"version" to version)
         }
     }
@@ -221,6 +229,7 @@ class LoyaltyService(val db: Database, internal val pepper: String, val clock: C
         c.exec("INSERT INTO balances(tenant_id,member_id,program_id) VALUES(?,?,?) ON CONFLICT DO NOTHING",tenant,member,program)
         need(c.exec("UPDATE balances SET available=available+? WHERE tenant_id=? AND member_id=? AND program_id=? AND available+?>=0",delta,tenant,member,program,delta) == 1,"INSUFFICIENT_BALANCE","Saldo insuficiente.",409)
         c.exec("INSERT INTO ledger(tenant_id,id,member_id,program_id,delta,kind,reference_id,program_version) VALUES(?,?,?,?,?,?,?,?)",tenant,id(),member,program,delta,kind,reference,version)
+        recordGoalMovement(c,tenant,member,kind,reference)
     }
         internal fun once(c: Connection, tenant: String, operation: String, key: String, payload: String, work: () -> JsonObject): JsonObject {
         need(key.matches(Regex("[A-Za-z0-9._:-]{8,100}")),"IDEMPOTENCY_REQUIRED","Envía Idempotency-Key de 8 a 100 caracteres.")
@@ -282,13 +291,15 @@ class LoyaltyService(val db: Database, internal val pepper: String, val clock: C
     private fun memberRewards(c: Connection, member: Member): List<JsonObject> {
         val design = walletDesign(c, member.tenant)
         return c.rows("""
-            SELECT r.*,p.kind AS program_kind,p.config->>'name' AS program_name,
+            SELECT r.id,r.name,r.program_id,r.active,r.version,r.benefit,$memberGoalFields,coalesce(b.available,0) AS available,
+                   p.kind AS program_kind,p.config->>'name' AS program_name,
                    COALESCE(p.config->>'walletProgressMode','AUTOMATIC') AS wallet_progress_mode
             FROM rewards r JOIN customer_programs p ON p.tenant_id=r.tenant_id AND p.id=r.program_id
             LEFT JOIN balances b ON b.tenant_id=r.tenant_id AND b.program_id=r.program_id AND b.member_id=?
+            $goalJoin
             WHERE r.tenant_id=? AND r.active ORDER BY $rewardProgressOrder
         """.trimIndent(), member.id, member.tenant, design.featuredRewardId, design.featuredProgramId, design.featuredProgramId) { row ->
-            JsonObject(rewardFields(row) + obj("kind" to row.getString("program_kind"),"programName" to row.getString("program_name"),
+            JsonObject(rewardFields(row) + row.goalDetails(row.getLong("available")) + obj("kind" to row.getString("program_kind"),"programName" to row.getString("program_name"),
                 "walletProgressMode" to row.getString("wallet_progress_mode")))
         }
     }
@@ -328,7 +339,8 @@ class LoyaltyService(val db: Database, internal val pepper: String, val clock: C
         
         lockMember(c,member.tenant,member.id); releaseExpired(c,member.tenant,member.id)
         val reward = c.one("SELECT * FROM rewards WHERE tenant_id=? AND id=? AND active=true FOR SHARE",member.tenant,uuid(input.rewardId)) { obj("program" to it.getString("program_id"),"name" to it.getString("name"),"cost" to it.getLong("cost"),"version" to it.getInt("version")) } ?: throw Problem(404,"NOT_FOUND","Premio no disponible.")
-        val program = reward.getValue("program").jsonPrimitive.content; requireActivePromotion(c,member.tenant,program); val cost = reward.getValue("cost").jsonPrimitive.long
+        val program = reward.getValue("program").jsonPrimitive.content; requireActivePromotion(c,member.tenant,program)
+        val cost = redemptionCost(c,member.tenant,member.id,input.rewardId,reward.getValue("cost").jsonPrimitive.long)
         val redeemId = id(); val token = Security.token(); val expires = now().plusSeconds(300)
         c.exec("INSERT INTO redemptions(tenant_id,id,member_id,program_id,reward_id,reward_version,reward_name,cost,token_hash,status,expires_at) VALUES(?,?,?,?,?,?,?,?,?,'RESERVED',?)",member.tenant,redeemId,member.id,program,input.rewardId,reward.getValue("version").jsonPrimitive.int,reward.getValue("name").jsonPrimitive.content,cost,Security.hash(token),
             Timestamp.from(expires))
@@ -378,6 +390,7 @@ class LoyaltyService(val db: Database, internal val pepper: String, val clock: C
             requireActivePromotion(c,s.tenant,program)
             c.exec("UPDATE redemptions SET status='CONSUMED',confirmed_branch_id=?,confirmed_actor_id=?,consumed_at=? WHERE tenant_id=? AND id=?",input.branchId,s.id,
                 Timestamp.from(now()),s.tenant,redemption)
+            c.exec("DELETE FROM reward_goal_holds WHERE tenant_id=? AND redemption_id=?",s.tenant,redemption)
             changed(c,s.tenant,member); audit(c,s.tenant,s.id,"CONSUME",redemption)
             obj("id" to redemption,"status" to "CONSUMED","name" to hold.getValue("name"),"receipt" to redemption)
         } }

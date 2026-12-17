@@ -142,7 +142,7 @@ class PostgresTest {
     @Test fun `version change preserves old earnings and old reservations`() {
         val f=fixture();earn(f);val hold=service.reserve(f.member,Reserve(f.reward),id())
         service.editProgram(f.staff,f.program,ProgramChange(1,Program("Doble",Kind.POINTS,pointsPerUnit=2)))
-        service.saveReward(f.staff,Reward(f.program,"Premio nuevo",100,false),f.reward,1)
+        service.applyNewGoal(f.staff,Reward(f.program,"Premio nuevo",100,false),f.reward,1)
         earn(f);assertEquals(25L,balance(f));assertEquals("CONSUMED",service.confirm(f.staff,Confirm(hold.str("token"),f.b),id()).str("status"))
         assertFailsWith<Problem>{service.editProgram(f.staff,f.program,ProgramChange(1,Program("Obsoleto",Kind.POINTS)))}
         assertFailsWith<Problem>{service.editProgram(f.staff,f.program,ProgramChange(2,Program("Sellos",Kind.STAMPS)))}

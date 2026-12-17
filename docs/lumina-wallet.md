@@ -18,6 +18,24 @@ En [iPhone](https://support.apple.com/es-mx/guide/iphone/iphea86e5236/ios), abre
 - En la tarjeta, **Saldos y reglas** explica cómo acumular y dónde aplica la promoción. **Movimientos** separa compras y canjes. **Mi tarjeta** permite cambiar el permiso de novedades, editar el cumpleaños y acceder a Apple Wallet o Google Wallet cuando estén disponibles.
 - En caja pulsa **Mostrar QR**. El personal verifica tu identidad y confirma contigo el beneficio antes de canjearlo. El QR de caja es personal. Mantén privados tus códigos y enlaces de recuperación.
 
+## Subir la meta de un premio
+
+En **Wallet → Promociones**, abre el premio y escribe la nueva meta. Antes de guardarla, revisa cuántos clientes tienen saldo para canjes con la meta actual, cuántos dejarían de poder canjear y cuántas reservas están en curso. El cálculo se hace para ese premio, dentro de tu negocio. Si cambian los canjes disponibles, Lúmina vuelve a pedirte que revises la decisión.
+
+Si el café cuesta 10 sellos y quieres subirlo a 15, puedes elegir entre dos opciones.
+
+| Saldo al guardar | Respetar los canjes ganados | Aplicar la nueva meta desde ahora |
+| --- | --- | --- |
+| 9 sellos | Le faltan 6 | Le faltan 6 |
+| 10 sellos | Puede canjear una vez por 10 | Le faltan 5 |
+| 25 sellos | Puede canjear dos veces por 10. Le quedarían 5 | Puede canjear una vez por 15. Le quedarían 10 |
+
+**Respetar los canjes ganados** está seleccionado al abrir la revisión. Cada canje consume el saldo habitual de la promoción. Si la tarjeta tiene varios premios que usan los mismos sellos, el cliente decide en qué gastarlos. Una meta protegida sigue disponible para ese cliente cuando tenga saldo suficiente. Caja aplica primero el precio más bajo y la tarjeta muestra la meta que rige para el siguiente canje.
+
+Las protecciones anteriores se conservan aunque vuelvas a subir la meta. Si bajas la meta por debajo del precio protegido, se aplica el menor. Las reservas mantienen su costo hasta vencer. Al cancelar o vencer una reserva protegida, se recuperan el saldo y el derecho a ese canje. Las promociones pausadas se pueden editar y vuelven a aparecer al reactivarlas.
+
+El mismo criterio vale para puntos y saldo promocional. Un descuento sigue requiriendo los productos y condiciones acordados. No cambian el QR, el historial ni las reglas para acumular.
+
 ## Cómo se elige el premio
 
 La misma tarjeta puede acumular sellos, puntos y saldo promocional. Cada promoción lleva su propia cuenta. Al frente aparece primero un premio que ya tiene saldo suficiente. Si aún estás acumulando, verás la meta que lleva el mayor porcentaje de avance. En un empate se respeta la preferencia del negocio, si corresponde.

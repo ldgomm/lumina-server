@@ -30,10 +30,11 @@ fun WalletPass.presentationBalances(): List<JsonObject> {
 }
 
 /** Exact units and target stay as native text, independently of the bounded illustration. */
-data class WalletJourney(val available: Long, val goal: Long, val kind: String, val currency: String) {
+data class WalletJourney(val available: Long, val goal: Long, val kind: String, val currency: String,
+                         private val pricedRedemptions: Long? = null) {
     init { require(available >= 0 && goal > 0 && kind in setOf("POINTS", "STAMPS", "CASHBACK")) }
     val remaining: Long get() = if (available >= goal) 0 else goal - available
-    val affordableRedemptions: Long get() = available / goal
+    val affordableRedemptions: Long get() = pricedRedemptions ?: (available / goal)
     val balanceAfterOne: Long? get() = if (available >= goal) available - goal else null
     val redemptionLabel: String get() = "Saldo para $affordableRedemptions " + if (affordableRedemptions == 1L) "canje" else "canjes"
     val percent: Int get() = (BigInteger.valueOf(minOf(available, goal)) * BigInteger.valueOf(100) / BigInteger.valueOf(goal)).toInt()

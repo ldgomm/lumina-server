@@ -95,7 +95,9 @@ enum class WalletProgressMode { AUTOMATIC, BAR }
 @Serializable data class Login(val document: String, val password: String)
 @Serializable data class ProgramChange(val expectedVersion: Int, val program: Program)
 @Serializable data class Reward(val programId: String, val name: String, val cost: Long, val active: Boolean = true, val benefit: Benefit? = null)
-@Serializable data class RewardChange(val expectedVersion: Int, val reward: Reward)
+@Serializable data class GoalPreview(val expectedVersion: Int, val cost: Long)
+@Serializable data class GoalDecision(val protect: Boolean, val impact: String)
+@Serializable data class RewardChange(val expectedVersion: Int, val reward: Reward, val goalDecision: GoalDecision? = null)
 @Serializable data class Purchase(val memberId: String, val branchId: String, val receipt: String, val amountMinor: Long, val currency: String,
     val items: List<PurchaseItem> = emptyList(), val programIds: Set<String>? = null, val rewardId: String? = null,
     val expectedRevision: Long? = null, val expectedRewardVersion: Int? = null,

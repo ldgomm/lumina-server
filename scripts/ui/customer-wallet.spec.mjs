@@ -411,6 +411,45 @@ async function verifyOwnerPromotions(desk,guest){
   assert.equal(desk.context().pages().length,1);
   console.log('Cuatro tipos de promoción creados desde el portal. Tarjeta original, ambas vistas previas y canje simulado verificados.');
 }
+async function verifyOwnerGoal(desk,guest,memberId){
+  const [original]=(await pocket(guest)).cards;
+  const gift=original.rewards.find(r=>r.name==='Postre de la casa');
+  const purchase=()=>desk.evaluate(async({memberId,programId,key})=>{
+    const branchId=state.data.branches[0].id;
+    return api('/api/staff/purchases',{memberId,branchId,amountMinor:10000,currency:'USD',
+      receipt:key,programIds:[programId]},'POST',key);
+  },{memberId,programId:gift.programId,key:randomUUID()});
+  await purchase();
+  await desk.locator('.module-track [data-tab=programs]').click();
+  await desk.locator('[data-edit-reward-goal="'+gift.id+'"]').click();
+  await desk.locator('#rewardGoalCost').fill('150');
+  const confirm=desk.locator('#rewardGoalAcknowledged');
+  await confirm.waitFor();
+  assert.match(await desk.locator('#changedGoalHint').innerText(),/1 cliente necesitaría/);
+  assert.ok(await desk.locator('#protectEarned').isChecked());
+  for(const [width,colorScheme] of [[320,'dark'],[1440,'light']]){
+    await desk.setViewportSize({width,height:920});await desk.emulateMedia({colorScheme});
+    await fit(desk,'Proteger canjes '+colorScheme);
+    await desk.locator('#rewardGoalWarning').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    assert.ok(await desk.locator('#rewardGoalDialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await shot(desk,'revision-meta-'+colorScheme);
+  }
+  // A second purchase changes the number of full rewards while the original review is open.
+  await confirm.check();await purchase();
+  await desk.locator('#saveRewardGoal').click();
+  await desk.locator('#rewardGoalError').waitFor();
+  await confirm.waitFor();assert.equal(await confirm.isChecked(),false);
+  assert.match(await desk.locator('#rewardGoalImpact').innerText(),/1 cliente.*2 canjes/);
+  await confirm.check();await desk.locator('#saveRewardGoal').click();
+  await desk.locator('#rewardGoalDialog').waitFor({state:'detached'});
+  await guest.locator('[data-action=reload-card]').click();
+  await guest.locator('.protected-goal').filter({hasText:'100 puntos para 2 canjes'}).waitFor();
+  const [saved]=(await pocket(guest)).cards;
+  assert.equal(original.id,saved.id);
+  assert.equal(saved.highlight.goal,'100');assert.equal(saved.highlight.protection.standardCost,150);
+  assert.equal(saved.highlight.balance,'200');
+  console.log('Consulta y cambio de meta desde el portal, revisión vencida, confirmación y conservación de dos canjes en la tarjeta.');
+}
 async function verifyPoster(){
   const cleanup=[];
   const desk=await fresh(1440,1024);
@@ -511,11 +550,14 @@ async function verifyPoster(){
     await desk.emulateMedia({media:'screen',colorScheme:'light'});
     await desk.setViewportSize({width:390,height:844});
     await verifyOwnerPromotions(desk,guest);
+    await verifyOwnerGoal(desk,guest,shop.memberId);
     await desk.setViewportSize({width:390,height:844});
     await desk.locator('.module-track [data-tab=sales]').click();
     await desk.locator('#kind').selectOption('document');
     await desk.locator('#value').fill('DEMO10001');
     await desk.locator('#lookup button[type=submit],#lookup button:not([type])').first().click();
+    await desk.locator('#counterWalletReward').waitFor();
+    assert.match(await desk.locator('.counter-wallet-reward').innerText(),/Meta protegida de 100 puntos para 2 canjes/);
     await desk.locator('#openWalletRecovery').click();
     const issue=desk.locator('#restoreIssue');
     await issue.locator('select').selectOption('DEVICE_CHANGE');
@@ -686,9 +728,19 @@ async function verifyMixedPromotions(){
     await update(()=>staff('programs/'+points.programId,{expectedVersion:1,
       program:{name:'Puntos',kind:'POINTS',active:false}},'PUT'));
     await model(12,9);assert.equal(await page.locator('.reward').count(),2);
-    let version=1;
+    let version=1,oldCost=12;
+    const setGoal=async(cost,protect=false)=>{
+      const path='rewards/'+shop.prize.id;
+      const change={expectedVersion:version,reward:{programId:stamps,name:shop.reward,cost}};
+      if(cost>oldCost){
+        const review=await staff(path+'/impact',{expectedVersion:version,cost});
+        if(protect){assert.equal(review.atRisk,1);assert.equal(review.redemptions,'1');}
+        change.goalDecision={impact:review.impact,protect};
+      }
+      await update(()=>staff(path,change,'PUT'));version++;oldCost=cost;
+    };
     for(const cost of [10,11,20,21,12]){
-      await update(()=>staff('rewards/'+shop.prize.id,{expectedVersion:version++,reward:{programId:stamps,name:shop.reward,cost}},'PUT'));
+      await setGoal(cost);
       for(const width of [320,390,820,1440]){
         await page.setViewportSize({width,height:870});
         await fit(page,'Metas de sellos');
@@ -710,7 +762,28 @@ async function verifyMixedPromotions(){
     assert.equal(await page.locator('.card-box').count(),1);
     assert.match(await page.locator('.face').innerText(),/95 de 100 puntos/);
     assert.equal((await pocket(page)).cards[0].id,original.id);
-    console.log('Una tarjeta con tres promociones, reglas en vivo, canje, pausa, reactivación y cambios de diseño verificados.');
+    await page.locator('.card-box .face').click();await face.waitFor();
+    await page.setViewportSize({width:390,height:860});
+    await setGoal(8);await setGoal(14,true);
+    await model(8,8);
+    const protectedReward=page.locator('.reward').filter({hasText:shop.reward});
+    assert.match(await protectedReward.innerText(),/Meta protegida de 8 sellos para 1 canje.*14 sellos/);
+    const current=await detail();
+    assert.equal(current.rewards.find(r=>r.id===shop.prize.id).goal,'8');
+    await fit(page,'Meta protegida');
+    assert.match(await face.innerText(),/Meta protegida/);
+    await shot(page,'meta-protegida-frente');
+    await protectedReward.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    await shot(page,'meta-protegida');
+    await face.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    await checkout(()=>staff('counter-redemptions',{memberId:shop.memberId,branchId:shop.branchId,
+      rewardId:shop.prize.id,expectedRevision:Number(current.revision),expectedRewardVersion:version,
+      identityVerified:true,customerConfirmed:true}));
+    const used=(await detail()).rewards.find(r=>r.id===shop.prize.id);
+    assert.equal(used.balance,'1');assert.equal(used.goal,'14');assert.equal(used.protection,undefined);
+    await model(0);assert.match(await face.innerText(),/95 de 100 puntos/);
+    assert.equal((await pocket(page)).cards[0].id,original.id);
+    console.log('Una tarjeta con tres promociones, regla protegida, canje, pausa, reactivación y cambios de diseño verificados.');
   }finally{await page.context().close();}
 }
 try{

@@ -252,7 +252,7 @@
     const gift=card.highlight;
     const balance=gift||card.balance;
     const multiple=gift&&(card.otherBalances.length||card.rewards.some(item=>item.programId!==gift.programId));
-    const body=gift&&card.active?`<div class="target"><small>${card.ready?'Disponible en caja':'Tu próximo premio'}${multiple?' · '+esc(gift.program):''}</small>
+    const body=gift&&card.active?`<div class="target"><small>${card.ready?'Disponible en caja':'Tu próximo premio'}${gift.protection?' · Meta protegida':multiple?' · '+esc(gift.program):''}</small>
        <strong>${esc(gift.name)}</strong></div>${progress(gift,card,true)}`:
        `<div class="target"><small>${!card.active?'En pausa · ':''}${esc(gift?.program||balance?.name||'Tarjeta')}</small><strong>${balance?esc(units(balance.balance,balance.kind,card)):card.active?'Muestra tu QR en caja':'Servicio en pausa'}</strong></div>`;
     const inner=`<div class="face-top">${brand(card)}<span class="brand-name">${esc(card.theme.name)}</span>
@@ -298,6 +298,7 @@
       <div class="reward-heading"><small>${esc(reward.program)}</small>
         <span class="chip ${ready?'positive':''}">${!card.active?'En pausa':ready?'Disponible':'En progreso'}</span></div>
       ${cross?'<h2>'+esc(reward.name)+'</h2>':'<h3>'+esc(reward.name)+'</h3>'}${card.active?progress(reward,card):'<b>Saldo conservado · '+esc(units(reward.balance,reward.kind,card))+'</b>'}
+      ${reward.protection&&card.active?`<p class="protected-goal"><strong>Meta protegida de ${esc(units(reward.goal,reward.kind,card))}</strong> para ${esc(reward.protection.uses)} ${reward.protection.uses==='1'?'canje':'canjes'}. Meta general de ${esc(units(reward.protection.standardCost,reward.kind,card))}.</p>`:''}
       <p>${esc(condition)}${ready?'<br>Después del canje tendrás '+esc(units(BigInt(reward.balance)-BigInt(reward.goal),reward.kind,card))+'.':''}${reward.conditions?'<br>'+esc(reward.conditions):''}</p>
       ${card.active&&shared.has(reward.programId)?'<small class="shared-balance">Este premio comparte saldo con otros de la misma promoción. Cada canje descuenta de ese saldo.</small>':''}
       ${ready?qrButton(card):''}</article>`;

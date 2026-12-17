@@ -1,5 +1,7 @@
 package com.premierdarkcoffee.loyalty.analytics
 
+import com.premierdarkcoffee.loyalty.fidelity.goalJoin
+import com.premierdarkcoffee.loyalty.fidelity.effectiveGoal
 import com.premierdarkcoffee.loyalty.marketing.rewardProgressOrder
 import com.premierdarkcoffee.loyalty.marketing.walletDesign
 import com.premierdarkcoffee.loyalty.access.Staff
@@ -80,11 +82,12 @@ fun LoyaltyService.customerActivity(s: Staff, query: CustomerActivityQuery = Cus
                 WHERE r.status='CONSUMED' AND r.consumed_at<=scope.until_at GROUP BY member_id
             ), rewards_now AS (
                 SELECT b.member_id,
-                       count(*) FILTER (WHERE b.available>=r.cost) AS ready,
-                       count(*) FILTER (WHERE p.kind='STAMPS' AND b.available>0 AND r.cost-b.available=1) AS near
+                       count(*) FILTER (WHERE b.available>=$effectiveGoal) AS ready,
+                       count(*) FILTER (WHERE p.kind='STAMPS' AND b.available>0 AND $effectiveGoal-b.available=1) AS near
                 FROM balances b JOIN scope ON b.tenant_id=scope.tenant
                 JOIN customer_programs p ON p.tenant_id=b.tenant_id AND p.id=b.program_id
                 JOIN rewards r ON r.tenant_id=p.tenant_id AND r.program_id=p.id AND r.active
+                $goalJoin
                 GROUP BY b.member_id
             ), population AS (
                 SELECT m.id,m.name,m.created_at AS joined_at,right(m.card_code,6) AS card_suffix,coalesce(s.purchases,0) AS purchases,coalesce(s.spent,0) AS spent,
@@ -148,10 +151,11 @@ fun LoyaltyService.customerActivity(s: Staff, query: CustomerActivityQuery = Cus
 fun customerRewardProgress(c: Connection, tenant: String, member: String): List<JsonObject> {
     val design = walletDesign(c, tenant)
     return c.rows("""
-        SELECT r.id,r.name,r.cost,p.kind,b.available,v.config->>'name' AS program_name
+        SELECT r.id,r.name,$effectiveGoal AS cost,p.kind,b.available,v.config->>'name' AS program_name
         FROM balances b JOIN customer_programs p ON p.tenant_id=b.tenant_id AND p.id=b.program_id
         JOIN program_versions v ON v.tenant_id=p.tenant_id AND v.program_id=p.id AND v.version=p.current_version
         JOIN rewards r ON r.tenant_id=p.tenant_id AND r.program_id=p.id AND r.active
+        $goalJoin
         WHERE b.tenant_id=? AND b.member_id=? AND b.available>0
         ORDER BY $rewardProgressOrder LIMIT 100
     """.trimIndent(), tenant, member, design.featuredRewardId, design.featuredProgramId, design.featuredProgramId) { r ->

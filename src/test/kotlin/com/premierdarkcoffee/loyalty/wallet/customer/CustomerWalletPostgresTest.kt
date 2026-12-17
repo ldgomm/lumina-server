@@ -1,5 +1,7 @@
 package com.premierdarkcoffee.loyalty.wallet.customer
 
+import com.premierdarkcoffee.loyalty.fidelity.applyNewGoal
+
 import com.premierdarkcoffee.loyalty.access.*
 import com.premierdarkcoffee.loyalty.analytics.CustomerRemoval
 import com.premierdarkcoffee.loyalty.analytics.removeCustomer
@@ -491,7 +493,7 @@ class CustomerWalletPostgresTest {
         checkMode(false)
         service.editProgram(s.staff,visits,ProgramChange(2,program))
         checkMode(true)
-        service.saveReward(s.staff,Reward(visits,"Visita gratis",21),reward,1)
+        service.applyNewGoal(s.staff,Reward(visits,"Visita gratis",21),reward,1)
         checkMode(false)
     }
 

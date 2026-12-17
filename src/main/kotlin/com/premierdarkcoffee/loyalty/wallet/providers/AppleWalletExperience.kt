@@ -35,7 +35,7 @@ private fun appleAmount(amount: Long, kind: String, currency: String): String = 
 }
 
 private fun WalletReward.detail(currency: String, symbol: String, paused: Boolean): String {
-    val status = walletRewardGuidance(available, goal, kind, currency, paused)
+    val status = walletRewardGuidance(currency, paused)
     val stamps = if (individualStamps) {
         "\n" + (1..goal.toInt()).chunked(10).joinToString("\n") { row ->
             row.joinToString(" ") { if (it.toLong() <= available) symbol else "○" }

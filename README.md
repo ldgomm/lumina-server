@@ -1,4 +1,6 @@
-# Lúmina 5.1.5
+# Lúmina 5.1.6
+
+Antes de subir la meta de un premio, el dueño puede [ver cuántos clientes se verían afectados y respetar los canjes que ya ganaron](docs/lumina-wallet.md#subir-la-meta-de-un-premio). Caja, Lúmina Wallet y los pases de Apple y Google usan la meta que corresponde a cada tarjeta.
 
 La Wallet vuelve a consultar las tarjetas al recuperar la conexión. Durante los últimos 14 días de acceso, permite renovar con un código de otro dispositivo vinculado. Consulta [cómo conservar el acceso](docs/lumina-wallet.md#antes-de-que-venza-el-acceso).
 
@@ -10,11 +12,11 @@ En la versión 5.1.4, una misma tarjeta muestra [sellos, puntos y cashback](docs
 
 ## Publicar Lúmina
 
-Ejecuta `bash build/entrega/lumina_5_1_5_nube.sh` para desplegar esta revisión. Confirma la revisión de GitHub, respeta los cambios locales, comprueba el respaldo con PostgreSQL y verifica el portal y Wallet por HTTPS. La primera ejecución correcta instala el seguimiento automático de `ldgomm/lumina-server:main` en el VPS. Después, un avance de esa rama dispara el mismo despliegue sin abrir Terminal.
+Ejecuta `bash build/entrega/lumina_5_1_6_nube.sh` para desplegar esta revisión. Confirma la revisión de GitHub, respeta los cambios locales, comprueba el respaldo con PostgreSQL y verifica el portal y Wallet por HTTPS. La primera ejecución correcta instala el seguimiento automático de `ldgomm/lumina-server:main` en el VPS. Después, un avance de esa rama dispara el mismo despliegue sin abrir Terminal.
 
 El VPS consulta GitHub cada cinco minutos. Solo acepta avances de historial y conserva los trabajos divergentes. Si faltan bytes para los 7 GiB del preflight, recupera espacio automáticamente del mismo disco. Empieza con la caché Docker de más de 24 horas y continúa, si hace falta, con paquetes APT descargados, cachés de compilación Docker y Gradle, y etiquetas de imágenes retiradas de pruebas aisladas. Para las pruebas del archivo histórico de Lúmina exige el comprobante HTTPS, el resultado verificado y la huella exacta de la imagen. Conserva las dos últimas pruebas históricas por ubicación, las bases de datos, los volúmenes y los respaldos. Mide los bytes libres después de cada etapa. Si un despliegue automático falla, registra la causa y espera un commit nuevo o un reintento manual.
 
-Consulta el estado de esta versión con `bash build/entrega/lumina_5_1_5_nube.sh --estado`. Para las siguientes, usa `systemctl status lumina-seguir-main.timer` o `journalctl -u lumina-seguir-main.service` en el VPS. El temporizador puede pausarse con `systemctl disable --now lumina-seguir-main.timer`. La vista de ejemplo está en `--vista` y la instalación local en `--local`.
+Consulta el estado de esta versión con `bash build/entrega/lumina_5_1_6_nube.sh --estado`. Para las siguientes, usa `systemctl status lumina-seguir-main.timer` o `journalctl -u lumina-seguir-main.service` en el VPS. El temporizador puede pausarse con `systemctl disable --now lumina-seguir-main.timer`. La vista de ejemplo está en `--vista` y la instalación local en `--local`.
 
 Para preparar el siguiente instalador, desde una rama de lanzamiento limpia y validada, ejecuta `python3 scripts/release/package_update.py ~/Downloads/lumina_VERSION.sh`. La plantilla, la política de limpieza y la tarea del VPS quedan versionadas con el proyecto.
 

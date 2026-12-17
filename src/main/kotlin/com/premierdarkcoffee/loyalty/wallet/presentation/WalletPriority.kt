@@ -22,7 +22,9 @@ internal data class WalletReward(val source: JsonObject, val balance: JsonObject
     // Older snapshots keep their illustration until the next materialization reads current program rules.
     val stampBooklet = individualStamps && progressMode == WalletProgressMode.AUTOMATIC.name
 
-    fun journey(currency: String) = WalletJourney(available, goal, kind, currency)
+    val protection = source["protection"] as? JsonObject
+    fun journey(currency: String) = WalletJourney(available, goal, kind, currency,
+        protection?.get("affordable")?.jsonPrimitive?.longOrNull)
 
     // Fractions compare points, stamps and cashback without ever adding or converting their units.
     private val earned = BigInteger.valueOf(minOf(available, goal))

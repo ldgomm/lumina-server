@@ -41,11 +41,11 @@ function walletPromotionPreview(kind, goal, mode) {
 
 let noticeTimer;
 function notice(message){const n=document.querySelector('#notice');n.textContent=message;n.style.display='block';clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>n.style.display='none',6500)}
-async function api(path,body,method='POST',key=null){
+async function api(path,body,method='POST',key=null,signal=undefined){
  const headers={};if(state.token)headers.Authorization=`Bearer ${state.token}`;
  if(body!==undefined)headers['Content-Type']='application/json';if(key)headers['Idempotency-Key']=key;
  let response;
- try { response = await fetch(path, {method: body === undefined && method === 'POST' ? 'GET' : method, headers, body: body === undefined ? undefined : JSON.stringify(body)}); }
+ try { response = await fetch(path, {signal, method: body === undefined && method === 'POST' ? 'GET' : method, headers, body: body === undefined ? undefined : JSON.stringify(body)}); }
  catch { throw Object.assign(new Error('No hay conexión con el servidor. Comprueba tu conexión y vuelve a intentarlo.'), {unconfirmed:true}); }
  let data;
  try { data = await response.json(); } catch { throw Object.assign(new Error('No se pudo leer la respuesta del servidor.'), {unconfirmed:true}); }
@@ -434,6 +434,12 @@ async function lookupCounterCard(member) {
     if (fresh.member?.id !== member.id) throw new Error('No pudimos confirmar la tarjeta de este cliente.');
     return fresh;
 }
+function protectedGoalLabel(reward, units) {
+    const terms = reward.protection;
+    if (!terms) return '';
+    return 'Meta protegida de ' + units(reward.cost ?? reward.goal) + ' para ' + terms.uses +
+        (terms.uses === '1' ? ' canje' : ' canjes') + '. Meta general de ' + units(terms.standardCost) + '.';
+}
 function receiptRewardDetails(reward, currency) {
     if (!reward || typeof reward.name !== 'string' || !reward.name.trim() || !Number.isSafeInteger(reward.goal) || reward.goal <= 0 ||
         typeof reward.available !== 'string' || !/^\d{1,19}$/.test(reward.available) ||
@@ -443,7 +449,8 @@ function receiptRewardDetails(reward, currency) {
     const remaining = goal - available;
     const detail = ready ? `Saldo: ${units(available)} · Canje: ${units(goal)}` :
         `${remaining === 1n && reward.kind !== 'CASHBACK' ? 'Falta' : 'Faltan'} ${units(remaining)} para canjear.`;
-    return {ready, available, detail, title:ready ? 'Premio disponible al emitir el recibo' : 'Próximo premio al emitir el recibo',
+    const protectedGoal = protectedGoalLabel(reward, units);
+    return {ready, available, detail:protectedGoal ? detail + ' · ' + protectedGoal : detail, title:ready ? 'Premio disponible al emitir el recibo' : 'Próximo premio al emitir el recibo',
         condition:ready && reward.requiresPurchase ? 'Se aplica a una compra con productos elegibles.' : ''};
 }
 function receiptRewardSummary(reward, currency) {
@@ -586,6 +593,7 @@ function counterRewardSummary(member, business) {
     const actionLabel = action?.benefit ? 'Aplicar a una compra' : 'Preparar canje';
     return `<section class="counter-wallet-reward${ready ? ' is-ready' : ''}" aria-labelledby="counterWalletReward">
         <div><span>${ready ? 'Disponible para canjear en Wallet' : 'Próximo premio en Wallet'}</span><h3 id="counterWalletReward">${esc(reward.name)}</h3><p>${esc(detail)}</p>
+        ${reward.protection ? '<p>'+esc(protectedGoalLabel(reward, unit))+'</p>' : ''}
         ${ready && reward.benefit ? '<p>Se aplica al registrar una compra elegible.</p>' : ''}
         ${ready && !canPrepareCounterReward(reward) ? '<p>Este premio requiere a otro colaborador con permiso para entregarlo.</p>' : ''}</div>
         ${action ? `<button type="button" id="counterPriorityAction" data-reward="${esc(action.id)}" hidden>${action.id === reward.id ? actionLabel : esc('Preparar «' + action.name + '»')}</button>` : ''}</section>`;
@@ -922,7 +930,8 @@ async function imageFromApi(path,body){const r=await fetch(path,{method:body?'PO
 function rewardCost(reward, balances) {
     const programs = state.slug ? state.customerPrograms : state.data?.programs;
     const kind = balances.find(b => b.programId === reward.programId)?.kind || programs?.find(p => p.id === reward.programId)?.config.kind;
-    return esc(rewardUnits(reward.cost, kind, state.slug ? state.business?.currency : state.data?.business.currency));
+    return esc(rewardUnits(reward.cost, kind, state.slug ? state.business?.currency : state.data?.business.currency)) +
+        (reward.protection ? ' · Meta protegida' : '');
 }
 async function customerCard() {
     const proof=state.token;

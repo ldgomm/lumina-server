@@ -1,5 +1,6 @@
 package com.premierdarkcoffee.loyalty.wallet
 
+import com.premierdarkcoffee.loyalty.fidelity.redemptionCost
 import com.premierdarkcoffee.loyalty.access.Member
 import com.premierdarkcoffee.loyalty.access.Security
 import com.premierdarkcoffee.loyalty.access.Staff
@@ -98,7 +99,7 @@ fun LoyaltyService.redeemAtCounter(staff: Staff, input: CounterRedemption, key: 
         } ?: throw Problem(404, "NOT_FOUND", "Premio no disponible.")
         need(reward.getValue("version").jsonPrimitive.int == input.expectedRewardVersion, "REWARD_CHANGED", "El premio cambió. Revisa su costo y confirma de nuevo con el cliente.", 409)
         val redemption = id()
-        val cost = reward.getValue("cost").jsonPrimitive.long
+        val cost = redemptionCost(c,staff.tenant,input.memberId,input.rewardId,reward.getValue("cost").jsonPrimitive.long)
         val program = reward.getValue("programId").jsonPrimitive.content
         requireActivePromotion(c,staff.tenant,program)
         val at = Timestamp.from(clock.instant())

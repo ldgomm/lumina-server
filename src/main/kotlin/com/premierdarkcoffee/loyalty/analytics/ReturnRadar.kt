@@ -1,5 +1,7 @@
 package com.premierdarkcoffee.loyalty.analytics
 
+import com.premierdarkcoffee.loyalty.fidelity.goalJoin
+import com.premierdarkcoffee.loyalty.fidelity.effectiveGoal
 import com.premierdarkcoffee.loyalty.access.Staff
 import com.premierdarkcoffee.loyalty.businesses.normalizedSearch
 import com.premierdarkcoffee.loyalty.infrastructure.persistence.exec
@@ -69,12 +71,14 @@ fun LoyaltyService.returnRadar(tenant: String, query: ReturnRadarQuery = ReturnR
                     percentile_disc(0.5) WITHIN GROUP(ORDER BY gap) FILTER(WHERE gap IS NOT NULL) AS median_days
                 FROM gaps GROUP BY member_id
             ), rewards_now AS (
-                SELECT b.member_id, count(*) FILTER(WHERE b.available>=r.cost) AS ready,
-                    count(*) FILTER(WHERE b.available>0 AND b.available<r.cost AND
-                        (b.available::numeric*5>=r.cost::numeric*4 OR (p.kind='STAMPS' AND r.cost-b.available=1))) AS near
+                SELECT b.member_id, count(*) FILTER(WHERE b.available>=$effectiveGoal) AS ready,
+                    count(*) FILTER(WHERE b.available>0 AND b.available<$effectiveGoal AND
+                        (b.available::numeric*5>=$effectiveGoal::numeric*4 OR (p.kind='STAMPS' AND $effectiveGoal-b.available=1))) AS near
                 FROM balances b JOIN scope s ON b.tenant_id=s.tenant
                 JOIN customer_programs p ON p.tenant_id=b.tenant_id AND p.id=b.program_id
-                JOIN rewards r ON r.tenant_id=p.tenant_id AND r.program_id=p.id AND r.active GROUP BY b.member_id
+                JOIN rewards r ON r.tenant_id=p.tenant_id AND r.program_id=p.id AND r.active
+                $goalJoin
+                GROUP BY b.member_id
             ), population AS (
                 SELECT m.id,m.name,right(m.card_code,6) AS suffix,coalesce(a.purchases,0) AS purchases,
                     coalesce(a.spent,0) AS spent,a.last_at,s.today-(a.last_at AT TIME ZONE s.zone)::date AS elapsed,

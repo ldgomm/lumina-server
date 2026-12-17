@@ -1,5 +1,7 @@
 package com.premierdarkcoffee.loyalty.wallet
 
+import com.premierdarkcoffee.loyalty.fidelity.applyNewGoal
+
 import com.premierdarkcoffee.loyalty.access.Member
 import com.premierdarkcoffee.loyalty.access.Staff
 import com.premierdarkcoffee.loyalty.businesses.identity
@@ -129,7 +131,7 @@ class WalletFeaturedRewardPostgresTest {
         assertFalse(paused.appleExperienceFields().toString().contains("Premio destacado"));assertFalse(paused.googleExperienceFields().toString().contains("Premio destacado"))
         // Retaining an inactive preference must not block edits to other design fields.
         choice(f,reward,1)
-        service.saveReward(f.owner,f.input.copy(name="Premio renovado",cost=300),reward,2)
+        service.applyNewGoal(f.owner,f.input.copy(name="Premio renovado",cost=300),reward,2)
         val active=wallet.materialize(f.member);assertChoice(active,300,"Premio renovado");assertEquals(before.serial,active.serial);assertEquals(350,balance(f))
         service.editProgram(f.owner,f.program,ProgramChange(1,Program("Promoción",Kind.POINTS,active=false)))
         val hidden=wallet.materialize(f.member);assertNull(hidden.journey());assertTrue(hidden.snapshot.getValue("rewardProgress").jsonArray.isEmpty())
@@ -218,7 +220,7 @@ class WalletFeaturedRewardPostgresTest {
         assertEquals("AUTOMATIC", after.str("walletProgressMode"))
         assertEquals(stampReward, wallet.materialize(f.member).snapshot.getValue("rewardProgress").jsonArray.first().jsonObject.str("id"))
 
-        service.saveReward(f.owner, Reward(stampProgram, "Otra meta", 12), stampReward, 1)
+        service.applyNewGoal(f.owner, Reward(stampProgram, "Otra meta", 12), stampReward, 1)
         assertEquals(initial, service.purchase(f.owner, purchase, saleKey).getValue("walletReward"))
         assertEquals(after, service.redeemAtCounter(f.owner, redeem, redeemKey).getValue("walletReward"))
         assertEquals(1L, count(f, "purchases"))

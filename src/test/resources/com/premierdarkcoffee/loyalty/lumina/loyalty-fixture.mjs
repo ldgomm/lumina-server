@@ -224,6 +224,8 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
     for await (const chunk of req) body += chunk;
     const data = JSON.parse(body);
     if (path==='/api/staff/promotion-setups' && p.role==='OWNER')return json(res,200,{programId:uuid(),rewardId:uuid(),company:p.company.id});
+    if (/^\/api\/staff\/rewards\/[a-f0-9-]{36}\/impact$/.test(path) && req.method==='POST' && p.role==='OWNER')
+      return json(res,200,{impact:'review-'+data.cost,eligibleCustomers:2,redemptions:'3',atRisk:1,reserved:0});
     if (path==='/api/staff/wallet/restore' && p.role==='OWNER')return json(res,200,{path:'/join/'+p.company.slug+'?restore=ficticio',qrData:'RklDVElDSU8='});
     if (path==='/api/staff/wallet-design' && p.role==='OWNER')return json(res,200,{version:data.version,company:p.company.id});
     if (path==='/api/staff/credentials' && p.role==='OWNER') {

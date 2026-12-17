@@ -1,5 +1,9 @@
 package com.premierdarkcoffee.loyalty.wallet.customer
 
+import com.premierdarkcoffee.loyalty.fidelity.goalJoin
+import com.premierdarkcoffee.loyalty.fidelity.effectiveGoal
+import com.premierdarkcoffee.loyalty.fidelity.goalDetails
+import com.premierdarkcoffee.loyalty.fidelity.memberGoalFields
 import com.premierdarkcoffee.loyalty.access.Member
 import com.premierdarkcoffee.loyalty.access.Security
 import com.premierdarkcoffee.loyalty.fidelity.LoyaltyService
@@ -54,19 +58,20 @@ private fun Connection.card(device: Device, card: String): Card =
 private fun rewards(c: Connection, card: Card): List<JsonObject> {
     val design = card.design
     return c.rows("""
-        SELECT r.id,r.name,r.cost,r.program_id,r.benefit,p.kind,p.config->>'name' AS program,
+        SELECT r.id,r.name,$memberGoalFields,r.program_id,r.benefit,p.kind,p.config->>'name' AS program,
                coalesce(b.available,0) AS balance,coalesce(p.config->>'walletProgressMode','AUTOMATIC') AS mode
         FROM rewards r JOIN customer_programs p ON p.tenant_id=r.tenant_id AND p.id=r.program_id
         LEFT JOIN balances b ON b.tenant_id=r.tenant_id AND b.program_id=r.program_id AND b.member_id=?
+        $goalJoin
         WHERE r.tenant_id=? AND r.active ORDER BY $rewardProgressOrder
     """, card.member.id, card.member.tenant, design.featuredRewardId, design.featuredProgramId, design.featuredProgramId) { r ->
         val goal = r.getLong("cost")
         val balance = r.getLong("balance")
-        obj("id" to r.getString("id"), "name" to r.getString("name"), "program" to r.getString("program"),
+        JsonObject(r.goalDetails(balance) + obj("id" to r.getString("id"), "name" to r.getString("name"), "program" to r.getString("program"),
             "programId" to r.getString("program_id"), "kind" to r.getString("kind"), "balance" to balance.toString(),
             "goal" to goal.toString(), "remaining" to maxOf(0L, goal - balance).toString(), "mode" to r.getString("mode"),
             "individualStamps" to usesIndividualStamps(r.getString("kind"),goal,r.getString("mode")),
-            "conditions" to rewardBenefitDescription(r.getString("benefit")))
+            "conditions" to rewardBenefitDescription(r.getString("benefit"))))
     }
 }
 
@@ -112,7 +117,8 @@ internal fun LoyaltyService.alertMarks(c: Connection, wallet: String, now: Insta
         if (prizes) ids += c.rows("""SELECT r.id FROM rewards r
             JOIN customer_programs p ON p.tenant_id=r.tenant_id AND p.id=r.program_id
             JOIN balances b ON b.tenant_id=p.tenant_id AND b.program_id=p.id AND b.member_id=?
-            WHERE r.tenant_id=? AND r.active AND b.available>=r.cost""",card.member.id,card.member.tenant) {
+            $goalJoin
+            WHERE r.tenant_id=? AND r.active AND b.available>=$effectiveGoal""",card.member.id,card.member.tenant) {
             "reward:"+it.getString(1)
         }
         if (messages && card.preferences.marketingConsent) {

@@ -143,7 +143,7 @@ class PromotionLifecyclePostgresTest {
     }
     @Test fun `a changed balance reward or program invalidates the warning`() {
         val f=fixture();val before=review(f);earn(f);assertEquals("DELETION_REVIEW_CHANGED",assertFailsWith<Problem>{remove(f,before)}.code);assertEquals(1,rawBalance(f))
-        val funded=review(f);service.saveReward(f.owner,Reward(f.program,"Nuevo premio",2),f.reward,1);assertEquals("DELETION_REVIEW_CHANGED",assertFailsWith<Problem>{remove(f,funded)}.code)
+        val funded=review(f);service.applyNewGoal(f.owner,Reward(f.program,"Nuevo premio",2),f.reward,1);assertEquals("DELETION_REVIEW_CHANGED",assertFailsWith<Problem>{remove(f,funded)}.code)
         val renamed=review(f);change(f,false,1);assertEquals("DELETION_REVIEW_CHANGED",assertFailsWith<Problem>{remove(f,renamed)}.code);remove(f);assertEquals(0,rawBalance(f))
     }
     @Test fun `deleted promotion cannot be edited selected featured or redeemed through old endpoints`() {

@@ -130,7 +130,22 @@
             const program = state.data.programs.find(p => p.id === reward.programId);
             if (!program) { close(); return; }
             const kind = program.config.kind, cash = kind === 'CASHBACK';
-            dialog.innerHTML = `<h2 id="rewardGoalTitle">Editar meta y premio</h2><p>${esc(program.config.name)}</p><form id="rewardGoalForm">${field('rewardGoalName', 'Nombre del premio', 'text', reward.name, 'required maxlength="120"')}${field('rewardGoalCost', goalLabel(kind) + (cash ? ' (' + esc(state.data.business.currency) + ')' : ''), 'number', cash ? reward.cost / 100 : reward.cost, cash ? 'required min="0.01" max="10000000" step="any" data-money aria-describedby="rewardGoalPreview"' : 'required min="1" max="1000000000" step="1" aria-describedby="rewardGoalPreview"')}<p id="rewardGoalPreview" class="reward-goal-preview" aria-live="polite"></p><p id="rewardWalletDisplay" class="promotion-wallet-label"></p>${reward.benefitText ? '<p><strong>Beneficio:</strong> ' + esc(reward.benefitText) + '</p>' : ''}<p>La nueva meta aplica a los próximos canjes, también para clientes que ya acumularon. Sus saldos y el historial se conservan. Los canjes ya reservados mantienen su costo hasta vencer.</p><div id="rewardGoalWarning" class="reward-goal-warning" hidden><strong>Estás aumentando la meta.</strong><p>Un cliente que ya tenía saldo suficiente podría necesitar acumular más.</p><label class="check"><input id="rewardGoalAcknowledged" type="checkbox">Entiendo este cambio para los clientes actuales.</label></div><label class="check"><input id="rewardGoalActive" type="checkbox" ${reward.active ? 'checked' : ''}>Premio disponible para canjear</label>${program.config.active ? '' : '<p>La promoción está pausada: sus premios seguirán ocultos hasta reactivarla.</p>'}<p class="small">Se actualizará el progreso en Apple y Google Wallet cuando reciban la actualización.</p><p id="rewardGoalError" class="design-error" role="alert" hidden></p><p id="rewardGoalBusy" role="status" hidden>Guardando la meta…</p><div class="row"><button type="button" class="quiet" id="cancelRewardGoal">Cancelar</button><button type="submit" id="saveRewardGoal">Guardar meta y premio</button></div><button type="button" class="quiet" id="reloadRewardGoal" hidden>Recargar premio guardado</button></form>`;
+            dialog.innerHTML = `<h2 id="rewardGoalTitle">Editar meta y premio</h2><p>${esc(program.config.name)}</p><form id="rewardGoalForm">${field('rewardGoalName', 'Nombre del premio', 'text', reward.name, 'required maxlength="120"')}${field('rewardGoalCost', goalLabel(kind) + (cash ? ' (' + esc(state.data.business.currency) + ')' : ''), 'number', cash ? reward.cost / 100 : reward.cost, cash ? 'required min="0.01" max="10000000" step="any" data-money aria-describedby="rewardGoalPreview"' : 'required min="1" max="1000000000" step="1" aria-describedby="rewardGoalPreview"')}<p id="rewardGoalPreview" class="reward-goal-preview" aria-live="polite"></p><p id="rewardWalletDisplay" class="promotion-wallet-label"></p>${reward.benefitText ? '<p><strong>Beneficio:</strong> ' + esc(reward.benefitText) + '</p>' : ''}<p>Los saldos y el historial se conservan. Las reservas mantienen su costo hasta vencer.</p>
+                <section id="rewardGoalWarning" class="reward-goal-warning" hidden>
+                    <h3>Qué cambia para tus clientes</h3>
+                    <p id="rewardGoalImpact" role="status" aria-live="polite"></p>
+                    <button type="button" class="quiet" id="retryGoalImpact" hidden>Volver a calcular</button>
+                    <div id="goalDecision" hidden>
+                        <fieldset><legend>Elige cómo aplicar la nueva meta</legend>
+                            <label><input type="radio" name="goalPolicy" id="protectEarned" value="protect" checked>
+                                <span><strong>Respetar los canjes ganados</strong><small id="protectedGoalHint"></small></span></label>
+                            <label><input type="radio" name="goalPolicy" value="change">
+                                <span><strong>Aplicar la nueva meta desde ahora</strong><small id="changedGoalHint"></small></span></label>
+                        </fieldset>
+                        <p class="small">Cada canje usa el saldo de la promoción. Se mantienen las protecciones anteriores.</p>
+                        <label class="check"><input id="rewardGoalAcknowledged" type="checkbox">Revisé el cambio y confirmo mi elección.</label>
+                    </div>
+                </section><label class="check"><input id="rewardGoalActive" type="checkbox" ${reward.active ? 'checked' : ''}>Premio disponible para canjear</label>${program.config.active ? '' : '<p>La promoción está pausada: sus premios seguirán ocultos hasta reactivarla.</p>'}<p class="small">Se actualizará el progreso en Apple y Google Wallet cuando reciban la actualización.</p><p id="rewardGoalError" class="design-error" role="alert" hidden></p><p id="rewardGoalBusy" role="status" hidden>Guardando la meta…</p><div class="row"><button type="button" class="quiet" id="cancelRewardGoal">Cancelar</button><button type="submit" id="saveRewardGoal">Guardar meta y premio</button></div><button type="button" class="quiet" id="reloadRewardGoal" hidden>Recargar premio guardado</button></form>`;
             const formNode = dialog.querySelector('form'), costInput = dialog.querySelector('#rewardGoalCost'), ack = dialog.querySelector('#rewardGoalAcknowledged');
             const save = dialog.querySelector('#saveRewardGoal'), error = dialog.querySelector('#rewardGoalError');
             configureMoneyInput(costInput, cash);
@@ -140,13 +155,69 @@
                 const value = cash ? Math.round(Number(raw) * 100) : Number(raw);
                 return Number.isSafeInteger(value) && value >= 1 && value <= 1000000000 ? value : null;
             };
+            const panel = dialog.querySelector('#rewardGoalWarning'), decision = panel.querySelector('#goalDecision');
+            const protect = panel.querySelector('#protectEarned'), summary = panel.querySelector('#rewardGoalImpact');
+            const retry = panel.querySelector('#retryGoalImpact'), reload = dialog.querySelector('#reloadRewardGoal');
+            let review, reviewedCost, timer, request;
+            const stopPreview = () => { clearTimeout(timer); request?.abort(); request = null; };
+            dialog.addEventListener('close', stopPreview, {once:true});
+            const preview = async cost => {
+                if (!formNode.isConnected || !dialog.open || !sameSession() || cost !== readCost()) return;
+                const task = new AbortController();
+                request = task;
+                const timeout = setTimeout(() => task.abort(), 10000);
+                const valid = () => request === task && dialog.open && formNode.isConnected && sameSession() && cost === readCost();
+                try {
+                    const data = await api('/api/staff/rewards/' + reward.id + '/impact',
+                        {expectedVersion: reward.version, cost}, 'POST', null, task.signal);
+                    if (!valid()) return;
+                    const {atRisk, eligibleCustomers, reserved, redemptions, impact} = data;
+                    if (!impact || ![atRisk, eligibleCustomers, reserved].every(n => Number.isSafeInteger(n) && n >= 0)
+                        || !/^\d+$/.test(redemptions)) throw new Error('No se pudo comprobar el efecto del cambio.');
+                    const people = eligibleCustomers === 1 ? '1 cliente tiene' : eligibleCustomers + ' clientes tienen';
+                    const held = reserved ? (reserved === 1 ? ' Hay 1 reserva en curso.' : ' Hay ' + reserved + ' reservas en curso.') : '';
+                    summary.textContent = (eligibleCustomers ?
+                        people + ' saldo para ' + redemptions + (redemptions === '1' ? ' canje' : ' canjes') + ' con la meta actual.' :
+                        'No hay canjes adicionales que proteger con el saldo disponible.') + held;
+                    panel.querySelector('#protectedGoalHint').textContent = 'Mantienen la meta de ' + goalValue(reward.cost, kind) +
+                        ' para los canjes ya ganados. Los siguientes requieren ' + goalValue(cost, kind) + '.';
+                    panel.querySelector('#changedGoalHint').textContent = atRisk ?
+                        (atRisk === 1 ? '1 cliente necesitaría' : atRisk + ' clientes necesitarían') + ' acumular más para volver a canjear.' :
+                        'Nadie perdería la posibilidad de canjear ahora. Podría disminuir la cantidad de canjes.';
+                    review = {impact, cost};
+                    decision.hidden = false;
+                } catch (issue) {
+                    if (!valid()) return;
+                    needsReload = issue.status === 409 || issue.status === 404;
+                    summary.textContent = task.signal.aborted ? 'El cálculo tardó demasiado. Inténtalo de nuevo.' : issue.message;
+                    reload.hidden = !needsReload;
+                    retry.hidden = needsReload;
+                } finally {
+                    clearTimeout(timeout);
+                    if (valid()) { request = null; update(); }
+                }
+            };
+            const schedulePreview = cost => {
+                stopPreview();
+                review = null; reviewedCost = cost; ack.checked = false;
+                decision.hidden = true; retry.hidden = true;
+                if (cost > reward.cost && !needsReload) {
+                    summary.textContent = 'Calculando el efecto en los saldos actuales…';
+                    timer = setTimeout(() => preview(cost), 220);
+                }
+            };
+            retry.onclick = () => schedulePreview(readCost());
+            panel.querySelectorAll('input[type="radio"]').forEach(input => input.addEventListener('change', () => {
+                ack.checked = false; update();
+            }));
             const update = () => {
                 const cost = readCost(), increased = cost !== null && cost > reward.cost;
                 costInput.setCustomValidity(cost === null ? (cash ? 'Ingresa un saldo positivo con hasta dos decimales.' : 'Ingresa una cantidad entera de al menos 1.') : '');
                 dialog.querySelector('#rewardGoalPreview').textContent = cost === null ? 'Escribe la nueva meta.' : 'Meta actual: ' + goalValue(reward.cost, kind) + ' → Nueva meta: ' + goalValue(cost, kind);
                 dialog.querySelector('#rewardWalletDisplay').textContent = 'Wallet · ' + walletPromotionDisplay(kind,cost,program.config.walletProgressMode).label;
-                dialog.querySelector('#rewardGoalWarning').hidden = !increased; ack.required = increased;
-                save.disabled = busy || needsReload || cost === null || (increased && !ack.checked);
+                if (cost !== reviewedCost) schedulePreview(cost);
+                panel.hidden = !increased; ack.required = increased;
+                save.disabled = busy || needsReload || cost === null || (increased && (review?.cost !== cost || !ack.checked));
             };
             const lock = value => {
                 busy = value; formNode.setAttribute('aria-busy', String(value));
@@ -176,13 +247,20 @@
                 const input = {programId: reward.programId, name: dialog.querySelector('#rewardGoalName').value.trim(), cost: readCost(), active: dialog.querySelector('#rewardGoalActive').checked, benefit: reward.benefit || null};
                 lock(true); error.hidden = true;
                 try {
-                    const saved = await api('/api/staff/rewards/' + reward.id, {expectedVersion: reward.version, reward: input}, 'PUT');
+                    const change = {expectedVersion: reward.version, reward: input};
+                    if (input.cost > reward.cost) change.goalDecision = {protect:protect.checked, impact:review.impact};
+                    const saved = await api('/api/staff/rewards/' + reward.id, change, 'PUT');
                     if (!dialog.isConnected || !sameSession()) { dialog.close(); return; }
                     state.data.rewards = state.data.rewards.map(r => r.id === reward.id ? {...r, ...input, version: saved.version} : r);
                     refreshRewardGoals(); busy = false; dialog.close();
-                    notice('Meta guardada. Los saldos se conservan y Apple y Google Wallet recibirán la actualización.');
+                    notice(change.goalDecision?.protect ? 'Meta guardada. Se respetaron los canjes ganados y se solicitó actualizar las tarjetas.' :
+                        'Meta guardada. Los saldos se conservan y se solicitó actualizar las tarjetas.');
                 } catch (issue) {
                     if (!dialog.isConnected || !sameSession()) { dialog.close(); return; }
+                    if (issue.code === 'GOAL_IMPACT_CHANGED') {
+                        error.textContent = 'Los canjes disponibles cambiaron. Vuelve a revisar el cálculo para confirmar tu elección.';
+                        error.hidden = false; schedulePreview(readCost()); return;
+                    }
                     needsReload = issue.status === 409 || issue.status === 404;
                     error.textContent = needsReload ? 'El premio cambió o ya no está disponible. Conservamos tu edición; recarga el premio guardado antes de volver a cambiarlo.' : issue.message;
                     error.hidden = false; dialog.querySelector('#reloadRewardGoal').hidden = !needsReload;
