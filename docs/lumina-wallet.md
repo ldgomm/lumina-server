@@ -30,7 +30,7 @@ Si ves tus tarjetas en otro navegador o equipo, abre allí **Ajustes → Vincula
 
 Si acabas de crear una tarjeta en otro navegador y quieres añadirla a una Wallet que ya tiene tarjetas, elige **Ya uso la app en otro navegador** en la pantalla del registro y crea el código para esa tarjeta. Introdúcelo en **Agregar tarjeta → Ingresar código**. Dos colecciones existentes permanecen separadas.
 
-Si perdiste todos los accesos o ya tenías una tarjeta antes de esta versión, visita el negocio. El dueño puede verificar tu identidad y generar un QR de recuperación que vence en cinco minutos. Ábrelo, pulsa **Recuperar mi tarjeta** y guárdala. La operación conserva tu saldo e historial y retira los accesos anteriores a esa tarjeta en Lúmina Wallet.
+Si perdiste todos los accesos o ya tenías una tarjeta antes de esta versión, visita el negocio. El dueño puede verificar tu identidad y generar un QR de recuperación que vence en cinco minutos. Ábrelo, pulsa **Recuperar mi tarjeta** y guárdala. Al confirmar, la tarjeta se retira de los dispositivos anteriores en Lúmina Wallet. Mantienes el saldo, el historial y los pases de Apple Wallet y Google Wallet. Si perdiste un equipo y tienes otro vinculado, desvincula el equipo perdido en **Ajustes** antes de volver a guardar la tarjeta.
 
 ## Protege tu acceso
 
@@ -40,4 +40,4 @@ Se necesita internet para abrir saldos, consultar movimientos y mostrar el QR. L
 
 ## Si administras un negocio
 
-Abre [Lúmina Digital](https://lumina.premierdarkcoffee.com/home) y entra en **Wallet**. En la pestaña del QR de registro puedes copiar el enlace, imprimirlo o descargar un cartel para el mostrador. Prueba el QR con la cámara y verifica que aparezca el nombre de tu negocio antes de imprimir. Comparte únicamente ese QR público. Si la persona ya está registrada y no tiene acceso, usa la recuperación de su ficha después de verificarla en persona.
+Abre [Lúmina Digital](https://lumina.premierdarkcoffee.com/home) y entra en **Wallet**. En **QR de registro** puedes copiar el enlace, imprimir el QR o descargar un cartel para el mostrador. Si el dispositivo lo permite, **Compartir invitación** abre el menú de tu teléfono con el registro de tu negocio. Para enviar la guía de instalación sin solicitar otro registro, abre **Si ya tiene una tarjeta** y elige **Compartir guía** o **Copiar guía**. Prueba el QR con la cámara y verifica que aparezca el nombre de tu negocio antes de imprimir. Comparte únicamente ese QR público. Si la persona ya está registrada y no tiene acceso, usa la recuperación de su ficha después de verificarla en persona.

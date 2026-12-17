@@ -230,35 +230,52 @@ def transforms(required):
                 os.close(fd)
 
 
+def deploy_evidence():
+    current = canonical(SOURCE / ".local-staging/deploy")
+    if not current.is_dir():
+        return ()
+    # Only the production checkout used the former root. Never read this location
+    # for a developer checkout. The previous releases stored the same receipts here.
+    legacy = Path("/root/lumina-deploy")
+    if SOURCE == Path("/opt/lumina/source") and same_disk(legacy) and legacy.is_dir():
+        info = legacy.stat()
+        if info.st_uid == 0 and not info.st_mode & 0o022:
+            return current, legacy
+    return (current,)
+
+
 def retired_builds(protected):
-    """Identify old, successful staging runs. Never infer ownership from a name alone."""
+    """Identify old, successful staging runs. A name alone never proves ownership."""
     if len(protected) != 2 or not all(re.fullmatch("[0-9a-f]{40}", sha) for sha in protected):
         return []
-    deploy = canonical(SOURCE / ".local-staging/deploy")
-    if not deploy.is_dir():
-        return []
-    complete, seen, repeated = [], set(), set()
-    for path in deploy.iterdir():
-        if not re.fullmatch("[0-9a-f]{40}", path.name) or path.is_symlink() or not path.is_dir():
-            continue
-        try:
-            receipt = json.loads(readsmall(path / "staging-run.json"))
-            run_id = receipt["run_id"]
-            if not re.fullmatch("[0-9a-f]{24}", run_id):
+    retired, runs, repeated, commits, duplicates = [], set(), set(), set(), set()
+    for root in deploy_evidence():
+        complete = []
+        for path in root.iterdir():
+            if not re.fullmatch("[0-9a-f]{40}", path.name) or path.is_symlink() or not path.is_dir():
                 continue
-            if run_id in seen:
-                repeated.add(run_id)
-            seen.add(run_id)
-            if path.name in protected or receipt["commit"] != path.name or receipt["source"] != str(SOURCE):
+            if path.name in commits:
+                duplicates.add(path.name)
+            commits.add(path.name)
+            try:
+                receipt = json.loads(readsmall(path / "staging-run.json"))
+                run_id = receipt["run_id"]
+                if not re.fullmatch("[0-9a-f]{24}", run_id):
+                    continue
+                if run_id in runs:
+                    repeated.add(run_id)
+                runs.add(run_id)
+                if path.name in protected or receipt["commit"] != path.name or receipt["source"] != str(SOURCE):
+                    continue
+                stamp = path / "deployment.json"
+                state = json.loads(readsmall(stamp))
+                if state["state"] == "HTTPS_PASS":
+                    complete.append((stamp.stat().st_mtime_ns, path, run_id, state.get("receipt")))
+            except (KeyError, OSError, Invalid, ValueError, TypeError):
                 continue
-            stamp = path / "deployment.json"
-            state = json.loads(readsmall(stamp))
-            if state["state"] == "HTTPS_PASS":
-                complete.append((stamp.stat().st_mtime_ns, path, run_id, state.get("receipt")))
-        except (KeyError, OSError, Invalid, ValueError, TypeError):
-            continue
-    # Preserve live, candidate and the two most recent successful historical runs.
-    return [row for row in sorted(complete, reverse=True)[2:][::-1] if row[2] not in repeated]
+        # Preserve the two most recent successful historical runs in each location.
+        retired.extend(sorted(complete, reverse=True)[2:][::-1])
+    return [row for row in retired if row[2] not in repeated and row[1].name not in duplicates]
 
 
 def test_project(run_id):
@@ -364,7 +381,10 @@ def retired_servers(required, protected, prune=None):
 def old_test_images(required, protected):
     if not local_docker():
         return
-    for _, _, run_id, _ in retired_builds(protected):
+    for _, folder, run_id, _ in retired_builds(protected):
+        # Legacy runs require the full checkpoint fingerprint and server validation.
+        if folder.parent != SOURCE / ".local-staging/deploy":
+            continue
         if free() >= required:
             return
         project = test_project(run_id)

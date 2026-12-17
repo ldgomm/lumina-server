@@ -430,7 +430,8 @@
       <h3>Si ya no tienes acceso</h3><ol><li>Visita el negocio y pide al dueño que verifique tu identidad.</li>
         <li>Escanea el QR de recuperación antes de que venza. Dura cinco minutos y se usa una sola vez.</li>
         <li>Pulsa <b>Recuperar mi tarjeta</b> y guárdala en Lúmina Wallet.</li></ol>
-      <p>Se conservan tus puntos y premios. El QR que presentas en caja solo identifica tu tarjeta.</p>
+      <p>Se conservan tus puntos y premios. Al confirmar la recuperación se retira esta tarjeta de los equipos anteriores en Lúmina Wallet. Si perdiste un equipo, desvincúlalo en Ajustes.</p>
+      <p>El QR que presentas en caja solo identifica tu tarjeta.</p>
       ${go('add','Agregar tarjeta','scan')}</div>`);
   }
   function codeDialog(){

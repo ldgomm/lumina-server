@@ -261,3 +261,50 @@ class BuildSpaceTests(unittest.TestCase):
         receipt=root/("d"*40)/"staging-run.json"
         receipt.write_text(json.dumps(dict(json.loads(receipt.read_text()),run_id="a"*24)))
         self.assertEqual(self.simulate(), [])
+
+    def legacy_evidence(self):
+        current = self.completed_projects()
+        legacy = self.root.parent / "legacy"
+        current.rename(legacy)
+        current.mkdir()
+        for folder in legacy.iterdir():
+            stamp = folder / "deployment.json"
+            data = json.loads(stamp.read_text())
+            data["receipt"] = str(folder / "tests/result/RESULTADO.json")
+            stamp.write_text(json.dumps(data))
+            i = "abcdef".index(folder.name[0])
+            os.utime(stamp, (100+i, 100+i))
+        self.enterContext(patch.object(cap, "deploy_evidence", return_value=(current, legacy)))
+        return current, legacy
+
+    def test_nonproduction_checkout_never_opens_historic_deploy_root(self):
+        current = self.completed_projects()
+        with patch.object(cap, "same_disk", side_effect=AssertionError("foreign path")):
+            self.assertEqual(cap.deploy_evidence(), (current,))
+
+    def test_historical_builds_require_full_evidence_and_keep_the_last_two(self):
+        current, legacy = self.legacy_evidence()
+        with patch.object(cap, "local_docker", return_value=True), patch.object(cap, "free", return_value=0), \
+                patch.object(cap, "run", side_effect=AssertionError("legacy image without fingerprint")):
+            cap.old_test_images(100, ["a"*40, "b"*40])
+        self.assertEqual(self.simulate(), [("app","c"*64), ("image","c")])
+        for variant in ["running","other","db","volume","writable","wrong-build","shared","alias","live-project"]:
+            with self.subTest(variant=variant):
+                self.assertEqual(self.simulate(variant), [])
+        (legacy / ("c"*40) / "tests/result/RESULTADO.json").write_text("{}")
+        (legacy / ("d"*40) / "deployment.json").write_text(json.dumps({"state":"HTTPS_PASS",
+            "receipt": str(current / ("d"*40) / "tests/result/RESULTADO.json")}))
+        os.utime(legacy / ("d"*40) / "deployment.json", (103,103))
+        self.assertEqual(self.simulate(), [])
+
+    def test_duplicate_commit_or_run_across_locations_is_never_disposable(self):
+        current, legacy = self.legacy_evidence()
+        # A different run for the same revision, and a repeated run ID in another revision.
+        (current / ("c"*40)).mkdir()
+        clone = current / ("9"*40)
+        clone.mkdir()
+        (clone / "staging-run.json").write_text(json.dumps({
+            "source": str(self.root), "run_id": "d"*24, "commit": clone.name,
+        }))
+        self.assertEqual(cap.retired_builds(["a"*40, "b"*40]), [])
+        self.assertEqual(self.simulate(), [])

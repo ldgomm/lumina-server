@@ -13,6 +13,7 @@ async function run(){
   await page.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url());assert.equal(u.origin,'https://loyalty.test');
    if(u.pathname.startsWith('/wallet/art/')){
+    if(await require('./wallet-artwork-fixture.cjs')(route,u))return;
     const file=artifacts&&path.join(artifacts,u.pathname.slice(1)+'.'+(u.searchParams.get('layout')||'google')+'.png');
     if(!file||!fs.existsSync(file))throw Error('Missing rendered artwork '+u.pathname+u.search);
     return route.fulfill({body:fs.readFileSync(file),contentType:'image/png'});
@@ -45,17 +46,32 @@ async function run(){
   assert.deepEqual(calls.find(x=>x.method==='PUT').payload,{expectedVersion:4,program:{...config,active:false}});
   await pendingStatus();await page.locator('[data-program-status]').filter({hasText:'Reactivar'}).waitFor();assert.equal(calls.filter(x=>x.method==='PUT').length,1);checks.push('Visible pause preserves every advanced rule; confirmation, single request and busy guard');
   pendingStatus=null;await page.locator('[data-program-status]').click();await page.locator('#programStatusForm button[type=submit]').click();await wait(()=>pendingStatus);await pendingStatus();await page.locator('[data-program-status]').filter({hasText:'Pausar'}).waitFor();assert.equal(staff.programs[0].config.active,true);
-  conflict=true;pendingStatus=null;await page.locator('[data-program-status]').click();await page.locator('#programStatusForm button[type=submit]').click();await wait(()=>pendingStatus);await pendingStatus();await page.locator('#reloadProgramStatus').waitFor();assert.match(await page.locator('.form-feedback').textContent(),/state vigente/);await page.locator('#reloadProgramStatus').click();await page.locator('[data-program-status]').waitFor();conflict=false;checks.push('Resume keeps balance rules; stale version offers explicit refresh');
+  conflict=true;pendingStatus=null;await page.locator('[data-program-status]').click();await page.locator('#programStatusForm button[type=submit]').click();await wait(()=>pendingStatus);await pendingStatus();await page.locator('#reloadProgramStatus').waitFor();assert.match(await page.locator('.form-feedback').textContent(),/Recarga para revisar su estado vigente\./);await page.locator('#reloadProgramStatus').click();await page.locator('[data-program-status]').waitFor();conflict=false;checks.push('Resume keeps balance rules; stale version offers explicit refresh');
   await page.setViewportSize({width:390,height:844});await fit();await shot('promotion-actions-mobile');
   await show('sales');await page.locator('#value').fill('FAKE-QR');await page.locator('#lookup button').first().click();await page.locator('#openWalletRecovery').waitFor();assert.equal(await page.locator('#walletRecoveryPanel').isVisible(),false);await fit();await shot('recovery-action-mobile');
-  await page.locator('#openWalletRecovery').click();await page.locator('#walletRecoveryPanel').waitFor({state:'visible'});assert.equal(await page.locator('#restoreReason').inputValue(),'CONNECTION_REPAIR');await page.locator('#restoreIssue button').click();assert.equal(calls.filter(x=>x.url.endsWith('/restore')).length,0);
+  await page.locator('#openWalletRecovery').click();await page.locator('#walletRecoveryPanel').waitFor({state:'visible'});assert.equal(await page.locator('#restoreReason').inputValue(),'CONNECTION_REPAIR');
+  const recoveryHelp=await page.locator('#walletRecoveryPanel').innerText();
+  for(const label of ['Vincular dispositivo','Guardar en Lúmina Wallet','equipos anteriores','Apple Wallet','Google Wallet'])assert.ok(recoveryHelp.includes(label),label);
+  const issue=page.locator('#restoreIssue button');
+  assert.ok(await issue.isDisabled());
+  await issue.evaluate(button=>button.click());
+  assert.equal(calls.filter(x=>x.url.endsWith('/restore')).length,0);
   await page.locator('#restoreIssue input[name=identityVerified]').check();await page.locator('#restoreIssue button').click();await wait(()=>pendingRecovery);assert.equal(await page.locator('#changeCustomer').isDisabled(),true);assert.equal(await page.locator('#closeWalletRecovery').isDisabled(),true);await pendingRecovery();await page.locator('#restoreResult a').waitFor();assert.equal(await page.locator('#restoreIssue input[name=identityVerified]').isChecked(),false);assert.deepEqual(calls.find(x=>x.url.endsWith('/restore')).payload,{memberId:'member',reason:'CONNECTION_REPAIR',identityVerified:true});await fit();await shot('recovery-qr-mobile');
   await page.evaluate(()=>{window.originalNow=Date.now;Date.now=()=>window.originalNow()+300001;});await page.waitForFunction(()=>document.querySelector('#restoreResult')?.textContent.includes('venció'));assert.equal(await page.locator('#restoreResult a,#restoreResult img').count(),0);await page.evaluate(()=>{Date.now=window.originalNow;});checks.push('Visible recovery requires identity, blocks concurrent operations, preserves member and removes expired QR');
   await show('sales','CASHIER');await page.locator('#value').fill('FAKE-QR');await page.locator('#lookup button').first().click();await page.locator('.customer-counter').waitFor();assert.equal(await page.locator('#openWalletRecovery,#restoreIssue').count(),0);checks.push('Cashier cannot see owner recovery actions');
   await show('design');await page.locator('#walletDesign').waitFor();await page.waitForFunction(()=>document.querySelector('#appleStampArtwork').complete&&document.querySelector('#appleStampArtwork').naturalWidth>0);
-  assert.match(await page.locator('#appleStampArtwork').getAttribute('src'),/GRADIENT\/6\/0b1f3a\/4\/5.png\?layout=poster/);await fit();await shot('pizza-apple-mobile');
+  assert.equal(await page.locator('#appleStampArtwork').getAttribute('src'),'/wallet/art/v32/STAMPBOOK/GRADIENT/6/0b1f3a/auto/4/5.png?layout=poster');await fit();await shot('pizza-apple-mobile');
   await page.locator('[data-preview-provider=google]').click();await page.waitForFunction(()=>document.querySelector('#googleStampArtwork').complete&&document.querySelector('#googleStampArtwork').naturalWidth>0);await fit();await shot('pizza-google-mobile');
-  await page.locator('#stampSymbol').selectOption('☕');await page.locator('#artworkStyle').selectOption('SOLID');await page.locator('[data-wallet-example=ready]').click();await page.waitForFunction(()=>document.querySelector('#googleStampArtwork').src.includes('/SOLID/5/0b1f3a/5/5.png')&&document.querySelector('#googleStampArtwork').complete);await shot('coffee-google-mobile');
+  await page.locator('[data-studio-step="1"]').click();
+  await page.locator('#stampSymbol').selectOption('☕');
+  await page.locator('#artworkStyle').selectOption('SOLID');
+  await page.locator('#studioPreviewControls summary').click();
+  await page.locator('[data-wallet-example=ready]').click();
+  await page.waitForFunction(()=>{
+    const image=document.querySelector('#googleStampArtwork');
+    return image.getAttribute('src')==='/wallet/art/v32/STAMPBOOK/SOLID/5/0b1f3a/auto/5/5.png'&&image.complete&&image.naturalWidth>0;
+  });
+  await shot('coffee-google-mobile');
   await page.locator('#saveDesign').click();await page.locator('#walletDesign').waitFor();const saved=calls.find(x=>x.url.endsWith('/wallet-design')&&x.method==='PUT');assert.equal(saved.payload.design.stampSymbol,'☕');assert.equal(saved.payload.design.artworkStyle,'SOLID');checks.push('Real rendered Apple and Google assets follow symbol, gradient and progress; saved choices are shared');
   await page.setViewportSize({width:320,height:780});await fit();assert.deepEqual(errors,[]);console.log(JSON.stringify({status:'WALLET_CONTROLS_UI_PASS',checks},null,2));
  }finally{await browser.close();}

@@ -336,6 +336,21 @@ async function verifyPoster(){
     await desk.emulateMedia({colorScheme:'dark'});
     await desk.goto(w.origin+'/notifications');
     await testNotices(desk,true);
+    // Use local doubles only. The public invite never opens an OS share sheet in tests.
+    await desk.addInitScript(()=>{
+      window.invites=[];window.copied=[];
+      Object.defineProperties(navigator,{
+        canShare:{configurable:true,value:data=>data.url.startsWith('http://127.0.0.1:')},
+        share:{configurable:true,value:async data=>{
+          if(window.shareResult)throw new DOMException('Simulación',window.shareResult);
+          window.invites.push(data);
+        }},
+        clipboard:{configurable:true,value:{writeText:async text=>{
+          if(window.denyClipboard)throw new Error('Permiso denegado');
+          window.copied.push(text);
+        }}}
+      });
+    });
     await desk.goto(w.origin+'/wallet');
     await desk.waitForLoadState('networkidle');
     await shot(desk,'panel',true);
@@ -352,6 +367,34 @@ async function verifyPoster(){
     await desk.setViewportSize({width:320,height:710});
     await fit(desk,'Cartel');
     await shot(desk,'cartel-movil',true);
+    const guide=origin+'/app/install';
+    await desk.locator('[data-share-join]').click();
+    await desk.locator('[data-copy-join]').click();
+    await desk.locator('.join-help summary').click();
+    assert.equal(await desk.locator('#walletGuide').inputValue(),guide);
+    await desk.locator('[data-share-guide]').click();
+    await desk.locator('[data-copy-guide]').click();
+    await fit(desk,'Guía e invitación');
+    await shot(desk,'guia-del-negocio',true);
+    const invites=await desk.evaluate(()=>window.invites);
+    assert.deepEqual(invites.map(r=>r.url),[link.href,guide]);
+    assert.ok(invites[0].text.includes('Casa del Cacao'));
+    assert.doesNotMatch(JSON.stringify(invites),/restore=|\?company=|[a-f0-9]{43,}/);
+    await desk.evaluate(()=>{window.shareResult='AbortError';});
+    await desk.locator('[data-share-guide]').click();
+    assert.equal(await desk.locator('[data-guide-status]').innerText(),'');
+    await desk.evaluate(()=>{window.shareResult='NotAllowedError';window.denyClipboard=true;});
+    await desk.locator('[data-share-join]').click();
+    assert.match(await desk.locator('[data-join-status]').innerText(),/copiar el enlace/);
+    await desk.locator('[data-copy-join]').click();
+    assert.match(await desk.locator('[data-join-status]').innerText(),/seleccionado/);
+    assert.deepEqual(await desk.evaluate(()=>window.copied),[link.href,guide]);
+    assert.deepEqual(await desk.evaluate(()=>window.invites),invites);
+    await desk.evaluate(()=>{Object.defineProperty(navigator,'canShare',{value:()=>false});});
+    await desk.locator('.module-track [data-tab=qr]').click();
+    await desk.locator('[data-download-join]:enabled').waitFor();
+    assert.equal(await desk.locator('[data-share-join]:visible').count(),0);
+    assert.ok(await desk.locator('[data-copy-join]').isVisible());
     const [poster]=await Promise.all([desk.waitForEvent('download'),desk.locator('[data-download-join]').click()]);
     const buffer=await readFile(await poster.path());
     assert.equal(buffer.readUInt32BE(16),1200);
@@ -365,7 +408,54 @@ async function verifyPoster(){
     await guest.locator('#enroll').waitFor();
     assert.equal(guest.url(),link.href);
     assert.equal(await guest.locator('.registration-flow>.eyebrow').textContent(),'Casa del Cacao');
-    console.log('Cartel del negocio generado, descargado y leído como cliente, con el enlace público exacto.');
+    console.log('Invitación de registro, guía de instalación y cartel verificados sin compartir datos reales.');
+    const shop={name:'Casa del Cacao',slug:link.pathname.split('/').at(-1)};
+    await register(guest,shop,false);
+    await guest.locator('[data-save]').click();
+    await guest.locator('.detail .face').waitFor();
+    assert.equal((await pocket(guest)).cards.length,1);
+    await desk.emulateMedia({media:'screen',colorScheme:'light'});
+    await desk.setViewportSize({width:390,height:844});
+    await desk.locator('.module-track [data-tab=sales]').click();
+    await desk.locator('#kind').selectOption('document');
+    await desk.locator('#value').fill('DEMO10001');
+    await desk.locator('#lookup button[type=submit],#lookup button:not([type])').first().click();
+    await desk.locator('#openWalletRecovery').click();
+    const issue=desk.locator('#restoreIssue');
+    await issue.locator('select').selectOption('DEVICE_CHANGE');
+    assert.ok(await issue.locator('button').isDisabled());
+    await issue.locator('[name=identityVerified]').check();
+    await issue.locator('button').click();
+    const image=desk.locator('#restoreResult img');
+    await image.waitFor();
+    await image.evaluate(el=>el.decode());
+    assert.equal(await desk.locator('[data-share-join],[data-share-guide]').count(),0);
+    assert.equal(desk.context().pages().length,1);
+    // Exercise the exact image issued through the owner's delegated session.
+    // Keep the single-use QR in memory and never include it in the evidence.
+    const recovery=await image.evaluate(el=>{
+      const canvas=document.createElement('canvas');
+      canvas.width=el.naturalWidth;canvas.height=el.naturalHeight;
+      canvas.getContext('2d').drawImage(el,0,0);
+      return canvas.toDataURL('image/png').split(',')[1];
+    });
+    const replacement=await fresh(390);
+    try{
+      await replacement.goto(origin+'/app/add');
+      await replacement.locator('#photo').setInputFiles({name:'recuperar.png',mimeType:'image/png',buffer:Buffer.from(recovery,'base64')});
+      await replacement.locator('#restoreUse').waitFor();
+      assert.equal(replacement.url(),link.href);
+      assert.equal((await pocket(guest)).cards.length,1);
+      await replacement.locator('#restoreUse button').click();
+      await replacement.locator('[data-save]').click();
+      await replacement.locator('.detail .face').waitFor();
+      assert.equal(await replacement.locator('.detail h1').innerText(),shop.name);
+      assert.equal((await pocket(replacement)).cards.length,1);
+      assert.equal((await pocket(guest)).cards.length,0);
+      await guest.reload();await guest.locator('.intro').waitFor();
+      assert.equal(await guest.locator('[data-qr]').count(),0);
+    }finally{await replacement.context().close();}
+    console.log('Recuperación desde Caja con el QR emitido por el dueño y comprobación de ambos dispositivos.');
   }finally{
     await desk.context().close();await guest.context().close();
     for(const f of cleanup.reverse())await f();
@@ -400,7 +490,7 @@ try{
   const bakery=await business('Miga & Miel','#713f32','Saldo para tu compra','CASHBACK',500,'Descuento de $5');
   browser=await (engine==='webkit'?webkit.launch({headless:true}):chromium.launch(chromiumOptions));
   await verifyGuides();
-  if(engine==='chromium')await verifyPoster();
+  await verifyPoster();
   const page=await fresh(390);
   await simulateNotices(page);
   await page.addInitScript(()=>Object.defineProperty(navigator,'mediaDevices',{value:{
@@ -625,6 +715,12 @@ try{
   await other.locator('#business-link button').click();
   await other.locator('#restoreUse').waitFor();
   assert.equal(new URL(other.url()).hash,'');
+  await other.getByRole('button',{name:'Recuperar mi tarjeta'}).waitFor();
+  assert.equal(await other.locator('#restoreUse button').getAttribute('aria-describedby'),'restoreEffect');
+  assert.match(await other.locator('#restoreEffect').innerText(),/equipos anteriores/);
+  assert.equal((await pocket(page)).cards.length,3);
+  await fit(other,'Antes de recuperar');
+  await shot(other,'recuperar-cliente',true);
   await other.locator('#restoreUse button').click();
   await other.locator('[data-save]').waitFor();
   await save(other,cafe);

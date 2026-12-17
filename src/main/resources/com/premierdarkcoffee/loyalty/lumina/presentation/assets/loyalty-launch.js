@@ -37,9 +37,9 @@
    box(244,529,712,712,45,'#fff');
    ctx.imageSmoothingEnabled=false;
    ctx.drawImage(qr,270,555,660,660);
-   line('1.  Abre la cámara y escanea este QR.',38,1320,'#20395c');
-   line('2.  Regístrate y elige Guardar en Lúmina Wallet.',38,1382,'#20395c');
-   line('Muestra tu tarjeta en caja para sumar beneficios.',32,1462,'#37526e',500);
+   line('1.  Abre la cámara y escanea este QR.',38,1311,'#20395c');
+   line('2.  Regístrate y elige Guardar en Lúmina Wallet.',38,1372,'#20395c');
+   line('¿Ya tienes tarjeta? Pide ayuda en caja para recuperarla.',32,1452,'#37526e',500);
    canvas.toBlob(blob=>{
     if(!status.isConnected)return;
     if(!blob){status.textContent='No pudimos generar el cartel. Puedes imprimir el QR.';return;}
@@ -57,28 +57,63 @@
     if((url.protocol==='https:'||(url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))&&
        url.pathname==='/join/'+slug&&!url.username&&!url.password&&!url.search&&!url.hash)publicLink=url.href;
    }catch{}
+   const guide=publicLink?new URL('/app/install',publicLink).href:'';
    const content=document.querySelector('#content');
    content.innerHTML=`<section class="join-station"><div class="join-sign">
      <span class="join-wordmark">Lúmina Wallet</span><strong>${esc(state.data.business.name)}</strong>
      <img class="qr" alt="QR de registro" src="/api/public/${slug}/qr${scope}">
      <p>Escanea para guardar tu tarjeta</p>
-     <small>Abre la cámara, regístrate y elige <b>Guardar en Lúmina Wallet</b>. Muestra tu tarjeta en caja para sumar beneficios.</small>
+     <small>Abre la cámara, regístrate y elige <b>Guardar en Lúmina Wallet</b>. Si ya tienes tarjeta, pide ayuda en caja para recuperarla.</small>
     </div>
     <div class="join-controls"><h2>Invita a tus clientes</h2><p>Coloca este QR en caja o comparte el enlace. Cada cliente podrá guardar su tarjeta, instalar Lúmina Wallet y consultar sus premios desde el teléfono.</p>
     ${publicLink?'<label for="joinAddress">Enlace de registro</label><input id="joinAddress" readonly type="url">':''}
-    <div class="actions">${publicLink?'<button type="button" data-copy-join>Copiar enlace</button>':''}<button type="button" class="quiet" data-print-join disabled>Imprimir QR</button>
+    <div class="actions">${publicLink?'<button type="button" data-share-join hidden>Compartir invitación</button><button type="button" data-copy-join>Copiar enlace</button>':''}
+     <button type="button" class="quiet" data-print-join disabled>Imprimir QR</button>
      <button type="button" class="quiet" data-download-join disabled>Descargar cartel</button></div>
     <p data-join-status role="status"></p>
     <details class="join-help"><summary>Si ya tiene una tarjeta</summary>
-      <p>Si ya la guardó en Lúmina Wallet, puede abrirla o vincular otro dispositivo en Ajustes. Si perdió el acceso, el dueño puede verificar su identidad y emitir el QR de recuperación en Caja. Conserva sus puntos y canjes.</p></details>
+      <p>Si la ve en otro equipo, puede usar <b>Ajustes → Vincular dispositivo</b>. Si perdió el acceso o solo tiene el pase de Apple o Google, el dueño puede verificar su identidad en persona y generar un QR de recuperación en Caja.</p>
+      ${guide?`<label for="walletGuide">Guía de instalación para clientes</label><input id="walletGuide" readonly type="url">
+       <div class="actions"><button type="button" data-share-guide hidden>Compartir guía</button>
+        <button type="button" data-copy-guide>Copiar guía</button></div>
+       <p data-guide-status role="status"></p>`:''}</details>
     <a class="text-button" href="${esc(publicLink||join)}" rel="noreferrer">Abrir formulario de registro</a></div></section>`;
    const field=content.querySelector('#joinAddress'),status=content.querySelector('[data-join-status]');
    const print=content.querySelector('[data-print-join]'),qr=content.querySelector('.qr');
-   if(field)field.value=publicLink;
-   if(publicLink)content.querySelector('[data-copy-join]').onclick=async()=>{
-    try{await navigator.clipboard.writeText(publicLink);status.textContent='Enlace copiado.';}
-    catch{field.focus();field.select();status.textContent='El enlace está seleccionado. Elige Copiar en tu dispositivo.';}
-   };
+   // Share only the public registration URL or the installation guide, never a recovery link.
+   function invitation(kind,address,input,feedback,text){
+    input.value=address;
+    const copy=content.querySelector('[data-copy-'+kind+']');
+    const share=content.querySelector('[data-share-'+kind+']');
+    copy.onclick=async()=>{
+     try{
+      await navigator.clipboard.writeText(address);
+      feedback.textContent=kind==='guide'?'Enlace de la guía copiado.':'Enlace copiado.';
+     }catch{
+      input.focus();input.select();feedback.textContent='El enlace está seleccionado. Elige Copiar en tu dispositivo.';
+     }
+    };
+    const payload={title:'Lúmina Wallet',text,url:address};
+    try{
+     if(!navigator.share||(navigator.canShare&&!navigator.canShare(payload)))return;
+    }catch{return;}
+    share.hidden=false;
+    copy.classList.add('quiet');
+    share.onclick=async()=>{
+     if(share.disabled)return;
+     feedback.textContent='';share.disabled=true;
+     try{await navigator.share(payload);}
+     catch(error){
+      if(error.name!=='AbortError')feedback.textContent='No se pudo abrir el menú para compartir. Puedes copiar el enlace.';
+     }finally{share.disabled=false;}
+    };
+   }
+   if(publicLink){
+    invitation('join',publicLink,field,status,
+     'Guarda tu tarjeta de '+state.data.business.name+' en Lúmina Wallet para consultar tus beneficios y mostrar tu QR en caja.');
+    invitation('guide',guide,content.querySelector('#walletGuide'),content.querySelector('[data-guide-status]'),
+     'Instala Lúmina Wallet y consulta las tarjetas de tus negocios favoritos.');
+   }
    const download=content.querySelector('[data-download-join]');
    print.onclick=()=>window.print();
    download.onclick=()=>{

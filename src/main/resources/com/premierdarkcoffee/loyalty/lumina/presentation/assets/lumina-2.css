@@ -115,7 +115,10 @@
 .join-sign p { margin:0; color:inherit; font-weight:600 }
 .join-controls { min-width:0 }
 .join-controls input { width:100%; min-height:44px }
-.join-controls [data-join-status]:empty { display:none }
+.join-controls [data-join-status]:empty,.join-controls [data-guide-status]:empty,.join-controls button[hidden] {display:none!important}
+.lumina-loyalty .join-controls .actions button {min-height:44px;max-width:100%;white-space:normal}
+.lumina-loyalty .join-controls .join-help {min-width:0}
+.lumina-loyalty .join-controls .join-help input {min-width:0;box-sizing:border-box}
 .join-controls .actions { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 }
 .mobile-shortcuts { display:none }
 @media(max-width:1020px) {
