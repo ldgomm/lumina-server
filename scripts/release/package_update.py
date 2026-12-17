@@ -16,7 +16,9 @@ SOURCE=HERE.parents[1]
 ASSETS=SOURCE/'src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/assets'
 FILES=('inbox.css','legal.css','portada.css','appearance.css','appearance-dark.css','appearance.js','liquid-glass.css','workspace-surfaces.css',
        'workspace-4.css','account-center.css','billing-workspace.js','payments.css','finance.css','finance.js','service-center.css','business-home.css','studio.css','studio.js','corrections.css','corrections.js','liquid-workspace.css','liquid-workspace.js','service-rates.css','service-rates.js','requests.js','wallet-status.js','workspace-tasks.mjs','quick-tasks.mjs','task-search.mjs',
-       'crystal-pearl.webp','crystal-night.webp','lumina-prism.webp')
+       'crystal-pearl.webp','crystal-night.webp','lumina-prism.webp',
+       'lumina-180.png','lumina-192.png','lumina-512.png','lumina-app.js','alerts.css','install.css','offline.css',
+       'manifest.webmanifest','sw.js','offline.html')
 
 def git(*args):
     return subprocess.check_output(['git','--no-replace-objects','-C',str(SOURCE),*args],text=True).strip()

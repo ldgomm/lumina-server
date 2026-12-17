@@ -120,7 +120,9 @@ export function accountPage(actor,{otherSessions=0,expiry,error='',notice='',con
           ${form('/logout',actor,`<button type="submit" class="me-row me-leave">${entry('exit','red','Cerrar sesión','Solo en este navegador')}</button>`,'me-signout')}
         </section>
       </div>
-      <div class="me-stack">${appearanceSettings()}<section class="me-group">${workspaceLinks(actor,blocked,Boolean(activity))}</section></div>
+      <div class="me-stack"><section class="me-group"><h2>Lúmina en tu dispositivo</h2>
+        ${jump('/install','devices','blue','Instalar Lúmina','Abrir desde el inicio de tu dispositivo')}
+        ${blocked?'':jump('/notifications','bell','blue','Centro de avisos','Novedades y avisos del dispositivo')}</section>${appearanceSettings()}<section class="me-group">${workspaceLinks(actor,blocked,Boolean(activity))}</section></div>
     </div>
   </div>`;
 }

@@ -1,0 +1,48 @@
+import { portalVersion } from '../../shared/domain.mjs';
+import { appearanceAssets,appearanceControl } from './appearance.mjs';
+import { icon } from './icons.mjs';
+
+export function installPage(signedIn){
+  return `<!doctype html><html lang="es"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="application-name" content="Lúmina ${portalVersion}">
+  <title>Instalar Lúmina Digital</title><link rel="icon" href="/assets/lumina-192.png">
+  ${appearanceAssets}<link rel="stylesheet" href="/assets/install.css"></head>
+  <body class="install-page">
+    <header><a href="/"> <img src="/assets/lumina-192.png" alt="" width="38" height="38">Lúmina Digital</a>${appearanceControl}</header>
+    <main>
+      <section class="install-hero">
+        <img src="/assets/lumina-192.png" width="84" height="84" alt="">
+        <span>LÚMINA · ${portalVersion}</span>
+        <h1>Lúmina en tu dispositivo</h1>
+        <p>Abre tu espacio desde la pantalla de inicio. Tu cuenta, tus servicios y tus avisos estarán en la misma app.</p>
+        <div><button type="button" data-install hidden>Instalar Lúmina</button>
+        <a href="/home" class="install-open">${signedIn?'Abrir mi espacio':'Ingresar'} ${icon('arrow')}</a></div>
+        <p role="status" data-install-state></p>
+      </section>
+      <section class="install-steps">
+        <h2>Cómo instalarla</h2>
+        <details data-platform="ios" open><summary>iPhone y iPad</summary>
+          <ol><li>Abre esta página en Safari y pulsa <b>Compartir</b>.</li>
+            <li>Elige <b>Agregar a la pantalla de inicio</b>.</li>
+            <li>Si aparece <b>Abrir como app web</b>, actívalo. Pulsa <b>Agregar</b>.</li></ol>
+        </details>
+        <details data-platform="android"><summary>Android</summary>
+          <ol><li>Abre esta página en Chrome.</li>
+            <li>En el menú de los tres puntos, elige <b>Instalar aplicación</b> o <b>Agregar a la pantalla de inicio</b>.</li>
+            <li>Confirma con <b>Instalar</b>.</li></ol>
+        </details>
+        <details data-platform="mac"><summary>Mac</summary>
+          <ol><li>En Safari, abre el menú <b>Archivo</b>.</li>
+            <li>Elige <b>Agregar al Dock</b> y confirma el nombre de Lúmina.</li></ol>
+        </details>
+        <details data-platform="desktop"><summary>Chrome y Edge en computadora</summary>
+          <ol><li>Busca el icono de instalación en la barra de direcciones o abre el menú del navegador.</li>
+            <li>Elige la opción de instalar Lúmina y confirma.</li></ol>
+        </details>
+        <p>Si tu navegador no ofrece la instalación, puedes seguir usando Lúmina desde la web.</p>
+      </section>
+    </main>
+    <footer>Necesitas conexión a internet para consultar datos y guardar cambios. ${signedIn?'<a href="/account">Mi cuenta</a>':'<a href="/login">Iniciar sesión</a>'}</footer>
+  </body></html>`;
+}

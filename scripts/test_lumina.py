@@ -10,9 +10,10 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITE_PATH = Path('src/test/resources/com/premierdarkcoffee/loyalty/lumina')
-EXPECTED_SUITES = 49
-EXPECTED_TESTS = 707
-TEST_TIMEOUT_SECONDS = 900
+EXPECTED_SUITES = 50
+EXPECTED_TESTS = 716
+# The 707 contracts in 4.19 took 895 s on the VPS. Keep a bounded serial run for all 50 suites.
+TEST_TIMEOUT_SECONDS = 1050
 CLEANUP_TIMEOUT_SECONDS = 10
 
 

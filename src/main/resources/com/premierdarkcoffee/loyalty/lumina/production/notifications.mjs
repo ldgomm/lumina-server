@@ -9,7 +9,7 @@ import { integer, now, requireThat, text } from '../shared/domain.mjs';
 
 export const notificationKinds={deliveries:'Entregas por revisar',quotes:'Cotizaciones',proposals:'Propuestas',visits:'Grabaciones próximas',payments:'Pagos pendientes',transfers:'Mis transferencias'};
 const fingerprint=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-function withReadState(db,actor,rows) {
+export function withReadState(db,actor,rows) {
   if(!rows.length)return [];
   const seen=new Map(db.all('SELECT notification_key,fingerprint FROM attention_seen WHERE account_id=?',actor.id).map(r=>[r.notification_key,r.fingerprint]));
   return rows.map(row=>({...row,seen:seen.get(row.key)===row.fingerprint}));

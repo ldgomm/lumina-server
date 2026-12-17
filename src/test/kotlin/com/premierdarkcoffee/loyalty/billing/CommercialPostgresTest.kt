@@ -142,6 +142,18 @@ class CommercialPostgresTest {
         val f = fixture(); val a = account(f)
         assertEquals(JsonNull, a["membership"]); assertEquals(0L, balance(f)); assertTrue(a.getValue("invoices").jsonArray.isEmpty())
     }
+    @Test fun `reading the notification bell never issues recurring invoices`() {
+        val f = fixture()
+        billing.configure(f.tenant, MembershipChange(0, plan()))
+        val original = account(f)["invoices"]!!.jsonArray.size
+        time.value = Instant.parse("2026-12-04T15:00:00Z")
+        repeat(2) {
+            val snapshot = billing.account(f.tenant, includeTransfers = true, noticeSnapshot = true)
+            assertEquals(original, snapshot["invoices"]!!.jsonArray.size)
+            assertTrue(snapshot["transferUpdates"]!!.jsonArray.isEmpty())
+        }
+        assertEquals(original + 1, account(f)["invoices"]!!.jsonArray.size)
+    }
     @Test fun `recurring invoices are emitted once with calendar boundaries`() {
         val f = fixture(); time.value = Instant.parse("2027-01-31T12:00:00Z")
         billing.configure(f.tenant, MembershipChange(0, plan().copy(startedOn = "2027-01-31", nextChargeOn = "2027-01-31", anchorDay = 31)))

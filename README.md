@@ -1,12 +1,14 @@
-# Lúmina v035 / Loyalty v074
+# Lúmina 5.0.0
+
+[Instala Lúmina](https://lumina.premierdarkcoffee.com/install) y consulta el [Centro de avisos](https://lumina.premierdarkcoffee.com/notifications) desde la campana. La [guía de la aplicación](docs/lumina-5.md) explica los permisos, los filtros y el funcionamiento sin conexión. Las cuentas de agencia también pueden consultar [Finanzas](docs/finanzas.md).
 
 ## Publicar Lúmina
 
-El actualizador de cada versión despliega por defecto: `bash ~/Downloads/lumina_4_6_0.sh`. Confirma la revisión de GitHub, respeta los cambios locales, comprueba el respaldo con PostgreSQL y verifica el portal y Wallet por HTTPS. La primera ejecución correcta instala el seguimiento automático de `ldgomm/lumina-server:main` en el VPS. Después, un avance de esa rama dispara el mismo despliegue sin abrir Terminal.
+Ejecuta `bash build/entrega/lumina_5_0_0_nube.sh` para desplegar esta revisión. Confirma la revisión de GitHub, respeta los cambios locales, comprueba el respaldo con PostgreSQL y verifica el portal y Wallet por HTTPS. La primera ejecución correcta instala el seguimiento automático de `ldgomm/lumina-server:main` en el VPS. Después, un avance de esa rama dispara el mismo despliegue sin abrir Terminal.
 
-El VPS consulta GitHub cada cinco minutos. Solo acepta avances de historial; no limpia el checkout ni reemplaza trabajos divergentes. Si faltan bytes para los 7 GiB del preflight, recupera espacio automáticamente del mismo disco. Empieza con la caché Docker de más de 24 horas y continúa, si hace falta, con paquetes APT descargados, cachés de compilación Docker y Gradle, y etiquetas de imágenes retiradas de pruebas aisladas. Mide los bytes libres después de cada etapa. Si un despliegue automático falla, registra la causa y espera un commit nuevo o un reintento manual.
+El VPS consulta GitHub cada cinco minutos. Solo acepta avances de historial y conserva los trabajos divergentes. Si faltan bytes para los 7 GiB del preflight, recupera espacio automáticamente del mismo disco. Empieza con la caché Docker de más de 24 horas y continúa, si hace falta, con paquetes APT descargados, cachés de compilación Docker y Gradle, y etiquetas de imágenes retiradas de pruebas aisladas. Mide los bytes libres después de cada etapa. Si un despliegue automático falla, registra la causa y espera un commit nuevo o un reintento manual.
 
-Para consultar sin hacer cambios: `bash ~/Downloads/lumina_4_6_0.sh --estado` para esa versión, y en el VPS `systemctl status lumina-seguir-main.timer` o `journalctl -u lumina-seguir-main.service` para las siguientes. El temporizador puede pausarse con `systemctl disable --now lumina-seguir-main.timer`. La vista de ejemplo está en `--vista` y la instalación local en `--local`.
+Consulta el estado de esta versión con `bash build/entrega/lumina_5_0_0_nube.sh --estado`. Para las siguientes, usa `systemctl status lumina-seguir-main.timer` o `journalctl -u lumina-seguir-main.service` en el VPS. El temporizador puede pausarse con `systemctl disable --now lumina-seguir-main.timer`. La vista de ejemplo está en `--vista` y la instalación local en `--local`.
 
 Para preparar el siguiente instalador, desde una rama de lanzamiento limpia y validada, ejecuta `python3 scripts/release/package_update.py ~/Downloads/lumina_VERSION.sh`. La plantilla, la política de limpieza y la tarea del VPS quedan versionadas con el proyecto.
 

@@ -48,7 +48,7 @@ class LuminaRunnerTests(unittest.TestCase):
         call, printed = self.invoke(root=runner.ROOT)
         self.assertEqual(call.args[0], ['node', '--test', '--test-reporter=tap', '--test-concurrency=1', *map(str, files)])
         self.assertEqual(call.kwargs['cwd'], runner.ROOT)
-        self.assertEqual(call.kwargs['timeout'], 900)
+        self.assertEqual(call.kwargs['timeout'], 1050)
         self.assertEqual(printed, self.output())
 
     def test_missing_suite_blocks_before_running_node(self):
@@ -95,7 +95,7 @@ class LuminaRunnerTests(unittest.TestCase):
 
     def test_timeout_is_a_failure(self):
         with self.assertRaises(SystemExit):
-            self.invoke(output=self.output()+'LUMINA_TEST_TIMEOUT seconds=900\n', returncode=124)
+            self.invoke(output=self.output()+'LUMINA_TEST_TIMEOUT seconds=1050\n', returncode=124)
 
     def test_portal_run_is_isolated_from_an_existing_installation(self):
         original = self.root/'developer'

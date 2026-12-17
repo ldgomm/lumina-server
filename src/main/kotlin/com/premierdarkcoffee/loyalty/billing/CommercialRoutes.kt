@@ -98,7 +98,7 @@ fun Route.commercialRoutes(service: LoyaltyService, platformToken: String) {
             get("/wallet-charges/{id}/payments") { call.respond(io {
                 commercial.walletChargePayments(call.parameters["tenant"]!!,call.parameters["id"]!!,call.request.queryParameters["before"])
             }) }
-            get("/account") { call.respond(io { commercial.account(call.parameters["tenant"]!!, offset = call.offset(), includeTransfers = call.request.queryParameters["transferUpdates"]=="1") }) }
+            get("/account") { call.respond(io { commercial.account(call.parameters["tenant"]!!, offset = call.offset(), includeTransfers = call.request.queryParameters["transferUpdates"]=="1", noticeSnapshot = call.request.queryParameters["noticeSnapshot"]=="1") }) }
             get("/transfers") { call.respond(io { commercial.transfers(call.parameters["tenant"]!!,call.offset(),call.request.queryParameters["focus"]) }) }
             get("/transfers/quote/{invoice}") { call.respond(io { commercial.transferQuote(call.parameters["tenant"]!!,call.parameters["invoice"]!!,call.request.queryParameters["cut"]=="1",call.request.queryParameters["previous"]) }) }
             post("/transfers") {

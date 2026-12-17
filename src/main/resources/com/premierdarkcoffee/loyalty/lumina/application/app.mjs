@@ -5,6 +5,9 @@ import { syncServiceRates } from '../memberships/service-charges.mjs';
 import { servicePanel, serviceReview } from '../presentation/pages/rate-pages.mjs';
 import { accountOutlook, planComparison, pricedContracts, walletCutPeriod } from '../memberships/cut-outlook.mjs';
 import { agencyCut, followUp, recordContact } from '../businesses/follow-up.mjs';
+import { agencyTransferAlerts, alertPage, alertSummary, changeAlerts } from '../production/alert-center.mjs';
+import { alertsView } from '../presentation/pages/alerts.mjs';
+import { installPage } from '../presentation/pages/install.mjs';
 import { agencyFinance, financeCsv } from '../billing/agency-finance.mjs';
 import { financePage } from '../presentation/pages/agency-finance.mjs';
 import { agencyCollections } from '../businesses/wallet-collections.mjs';
@@ -128,6 +131,16 @@ const assets = {
   '/assets/studio.webp':['studio.webp','image/webp'],
   '/assets/studio-small.webp':['studio-small.webp','image/webp'],
   '/assets/service-rates.js':['service-rates.js','text/javascript; charset=utf-8'],
+  '/manifest.webmanifest':['manifest.webmanifest','application/manifest+json; charset=utf-8'],
+  '/sw.js':['sw.js','text/javascript; charset=utf-8'],
+  '/offline':['offline.html','text/html; charset=utf-8'],
+  '/assets/offline.css':['offline.css','text/css; charset=utf-8'],
+  '/assets/install.css':['install.css','text/css; charset=utf-8'],
+  '/assets/lumina-app.js':['lumina-app.js','text/javascript; charset=utf-8'],
+  '/assets/alerts.css':['alerts.css','text/css; charset=utf-8'],
+  '/assets/lumina-180.png':['lumina-180.png','image/png'],
+  '/assets/lumina-192.png':['lumina-192.png','image/png'],
+  '/assets/lumina-512.png':['lumina-512.png','image/png'],
   '/assets/finance.css':['finance.css','text/css; charset=utf-8'],
   '/assets/finance.js':['finance.js','text/javascript; charset=utf-8'],
   '/assets/payments.css':['payments.css','text/css; charset=utf-8'],
@@ -278,7 +291,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       requireThat(target.origin === origin,'Ruta del portal inválida.');
       path = target.pathname;
       const method = req.method;
-      api = path==='/plans/wallet/status' || path.startsWith('/api/') || path.startsWith('/wallet-api/') || path.startsWith('/management-api/');
+      api = path==='/notifications/summary' || path==='/plans/wallet/status' || path.startsWith('/api/') || path.startsWith('/wallet-api/') || path.startsWith('/management-api/');
       securityHeaders(res,['/cashier','/platform','/wallet','/wallet/management','/management/view'].includes(path),path.startsWith('/management'));
       const documentPath = path.endsWith('/') ? path.slice(0, -1) : path;
       if (legalDocuments.has(documentPath)) {
@@ -314,6 +327,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         res.setHeader('Set-Cookie',sessionCookie(createSession(db,id),trusted.protocol==='https:'));
         return redirect(res,destination);
       };
+      if (method==='GET' && path==='/install') return send(res,200,installPage(Boolean(actor)));
       if (method==='GET' && path==='/') return send(res,200,homepage({signedIn:Boolean(actor),origin:trusted.origin}));
       if (path==='/coming-soon') throw new Problem('Página no encontrada.',404);
       const publicPaths = ['/login','/register','/activate','/setup','/legacy-login'];
@@ -452,7 +466,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         requireThat((actor.kind==='OWNER'||actor.kind==='COLLABORATOR'&&(can(actor,'WALLET_CUSTOMERS','EDIT')||!target.search&&can(actor,'WALLET_DESIGN'))) && path==='/join/'+dashboard.business?.slug,'Negocio no encontrado.',404);
         return redirect(res,loyaltyUrl+path+target.search);
       }
-      if (api && path!=='/plans/wallet/status') {
+      if (api && path!=='/plans/wallet/status' && path!=='/notifications/summary') {
         const input = method==='POST' ? await readJson(req) : undefined;
         actor=getSession(db,cookie);
         requireThat(actor,'Tu sesión terminó. Ingresa nuevamente.',401);
@@ -520,6 +534,36 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       }
       if(method==='POST'&&actor.kind==='AGENCY'&&target.searchParams.get('company')&&!agencyWork&&!['/logout','/account/password'].includes(path)) {
         throw new Problem('La ficha del negocio es de solo lectura para la agencia.',403);
+      }
+      if(['/notifications','/notifications/summary','/notifications/read'].includes(path)){
+        const changing=path==='/notifications/read',aggregate=path==='/notifications/summary';
+        requireThat(method===(changing?'POST':'GET'),'Acción no disponible.',405);
+        requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Consulta tus propios avisos.',403);
+        if(aggregate)requireThat(equal(actor.csrf,req.headers['x-lumina-csrf']),'La sesión cambió.',403);
+        if(actor.kind!=='AGENCY')requireOperating(db,actor.company_id);
+        let account=null,partial=false;
+        if(actor.kind==='AGENCY')({account,partial}=await agencyTransferAlerts(db,actor,wallets));
+        if(actor.kind==='OWNER'&&companyFor(db,actor).loyalty_tenant){
+          try{account=await wallets.statusAccount(actor,{transferUpdates:true,noticeSnapshot:true});}
+          catch(error){if(!(error instanceof Problem)||[401,403].includes(error.status))throw error;partial=true;}
+        }
+        const fresh=getSession(db,cookie);
+        requireThat(fresh&&fresh.kind===actor.kind&&fresh.id===actor.id&&fresh.revision===actor.revision&&
+          fresh.company_id===actor.company_id&&fresh.csrf===actor.csrf,'La sesión cambió. Vuelve a ingresar.',403);
+        actor=fresh;
+        if(actor.kind!=='AGENCY'){
+          company=companyFor(db,actor);
+          requireOperating(db,company.id);
+          if(account)requireThat(company.loyalty_tenant===account.business?.id,'La cuenta del negocio cambió.',409);
+        }
+        if(aggregate)return json(res,200,db.readSnapshot(()=>alertSummary(db,actor,account,partial)));
+        if(changing){
+          requireThat(!partial||data.change!=='page'&&!/^(payments|transfers|receipt|collection):/.test(data.key||''),
+            'Los avisos de pago aún no se han podido verificar.',503);
+          return redirect(res,changeAlerts(db,actor,account,data));
+        }
+        const info=db.readSnapshot(()=>alertPage(db,actor,account,target.searchParams));
+        return render({title:'Centro de avisos',omitCourtesy:true,body:alertsView(actor,info,partial)});
       }
       const tasksFor=(viewer,grant=cash)=>workspaceTasks(db,viewer,{cash:grant,wallet:ownerWallet});
       if(path==='/actions'||path==='/actions/pins') {

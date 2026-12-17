@@ -1,5 +1,10 @@
 // The media query also selects the palette when scripting is unavailable.
 export const appearanceAssets = `
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/lumina-180.png">
+  <meta name="apple-mobile-web-app-title" content="Lúmina">
+  <meta name="mobile-web-app-capable" content="yes">
+  <script defer src="/assets/lumina-app.js"></script>
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef3fa">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c1423">

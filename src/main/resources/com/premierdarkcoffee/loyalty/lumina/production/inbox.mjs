@@ -213,3 +213,14 @@ export function moveCase(db,actor,companyId,kind,id,data) {
     return target;
   });
 }
+
+export function incomingCases(db,actor,since) {
+  if(!inboxAccess(actor))return [];
+  const {sql,params}=caseQuery(actor,actor.company_id);
+  const side=inboxSide(actor);
+  // One actionable entry per conversation. A new incoming reply changes its read fingerprint.
+  return db.all(sql+`SELECT kind,id,title,company_name,last_seq,mark,sent_at,activity FROM cases
+    WHERE folder='inbox' AND business_state='ACTIVE' AND state<>'CANCELLED' AND (
+      (side<>? AND (sent_at>=? OR (waiting_for=? AND reply_allowed=1))) OR
+      (last_seq IS NULL AND waiting_for=? AND reply_allowed=1 AND closed=0))`,...params,side,since,side,side);
+}

@@ -86,10 +86,10 @@ export function mobileShortcuts(items,current) {
   return `<nav class="mobile-shortcuts" aria-label="Accesos rápidos" data-count="${items.length}">${items.map(([href,name,mark])=>
     `<a href="${esc(href)}"${href===current?' aria-current="page"':''}>${icon(mark)}<span>${esc(name)}</span></a>`).join('')}</nav>`;
 }
-export const taskAssets='<link rel="stylesheet" href="/assets/workspace-4.css"><script type="module" src="/assets/workspace-tasks.mjs"></script>';
+export const taskAssets='<link rel="stylesheet" href="/assets/alerts.css"><link rel="stylesheet" href="/assets/workspace-4.css"><script type="module" src="/assets/workspace-tasks.mjs"></script>';
 export function taskEntry(actor) {
   const label=actor.kind==='AGENCY'?'Buscar tareas de la agencia':'Buscar tareas';
-  return `<a class="task-entry" href="/actions#task-query" data-task-entry aria-label="${label}" aria-keyshortcuts="Control+K Meta+K" title="${label}">${icon('search')}<span>Buscar tareas</span><kbd hidden></kbd></a>`;
+  return `<a class="task-entry" href="/actions#task-query" data-task-entry aria-label="${label}" aria-keyshortcuts="Control+K Meta+K" title="${label}">${icon('search')}<span>Buscar tareas</span><kbd hidden></kbd></a>${actor.businessBlocked?'':`<a class="al-bell" href="/notifications" aria-label="Avisos" title="Centro de avisos" data-alert-bell>${icon('bell')}<b data-alert-count hidden></b></a>`}`;
 }
 export function navigationSearch(placeholder='Equipo, pagos…') {
   return `<div class="navigation-find" hidden><label>Filtrar este menú<input type="search" data-nav-search autocomplete="off" placeholder="${esc(placeholder)}"></label><button type="button" data-nav-clear hidden>Limpiar</button><p data-nav-result role="status" aria-live="polite"></p></div>`;

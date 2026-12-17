@@ -1,0 +1,130 @@
+(() => {
+  if(window.top!==window)return;
+  const worker='serviceWorker' in navigator && isSecureContext
+    ? navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'}).catch(()=>null)
+    : Promise.resolve(null);
+  const button=document.querySelector('[data-install]');
+  const info=document.querySelector('[data-install-state]');
+  const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  if(button && info){
+    const ua=navigator.userAgent;
+    const platform=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)?'ios':
+      /Android/.test(ua)?'android':/Macintosh/.test(ua)&&!/(Chrome|Edg)\//.test(ua)?'mac':'desktop';
+    document.querySelectorAll('[data-platform]').forEach(section=>{section.open=section.dataset.platform===platform;});
+    let prompt;
+    function installed(){
+      prompt=null;
+      button.hidden=true;
+      info.textContent='Lúmina ya está instalada en este dispositivo.';
+    }
+    if(standalone())installed();
+    window.addEventListener('appinstalled',installed);
+    window.addEventListener('beforeinstallprompt',event=>{
+      event.preventDefault();
+      if(standalone())return;
+      prompt=event;
+      button.hidden=false;
+    });
+    button.addEventListener('click',async()=>{
+      if(!prompt)return;
+      const current=prompt;
+      prompt=null;
+      button.hidden=true;
+      try{
+        await current.prompt();
+        if((await current.userChoice).outcome==='dismissed')info.textContent='Puedes instalarla más adelante.';
+      }catch{info.textContent='Puedes instalarla desde el menú del navegador.';}
+    });
+  }
+
+  const bell=document.querySelector('[data-alert-bell]');
+  const token=document.querySelector('meta[name="lumina-csrf"]')?.content;
+  if(!bell||!token)return;
+  const badge=bell.querySelector('[data-alert-count]');
+  const toggle=document.querySelector('[data-device-alerts]');
+  const status=document.querySelector('[data-alert-status]');
+  const storageKey='lumina.device-alerts';
+  let active=false,owner='',previous=null,busy=false,stopped=false;
+  const supported='Notification' in window && 'serviceWorker' in navigator && isSecureContext;
+  function syncToggle(){
+    if(!toggle||!status)return;
+    toggle.hidden=!supported||!owner||Notification.permission==='denied';
+    toggle.textContent=active?'Silenciar avisos del dispositivo':'Activar avisos del dispositivo';
+    toggle.setAttribute('aria-pressed',String(active));
+    status.textContent=!supported?'Este navegador permite consultar la campana.':
+      Notification.permission==='denied'?'Los avisos están bloqueados en los ajustes del navegador.':
+      active?'Activos en esta pestaña mientras usas Lúmina.':'Opcionales mientras usas Lúmina en esta pestaña.';
+  }
+  function reset(){
+    stopped=true;active=false;owner='';previous=null;
+    badge.hidden=true;badge.textContent='';bell.setAttribute('aria-label','Avisos');
+    try{sessionStorage.removeItem(storageKey);}catch{}
+    if(standalone())navigator.clearAppBadge?.().catch(()=>{});
+    syncToggle();
+  }
+  toggle?.addEventListener('click',async()=>{
+    if(!supported||!owner||toggle.disabled)return;
+    toggle.disabled=true;
+    try{
+      const granted=!active && (Notification.permission==='granted'||await Notification.requestPermission()==='granted');
+      const entry=await worker;
+      if(stopped)return;
+      active=granted&&Boolean(entry);
+      try {
+        if(active)sessionStorage.setItem(storageKey,owner);
+        else sessionStorage.removeItem(storageKey);
+      }catch{/* The preference lasts only on this page when storage is disabled. */}
+      syncToggle();
+      if(granted&&!entry)status.textContent='No pudimos activar los avisos. Vuelve a intentarlo.';
+    }catch{status.textContent='No se pudo solicitar el permiso. Puedes seguir usando la campana.';}
+    finally{toggle.disabled=false;}
+  });
+  function display({count,snapshot,partial}){
+    badge.hidden=!count;
+    badge.textContent=count>99?'99+':String(count);
+    bell.setAttribute('aria-label',count?'Avisos, '+count+(count===1?' nuevo':' nuevos'):'Avisos');
+    if(standalone()){
+      if(count)navigator.setAppBadge?.(count).catch(()=>{});
+      else navigator.clearAppBadge?.().catch(()=>{});
+    }
+    const refresh=document.querySelector('[data-refresh-alerts]');
+    if(refresh)refresh.hidden=refresh.dataset.refreshAlerts===snapshot&&refresh.dataset.partial===String(partial);
+  }
+  async function refresh(){
+    if(stopped||busy||document.hidden||!navigator.onLine)return;
+    busy=true;
+    try{
+      const res=await fetch('/notifications/summary',{headers:{'X-Lumina-CSRF':token,Accept:'application/json'},
+        credentials:'same-origin',cache:'no-store',redirect:'manual'});
+      if(res.type==='opaqueredirect'||[401,403,423].includes(res.status)){reset();return;}
+      if(!res.ok)return;
+      const data=await res.json();
+      if(stopped||!Number.isSafeInteger(data.count)||data.count<0||!Array.isArray(data.recent))return;
+      if(owner&&owner!==data.session){reset();return;}
+      if(!owner){
+        owner=data.session;
+        try{active=supported&&Notification.permission==='granted'&&sessionStorage.getItem(storageKey)===owner;}catch{}
+      }
+      if(active&&Notification.permission!=='granted')active=false;
+      syncToggle();
+      display(data);
+      const changed=previous&&data.recent.some(id=>!previous.ids.has(id));
+      if(!data.partial){
+        if(changed&&active&&data.count>=previous.count&&document.hasFocus()&&!document.hidden){
+          const entry=await worker;
+          if(!stopped&&active&&entry?.active)await entry.showNotification('Lúmina Digital',{
+            body:'Tienes novedades. Abre la campana para revisarlas.',tag:'lumina-updates',icon:'/assets/lumina-192.png'});
+        }
+        previous={ids:new Set(data.recent),count:data.count};
+      }
+    }catch{/* A temporary outage must not clear unread items. */}
+    finally{busy=false;}
+  }
+  document.addEventListener('submit',event=>{if(event.target.matches('form[action="/logout"]'))reset();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+  window.addEventListener('pageshow',event=>{if(event.persisted)refresh();});
+  window.addEventListener('online',refresh);
+  window.setInterval(refresh,60000);
+  syncToggle();
+  refresh();
+})();

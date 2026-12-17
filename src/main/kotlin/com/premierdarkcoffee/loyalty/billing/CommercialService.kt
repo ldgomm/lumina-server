@@ -406,9 +406,14 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
                 FROM cuts
             )
             SELECT b.id,b.currency,b.today,s.invoice_id,s.invoice_count,s.due_on,s.remaining,s.pending,
-                   (SELECT count(*) FROM billing_transfer_reports r WHERE r.tenant_id=b.id AND r.state='PENDING') AS transfers,
+                   coalesce(latest.n,0) AS transfers,latest.id AS transfer_id,latest.reported_at,
                    coalesce(s.balance,0) AS balance,coalesce(s.overdue,0) AS overdue
             FROM businesses b LEFT JOIN balances s ON s.tenant=b.id AND s.cut_rank=1
+            LEFT JOIN LATERAL (
+                SELECT r.id,r.reported_at,count(*) OVER () AS n FROM billing_transfer_reports r
+                WHERE r.tenant_id=b.id AND r.state='PENDING'
+                ORDER BY r.reported_at DESC,r.id DESC LIMIT 1
+            ) latest ON true
             ORDER BY b.id
         """, day?.toString(), clock.instant().toString(), *tenants.toTypedArray()) { rs ->
             val cut = rs.getDate("due_on")?.let { due ->
@@ -416,6 +421,7 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
                     "dueOn" to due.toString(), "remainingMinor" to rs.getLong("remaining"), "pendingMinor" to rs.getLong("pending"))
             }
             obj("tenant" to rs.getString("id"), "today" to rs.getDate("today").toString(), "currency" to rs.getString("currency"), "pendingTransfers" to rs.getLong("transfers"),
+                "latestTransfer" to rs.getString("transfer_id")?.let { obj("id" to it, "reportedAt" to rs.instant("reported_at")) },
                 "walletBilling" to obj("balanceMinor" to rs.getLong("balance"), "overdueMinor" to rs.getLong("overdue"), "nextCut" to cut))
         }
     }
@@ -426,9 +432,12 @@ class CommercialService(val db: Database, val clock: Clock = Clock.systemUTC()) 
         obj("rows" to walletBalances(c, tenants.map(::uuid).distinct()))
     }
     fun ownerAccount(s: Staff, offset: Int = 0, includeTransfers: Boolean = false): JsonObject { s.owner(); return account(s.tenant, s.id, offset, includeTransfers) }
-    fun account(tenant: String, staffId: String? = null, offset: Int = 0, includeTransfers: Boolean = false): JsonObject = db.tx { c ->
+    fun account(tenant: String, staffId: String? = null, offset: Int = 0, includeTransfers: Boolean = false, noticeSnapshot: Boolean = false): JsonObject = db.tx { c ->
         need(offset in 0..1_000_000, "INVALID_PAGE", "Página inválida.")
-        val access = lock(c, tenant); val date = today(c, tenant); sync(c, tenant, date)
+        // The notification bell reads already posted changes. Polling must not close a period or issue a charge.
+        val access = lock(c, tenant, exclusive = !noticeSnapshot)
+        val date = today(c, tenant)
+        if (!noticeSnapshot) sync(c, tenant, date)
         val p = plan(c, tenant)
         val addition = nextBranchCharge(c, tenant)
         val nextWallet = nextWalletCharge(c, tenant, p, addition)

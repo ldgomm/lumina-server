@@ -349,7 +349,7 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     const suffix=action==='receipt'?'/payments/'+options.id:action==='reverse'?'/payments/'+options.id+'/reverse':action==='void'?'/charges/'+options.id+'/void':'/'+action;
     if(['receipt','reverse','void'].includes(action))requireThat(isId(options.id),'Registro inválido.');
     const offset=options.offset??0;requireThat(Number.isSafeInteger(offset)&&offset>=0&&offset<=1_000_000,'Página inválida.');
-    const query=action==='account'?'?offset='+offset+(options.transferUpdates?'&transferUpdates=1':''):'';
+    const query=action==='account'?'?offset='+offset+(options.transferUpdates?'&transferUpdates=1':'')+(options.noticeSnapshot?'&noticeSnapshot=1':''):'';
     return remote('/api/platform/tenants/'+tenant+suffix+query,{...options,token:configured()});
   }
   async function administration(actor,companyId,action,options={}) {
@@ -383,10 +383,10 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     return result;
   }
   // Status displays must never provision a business or issue staff credentials.
-  async function statusAccount(actor,{transferUpdates=false}={}) {
+  async function statusAccount(actor,{transferUpdates=false,noticeSnapshot=false}={}) {
     const owner=current(actor);requireOwner(owner);
     if(!owner.loyalty_tenant)return null;
-    const result=await controlRemote(owner.loyalty_tenant,'account',{timeout:2500,transferUpdates});
+    const result=await controlRemote(owner.loyalty_tenant,'account',{timeout:2500,transferUpdates,noticeSnapshot});
     const latest=current(actor);
     requireThat(latest.revision===owner.revision&&latest.loyalty_tenant===owner.loyalty_tenant,message,403);
     requireThat(result?.business?.id===owner.loyalty_tenant,'No pudimos verificar la cuenta de Wallet del negocio.',502);

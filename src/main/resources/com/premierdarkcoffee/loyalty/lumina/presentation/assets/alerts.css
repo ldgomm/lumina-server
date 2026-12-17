@@ -1,0 +1,125 @@
+@media screen {
+  html body :is(.workspace-topbar,.content-header-actions,.lumina-loyalty>header,header) a.al-bell {
+    display:inline-grid;place-items:center;position:relative;isolation:isolate;overflow:visible;
+    flex:0 0 42px;width:42px;height:42px;min-width:0;padding:0;margin:0;color:var(--ui-ink);
+    background:color-mix(in srgb,var(--ui-surface) 60%,transparent);box-shadow:var(--lens-bevel);
+    border:1px solid color-mix(in srgb,var(--ui-ink) 12%,transparent);border-radius:50%;text-decoration:none
+  }
+  html body a.al-bell .icon {width:20px;height:20px;margin:0}
+  html body a.al-bell b {
+    position:absolute;top:-4px;right:-5px;display:grid;place-items:center;padding:0 4px;min-width:19px;height:19px;
+    color:#fff;background:#be2e49;border:1px solid var(--ui-surface);font:700 11px/1 system-ui,sans-serif;border-radius:12px
+  }
+  html body a.al-bell:focus-visible,html body #content .al-board :focus-visible {outline:3px solid var(--ui-focus);outline-offset:3px}
+  html body a.al-bell b[hidden],html body #content .al-board [hidden] {display:none!important}
+  html body #content .al-board {
+    --al-paper:color-mix(in srgb,var(--ui-surface) 77%,transparent);
+    --al-line:color-mix(in srgb,var(--ui-ink) 13%,transparent);
+    --al-blue:color-mix(in srgb,#3585ff 45%,var(--ui-ink));
+    --al-mute:color-mix(in srgb,var(--ui-ink) 76%,transparent);
+    max-width:1320px;margin:auto;display:grid;gap:16px;line-height:1.45;font-size:15px;color:var(--ui-ink)
+  }
+  #content .al-board * {min-width:0;box-sizing:border-box}
+  html body #content .al-board :is(form,article,nav,h2,button,p){margin:0}
+  html body #content .al-board h2{font-size:19px;letter-spacing:-.028em;line-height:1.25;overflow-wrap:anywhere}
+  html body #content .al-board p {font-size:14px;overflow-wrap:anywhere;line-height:1.55;color:var(--al-mute)}
+  html body #content .al-board a {font-weight:625;color:var(--al-blue);text-decoration:none}
+  html body #content .al-board a:hover{text-decoration:underline}
+  .al-board .icon {width:18px;height:18px;flex:none}
+  .al-board .al-pane {
+    background:linear-gradient(160deg,var(--crystal-rim),transparent 24%),var(--al-paper);
+    backdrop-filter:blur(22px) saturate(130%);box-shadow:var(--lens-bevel),0 14px 36px #16376d10;
+    border:1px solid var(--al-line);border-radius:26px;padding:clamp(16px,2vw,25px)
+  }
+  .al-heading,.al-tabs,.al-line,.al-actions,.al-meta,.al-search,.al-actions a,.al-refresh,.al-device>a {
+    display:flex;align-items:center;flex-wrap:wrap;gap:8px
+  }
+  .al-heading,.al-line {justify-content:space-between;gap:10px}
+  .al-label {font-size:11px;font-weight:740;letter-spacing:.12em;color:var(--al-blue)}
+  html body #content .al-heading h2 {font-size:clamp(23px,2.45vw,32px);margin:3px 0}
+  .al-tabs {background:color-mix(in srgb,var(--ui-ink) 6%,transparent);padding:4px;gap:2px;border-radius:24px}
+  html body #content .al-tabs a {border-radius:22px;padding:10px 17px;line-height:1.4;font-size:14px}
+  html body #content .al-board .al-tabs [aria-current]{color:var(--ui-ink);background:var(--ui-surface);box-shadow:0 2px 10px #0a1c3a1b}
+  .al-grid {display:grid;grid-template-columns:minmax(225px,25%) 1fr;gap:16px;align-items:start}
+  .al-side {display:grid;gap:16px}
+  #content .al-board .al-kinds {display:grid;padding:10px;gap:2px}
+  html body #content .al-board .al-kinds a {display:flex;align-items:center;flex-wrap:nowrap;gap:10px;color:var(--ui-ink);
+    background:none;padding:13px 12px;border:1px solid transparent;border-radius:18px;font-size:14px;line-height:1.4}
+  html body #content .al-board .al-kinds a[aria-current]{background:var(--ui-active);color:var(--al-blue);border-color:var(--al-line)}
+  .al-kinds b {margin-left:auto;font-variant-numeric:tabular-nums}
+  .al-device {display:grid;gap:10px}
+  html body #content .al-device h2 {font-size:17px}
+  html body #content .al-device :is(p,a){font-size:13px}
+  .al-feed {display:grid;gap:14px}
+  html body #content .al-board .al-search {display:grid;grid-template-columns:1fr 44px;gap:8px}
+  html body #content .al-board .al-search input {margin:0;width:100%;height:44px;min-height:44px;font-size:16px;border-radius:18px}
+  html body #content .al-board .al-search button {display:grid;place-items:center;padding:0;width:44px;min-height:44px;border-radius:17px}
+  html body #content .al-board :is(.al-form,.al-device) button {padding:8px 12px;min-height:38px;width:auto;height:auto;font-size:13px;line-height:1.35;font-weight:610;white-space:normal;border-radius:16px}
+  .al-line {font-size:13px;color:var(--al-mute)}
+  html body #content .al-board .al-item {display:grid;grid-template-columns:42px 1fr;gap:16px;border-top:1px solid var(--al-line);padding:20px 0 5px}
+  .al-symbol {width:42px;height:42px;background:color-mix(in srgb,var(--mark,#428fee) 16%,var(--ui-surface));
+    border:1px solid var(--al-line);box-shadow:var(--lens-bevel);color:color-mix(in srgb,var(--mark,#428fee) 65%,var(--ui-ink));display:grid;place-items:center;border-radius:14px}
+  .al-symbol .icon {width:21px;height:21px}
+  .al-item[data-kind=billing] {--mark:#0c9982}
+  .al-item[data-kind=comments] {--mark:#ad6ef5}
+  .al-item[data-kind=deliveries] {--mark:#e0565a}
+  .al-item[data-kind=visits] {--mark:#d87d2b}
+  .al-main {display:grid;gap:8px}
+  .al-meta {font-size:13px;font-weight:620;color:var(--al-mute)}
+  .al-meta time {font-size:12px;margin-left:auto;font-weight:500}
+  .al-meta strong {font-size:11px;color:var(--al-blue);background:var(--ui-active);border-radius:12px;padding:3px 8px}
+  .al-actions {gap:6px 18px;margin-top:3px}
+  html body #content .al-board .al-actions a {min-height:40px;font-size:14px}
+  .al-empty {text-align:center;display:grid;justify-items:center;gap:10px;padding:60px 0}
+  .al-empty .icon {width:38px;height:38px;color:var(--al-blue)}
+  .al-refresh {padding:12px 18px;background:var(--ui-active);border-radius:18px}
+  html[data-material=solid] #content .al-board .al-pane {background:var(--ui-surface);backdrop-filter:none}
+  html body #content .al-board .al-search select {display:none}
+  @media(max-width:1000px){
+    .al-grid {display:flex;flex-direction:column}
+    .al-grid .al-side {display:contents}
+    .al-grid .al-pane {width:100%}
+    #content .al-board .al-kinds {display:none}
+    html body #content .al-board .al-search select {display:block;grid-column:1/-1;width:100%;margin:0;
+      height:44px;min-height:44px;font-size:16px;border-radius:18px}
+    #content .al-board .al-device {order:2}
+  }
+  @media(max-width:570px){
+    .al-heading .al-tabs {width:100%;justify-content:space-between}
+    html body #content .al-tabs a {padding:10px 6px;text-align:center;flex:1}
+    html body #content .al-board .al-item {grid-template-columns:32px minmax(0,1fr);gap:10px}
+    .al-symbol {width:32px;height:32px;border-radius:12px}
+    .al-symbol .icon {width:17px;height:17px}
+    .al-meta time {width:100%;margin:0}
+    .al-actions {gap:3px 10px}
+    html body #content .al-board .al-actions a {font-size:13px}
+    html body #content .al-board .al-item h2 {font-size:17px}
+    html body :is(.workspace-topbar,.content-header-actions,header) a.al-bell {flex-basis:36px;width:36px;height:36px}
+  }
+  @media(max-width:760px){
+    html body.signed-in .workspace-chrome:has(.al-bell) {grid-template-columns:minmax(32px,1fr) repeat(5,44px)}
+    html body.signed-in .workspace-chrome .workspace-topbar .al-bell {grid-area:1 / 4;justify-self:center}
+    html body.signed-in .workspace-chrome:has(.al-bell) .workspace-topbar .account-link {grid-area:1 / 5}
+    html body.signed-in .workspace-chrome:has(.al-bell)>.menu-toggle {grid-area:1 / 6}
+    html body.signed-in .workspace-chrome .al-bell,html body.content-app .content-header .al-bell {
+      background:none;border-color:transparent;box-shadow:none;height:42px;width:42px;flex-basis:42px
+    }
+    html body .workspace-chrome .al-bell b,html body.content-app .content-header .al-bell b {right:-1px;top:-1px}
+    html body.lumina-loyalty>header:has(.al-bell) {gap:4px;padding-inline:9px}
+  }
+  @media(max-width:420px){
+    html body.content-app .content-header .content-brand>img {display:block;width:32px;height:32px}
+    html body.content-app .content-header .content-brand>strong {
+      position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden
+    }
+    html body.lumina-loyalty>header:has(.al-bell) .pill {display:none}
+  }
+  @media(max-width:375px){
+    html body.signed-in .site-header .brand>span {display:none}
+    html body.lumina-loyalty>header:has(.al-bell) .brand {font-size:0;gap:0}
+  }
+  @media (max-width:760px) and (forced-colors:active){
+    html body.signed-in .workspace-chrome:has(.al-bell) {grid-template-columns:minmax(32px,1fr) auto repeat(4,42px);padding-inline:6px;gap:1px}
+  }
+}
+@media print { .al-bell,.al-search,.al-tabs,.al-side,.al-form {display:none!important} }

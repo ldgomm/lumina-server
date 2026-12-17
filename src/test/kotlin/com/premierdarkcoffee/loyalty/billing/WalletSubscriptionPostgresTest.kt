@@ -138,7 +138,10 @@ class WalletSubscriptionPostgresTest {
         assertEquals("500",api.account(f.tenant).getValue("summary").jsonObject.str("pendingMinor"))
         assertEquals("TRANSFER_IN_REVIEW",assertFailsWith<Problem>{api.reportTransfer(f.tenant,input.copy(amountMinor=501,reference="Otro banco"),id())}.code)
         assertEquals("TRANSFER_REFERENCE_MISMATCH",assertFailsWith<Problem>{api.pay(f.tenant,input.copy(amountMinor=499),id())}.code)
-        assertEquals("1",api.walletCollections(listOf(f.tenant)).getValue("rows").jsonArray.single().jsonObject.str("pendingTransfers"))
+        val pendingSummary = api.walletCollections(listOf(f.tenant)).getValue("rows").jsonArray.single().jsonObject
+        assertEquals("1", pendingSummary.str("pendingTransfers"))
+        assertEquals(report, pendingSummary.getValue("latestTransfer").jsonObject.str("id"))
+        assertNotNull(Instant.parse(pendingSummary.getValue("latestTransfer").jsonObject.str("reportedAt")))
         val confirm="/api/platform/tenants/"+f.tenant+"/transfers/"+report+"/confirm"
         assertEquals(HttpStatusCode.Unauthorized,client.post(confirm){bearerAuth(f.token)}.status)
         assertEquals(HttpStatusCode.BadRequest,client.post(confirm){bearerAuth(secret);contentType(ContentType.Application.Json);setBody("""{"confirm":false}""")}.status)
@@ -147,7 +150,9 @@ class WalletSubscriptionPostgresTest {
             finally { pool.shutdownNow() }
         assertEquals(1,receipts.toSet().size);assertEquals("500",balance())
         assertEquals(receipts.first(),api.transfers(f.tenant,0).getValue("rows").jsonArray.single().jsonObject.str("paymentId"))
-        assertEquals("0",api.walletCollections(listOf(f.tenant)).getValue("rows").jsonArray.single().jsonObject.str("pendingTransfers"))
+        val settled = api.walletCollections(listOf(f.tenant)).getValue("rows").jsonArray.single().jsonObject
+        assertEquals("0", settled.str("pendingTransfers"))
+        assertEquals(JsonNull,settled["latestTransfer"])
         api.reverse(f.tenant,receipts.first(),Correction("Revisar depósito"),id())
         assertEquals("1000",balance())
         assertEquals("REVERSED",api.account(f.tenant).getValue("transferActivity").jsonObject.str("state"))
