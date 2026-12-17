@@ -71,21 +71,50 @@
     const toast=$('#toast');toast.textContent=text;toast.hidden=false;
     snackTimer=setTimeout(()=>{toast.hidden=true;},5500);
   }
+  const network=$('#wallet-network');
+  let reconnectTimer,reconnectCount=0;
+  function online(){
+    clearTimeout(reconnectTimer);
+    reconnectCount=0;
+    if(network)network.hidden=true;
+  }
+  function offline(){
+    if(screen==='install')return;
+    if(network)network.hidden=!account.connected;
+    clearTimeout(reconnectTimer);
+    if(document.hidden||!navigator.onLine||reconnectCount>=3)return;
+    reconnectTimer=setTimeout(()=>refresh(true),[5000,15000,30000][reconnectCount++]);
+  }
   async function api(path='',body,blob=false,signal=controller.signal){
     const headers={'X-Lumina-Wallet':'1'};
     if(body!==undefined)headers['Content-Type']='application/json';
-    let response;
-    const requestSignal=typeof AbortSignal.any==='function'&&typeof AbortSignal.timeout==='function'?
-      AbortSignal.any([signal,AbortSignal.timeout(body===undefined?12000:30000)]):signal;
-    try{
-      response=await fetch('/api/pocket'+path,{method:body===undefined?'GET':'POST',headers,
-        credentials:'same-origin',cache:'no-store',redirect:'error',signal:requestSignal,body:JSON.stringify(body)});
-    }catch(error){if(error.name==='AbortError')throw error;throw new Error('No hay conexión con Lúmina. Comprueba tu red y vuelve a intentarlo.');}
-    if(blob&&response.ok&&response.headers.get('content-type')?.startsWith('image/png'))return response.blob();
-    const result=await response.json().catch(()=>null);
-    if(!response.ok||!result||blob)throw Object.assign(new Error(result?.message||'No se pudo completar la consulta. Vuelve a intentarlo.'),
-      {status:response.status,code:result?.code});
-    return result;
+    const read=body===undefined;
+    // Retry only a failed read of the collection. Never replay a code, a pass request or a write.
+    for(let attempt=0;;attempt++){
+      if(signal.aborted)throw new DOMException('Consulta cancelada','AbortError');
+      const request=new AbortController(),cancel=()=>request.abort();
+      signal.addEventListener('abort',cancel,{once:true});
+      const timer=setTimeout(cancel,read?10000:30000);
+      try{
+        const response=await fetch('/api/pocket'+path,{method:read?'GET':'POST',headers,
+          credentials:'same-origin',cache:'no-store',redirect:'error',signal:request.signal,body:JSON.stringify(body)});
+        if(blob&&response.ok&&response.headers.get('content-type')?.startsWith('image/png'))return await response.blob();
+        const result=await response.json().catch(()=>null);
+        if(request.signal.aborted)throw new DOMException('Consulta cancelada','AbortError');
+        if(!response.ok||!result||blob)throw Object.assign(new Error(result?.message||'No se pudo completar la consulta. Vuelve a intentarlo.'),
+          {status:response.status,code:result?.code,transient:[408,502,503,504].includes(response.status)&&!response.headers.has('Retry-After')});
+        return result;
+      }catch(error){
+        if(signal.aborted)throw new DOMException('Consulta cancelada','AbortError');
+        const transient=error.status===undefined||error.transient;
+        if(attempt||path||!read||blob||!transient||!navigator.onLine||document.hidden){
+          if(error.status!==undefined)throw error;
+          throw Object.assign(new Error(read?'No hay conexión con Lúmina. Comprueba tu red y vuelve a intentarlo.':
+            'No pudimos confirmar el resultado. Revisa tu Wallet antes de repetir la acción.'),{transient:true});
+        }
+      }finally{clearTimeout(timer);signal.removeEventListener('abort',cancel);}
+      await new Promise(resolve=>setTimeout(resolve,400));
+    }
   }
   const cardPath=id=>'/cards/'+encodeURIComponent(id);
   function modal(title,body,kind=''){
@@ -420,6 +449,16 @@
           ${row('shield','Recuperar mi tarjeta','Conserva tus saldos y premios.','data-action="help"')}</div></div></section>`;
   }
   let devices=[];
+  function accessNotice(){
+    const due=account.renewal;
+    if(!due||!['settings','home','benefits','news'].includes(screen))return '';
+    return `<aside class="access-notice" aria-label="Vencimiento del acceso"><span class="badge-icon">${icon('shield')}</span>
+      <div><strong>Tu acceso vence el ${esc(date(due.until))}</strong>
+        <p>${due.other?'Renueva por 180 días con un código de otro equipo vinculado.':
+          'Este es tu único acceso. Vincula otro equipo tuyo para poder renovar. Tus saldos se conservan.'}</p>
+        <button type="button" class="link" data-action="${due.other?'renew':'pair'}">${due.other?'Renovar acceso':'Vincular otro equipo'}${icon('arrow')}</button>
+      </div></aside>`;
+  }
   function settings(){
     return heading('Ajustes','Administra el acceso a tus tarjetas.')+`<section class="split"><div><div class="box">
         <h2>Mi Wallet</h2>${row('mobile','Instalar Lúmina Wallet','Guía para tu dispositivo.','data-go="install" data-install-link')}
@@ -455,10 +494,12 @@
       <p>El QR que presentas en caja solo identifica tu tarjeta.</p>
       ${go('add','Agregar tarjeta','scan')}</div>`);
   }
-  function codeDialog(){
-    modal('Ingresar código',`<form id="connect"><p id="code-hint">Usa tu código de Ajustes o de registro. Nunca uses el de otra persona.</p>
+  function codeDialog(renew=false){
+    const instructions=renew?'En otro equipo con esta Wallet, abre Ajustes → Vincular dispositivo → Crear código. Escríbelo aquí para renovar este acceso durante 180 días.':
+      'Usa tu código de Ajustes o de registro. Nunca uses el de otra persona.';
+    modal(renew?'Renovar acceso':'Ingresar código',`<form id="connect" data-renew="${renew}"><p id="code-hint">${instructions}</p>
       <label>Código de 12 caracteres<input name="code" required class="code" aria-describedby="code-hint" placeholder="XXXX XXXX XXXX" maxlength="17" autocapitalize="characters" spellcheck="false" autocomplete="off"></label>
-      <p data-message role="alert"></p><button class="button primary" type="submit">Vincular ${icon('arrow')}</button></form>`,'code-sheet');
+      <p data-message role="alert"></p><button class="button primary" type="submit">${renew?'Renovar acceso':'Vincular'} ${icon('arrow')}</button></form>`,'code-sheet');
     $('#connect input').focus();
   }
   async function perform(root,action){
@@ -498,7 +539,7 @@
   function pair(){
     confirmation('Vincular dispositivo','Crea un código solo si tienes a mano tu otro dispositivo. Quien lo use podrá ver todas tus tarjetas, tus movimientos y tus QR. Nunca lo envíes a otra persona.','Crear código',async()=>{
       const data=await api('/device-code',confirmed);
-      modal('Vincula tu otro equipo',`<div class="dialog-body"><p>En el otro equipo abre Lúmina Wallet y toca <b>Tengo un código</b>.</p>
+      modal('Vincula tu otro equipo',`<div class="dialog-body"><p>En el otro equipo abre Lúmina Wallet y toca <b>Tengo un código</b>. Si su acceso está por vencer, elige <b>Renovar acceso</b>.</p>
         <strong class="passcode">${esc(data.code.match(/.{1,4}/g).join(' '))}</strong><p id="expiry"></p>
         <p>Este código solo puede usarse una vez. No lo compartas.</p><p data-message role="status"></p>
         <div class="inline"><button class="button secondary" data-action="cancel-code">Anular código</button>
@@ -765,6 +806,7 @@
     account=next;
   }
   function reset(){
+    clearTimeout(reconnectTimer);
     iteration++;controller.abort();controller=new AbortController();
     dismiss();current=null;devices=[];passSeq++;activitySeq++;
   }
@@ -814,7 +856,8 @@
         }
       }
       const pages={settings,benefits,home,install:installation,news,add,card:()=>detail(current,tab)};
-      main.innerHTML=pages[screen]();
+      main.innerHTML=accessNotice()+pages[screen]();
+      online();
       main.inert=false;
       navigation();theme();appearance(readPalette());
       if($('#events'))loadActivity();
@@ -837,10 +880,11 @@
       }
       account={connected:false,cards:[]};current=null;devices=[];
       main.innerHTML=`<section class="box empty" role="alert"><h1>No pudimos abrir tu Wallet</h1><p>${esc(error.message)}</p>${retry()}</section>`;
+      if(error.transient)offline();
       main.inert=false;navigation();focus();
     }finally{
       clearTimeout(paintTimer);
-      if(valid(seq)){main.removeAttribute('aria-busy');loading=false;}
+      if(valid(seq)){$('#wallet-delay')?.remove();main.removeAttribute('aria-busy');loading=false;}
     }
   }
   let checking=false;
@@ -854,7 +898,9 @@
       if(!valid(seq)||mutation)return;
       const removed=account.cards.some(c=>!next.cards.some(item=>item.id===c.id));
       const changed=account.connected!==next.connected||next.cards.length!==account.cards.length||
+        next.renewal?.other!==account.renewal?.other||next.renewal?.until!==account.renewal?.until||
         next.cards.some(c=>c.snapshot!==byId(c.id)?.snapshot);
+      if(!$('.empty[role=alert]'))online();
       if(changed||foreground&&screen==='settings'||$('.empty[role=alert]')){
         if(!removed&&next.connected&&account.connected&&!pendingChange)announce(account,next);
         if(!removed&&account.connected===next.connected&&(sheet.open||$('#preferences')?.dataset.dirty||$('.browser-alerts[data-dirty],.browser-alerts[aria-busy=true]')||$('#business-link input')?.value||$('#search:focus'))){
@@ -865,11 +911,15 @@
         if(removed)snack('El acceso a tus tarjetas cambió. Actualizamos la lista.');
       }
     }catch(error){
-      if(!valid(seq)||!foreground)return;
+      if(!valid(seq))return;
+      if(error.transient)offline();
+      if(!foreground)return;
       if(account.connected&&document.documentElement.hasAttribute('data-concealed')){
         reset();account={connected:false,cards:[]};
         main.innerHTML=`<section class="box empty" role="alert"><h1>Comprueba tu conexión</h1>
           <p>Vuelve a conectarte para abrir tus tarjetas de forma segura.</p>${retry()}</section>`;
+        if(network)network.hidden=true;
+        if(error.transient)offline();
         navigation();focus();
       }else snack('Sin conexión. Vuelve a actualizar cuando tengas señal.');
     }finally{checking=false;}
@@ -892,6 +942,8 @@
     switch(data.action){
       case 'close':dismiss();break;
       case 'code':codeDialog();break;
+      case 'renew':codeDialog(true);break;
+      case 'check':refresh(true);break;
       case 'help':help();break;
       case 'scan':scan();break;
       case 'image':dismiss();$('#photo')?.click();break;
@@ -929,14 +981,15 @@
       const code=data.get('code').trim().replace(/[- ]/g,'').toUpperCase();
       if(!/^[2-9A-HJ-NP-Z]{12}$/.test(code)){message('Comprueba los 12 caracteres del código.',form);return;}
       perform(sheet,async()=>{
-        const result=await api('/connect',{code});
+        const renew=form.dataset.renew==='true';
+        const result=await api('/connect',renew?{code,renew:true}:{code});
         changed();
         const next=normalize(await api());
-        if(!next.connected||(result.card&&!next.cards.some(c=>c.id===result.card))){
+        if(!next.connected||renew&&(!result.renewed||next.renewal)||(result.card&&!next.cards.some(c=>c.id===result.card))){
           throw new Error('No pudimos comprobar el acceso. Permite las cookies de Lúmina Wallet y revisa tus tarjetas.');
         }
-        dismiss();await navigate(result.card?'card/'+result.card:'home');
-        snack(result.card?'Tarjeta agregada.':'Dispositivo vinculado.');
+        dismiss();await navigate(renew?'settings':result.card?'card/'+result.card:'home');
+        snack(renew?'Acceso renovado por 180 días.':result.card?'Tarjeta agregada.':'Dispositivo vinculado.');
       });
     }else if(form.id==='preferences'&&current){
       const day=data.get('day').trim(),month=data.get('month');
@@ -973,8 +1026,8 @@
       finally{if(!document.hidden)document.documentElement.removeAttribute('data-concealed');}
     }
   });
-  addEventListener('online',()=>refresh(true));
-  addEventListener('offline',()=>snack('Sin conexión. Los saldos se actualizarán cuando vuelva la señal.'));
+  addEventListener('online',()=>{reconnectCount=0;refresh(true);});
+  addEventListener('offline',()=>{offline();snack('Sin conexión. Los saldos se actualizarán cuando vuelva la señal.');});
   navigator.serviceWorker?.addEventListener('message',event=>{if(event.data?.type==='open-news')navigate('news');});
   setInterval(()=>refresh(),60000);
   if(installer.installed()&&location.pathname==='/app/install')history.replaceState(null,'','/app');

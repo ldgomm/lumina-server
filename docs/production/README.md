@@ -1,5 +1,7 @@
 # Producción de Lúmina — v057
 
+Conserva la directiva `header >Alt-Svc "clear"` del [ejemplo de Caddy](Caddyfile.example) en ambos dominios mientras se comprueba HTTP/3 en las redes de los clientes. Al recibir una respuesta el navegador puede retirar la ruta alternativa anterior. Verifica HTTPS, HSTS y la apertura desde un icono ya instalado después de cambiar el proxy.
+
 Este kit prepara el despliegue. No publica el sistema, no cambia DNS y no declara producción aprobada por haber pasado las pruebas locales. Requiere confirmar servidor Linux y los dos dominios HTTPS definitivos; Java 21, Node 24 LTS o posterior compatible, Python 3.10+, PostgreSQL 16, clientes psql/pg_dump/pg_restore 16, Nginx, Caddy, OpenSSL y Docker para restauraciones aisladas. Los binarios y las imágenes deben fijarse a versiones verificadas en el servidor.
 
 ## Identidad que debe sobrevivir

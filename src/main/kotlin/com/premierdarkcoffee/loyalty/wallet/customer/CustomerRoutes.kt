@@ -16,7 +16,7 @@ import kotlinx.serialization.Serializable
 private const val RESOURCES = "/com/premierdarkcoffee/loyalty/presentation/customer-wallet/"
 private fun resource(file: String) = requireNotNull(LoyaltyService::class.java.getResource(RESOURCES + file))
 @Serializable private data class Accept(val confirmed: Boolean)
-@Serializable private data class Code(val code: String)
+@Serializable private data class Code(val code: String, val renew: Boolean = false)
 @Serializable private data class Target(val id: String)
 @Serializable private data class Viewed(val snapshots: List<String>)
 @Serializable private data class Favorite(val favorite: Boolean)
@@ -113,7 +113,7 @@ internal fun Route.customerWalletRoutes(service: LoyaltyService, publicUrl: Stri
         val input = call.body<Code>()
         call.save(io {
             service.rateLimit("wallet-connect:"+call.request.local.remoteHost, 60)
-            service.acceptCode(secret, input.code, call.deviceKind())
+            service.acceptCode(secret, input.code, call.deviceKind(), input.renew)
         })
     }
     get("/api/pocket/alerts") {

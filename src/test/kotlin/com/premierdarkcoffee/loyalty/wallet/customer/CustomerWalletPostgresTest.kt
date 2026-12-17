@@ -238,6 +238,63 @@ class CustomerWalletPostgresTest {
         denied(401){a.detail()}
         assertEquals("false",service.customerWallet(a.cookie).str("connected"))
     }
+    @Test fun `renewal notice follows the server clock and renewal preserves a collection using another trusted device once`() {
+        val s=shop()
+        val first=save(s)
+        buy(s)
+        val qr=service.customerQr(first.cookie,first.card())
+        val created=clock.now
+        val until=created.plusSeconds(DEVICE_SECONDS.toLong())
+        val original=service.walletDevices(first.cookie).list("devices").single()
+        clock.now=until.minusSeconds(14*86400L+1)
+        assertFalse("renewal" in service.customerWallet(first.cookie))
+        clock.now=clock.now.plusSeconds(1)
+        fun warning()=service.customerWallet(first.cookie).getValue("renewal").jsonObject
+        assertEquals(obj("until" to until.toString(),"other" to false),warning())
+        val backup=service.acceptCode(null,code(first),"Android")
+        assertEquals("true",warning().str("other"))
+        assertFalse("renewal" in service.customerWallet(backup.cookie))
+        val grant=code(backup)
+        val stale=code(first)
+        denied(409){service.acceptCode(first.cookie,grant,"iPhone")}
+        val attempts=race {service.acceptCode(first.cookie,grant,"iPhone",true)}
+        val renewed=attempts.filterIsInstance<Saved>().single()
+        assertEquals(3,attempts.filterIsInstance<Problem>().size)
+        assertEquals(obj("connected" to true,"renewed" to true),renewed.response)
+        assertNotEquals(first.cookie,renewed.cookie)
+        assertEquals(obj("connected" to false),service.customerWallet(first.cookie))
+        assertFalse("renewal" in service.customerWallet(renewed.cookie))
+        denied(410){service.acceptCode(null,stale,"Mac")}
+        denied(410){service.acceptCode(null,grant,"Mac")}
+        val devices=service.walletDevices(renewed.cookie).list("devices")
+        assertEquals(2,devices.size)
+        val here=devices.single{it.str("current")=="true"}
+        assertEquals(original.str("id"),here.str("id"))
+        assertEquals(original.str("added"),here.str("added"))
+        assertEquals(clock.now.plusSeconds(DEVICE_SECONDS.toLong()),Instant.parse(here.str("expires")))
+        clock.now=until
+        assertEquals(qr,service.customerQr(renewed.cookie,first.card()))
+        assertEquals("20",service.customerCard(renewed.cookie,first.card()).list("programs").single().str("balance"))
+        assertEquals(first.card(),service.customerWallet(backup.cookie).list("cards").single().str("id"))
+    }
+    @Test fun `renewal refuses self proof foreign wallets registration grants early and expired access`() {
+        val a=save(shop())
+        val b=service.acceptCode(null,code(a),"Mac")
+        val other=save(shop())
+        denied(409){service.acceptCode(a.cookie,code(b),"iPhone",true)}
+        clock.now=clock.now.plusSeconds(DEVICE_SECONDS-60L)
+        denied(409){service.acceptCode(a.cookie,code(a),"iPhone",true)}
+        denied(409){service.acceptCode(a.cookie,code(other),"iPhone",true)}
+        val grant=service.cardCodeForApp(shop().token).str("code")
+        denied(410){service.acceptCode(a.cookie,grant,"iPhone",true)}
+        val fresh=service.acceptCode(null,code(b),"Mac")
+        val approval=code(fresh)
+        denied(401){service.acceptCode(null,approval,"iPhone",true)}
+        clock.now=clock.now.plusSeconds(60)
+        denied(401){service.acceptCode(a.cookie,approval,"iPhone",true)}
+        assertEquals(obj("connected" to false),service.customerWallet(a.cookie))
+        assertEquals(1,service.walletDevices(fresh.cookie).list("devices").size)
+    }
     @Test fun `fresh browser handoff adds only that card to an existing installed app`() {
         val a=save(shop());val b=shop()
         val transfer=service.cardCodeForApp(b.token).str("code")
@@ -568,6 +625,33 @@ class CustomerWalletPostgresTest {
         val results=race { save(s) }
         assertEquals(1,results.filterIsInstance<Saved>().size)
         assertEquals(3,results.filterIsInstance<Problem>().count{it.status==409})
+    }
+    @Test fun `HTTP renewal rotates only the near expiry device cookie after an explicit same wallet request`() = testApplication {
+        environment { config=MapApplicationConfig() }
+        val origin="https://wallet.example.test"
+        application { loyaltyRoutes(service,Security.token(),origin) }
+        val here=save(shop())
+        clock.now=clock.now.plusSeconds(DEVICE_SECONDS-86400L)
+        val backup=service.acceptCode(null,code(here),"Android")
+        val proof=code(backup)
+        suspend fun renew(domain:String,explicit:Boolean)=client.post("/api/pocket/connect"){
+            header("X-Lumina-Wallet","1");header(HttpHeaders.Origin,domain)
+            header(HttpHeaders.Cookie,"__Host-lumina-wallet="+here.cookie)
+            contentType(ContentType.Application.Json)
+            setBody(obj("code" to proof,"renew" to explicit).toString())
+        }
+        assertEquals(HttpStatusCode.Forbidden,renew("https://unrelated.example.test",true).status)
+        assertEquals(HttpStatusCode.Conflict,renew(origin,false).status)
+        val success=renew(origin,true)
+        assertEquals(HttpStatusCode.OK,success.status)
+        val cookie=success.headers[HttpHeaders.SetCookie]!!
+        assertTrue(cookie.startsWith("__Host-lumina-wallet="))
+        for(part in listOf("Secure","HttpOnly","Path=/","SameSite=Strict","Max-Age="+DEVICE_SECONDS))assertContains(cookie,part)
+        val rotated=cookie.substringAfter('=').substringBefore(';')
+        assertNotEquals(here.cookie,rotated)
+        assertEquals(obj("connected" to true,"renewed" to true),json.parseToJsonElement(success.bodyAsText()))
+        assertEquals(here.card(),service.customerWallet(rotated).list("cards").single().str("id"))
+        assertEquals(HttpStatusCode.Gone,renew(origin,true).status)
     }
     @Test fun `HTTP wallet requires a custom header and same origin and returns only a host scoped cookie`() = testApplication {
         environment { config=MapApplicationConfig() }

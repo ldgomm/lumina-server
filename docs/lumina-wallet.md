@@ -49,6 +49,18 @@ Si acabas de crear una tarjeta en otro navegador y quieres añadirla a una Walle
 
 Si perdiste todos los accesos o ya tenías una tarjeta antes de esta versión, visita el negocio. El dueño puede verificar tu identidad y generar un QR de recuperación que vence en cinco minutos. Ábrelo, pulsa **Recuperar mi tarjeta** y guárdala. Al confirmar, la tarjeta se retira de los dispositivos anteriores en Lúmina Wallet. Mantienes el saldo, el historial y los pases de Apple Wallet y Google Wallet. Si perdiste un equipo y tienes otro vinculado, desvincula el equipo perdido en **Ajustes** antes de volver a guardar la tarjeta.
 
+## Antes de que venza el acceso
+
+Durante los últimos 14 días, Lúmina Wallet muestra cuándo vence el acceso en este dispositivo. Si todavía es tu único equipo, pulsa **Vincular otro equipo** y usa el código en otro dispositivo tuyo. Comprueba que allí ves todas tus tarjetas.
+
+Para renovar, abre **Ajustes → Vincular dispositivo → Crear código** en el otro equipo que ya tiene acceso a tu Wallet. En el dispositivo que va a vencer, pulsa **Renovar acceso** e introduce ese código. Dura tres minutos y sirve una sola vez. El acceso se renueva por 180 días desde la confirmación. Tus tarjetas, saldos, avisos y códigos QR se conservan.
+
+Si la conexión se corta durante la renovación, abre **Ajustes** y revisa la fecha antes de volver a intentarlo. Con la sesión vencida puedes vincularte desde otro equipo o recuperar cada tarjeta en el negocio.
+
+## Si la conexión tarda
+
+Al volver la señal, la app instalada intenta abrirse de nuevo. Si ves **Sin conexión**, puedes pulsar **Volver a intentar**. Los enlaces de registro y recuperación requieren un toque para volver a abrirse. Si un icono anterior sigue sin conectar, prueba otra red o abre [tu Wallet](https://wallet.premierdarkcoffee.com/app) en Safari o Chrome. Conserva el acceso anterior hasta verificar tus tarjetas en el nuevo.
+
 ## Protege tu acceso
 
 En **Ajustes** revisa los dispositivos y sus vencimientos. Desvincula los que ya no uses. El acceso dura hasta 180 días por dispositivo. Antes de cerrar tu única sesión, vincula otro equipo si deseas conservar el acceso. Quitar una tarjeta la retira de toda tu colección. El negocio conserva el registro y sus movimientos. Consulta [cómo solicitar la eliminación de datos](https://lumina.premierdarkcoffee.com/deletion).

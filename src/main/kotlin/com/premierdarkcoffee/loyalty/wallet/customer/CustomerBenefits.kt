@@ -171,7 +171,11 @@ internal fun LoyaltyService.customerWallet(secret: String?) = db.tx { c ->
     c.exec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
     val now = clock.instant()
     val device = c.device(secret, now) ?: return@tx obj("connected" to false)
-    obj("connected" to true, "cards" to c.cards(device.wallet).map { describe(c, it, now, false) })
+    val result = obj("connected" to true, "cards" to c.cards(device.wallet).map { describe(c, it, now, false) })
+    if (!device.due(now)) return@tx result
+    val other = c.one("""SELECT 1 FROM customer_wallet_devices WHERE wallet_id=? AND id<>?
+        AND expires_at>? LIMIT 1""", device.wallet, device.id, Timestamp.from(now)) { true } ?: false
+    JsonObject(result + obj("renewal" to obj("until" to device.expires.toString(), "other" to other)))
 }
 
 // Acknowledge exactly what was on screen. If a second purchase or a new message

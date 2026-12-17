@@ -932,7 +932,7 @@ try{
     assert.equal((await page.content()).includes(cafe.name),false);
     await shot(page,'sin-conexion');
     await page.context().setOffline(false);
-    await page.getByRole('button',{name:'Volver a intentar'}).click();
+    // The installed app resumes its public navigation when the connection returns.
     await page.locator('.device').first().waitFor();
   }
   console.log('Canje en caja, retiro de consentimiento, vinculación y revocación verificados. Solo cuatro recursos públicos en caché.');

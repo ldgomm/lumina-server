@@ -1,7 +1,7 @@
 'use strict';
 // The service worker never stores cards, sign-in requests, codes or images from a business.
 const prefix='lumina-customer-offline-';
-const version=prefix+'5.1.4-1';
+const version=prefix+'5.1.5-1';
 const fallback='/app/offline';
 const files=[fallback,'/app/offline.css','/app/offline.js','/app/icon-192.png'];
 self.addEventListener('install',event=>{
@@ -19,12 +19,25 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
   for(const key of await caches.keys())if(key.startsWith(prefix)&&key!==version)await caches.delete(key);
   await self.clients.claim();
 })()));
+// Only bound public app navigation. Leave registration and recovery links untouched.
+async function openApp(request){
+  const backup=await caches.match(fallback,{cacheName:version}).catch(()=>null);
+  if(!backup)return fetch(request);
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),9000);
+  try{
+    const response=await fetch(request,{signal:controller.signal});
+    return [408,502,503,504].includes(response.status)?backup:response;
+  }catch{return backup;}
+  finally{clearTimeout(timer);}
+}
 self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url);
   if(event.request.method!=='GET'||url.origin!==self.location.origin)return;
   if(event.request.mode==='navigate'&&(/^\/app(?:\/(?:install|add|offline))?$/.test(url.pathname)||/^\/join\/[a-z0-9-]+$/.test(url.pathname))){
-    event.respondWith(fetch(event.request).catch(async()=> (await caches.open(version)).match(fallback)));
-  }else if(!url.search&&files.includes(url.pathname)){
+    const safe=!url.search&&['/app','/app/install','/app/add'].includes(url.pathname);
+    event.respondWith(safe?openApp(event.request):fetch(event.request).catch(()=>caches.match(fallback,{cacheName:version})));
+  }else if((!url.search&&files.includes(url.pathname))||(url.pathname==='/app/offline.js'&&url.search==='?boot=1')){
     event.respondWith(caches.open(version).then(async cache=>(await cache.match(url.pathname))||fetch(event.request)));
   }
 });

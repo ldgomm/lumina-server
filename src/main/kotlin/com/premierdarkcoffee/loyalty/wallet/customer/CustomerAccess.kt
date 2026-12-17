@@ -22,7 +22,9 @@ private const val GRANT_SECONDS = 180L
 private const val ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 private val random = SecureRandom()
 private val credential = Regex("[A-Za-z0-9_-]{43}")
-internal data class Device(val wallet: String, val id: String)
+internal data class Device(val wallet: String, val id: String, val expires: Instant) {
+    fun due(now: Instant) = expires > now && expires <= now.plusSeconds(14L * 86400)
+}
 internal data class Saved(val response: JsonObject, val cookie: String? = null)
 
 private fun expired(): Nothing = throw Problem(401, "DEVICE_EXPIRED",
@@ -35,8 +37,8 @@ internal fun missingCard(): Nothing = throw Problem(404, "CARD_UNAVAILABLE",
 internal fun Connection.device(secret: String?, now: Instant, lock: Boolean = false): Device? {
     if (secret == null || !credential.matches(secret)) return null
     val hash = Security.hash(secret)
-    val owner = one("SELECT wallet_id,id FROM customer_wallet_devices WHERE token_hash=? AND expires_at>?",
-        hash, Timestamp.from(now)) { Device(it.getString(1), it.getString(2)) } ?: return null
+    val owner = one("SELECT wallet_id,id,expires_at FROM customer_wallet_devices WHERE token_hash=? AND expires_at>?",
+        hash, Timestamp.from(now)) { Device(it.getString(1), it.getString(2), it.getTimestamp(3).toInstant()) } ?: return null
     // Serialize membership changes for one wallet. Re-check the device after waiting.
     if (lock) {
         one("SELECT id FROM customer_wallets WHERE id=? FOR UPDATE", owner.wallet) { true } ?: return null
@@ -153,7 +155,7 @@ internal fun LoyaltyService.cancelDeviceCode(secret: String?) = db.tx { c ->
     obj("ok" to true)
 }
 
-internal fun LoyaltyService.acceptCode(secret: String?, input: String, kind: String): Saved {
+internal fun LoyaltyService.acceptCode(secret: String?, input: String, kind: String, renew: Boolean = false): Saved {
     val code = input.replace("-", "").replace(" ", "").uppercase()
     if (code.length != 12 || !code.all { it in ALPHABET }) unavailable()
     val hash = Security.hash(code)
@@ -168,6 +170,7 @@ internal fun LoyaltyService.acceptCode(secret: String?, input: String, kind: Str
         }
         val session = grant.first
         if (session != null) {
+            if (renew) unavailable()
             val member = verified(c, session)
             consume()
             return@tx attach(c, secret, kind, member, session)
@@ -176,12 +179,32 @@ internal fun LoyaltyService.acceptCode(secret: String?, input: String, kind: Str
         val source = c.one("""SELECT w.id FROM customer_wallet_devices d JOIN customer_wallets w ON d.wallet_id=w.id
             WHERE d.id=? AND d.expires_at>? FOR UPDATE OF w""", grant.second, Timestamp.from(now)) { it.getString(1) }
             ?: unavailable()
-        val target = c.device(secret, now)
+        // A renewal is explicitly authorized by another active device of this wallet.
+        // Recheck the issuer after the collection lock and keep all membership changes atomic.
+        val checked = clock.instant()
+        if (c.one("SELECT 1 FROM customer_wallet_devices WHERE id=? AND wallet_id=? AND expires_at>?",
+                grant.second, source, Timestamp.from(checked)) { true } != true) unavailable()
+        val target = c.device(secret, checked)
+        if (renew) {
+            if (target == null) expired()
+            need(target.wallet == source && target.id != grant.second, "RENEWAL_DEVICE",
+                "Usa un código de otro dispositivo vinculado a esta misma Wallet.", 409)
+            need(target.due(checked), "RENEWAL_EARLY",
+                "Podrás renovar este acceso durante los últimos 14 días de vigencia.", 409)
+            consume()
+            val rotated = Security.token()
+            if (c.exec("""UPDATE customer_wallet_devices SET token_hash=?,expires_at=?
+                    WHERE id=? AND wallet_id=? AND expires_at>?""",
+                    Security.hash(rotated), Timestamp.from(checked.plusSeconds(DEVICE_SECONDS.toLong())),
+                    target.id, source, Timestamp.from(checked)) != 1) expired()
+            c.exec("DELETE FROM customer_wallet_codes WHERE device_id=?", target.id)
+            return@tx Saved(obj("connected" to true, "renewed" to true), rotated)
+        }
         need(target == null, "ALREADY_CONNECTED",
             if (target?.wallet == source) "Este dispositivo ya está vinculado."
             else "Ya tienes una Wallet abierta. No se combinarán dos cuentas. Revisa tus dispositivos en Ajustes.", 409)
         consume()
-        Saved(obj("connected" to true), c.attachDevice(source, kind, now))
+        Saved(obj("connected" to true), c.attachDevice(source, kind, checked))
     }
 }
 
