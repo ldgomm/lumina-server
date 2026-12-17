@@ -98,6 +98,30 @@ class CommercialPostgresTest {
         val pool = Executors.newFixedThreadPool(n); val barrier = CyclicBarrier(n)
         return try { (1..n).map { pool.submit<Any> { barrier.await(10, TimeUnit.SECONDS); try { action() } catch (p: Problem) { p } } }.map { it.get(30, TimeUnit.SECONDS) } } finally { pool.shutdownNow() }
     }
+    @Test fun `agency report counts actual payments once and separates the current balance`() {
+        val a = fixture()
+        val b = fixture()
+        val invoice = charge(a, 2500, "2026-11-01")
+        pay(a, invoice, 600)
+        pay(a, invoice, 450)
+        val mistaken = pay(a, invoice, 200).str("id")
+        billing.reverse(a.tenant, mistaken, Correction("Duplicado"), id())
+        billing.void(a.tenant, charge(a), Correction("Cargo duplicado"), id())
+        pay(b, charge(b))
+        fun report(year: Int) = billing.agencyFinance(listOf(a.tenant), year)["rows"]!!.jsonArray.single().jsonObject
+        val row = report(2026)
+        assertEquals(a.tenant, row.str("tenant"))
+        assertEquals(1450L, row["balance"]!!.jsonPrimitive.long)
+        assertEquals(1450L, row["overdue"]!!.jsonPrimitive.long)
+        val paid = row["payments"]!!.jsonArray.single().jsonObject
+        assertEquals(invoice, paid.str("invoice"))
+        assertEquals(11, paid["month"]!!.jsonPrimitive.int)
+        assertEquals(1050L, paid["amount"]!!.jsonPrimitive.long)
+        assertTrue(report(2025)["payments"]!!.jsonArray.isEmpty())
+        assertEquals(1450L, report(2025)["balance"]!!.jsonPrimitive.long)
+        assertFailsWith<Problem> { billing.agencyFinance(listOf(a.tenant, a.tenant), 2026) }
+        assertFailsWith<Problem> { billing.agencyFinance(listOf(b.tenant), 0) }
+    }
     @Test fun `migration is repeatable and backfills existing tenants`() {
         val f = fixture(); db.migrate()
         assertTrue(billing.publicAccess(f.tenant).getValue("canOperate").jsonPrimitive.boolean)

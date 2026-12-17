@@ -24,6 +24,7 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
     add('inbox','agency','Responder solicitudes','Abre la bandeja de los negocios por servicio.','conversation','/requests','mensajes pendientes conversaciones whatsapp ia');
     add('work','agency','Revisar producción','Sigue los trabajos por negocio y etapa.','social','/production','videos piezas contenido proyectos solicitudes');
     add('agenda','agency','Ver la agenda de grabaciones','Consulta las visitas programadas de la agencia.','calendar','/agency-calendar','calendario rodajes fechas');
+    add('finance','agency','Finanzas','Compara ingresos, saldos y vencimientos.','metrics','/finance','cobros mes ingresos pagos csv exportar margen');
     add('collect','agency','Revisar cobros de Wallet','Consulta saldos y pagos pendientes por negocio.','plans','/businesses/wallet-collections','cobranza cobrar pago deuda transferencias');
     add('cut','agency','Prever el corte de Wallet','Revisa el próximo cobro por negocio y sucursal.','metrics','/businesses/wallet-outlook','facturar proyección sucursales cargos');
     add('follow','agency','Dar seguimiento a un negocio','Encuentra los negocios que necesitan acompañamiento.','check','/businesses/follow-up','acompañamiento primera compra activación');

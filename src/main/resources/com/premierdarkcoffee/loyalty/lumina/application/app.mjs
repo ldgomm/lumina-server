@@ -5,6 +5,8 @@ import { syncServiceRates } from '../memberships/service-charges.mjs';
 import { servicePanel, serviceReview } from '../presentation/pages/rate-pages.mjs';
 import { accountOutlook, planComparison, pricedContracts, walletCutPeriod } from '../memberships/cut-outlook.mjs';
 import { agencyCut, followUp, recordContact } from '../businesses/follow-up.mjs';
+import { agencyFinance, financeCsv } from '../billing/agency-finance.mjs';
+import { financePage } from '../presentation/pages/agency-finance.mjs';
 import { agencyCollections } from '../businesses/wallet-collections.mjs';
 import { collectionListPage } from '../presentation/pages/wallet-collections.mjs';
 import { chargePaymentsPage, chargePaymentsUrl, walletCutPage } from '../presentation/pages/wallet-cut-page.mjs';
@@ -126,6 +128,8 @@ const assets = {
   '/assets/studio.webp':['studio.webp','image/webp'],
   '/assets/studio-small.webp':['studio-small.webp','image/webp'],
   '/assets/service-rates.js':['service-rates.js','text/javascript; charset=utf-8'],
+  '/assets/finance.css':['finance.css','text/css; charset=utf-8'],
+  '/assets/finance.js':['finance.js','text/javascript; charset=utf-8'],
   '/assets/payments.css':['payments.css','text/css; charset=utf-8'],
   '/assets/account-center.css':['account-center.css','text/css; charset=utf-8'],
   '/assets/business-home.css':['business-home.css','text/css; charset=utf-8'],
@@ -1008,6 +1012,20 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         requireAgency(actor);
         await recordContact(db,wallets,actor,data);
         return redirect(res,'/businesses/follow-up?'+new URLSearchParams({view:data.kind,q:String(data.q||'').slice(0,100),page:/^\d{1,5}$/.test(data.page)?data.page:'0'})+'#case-'+(data.kind==='courtesy'?data.case_id:data.company));
+      }
+      if(path==='/finance'||path==='/finance.csv'){
+        requireAgency(actor);
+        requireThat(method==='GET','Los informes son de solo lectura.',405);
+        requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre Finanzas desde la agencia.',403);
+        const report=await agencyFinance(db,wallets,actor,target.searchParams);
+        const fresh=getSession(db,cookie);
+        requireThat(fresh?.kind==='AGENCY'&&fresh.id===actor.id&&fresh.revision===actor.revision,'La sesión de la agencia cambió.',403);
+        if(path==='/finance.csv'){
+          const csv=financeCsv(report);
+          res.setHeader('Content-Disposition','attachment; filename="lumina-'+report.year+'-'+(report.month||'anual')+'-'+report.currency+'.csv"');
+          return send(res,200,csv,'text/csv; charset=utf-8');
+        }
+        return render({title:'Finanzas',body:financePage(report)});
       }
       if(path==='/businesses/wallet-collections'){
         requireAgency(actor);

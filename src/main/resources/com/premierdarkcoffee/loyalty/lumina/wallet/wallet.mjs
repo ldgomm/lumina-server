@@ -325,6 +325,15 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     requireThat(Array.isArray(result.rows),'No se pudo comprobar la actividad de Wallet.',503);
     return result.rows;
   }
+  async function financeBalances(actor, tenants, year) {
+    const before=current(actor);
+    requireThat(before.kind==='AGENCY',message,403);
+    const query=new URLSearchParams({year:String(year)});
+    for(const tenant of tenants)query.append('tenant',tenant);
+    const result=await remote('/api/platform/agency-finance?'+query,{token:configured()});
+    requireThat(current(actor).revision===before.revision,message,403);
+    return result;
+  }
   async function collectionBalances(actor, tenants) {
     const before=current(actor);
     requireThat(before.kind==='AGENCY',message,403);
@@ -397,7 +406,7 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     requireThat(isId(id) && isId(owner.loyalty_tenant),'Pago no encontrado.',404);
     return readWalletBilling(actor,{id:owner.company_id,loyalty_tenant:owner.loyalty_tenant},'/payments/'+id,{ownerCredential:true});
   }
-  return {ensureBillingAccount,outlook,chargePayments,transferRequest,collectionBalances,firstPurchases,controlRemote,administration,teamAdministration,statusAccount,account,billingStatement,receipt,subscription,prepareActivation,ensureCompany,summary,proxy,asset,artwork,repair,validate:async actor=>{
+  return {ensureBillingAccount,outlook,chargePayments,transferRequest,financeBalances,collectionBalances,firstPurchases,controlRemote,administration,teamAdministration,statusAccount,account,billingStatement,receipt,subscription,prepareActivation,ensureCompany,summary,proxy,asset,artwork,repair,validate:async actor=>{
     const {data}=await validated(actor);
     requireThat(!data.walletAccess||data.walletAccess.effectiveState==='ACTIVE','Wallet está suspendida. Revisa Mi cuenta y pagos para reactivarla.',423);
     return data;

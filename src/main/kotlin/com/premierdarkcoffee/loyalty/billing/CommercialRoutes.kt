@@ -60,6 +60,11 @@ fun Route.commercialRoutes(service: LoyaltyService, platformToken: String) {
             val input=call.body<WalletBusinessList>()
             call.respond(io { commercial.firstPurchaseStates(input) })
         }
+        get("/agency-finance") {
+            val tenants = call.request.queryParameters.getAll("tenant").orEmpty()
+            val year = call.request.queryParameters["year"]?.toIntOrNull() ?: 0
+            call.respond(io { commercial.agencyFinance(tenants, year) })
+        }
         get("/wallet-collections") {
             val tenants = call.request.queryParameters.getAll("tenant").orEmpty()
             call.respond(io { commercial.walletCollections(tenants) })
