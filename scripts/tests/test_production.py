@@ -123,6 +123,32 @@ class ProductionTests(unittest.TestCase):
         (self.data/'agency.sqlite').unlink()
         with self.assertRaises(p.Blocked):p.load_config(self.config)
         self.assertFalse((self.data/'agency.sqlite').exists())
+    def test_release_rehearses_original_sql_seal_plus_known_extensions(self):
+        from release.package_update import verify_schema_sources
+        verify_schema_sources()
+        with patch.object(p, 'pg', self.pg):
+            sealed = p.observe(self.c)
+        # Older installations sealed only the initial portal and Wallet schemas.
+        for name in p.MEMBERSHIP_SQL:
+            del sealed['sql'][name]
+        self.assertEqual(len(sealed['sql']), 29)
+        p.save_json(self.c['identity_file'], sealed, exclusive=True)
+        with patch.object(p, 'pg', self.pg):
+            self.assertEqual(p.check(self.c), sealed)
+
+    def test_release_refuses_unknown_sql_and_missing_or_modified_schema_before_packaging(self):
+        from release.package_update import verify_schema_sources
+        inventory = p.sql_hashes()
+        candidates = [
+            {**inventory, 'reports/unexpected.sql': p.digest('SELECT 1')},
+            {**inventory, 'lumina/infrastructure/schema.sql': p.digest('changed')},
+            {name: sha for name, sha in inventory.items() if name != p.PG_CALENDAR},
+            {name: sha for name, sha in inventory.items() if name != 'lumina/infrastructure/schema.sql'},
+        ]
+        for candidate in candidates:
+            with patch.object(p, 'sql_hashes', return_value=candidate), self.assertRaisesRegex(ValueError,'inventario SQL'):
+                verify_schema_sources()
+
     def test_schema_change_blocks_deployment(self):
         self.sealed()
         with patch.object(p,'pg',self.pg),patch.object(p,'sql_hashes',return_value={'new.sql':'different'}),self.assertRaises(p.Blocked):p.check(self.c)

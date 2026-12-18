@@ -13,13 +13,6 @@ import java.sql.ResultSet
 import java.sql.Timestamp
 import java.time.ZoneId
 
-private fun promotionQuery(name: String) = requireNotNull(LoyaltyService::class.java.getResource(
-    "/com/premierdarkcoffee/loyalty/infrastructure/persistence/reports/promotion-$name.sql")).readText()
-
-private val activitySql by lazy { promotionQuery("activity") }
-private val performanceSql by lazy { activitySql + promotionQuery("performance") }
-private val absencesSql by lazy { activitySql + promotionQuery("absences") }
-
 private fun ResultSet.amount(field: String): BigInteger = getBigDecimal(field)?.toBigIntegerExact() ?: BigInteger.ZERO
 
 /** All monetary aggregates travel as exact integer strings. Discounts have already reduced net sales.

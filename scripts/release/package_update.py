@@ -13,6 +13,7 @@ import textwrap
 
 HERE=Path(__file__).resolve().parent
 SOURCE=HERE.parents[1]
+sys.path.insert(0, str(SOURCE/'scripts'))
 ASSETS=SOURCE/'src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/assets'
 CUSTOMER=ASSETS.parents[2]/'presentation/customer-wallet'
 REGISTRATION=CUSTOMER.parent/'loyalty'
@@ -31,12 +32,26 @@ FILES=('inbox.css','legal.css','portada.css','access.css','lumina-2.css','appear
        'manifest.webmanifest','sw.js','offline.html',
        'service-tabs.css','service-tabs.js','loyalty-launch.js','cashier.js','lumina.js')
 
+# The production seal includes all original SQL resources. New additive extensions
+# are checked separately by production.check and the backup restoration rehearsal.
+# This is the public 5.1.6 source digest, never a copy of a private identity file.
+def verify_schema_sources():
+    import production
+    files = production.sql_hashes()
+    extensions = set(production.MEMBERSHIP_SQL)
+    original = sorted((path, sha) for path, sha in files.items() if path not in extensions)
+    fingerprint = production.digest('\n'.join(path + ' ' + sha for path, sha in original))
+    if not extensions.issubset(files) or fingerprint != 'd728f0e58362575ed3b2a9d0038e693854d57789907d0227511f18768191e00e':
+        raise ValueError('El inventario SQL cambió. Revisa las migraciones y las extensiones antes de publicar.')
+
+
 def git(*args):
     return subprocess.check_output(['git','--no-replace-objects','-C',str(SOURCE),*args],text=True).strip()
 
 def build(destination,ssh_target):
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9@.:-]*',ssh_target):raise ValueError('Destino SSH inválido.')
     if git('status','--porcelain'): raise ValueError('La revisión del lanzamiento debe estar limpia.')
+    verify_schema_sources()
     template=(HERE/'actualizador.sh.in').read_text()
     base=ast.literal_eval(re.search(r'^PREREQUISITE = (.+)$',template,re.M)[1])
     branch=git('branch','--show-current')
