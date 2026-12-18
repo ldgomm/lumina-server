@@ -34,6 +34,8 @@ Si el café cuesta 10 sellos y quieres subirlo a 15, puedes elegir entre dos opc
 
 Las protecciones anteriores se conservan aunque vuelvas a subir la meta. Si bajas la meta por debajo del precio protegido, se aplica el menor. Las reservas mantienen su costo hasta vencer. Al cancelar o vencer una reserva protegida, se recuperan el saldo y el derecho a ese canje. Las promociones pausadas se pueden editar y vuelven a aparecer al reactivarlas.
 
+Por ejemplo, la meta de un postre subió de 100 a 150 puntos y luego a 200. Una persona con 300 puntos conserva un canje de 100 y otro de 150. Tiene **dos canjes** disponibles. Después del primero le quedan 200 puntos. Después del segundo, le quedan 50 y le faltan 150 para el siguiente. El contador de Google Wallet usa el costo de cada canje, igual que Caja y Apple Wallet.
+
 El mismo criterio vale para puntos y saldo promocional. Un descuento sigue requiriendo los productos y condiciones acordados. No cambian el QR, el historial ni las reglas para acumular.
 
 ## Resultados de las promociones

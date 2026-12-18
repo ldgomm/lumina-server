@@ -60,6 +60,20 @@ class GoogleWalletExperienceTest {
         assertEquals("1 canje", p.front("secondaryLoyaltyPoints").value())
         assertTrue(p.detail("rewards_0").contains("Saldo: 2 sellos"))
     }
+    @Test fun `Google front and details price each protected redemption only as many times as earned`() {
+        for (kind in listOf("STAMPS", "POINTS", "CASHBACK")) {
+            val rule = reward(kind = kind, goal = 100)
+            val funds = listOf(balance(kind = kind, amount = 300))
+            // The first canje costs 100, the second 150, then the standard 200 applies.
+            val protectedRule = JsonObject(rule + obj("protection" to obj(
+                "uses" to "1", "standardCost" to 200, "nextCost" to 150, "affordable" to "2")))
+            val card = pass(funds, listOf(protectedRule))
+            assertEquals("2 canjes", card.front("secondaryLoyaltyPoints").value())
+            assertContains(card.detail("featured"), "Saldo para 2 canjes")
+            assertEquals("3 canjes", pass(funds, listOf(rule)).front("secondaryLoyaltyPoints").value())
+            assertEquals("Pausada", pass(funds, listOf(protectedRule), active = false).front("secondaryLoyaltyPoints").value())
+        }
+    }
     @Test fun `same program chooses lowest cost deterministically and lists other rewards`() {
         val p = pass(rewards = listOf(reward("r3", goal = 15), reward("r1", goal = 4, name = "Descuento A"), reward("r2", goal = 9)))
         assertEquals("1 canje", p.front("secondaryLoyaltyPoints").value())

@@ -36,7 +36,8 @@ data class WalletJourney(val available: Long, val goal: Long, val kind: String, 
     val remaining: Long get() = if (available >= goal) 0 else goal - available
     val affordableRedemptions: Long get() = pricedRedemptions ?: (available / goal)
     val balanceAfterOne: Long? get() = if (available >= goal) available - goal else null
-    val redemptionLabel: String get() = "Saldo para $affordableRedemptions " + if (affordableRedemptions == 1L) "canje" else "canjes"
+    val redemptionCountLabel: String get() = "$affordableRedemptions " + if (affordableRedemptions == 1L) "canje" else "canjes"
+    val redemptionLabel: String get() = "Saldo para $redemptionCountLabel"
     val percent: Int get() = (BigInteger.valueOf(minOf(available, goal)) * BigInteger.valueOf(100) / BigInteger.valueOf(goal)).toInt()
     private fun number(value: Long) = if (kind == "CASHBACK") BigDecimal.valueOf(value, 2).toPlainString() else value.toString()
     private fun unit(value: Long) = when (kind) {

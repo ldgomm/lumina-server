@@ -93,7 +93,7 @@ fun WalletPass.googleExperienceFields(): JsonObject {
     val (secondaryLabel, secondaryValue) = when {
         paused -> "Estado" to "Pausada"
         target == null -> "Estado" to "Activa"
-        target.remaining == 0L -> "Por saldo" to "${target.available / target.goal} " + if (target.available / target.goal == 1L) "canje" else "canjes"
+        progress?.remaining == 0L -> "Por saldo" to progress.redemptionCountLabel
         else -> (if (target.remaining == 1L && target.kind != "CASHBACK") "Falta" else "Faltan") to googleAmount(target.remaining, target.kind, currency)
     }
     val zone = ZoneId.of(snapshot["timezone"]?.jsonPrimitive?.content ?: "America/Guayaquil")

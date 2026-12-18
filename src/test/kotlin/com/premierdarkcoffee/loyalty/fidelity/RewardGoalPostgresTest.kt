@@ -257,10 +257,15 @@ class RewardGoalPostgresTest {
         val pass=wallet.materialize(f.member)
         assertEquals(300,balance(f));assertEquals(2,pass.journey()!!.affordableRedemptions)
         assertNative(pass,"Saldo para 2 canjes")
+        fun googleCount(p: WalletPass) = p.googleExperienceFields().getValue("secondaryLoyaltyPoints")
+            .jsonObject.getValue("balance").jsonObject.str("string")
+        assertEquals("2 canjes",googleCount(pass))
         assertEquals(150,memberReward(f).getValue("protection").jsonObject.num("nextCost"))
         assertEquals(100,use(f,3).num("cost"));assertEquals(150,memberReward(f).num("cost"))
+        assertEquals("1 canje",googleCount(wallet.materialize(f.member)))
         assertEquals(150,use(f,3).num("cost"));assertEquals(200,memberReward(f).num("cost"))
         assertEquals(50,balance(f))
+        assertEquals("150 puntos",googleCount(wallet.materialize(f.member)))
     }
 
     @Test fun `cashback respects cents and cheaper terms without renewing spent rights`() {
