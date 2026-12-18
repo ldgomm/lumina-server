@@ -1,4 +1,4 @@
-# Lúmina Digital 5.1.6
+# Lúmina Digital 5.1.7
 
 Si quieres consultar puntos o premios, sigue la [guía de Lúmina Wallet para clientes](lumina-wallet.md).
 
@@ -17,6 +17,10 @@ Abre cualquiera de los dos servicios desde el menú de Lúmina. En la computador
 En **Wallet → Promociones** puedes añadir sellos, puntos y cashback a un negocio que ya tenga clientes. Cada promoción mantiene su propio saldo. Con dos o más premios activos, abre **Mi tarjeta → Comparar promociones**. Escribe saldos de ejemplo, cambia la vista entre Apple y Google y prueba un canje. El simulador deja intactos los movimientos del negocio.
 
 Consulta [cómo se elige el premio y qué pasa cuando cambia](lumina-wallet.md#cómo-se-elige-el-premio).
+
+## Compara ventas y premios
+
+En **Informes de fidelización → Promociones**, el dueño puede comparar sellos, puntos y cashback, consultar los regresos de clientes y registrar sus estimaciones de costos. La guía explica [cómo leer cada resultado](lumina-wallet.md#resultados-de-las-promociones).
 
 ## Revisa tus avisos
 

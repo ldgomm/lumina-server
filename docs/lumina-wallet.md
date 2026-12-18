@@ -9,7 +9,7 @@
 3. Pulsa **Guardar en Lúmina Wallet** en un dispositivo tuyo. La tarjeta queda disponible en **Mis tarjetas**. Usa el QR de cada negocio para añadir sus tarjetas.
 4. Abre **Instalar Lúmina Wallet**. Sigue los pasos que aparezcan para tu navegador. Si ya instalaste la app en otro navegador, desde el registro puedes generar un código de un uso para añadir esa tarjeta.
 
-En [iPhone](https://support.apple.com/es-mx/guide/iphone/iphea86e5236/ios), abre la guía en Safari y toca **Compartir**. Si hace falta, abre **Menú de página** junto a la dirección. Toca **Ver más** si aparece y elige **Añadir a pantalla de inicio** o **Agregar a la pantalla de inicio**. Activa **Abrir como app web** si aparece y confirma. En [Android](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=es), usa el menú de Chrome y busca **Instalar aplicación** o **Agregar a la pantalla principal**. Confirma si el teléfono te pide colocar el icono en la pantalla de inicio. En [Mac](https://support.apple.com/es-lamr/104996) puedes usar **Archivo → Agregar al Dock** en Safari desde macOS Sonoma. La guía también incluye Chrome y Edge en escritorio. Si estás dentro de otra app de mensajería o redes sociales, abre primero el enlace en el navegador del equipo.
+En [iPhone](https://support.apple.com/es-mx/guide/iphone/iphea86e5236/ios), abre la guía en Safari y toca **Compartir**. Si hace falta, abre **Menú de página** junto a la dirección. Toca **Ver más** si aparece y elige **Añadir a pantalla de inicio** o **Agregar a la pantalla de inicio**. Activa **Abrir como app web** si aparece y confirma. En [Android](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=es), usa el menú de Chrome y busca **Instalar aplicación** o **Agregar a la pantalla principal**. Confirma si el teléfono te pide colocar el icono en la pantalla de inicio. [La solicitud en Android](https://web.dev/learn/pwa/detection) puede aceptarse antes de que termine la instalación. Comprueba que el icono abre Lúmina Wallet. Si sigue sin aparecer, vuelve a intentarlo o elige **Crear acceso directo** para abrir el sitio en Chrome. En [Mac](https://support.apple.com/es-lamr/104996) puedes usar **Archivo → Agregar al Dock** en Safari desde macOS Sonoma. La guía también incluye Chrome y Edge en escritorio. Si estás dentro de otra app de mensajería o redes sociales, abre primero el enlace en el navegador del equipo.
 
 ## Usa tus beneficios
 
@@ -35,6 +35,27 @@ Si el café cuesta 10 sellos y quieres subirlo a 15, puedes elegir entre dos opc
 Las protecciones anteriores se conservan aunque vuelvas a subir la meta. Si bajas la meta por debajo del precio protegido, se aplica el menor. Las reservas mantienen su costo hasta vencer. Al cancelar o vencer una reserva protegida, se recuperan el saldo y el derecho a ese canje. Las promociones pausadas se pueden editar y vuelven a aparecer al reactivarlas.
 
 El mismo criterio vale para puntos y saldo promocional. Un descuento sigue requiriendo los productos y condiciones acordados. No cambian el QR, el historial ni las reglas para acumular.
+
+## Resultados de las promociones
+
+El dueño puede abrir [Informes de fidelización](https://lumina.premierdarkcoffee.com/management/reports) y elegir **Promociones**. Para comparar dos campañas, elige **Por promoción**. Para comparar sellos, puntos y saldo promocional (cashback), elige **Por tipo**. Ordena por ventas, repetición, canjes, costo o contribución y abre una fila para ver el desglose. El selector de sucursal y las fechas personalizadas afectan solo a esta comparación.
+
+### Qué representan las cifras
+
+- **Ventas con promoción** suma el importe pagado en los comprobantes que acumularon beneficios o usaron un descuento. Si una compra de USD 12 corresponde a puntos y sellos, se asignan USD 6 a cada promoción. Los centavos sobrantes se distribuyen en orden estable. El descuento se atribuye únicamente a la promoción que lo otorgó. Las correcciones ajustan el día original de la venta.
+- **Repiten otro día** cuenta a quienes pagaron en dos o más días distintos dentro de la selección, con la hora local del negocio. Dos compras el mismo día cuentan como un solo día. Una persona puede aparecer en varias filas. El resumen la cuenta una sola vez. Compara también el número de compradores para valorar qué tan representativo es el porcentaje.
+- **Sin volver** cuenta a los clientes que compraron con la selección en el período anterior, siguen registrados y no volvieron a pagar en ninguna sucursal durante el período consultado. El período anterior tiene la misma cantidad de días. Si el período actual incluye hoy, la comparación usa lo registrado hasta la hora de consulta. La lista privada muestra nombre, terminación de la tarjeta y último día de compra. Puedes ocultarla al terminar.
+- **Canjes** incluye los confirmados en el período. Las reservas pendientes, vencidas y canceladas no se suman. Si una meta cambió, verás las unidades que se consumieron en cada canje. Los puntos y los sellos se mantienen separados del dinero.
+
+### Cómo estimar el costo
+
+En **Definir costos y margen**, indica el margen antes de promociones y, para cada premio que se entrega por separado, su costo unitario y su precio habitual. Un campo vacío significa que el valor se desconoce. Escribe cero solo cuando corresponda. Al guardar, las estimaciones se aplican a todas las sucursales y fechas, incluidos los informes históricos. Los saldos, precios de canje y comprobantes originales se mantienen.
+
+El costo promocional incluye los descuentos en caja y el costo de los premios entregados. El valor para el cliente suma los descuentos y el precio habitual de esos premios. Si se pagaron USD 200, sin descuentos, con margen del 40 % y se entregó un postre que costó USD 2,35, la contribución estimada es USD 77,65. Si el postre se vende normalmente en USD 5,50, ese es el valor recibido por el cliente.
+
+El cálculo aplica el margen sobre las ventas antes de descuentos y resta el costo promocional una sola vez. Redondea a centavos al calcular cada grupo. Excluye gastos fijos y no demuestra que una promoción haya originado las ventas. **Pendiente** indica que faltan datos para calcular ese importe.
+
+**Descargar comparación CSV** exporta las cifras de la agrupación seleccionada. Los datos personales de quienes no volvieron quedan fuera del archivo. Para ver el comportamiento habitual de las visitas, abre **Radar de regreso**.
 
 ## Cómo se elige el premio
 

@@ -132,3 +132,104 @@ dialog.business-registration{width:min(800px,94vw);padding:30px;max-height:92vh;
     [data-branch-pricing] dd { text-align: start; }
 }
 @media(prefers-reduced-motion:reduce){.admin-scope *{scroll-behavior:auto!important;transition:none!important}}
+
+/* Comparison of promotions in the owner’s existing reports workspace. */
+.promotion-performance {
+    --promo-edge: var(--ui-rule,#d8e2ed);
+    --promo-sub: var(--ui-secondary,#506078);
+    --promo-card: var(--ui-raised,#f3f7fb);
+    --promo-accent: var(--ui-link,#18508d);
+    container: promos / inline-size;
+    min-width: 0; overflow-wrap: anywhere; color: var(--ui-ink,#122d4e);
+    font-variant-numeric: tabular-nums; scroll-margin-top: 24px;
+}
+.promotion-performance [hidden] {display:none!important}
+.promotion-performance :is(b,dd,small,p,summary,label,h3,h4) {line-height:1.42}
+.promotion-performance :is(h3,h4) {letter-spacing:-.028em;margin:4px 0}
+.promotion-performance h3 {font-size:clamp(1.22rem,3cqi,1.62rem)}
+.promotion-performance h4 {font-size:1.16rem}
+.promotion-performance small,.promotion-performance p {color:var(--promo-sub);font-size:.89rem;margin:5px 0}
+.promotion-performance small {display:block;font-size:.8rem;margin:3px 0 0}
+.promotion-performance :is(button,select,input,summary) {min-height:44px;max-width:100%;margin:0;cursor:pointer}
+.promotion-performance button {font-size:.88rem;white-space:normal}
+.promotion-performance :is(input,select) {min-width:0;width:100%;font-size:1rem}
+.promotion-performance label {display:grid;min-width:0;gap:5px;margin:0;font-size:.82rem;font-weight:550}
+.promotion-performance :is(summary,input,button,select):focus-visible {outline:3px solid var(--ui-focus,#2866b3);outline-offset:3px}
+.promotion-performance summary {font-weight:600;color:var(--promo-accent);font-size:.91rem;padding:12px 0}
+.promo-title,.promo-toolbar,.promo-actions,.promo-toggle,#promotionPeriod,#promotionDates {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.promo-title,.promo-toolbar {justify-content:space-between;gap:15px}
+.promo-title>label,.promo-toolbar>label {width:15.5rem;max-width:100%}
+.promo-actions {margin:14px 0}
+.promo-title p {margin:0}
+#promotionPeriod,#promotionDates {border:0;padding:0;margin:0;min-width:0;align-items:end}
+.promo-overview,.promo-facts {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;border:1px solid var(--promo-edge);border-radius:16px;overflow:hidden;background:var(--promo-edge);margin:12px 0}
+.promo-overview>div,.promo-facts>div {padding:16px;background:var(--promo-card)}
+.promotion-performance dt {font-size:.83rem;line-height:1.4;font-weight:500}
+.promotion-performance dd {font-size:1.02rem;font-weight:650;margin:4px 0 0;letter-spacing:-.025em}
+.promotion-performance .promo-overview dd {font-size:clamp(1.15rem,2.5cqi,1.55rem)}
+.promo-facts {grid-template-columns:repeat(3,minmax(0,1fr))}
+.promo-facts>div {padding:12px 14px}
+.promo-toolbar {margin:20px 0 8px;border-top:1px solid var(--promo-edge);padding-top:17px}
+.promo-toggle {padding:4px;gap:4px;border-radius:16px;border:1px solid var(--promo-edge)}
+.promotion-performance .promo-toggle button {flex:auto;background:transparent;box-shadow:none;color:var(--promo-sub);border:1px solid transparent;padding:10px 15px;border-radius:12px}
+.promotion-performance .promo-toggle [aria-pressed=true] {color:var(--promo-accent);background:var(--ui-active,#e3efff);font-weight:650;border-color:var(--promo-edge)}
+.promo-line {border-bottom:1px solid var(--promo-edge);margin:0;padding:0}
+.promotion-performance .promo-line>summary {display:grid;grid-template-columns:auto minmax(0,2fr) minmax(0,3fr);gap:12px;align-items:center;font-size:.97rem;list-style:none;padding:14px 4px}
+.promo-line>summary::-webkit-details-marker {display:none}
+.promo-line>summary:before {content:'';border:solid var(--promo-accent);border-width:0 2px 2px 0;width:7px;height:7px;transform:rotate(-45deg);margin-inline:2px 4px}
+.promo-line[open]>summary:before {transform:rotate(45deg)}
+.promo-line[open] {padding-bottom:12px}
+.promo-line small {font-weight:400}
+.promo-compare {display:grid;grid-template-columns:minmax(0,1fr) minmax(9rem,auto);align-items:center;gap:20px;text-align:right}
+.promo-compare>span {min-width:0}
+.promo-compare b {font-size:1.05rem}
+.promo-compare progress {appearance:none;display:block;width:100%;border:0;height:9px;overflow:hidden;border-radius:9px;background:var(--promo-edge);accent-color:var(--promo-accent)}
+.promo-compare progress::-webkit-progress-bar {background:var(--promo-edge)}
+.promo-compare progress::-webkit-progress-value {background:var(--promo-accent);border-radius:9px}
+.promo-compare progress::-moz-progress-bar {background:var(--promo-accent);border-radius:9px}
+.promo-compare.negative {--promo-accent:var(--ui-bad,#942e33);color:var(--promo-accent)}
+.promo-guide {margin-top:8px}
+.promo-guide p {max-width:78ch;margin:10px 0}
+#promotionCosts {background:var(--promo-card);padding:clamp(12px,3cqi,24px);border:1px solid var(--promo-edge);border-radius:16px}
+#promotionCosts>p {max-width:86ch;margin:8px 0}
+.promo-input-row {display:grid;gap:14px;grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr));align-items:center;padding:12px 0}
+.promo-input-row p {grid-column:span 2}
+.promo-rewards>.promo-input-row {border-top:1px solid var(--promo-edge)}
+#promotionCosts .promo-actions {margin-bottom:0}
+#promotionPreview,.promotion-performance .promo-success,#promotionError {display:block;padding:12px;border-radius:10px;line-height:1.5;font-size:.9rem}
+#promotionPreview {background:var(--ui-active,#e3efff);color:var(--promo-accent);font-weight:600}
+#promotionError,.promotion-performance [role=alert] {background:var(--ui-warn-bg,#fff2dc);color:var(--ui-warn,#874106)}
+.promotion-performance .promo-success {background:var(--ui-good-bg,#e2f4eb);color:var(--ui-good,#135037)}
+@container promos (max-width: 800px) {
+    .promo-overview,.promo-facts {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .promo-facts>div:last-child:nth-child(odd) {grid-column:1/-1}
+    .promo-title>label,.promo-toolbar>label {width:min(100%,14rem)}
+}
+@container promos (max-width: 620px) {
+    .promo-title>label,.promo-toolbar>label,.promo-toggle,#promotionPeriod>*,#promotionDates>* {width:100%}
+    .promo-actions>* {flex:1 1 14rem}
+    .promo-toggle {display:grid;grid-template-columns:1.2fr 1fr}
+    .promotion-performance .promo-toggle button {padding:9px 5px}
+    .promo-compare {display:flex;flex-direction:column-reverse;align-items:stretch;gap:7px}
+    .promotion-performance .promo-line>summary {grid-template-columns:auto minmax(0,1.15fr) minmax(0,1fr);gap:6px;font-size:.91rem}
+    .promo-input-row {grid-template-columns:1fr 1fr}
+    .promo-input-row>div,.promo-input-row>p,.promo-input-row:has(p)>label {grid-column:1/-1}
+    .promo-overview>div,.promo-facts>div {padding:11px}
+}
+@container promos (max-width: 360px) {
+    .promo-facts,.promo-input-row {grid-template-columns:1fr}
+    .promo-input-row p {grid-column:auto}
+    .promo-overview>div {padding:10px}
+    .promotion-performance .promo-overview dd {font-size:1rem}
+    .promo-overview dt,.promotion-performance .promo-overview small {font-size:.75rem}
+}
+@media print {
+    .promotion-performance .promo-actions,.promo-toolbar,#promotionEditor,.promo-dates {display:none}
+    .promo-line,.promo-overview {break-inside:avoid}
+}
+.promo-absent {margin:10px 0;border:1px solid var(--promo-edge);border-radius:14px;padding:0 14px}
+.promo-absent p {max-width:75ch}
+.promo-people ul {list-style:none;margin:12px 0 0;padding:0}
+.promo-people li {display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--promo-edge)}
+.promo-people li span,.promo-people .promo-actions span {font-size:.86rem;color:var(--promo-sub)}
+@media print {.promotion-performance .promo-absent {display:none!important}}

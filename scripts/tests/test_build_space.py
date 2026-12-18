@@ -26,7 +26,7 @@ class BuildSpaceTests(unittest.TestCase):
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
     def test_measures_again_after_each_step_and_stops_when_sufficient(self):
-        for recovered_by in range(8):
+        for recovered_by in range(11):
             with self.subTest(recovered_by=recovered_by), contextlib.ExitStack() as ctx:
                 order = []
                 ctx.enter_context(
@@ -34,7 +34,8 @@ class BuildSpaceTests(unittest.TestCase):
                         cap, "free", side_effect=lambda: 100 if len(order) >= recovered_by else 90
                     )
                 )
-                for name in ("apt_archives", "gradle_cache", "transforms", "old_test_images", "retired_servers"):
+                for name in ("apt_archives", "gradle_cache", "transforms",
+                             "duplicate_libraries", "gradle_distribution", "kotlin_tools", "old_test_images", "retired_servers"):
                     ctx.enter_context(
                         patch.object(cap, name, side_effect=lambda *args, step=name: order.append(step))
                     )
@@ -46,7 +47,8 @@ class BuildSpaceTests(unittest.TestCase):
                 self.assertEqual(cap.recover(100, (), prune), 100)
                 self.assertEqual(
                     order,
-                    ["apt_archives", "1h", "gradle_cache", None, "transforms", "old_test_images", "retired_servers"][
+                    ["apt_archives", "1h", "gradle_cache", None, "transforms",
+                     "duplicate_libraries", "gradle_distribution", "kotlin_tools", "old_test_images", "retired_servers"][
                         :recovered_by
                     ],
                 )
@@ -116,6 +118,156 @@ class BuildSpaceTests(unittest.TestCase):
         self.assertTrue(dirs[1].is_dir())
         self.assertTrue(dirs[2].is_dir())
         self.assertTrue((dirs[3] / "transformed").is_dir())
+
+    def build_fixture(self):
+        mountinfo = self.root / "test-mounts"
+        mountinfo.write_text("")
+        self.enterContext(patch.object(cap, "Path", side_effect=lambda *args:
+                          mountinfo if args == ("/proc/self/mountinfo",) else Path(*args)))
+        self.enterContext(patch.object(cap, "gradle_busy", return_value=False))
+        self.enterContext(patch.object(cap, "free", return_value=0))
+        return mountinfo
+
+    def test_only_bit_identical_generated_library_copies_can_be_evicted(self):
+        self.build_fixture()
+        lib = self.root / "build/install/loyalty/lib"
+        lib.mkdir(parents=True)
+        depot = self.root / ".local-staging/gradle/caches/modules-2/files-2.1/org/lib/1" / ("3" * 40)
+        depot.mkdir(parents=True)
+        for name in ["matching.jar", "modified.jar", "linked.jar", "alias.jar"]:
+            (depot / name).write_bytes(b"original")
+        (lib / "matching.jar").write_bytes(b"original")
+        (lib / "modified.jar").write_bytes(b"modified")
+        (lib / "alias.jar").symlink_to(depot / "alias.jar")
+        os.link(depot / "linked.jar", lib / "linked.jar")
+        (lib / "custom.jar").write_bytes(b"original")
+        busy = self.root / ".loyalty-checkpoint.lock"
+        busy.mkdir()
+        cap.duplicate_libraries(100)
+        self.assertTrue((lib / "matching.jar").exists())
+        busy.rmdir()
+        cap.duplicate_libraries(100)
+        self.assertEqual(sorted(p.name for p in lib.iterdir()),
+                         ["alias.jar", "custom.jar", "linked.jar", "modified.jar"])
+        self.assertEqual((depot / "matching.jar").read_bytes(), b"original")
+
+    def wrapper_fixture(self):
+        mounts = self.build_fixture()
+        wrapper = self.root / "gradle/wrapper/gradle-wrapper.properties"
+        wrapper.parent.mkdir(parents=True)
+        wrapper.write_text("distributionUrl=" + cap.GRADLE_URL +
+                           "\ndistributionSha256Sum=" + cap.GRADLE_ZIP_SHA + "\n")
+        folder = self.root / ".local-staging/gradle/wrapper/dists" / (cap.GRADLE_DIST + "-bin") / ("x" * 24)
+        dist = folder / cap.GRADLE_DIST
+        dist.mkdir(parents=True)
+        for suffix in ("ok", "lck"):
+            (folder / (cap.GRADLE_DIST + "-bin.zip." + suffix)).touch()
+        (dist / "LICENSE").write_bytes(b"test")
+        self.enterContext(patch.object(cap, "GRADLE_TREE_SHA", cap.distribution_fingerprint(dist)))
+        return folder, dist, wrapper, mounts
+
+    def test_only_pinned_unmodified_wrapper_is_reclaimed_after_availability_check(self):
+        folder, dist, wrapper, _ = self.wrapper_fixture()
+        marker = folder / (cap.GRADLE_DIST + "-bin.zip.ok")
+        lock = folder / (cap.GRADLE_DIST + "-bin.zip.lck")
+        args = []
+        def available(cmd):
+            args.append(cmd)
+            return Mock(returncode=0)
+        with patch.object(cap, "run", side_effect=available):
+            cap.gradle_distribution(100)
+        self.assertEqual(args[0][-1], cap.GRADLE_URL)
+        self.assertIn("--head", args[0])
+        self.assertFalse(dist.exists())
+        self.assertFalse(marker.exists())
+        self.assertTrue(lock.is_file())
+        self.assertTrue(wrapper.is_file())
+
+    def test_wrapper_kept_if_offline_busy_mounted_modified_or_already_enough_space(self):
+        folder, dist, wrapper, mounts = self.wrapper_fixture()
+        marker = folder / (cap.GRADLE_DIST + "-bin.zip.ok")
+        with patch.object(cap, "run", return_value=Mock(returncode=28)):
+            cap.gradle_distribution(100)
+        self.assertTrue(marker.is_file())
+        with patch.object(cap, "run", return_value=Mock(returncode=0)):
+            with patch.object(cap, "gradle_busy", return_value=True):
+                cap.gradle_distribution(100)
+            with patch.object(cap, "free", return_value=100):
+                cap.gradle_distribution(100)
+            with patch.object(cap, "tool_lock", side_effect=BlockingIOError):
+                with self.assertRaises(BlockingIOError):
+                    cap.gradle_distribution(100)
+            mounted = str(dist / "LICENSE").replace(" ", r"\040")
+            mounts.write_text(f"27 1 8:1 / {mounted} rw - ext4 /dev/test rw\n")
+            cap.gradle_distribution(100)
+            mounts.write_text("")
+            script = dist / "modified.sh"
+            script.write_bytes(b"retain")
+            cap.gradle_distribution(100)
+            self.assertEqual(script.read_bytes(), b"retain")
+            script.unlink()
+            script.symlink_to(wrapper)
+            cap.gradle_distribution(100)
+            self.assertTrue(script.is_symlink())
+            script.unlink()
+            wrapper.write_text("distributionUrl=" + cap.GRADLE_URL + "\n")
+            cap.gradle_distribution(100)
+        self.assertTrue(marker.is_file())
+        self.assertTrue((dist / "LICENSE").is_file())
+
+    def compiler_fixture(self):
+        mounts = self.build_fixture()
+        catalog = self.root / "gradle/libs.versions.toml"
+        catalog.parent.mkdir()
+        catalog.write_text('kotlin = "' + cap.KOTLIN_VERSION + '"\n')
+        cache = self.root / ".local-staging/gradle/caches/modules-2"
+        jars, tools = [], []
+        for artifact, variant, key, _, base in cap.KOTLIN_TOOLS:
+            jar = (cache / "files-2.1/org.jetbrains.kotlin" / artifact / cap.KOTLIN_VERSION /
+                   key / (artifact + "-" + cap.KOTLIN_VERSION + variant + ".jar"))
+            jar.parent.mkdir(parents=True)
+            jar.write_bytes(b"fixture")
+            jars.append(jar)
+            tools.append((artifact, variant, key, cap.file_hash(jar).hex(), base))
+        (cache / "modules-2.lock").touch()
+        self.enterContext(patch.object(cap, "KOTLIN_TOOLS", tools))
+        return mounts, catalog, jars
+
+    def test_kotlin_downloads_only_exact_jars_and_stops_at_first_sufficient_copy(self):
+        _, _, jars = self.compiler_fixture()
+        extra = jars[0].with_name("custom.jar")
+        extra.write_bytes(b"fixture")
+        with patch.object(cap, "free", side_effect=lambda: 0 if jars[0].exists() else 100), patch.object(
+            cap, "run", return_value=Mock(returncode=0)
+        ) as check:
+            cap.kotlin_tools(100)
+            check.assert_called_once()
+            url = check.call_args.args[0][-1]
+            self.assertTrue(url.startswith("https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/"))
+            self.assertTrue(url.endswith("/" + jars[0].name))
+        self.assertFalse(jars[0].exists())
+        self.assertTrue(jars[1].exists())
+        self.assertTrue(extra.exists())
+
+    def test_kotlin_tools_keep_offline_unpinned_modified_linked_busy_and_mounted_cache(self):
+        mounts, catalog, jars = self.compiler_fixture()
+        settings = catalog.read_text()
+        with patch.object(cap, "run", return_value=Mock(returncode=1)):
+            cap.kotlin_tools(100)
+        with patch.object(cap, "run", return_value=Mock(returncode=0)):
+            catalog.write_text('kotlin = "other"\n')
+            cap.kotlin_tools(100)
+            catalog.write_text(settings)
+            with patch.object(cap, "build_idle", return_value=False):
+                cap.kotlin_tools(100)
+            mounts.write_text(f"27 1 8:1 / {jars[0].parents[5]} rw - ext4 /dev/test rw\n")
+            cap.kotlin_tools(100)
+            mounts.write_text("")
+            self.assertTrue(all(jar.is_file() for jar in jars))
+            jars[0].write_bytes(b"modified")
+            os.link(jars[1], self.root / "retained")
+            cap.kotlin_tools(100)
+        self.assertTrue(all(jar.is_file() for jar in jars))
 
     def test_retired_test_images_require_exclusive_tag_and_no_containers(self):
         receipts = self.root / ".local-staging/deploy"

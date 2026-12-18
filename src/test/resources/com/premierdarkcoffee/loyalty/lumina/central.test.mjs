@@ -155,6 +155,22 @@ test('permisos de informes se aplican desde Lúmina sin exponer cargos, equipo n
  const w=await setup(t),a=await colleague(w,w.client,{name:'Análisis',document:'1749844500','WALLET.VIEW':'yes','WALLET_REPORTS.VIEW':'yes'});
  assert.equal((await a.session.get('/management/reports')).status,200);assert.equal((await a.session.get('/management')).status,403);assert.equal((await a.session.get('/management/view?section=reports')).status,403);
  for(const suffix of ['', '/preview'])assert.equal((await api(w,a.session,'/management-api/api/staff/activity/'+uuid()+'/correction'+suffix,'POST',{})).status,403);
+ const cost='/management-api/api/staff/promotion-estimates',report='/management-api/api/staff/promotion-performance';
+ const absent='/management-api/api/staff/promotion-absences';
+ const settings={expectedRevision:0,marginBps:3500,rewards:[]};
+ assert.equal((await api(w,w.client,absent+'?group=POINTS&days=7')).status,200);
+ assert.equal((await api(w,w.client,report)).status,200);
+ assert.equal((await api(w,w.client,cost,'PUT',settings,{'Idempotency-Key':uuid()})).status,200);
+ const prior=w.l.calls.length;
+ for(const actor of [w.admin,a.session]){
+   assert.equal((await api(w,actor,report)).status,403);
+   assert.equal((await api(w,actor,absent)).status,403);
+   assert.equal((await api(w,actor,cost,'PUT',settings)).status,403);
+ }
+ assert.equal((await api(w,w.client,report.replace('/management-api/','/wallet-api/'))).status,403);
+ assert.equal((await api(w,w.client,absent.replace('/management-api/','/wallet-api/'))).status,403);
+ assert.equal((await api(w,w.client,cost.replace('/management-api/','/wallet-api/'),'PUT',settings)).status,403);
+ assert.equal(w.l.calls.length,prior);
  const before=w.l.calls.length;for(const path of ['account','operations','team','business-profile','branch-directory'])assert.equal((await api(w,a.session,'/management-api/api/staff/'+path)).status,403);assert.equal(w.l.calls.length,before);
  w.db.run('DELETE FROM grants WHERE account_id=? AND scope=?',a.id,'WALLET_REPORTS');assert.equal((await a.session.get('/management/reports')).status,403);assert.equal((await api(w,a.session,'/management-api/api/staff/metrics')).status,403);
 });

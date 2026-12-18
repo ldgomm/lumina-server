@@ -305,6 +305,19 @@ async function verifyGuides(){
         assert.equal(await page.evaluate(()=>window.invocations),1);
         assert.equal(await help.isVisible(),true);
         assert.equal(await page.locator('[data-install-button]:visible').count(),0);
+        assert.ok(instructions.includes('Crear acceso directo'));
+        await page.evaluate(()=>{
+          const event=new Event('beforeinstallprompt',{cancelable:true});
+          event.prompt=async()=>window.dispatchEvent(new Event('appinstalled'));
+          event.userChoice=Promise.resolve({outcome:'accepted'});
+          window.dispatchEvent(event);
+        });
+        await page.locator('[data-install-button]:visible').first().click();
+        await page.getByText(/Instalación solicitada/).waitFor();
+        assert.equal(await help.isVisible(),true);
+        assert.doesNotMatch(await page.locator('[data-install-state]').first().innerText(),/está instalada/);
+        await page.evaluate(()=>window.dispatchEvent(new Event('beforeinstallprompt',{cancelable:true})));
+        assert.equal(await page.locator('[data-install-button]:visible').count(),1);
       }
       if(width===390){
         await page.addInitScript(()=>Object.defineProperty(navigator,'standalone',{value:true}));
@@ -450,6 +463,167 @@ async function verifyOwnerGoal(desk,guest,memberId){
   assert.equal(saved.highlight.balance,'200');
   console.log('Consulta y cambio de meta desde el portal, revisión vencida, confirmación y conservación de dos canjes en la tarjeta.');
 }
+async function verifyPromotionPerformance(desk,w) {
+  const {branchId,rewardId}=await desk.evaluate(async key=>{
+    const {member}=await api('/api/staff/members/lookup',{document:'DEMO10001'});
+    const branchId=state.data.branches[0].id;
+    const reward=state.data.rewards.find(r=>r.name==='Postre de la casa');
+    await api('/api/staff/counter-redemptions',{memberId:member.id,branchId,rewardId:reward.id,
+      expectedRevision:member.revision,expectedRewardVersion:reward.version,
+      identityVerified:true,customerConfirmed:true},'POST',key);
+    return {branchId,rewardId:reward.id};
+  },randomUUID());
+  await desk.setViewportSize({width:1440,height:1024});
+  await desk.goto(w.origin+'/management/reports');
+  const frame=desk.frameLocator('[data-management-frame]');
+  const panel=frame.locator('#promotionPerformance');
+  const read=async(selector)=>panel.locator(selector).textContent();
+  const edit=panel.locator('#promotionEdit');
+  await edit.waitFor();
+  assert.equal(await read('#promotionPaid'),'$200,00');
+  assert.equal(await read('#promotionCost'),'Pendiente');
+  assert.equal(await read('#promotionContribution'),'Pendiente');
+  await edit.click();
+  const margin=panel.locator('[data-field=margin]');
+  const reward=panel.locator('[data-reward="'+rewardId+'"]');
+  await margin.fill('101');
+  assert.ok(await margin.evaluate(el=>!el.validity.valid));
+  await margin.fill('40');
+  await reward.locator('[data-field=cost]').fill('2,345');
+  assert.ok(await reward.locator('[data-field=cost]').evaluate(el=>!el.validity.valid));
+  await reward.locator('[data-field=cost]').fill('2,35');
+  await reward.locator('[data-field=price]').fill('5.50');
+  assert.match(await read('#promotionPreview'),/Contribución estimada \$77,65/);
+  const capture=async(name,width,colorScheme,target=panel)=>{
+    await desk.setViewportSize({width,height:1030});await desk.emulateMedia({colorScheme});
+    await fit(desk,name);
+    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Sin desplazamiento en '+name);
+    await target.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+    await shot(desk,name);
+  };
+  await capture('costos-premios',1440,'light',panel.locator('#promotionCosts'));
+  await capture('costos-premios-movil',320,'dark',panel.locator('#promotionCosts'));
+  assert.ok(await panel.locator('#promotionExport').isDisabled());
+  await panel.locator('#cancelPromotionCosts').click();
+  await frame.locator('#adminDraftDialog [data-stay]').click();
+  assert.equal(await margin.inputValue(),'40');
+  assert.equal(await reward.locator('[data-field=cost]').inputValue(),'2,35');
+  // Simulate a lost reply after the server successfully commits the original PUT.
+  await panel.evaluate(()=>{
+    const send=window.fetch;
+    const attempts=[];
+    window.finishEstimateTest=()=>{window.fetch=send;delete window.finishEstimateTest;return attempts;};
+    window.fetch=async(input,init)=>{
+      const result=await send(input,init);
+      if(input==='/api/staff/promotion-estimates' && init?.method==='PUT'){
+        attempts.push({key:new Headers(init.headers).get('Idempotency-Key'),status:result.status});
+        if(attempts.length===1&&result.ok){
+          await result.arrayBuffer();
+          throw new TypeError('Respuesta perdida en la prueba');
+        }
+      }
+      return result;
+    };
+  });
+  await panel.locator('#savePromotionCosts').click();
+  await panel.locator('#promotionError').waitFor();
+  assert.match(await read('#promotionError'),/confirmar/);
+  assert.equal(await margin.inputValue(),'40');
+  await panel.locator('#savePromotionCosts').click();
+  await panel.locator('.promo-success').waitFor();
+  const saves=await panel.evaluate(()=>window.finishEstimateTest());
+  assert.deepEqual(saves.map(s=>s.status),[200,200]);
+  assert.ok(saves[0].key&&saves[0].key===saves[1].key);
+  assert.equal(await read('#promotionCost'),'$2,35');
+  assert.equal(await read('#promotionContribution'),'$77,65');
+  assert.equal(await read('#promotionValue'),'$5,50');
+  const line=panel.locator('.promo-line').filter({hasText:'Club de puntos'});
+  await line.locator('summary').click();
+  assert.match(await line.innerText(),/100 puntos/);
+  await capture('informe-promociones',1440,'light');
+  await capture('informe-promociones-movil',320,'dark');
+  await panel.locator('[data-group=kind]').click();
+  assert.equal(await panel.locator('.promo-line').count(),3);
+  await panel.locator('#promotionSort').selectOption('margin');
+  assert.match(await panel.locator('.promo-line').first().innerText(),/Puntos.*\$77,65/s);
+  await capture('informe-tipos',1440,'dark');
+  await capture('informe-tipos-movil',390,'light');
+  const [file]=await Promise.all([desk.waitForEvent('download'),panel.locator('#promotionExport').click()]);
+  try {
+    const text=await readFile(await file.path(),'utf8');
+    assert.match(text,/Puntos.*200\.00.*2\.35.*5\.50.*77\.65/);
+    assert.doesNotMatch(text,/DEMO10001|Camila Torres/);
+    assert.equal(text.trim().split('\r\n').length,4);
+  } finally {await file.delete();}
+  await panel.locator('#promotionBranch').selectOption(branchId);
+  await edit.waitFor();
+  assert.equal(await panel.locator('#promotionBranch').inputValue(),branchId);
+  assert.equal(await read('#promotionContribution'),'$77,65');
+  await panel.locator('.promo-dates summary').click();
+  const today=await panel.locator('[name=throughDate]').inputValue();
+  await panel.locator('[name=fromDate]').fill(today);
+  await panel.locator('#promotionDates button').click();
+  await panel.locator('#promotionReset').waitFor();
+  assert.equal(await panel.locator('[name=fromDate]').inputValue(),today);
+  await frame.locator('#reportDays').selectOption('7');
+  await edit.waitFor();
+  assert.equal(await panel.locator('#promotionBranch').inputValue(),'');
+  assert.equal(await read('#promotionContribution'),'$77,65');
+  await desk.reload();await edit.waitFor();
+  assert.equal(await read('#promotionCost'),'$2,35');
+  // Another authorized view changes the settings while an owner's draft is open.
+  await edit.click();await margin.fill('23,50');
+  const savedRevision=await panel.evaluate(async(el,key)=>{
+    const report=await api('/api/staff/promotion-performance?days=30');
+    const next=await api('/api/staff/promotion-estimates',
+      {expectedRevision:report.settings.revision,marginBps:3750,rewards:[]},'PUT',key);
+    return next.revision;
+  },randomUUID());
+  assert.equal(savedRevision,2);
+  await panel.locator('#savePromotionCosts').click();
+  await panel.locator('#reloadPromotionCosts').waitFor();
+  assert.match(await read('#promotionError'),/Otra sesión/);
+  assert.equal(await margin.inputValue(),'23,50');
+  assert.ok(await panel.locator('#savePromotionCosts').isDisabled());
+  await panel.locator('#reloadPromotionCosts').click();await edit.waitFor();
+  assert.equal(await read('#promotionContribution'),'$72,65');
+  assert.equal(await read('#promotionValue'),'$5,50');
+  assert.equal(desk.context().pages().length,1);
+  // A single receipt earns points, stamps and cashback. Two others apply to one program each.
+  await desk.goto(w.origin+'/wallet');
+  await desk.locator('.module-track [data-tab=sales]').click();
+  await desk.locator('#lookup').waitFor();
+  await desk.evaluate(async({branchId,keys})=>{
+    const {member}=await api('/api/staff/members/lookup',{document:'DEMO10001'});
+    const [points,stamps,cash]=['Club de puntos','Visitas','Saldo del club']
+      .map(name=>state.data.programs.find(p=>p.config.name===name).id);
+    const buy=(amountMinor,programIds,key)=>api('/api/staff/purchases',{memberId:member.id,branchId,
+      amountMinor,receipt:key,currency:'USD',items:[{name:'Café',group:'Bebidas',quantity:1,unitMinor:amountMinor}],
+      programIds},'POST',key);
+    await buy(12000,[points,stamps,cash],keys[0]);
+    await buy(8000,[stamps],keys[1]);
+    await buy(4500,[cash],keys[2]);
+  },{branchId,keys:[randomUUID(),randomUUID(),randomUUID()]});
+  await desk.goto(w.origin+'/management/reports');await edit.waitFor();
+  assert.equal(await read('#promotionPaid'),'$445,00');
+  assert.equal(await read('#promotionGross'),'$445,00');
+  assert.equal(await read('#promotionShared'),'1');
+  assert.equal(await read('#promotionContribution'),'$164,53');
+  assert.equal(await read('#promotionRepeat'),'0 %');
+  const distribution=async()=>panel.locator('.promo-line summary .promo-compare b').allTextContents();
+  assert.deepEqual((await distribution()).slice(0,3),['$240,00','$120,00','$85,00']);
+  await capture('informe-mixto',1440,'light');
+  await panel.locator('[data-group=kind]').click();
+  assert.deepEqual(await distribution(),['$240,00','$120,00','$85,00']);
+  await capture('informe-mixto-movil',390,'dark');
+  await panel.locator('#promotionSort').selectOption('value');
+  assert.deepEqual(await distribution(),['$5,50','$0,00','$0,00']);
+  await panel.locator('#promotionSort').selectOption('absent');
+  assert.deepEqual(await distribution(),['0','0','0']);
+  console.log('Una venta con puntos, sellos y saldo se reparte sin duplicar montos.');
+  console.log('Informes del dueño, canje protegido, costos, margen, filtros, CSV, respuesta perdida y conflicto entre sesiones verificados.');
+}
+
 async function verifyPoster(){
   const cleanup=[];
   const desk=await fresh(1440,1024);
@@ -594,6 +768,7 @@ async function verifyPoster(){
       assert.equal(await guest.locator('[data-qr]').count(),0);
     }finally{await replacement.context().close();}
     console.log('Recuperación desde Caja con el QR emitido por el dueño y comprobación de ambos dispositivos.');
+    await verifyPromotionPerformance(desk,w);
   }finally{
     await desk.context().close();await guest.context().close();
     for(const f of cleanup.reverse())await f();

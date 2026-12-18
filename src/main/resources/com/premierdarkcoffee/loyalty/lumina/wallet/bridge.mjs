@@ -8,6 +8,7 @@ import { event, isId, now, Problem, requireThat, text, uuid } from '../shared/do
 export const cashierAssets = Object.freeze({
   'style.css': 'text/css; charset=utf-8', 'commercial.css': 'text/css; charset=utf-8',
   'app.js': 'text/javascript; charset=utf-8', 'commercial.js': 'text/javascript; charset=utf-8',
+  'promotion-performance.mjs': 'text/javascript; charset=utf-8',
   'promotion-editor.js': 'text/javascript; charset=utf-8', 'jsqr.js': 'text/javascript; charset=utf-8',
   'scanner.js': 'text/javascript; charset=utf-8', 'wallet-ui.js': 'text/javascript; charset=utf-8',
   'engagement.js': 'text/javascript; charset=utf-8', 'experience.js': 'text/javascript; charset=utf-8',

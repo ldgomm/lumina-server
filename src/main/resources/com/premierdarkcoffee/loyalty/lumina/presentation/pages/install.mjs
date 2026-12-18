@@ -36,7 +36,8 @@ export function installPage(signedIn){
         <details data-platform="android"><summary>Android</summary>
           <ol><li>Abre esta página en Chrome.</li>
             <li>En el menú de los tres puntos, elige <b>Instalar aplicación</b> o <b>Agregar a la pantalla de inicio</b>.</li>
-            <li>Toca <b>Instalar</b>. Si Chrome te pide agregar el icono a la pantalla de inicio, confirma y abre Lúmina desde allí.</li></ol>
+            <li>Toca <b>Instalar</b>. Si Chrome te pide agregar el icono a la pantalla de inicio, confirma y abre Lúmina desde allí.</li>
+            <li>Si el icono tarda en aparecer, revisa tus aplicaciones. Puedes volver a intentarlo o elegir <b>Crear acceso directo</b> para abrir la página en Chrome.</li></ol>
         </details>
         <details data-platform="mac"><summary>Safari en Mac</summary>
           <ol><li>Abre esta página en Safari con macOS Sonoma 14 o posterior.</li>

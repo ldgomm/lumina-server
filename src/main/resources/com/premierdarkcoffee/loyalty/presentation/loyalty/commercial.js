@@ -272,6 +272,23 @@
             const text='\uFEFFDía,Compras,Compradores,Total pagado,Moneda\r\n'+series.map(x=>[x.day,x.purchases,x.clients,(x.salesMinor/100).toFixed(2),c].join(',')).join('\r\n');
             const url=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=`loyalty-informe-${from}-${series.at(-1).day}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
         };
+        if (!platform && state.data?.role==='OWNER' && document.querySelector('meta[name="lumina-wallet-owner"]')?.content!=='no') {
+            const panel=document.createElement('section');
+            panel.className='panel promotion-performance';
+            panel.id='promotionPerformance';
+            panel.setAttribute('aria-label','Resultados de las promociones');
+            panel.innerHTML='<h3>Resultados de las promociones</h3><p role="status">Calculando ventas y canjes…</p>';
+            root.querySelector('.report-header').after(panel);
+            const url=document.querySelector('meta[name="lumina-management"]') ? '/loyalty-assets/promotion-performance.mjs' : '/promotion-performance.mjs';
+            const loadPerformance=()=>import(url).then(({mount})=>{
+                if (panel.isConnected && valid()) mount(panel,{days,api,esc,valid});
+            }).catch(()=>{
+                if (!panel.isConnected || !valid()) return;
+                panel.innerHTML='<h3>Resultados de las promociones</h3><p role="alert">No se pudo abrir la comparación.</p><button type="button" class="quiet">Reintentar</button>';
+                panel.querySelector('button').onclick=loadPerformance;
+            });
+            loadPerformance();
+        }
         window.LoyaltyAdministration.reports(root,{path:reportPath,business},data,series);
     }
     const baseMerchant=renderMerchant;
@@ -1000,7 +1017,7 @@
         const b=document.createElement('button');b.type='button';b.className='quiet';b.textContent='Ver comprobantes de este día →';root.querySelector('#opsDayText').after(b);b.onclick=()=>{const day=d.daily[Number(root.querySelector('#opsDay').value)]?.day;if(day)history({fromDate:day,throughDate:day});};
     };
     A.reports = (root,opt,d,series) => {
-        A.bar(root,opt,'reports');jumpNav(root,[['Resumen',root.querySelector('.report-header')],['Evolución',root.querySelector('.report-trend')],['Clientes',root.querySelector('.report-repeat')?.closest('.report-columns')],['Sucursales',[...root.querySelectorAll('section')].find(s=>s.querySelector('h3')?.textContent==='Ventas por sucursal')],['Datos diarios',root.querySelector('.report-table')]]);
+        A.bar(root,opt,'reports');jumpNav(root,[['Resumen',root.querySelector('.report-header')],['Promociones',root.querySelector('#promotionPerformance')],['Evolución',root.querySelector('.report-trend')],['Clientes',root.querySelector('.report-repeat')?.closest('.report-columns')],['Sucursales',[...root.querySelectorAll('section')].find(s=>s.querySelector('h3')?.textContent==='Ventas por sucursal')],['Datos diarios',root.querySelector('.report-table')]]);
         const explore=document.createElement('button');explore.type='button';explore.className='quiet';explore.textContent='Ver operaciones de este día →';root.querySelector('#reportDayDetail').after(explore);explore.onclick=()=>{const day=series[Number(root.querySelector('#reportDay').value)]?.day;if(day)A.navigate(opt,'activity',{kind:'OPERATIONS',fromDate:day,throughDate:day,days:30});};
         const branchPanel=[...root.querySelectorAll('section')].find(s=>s.querySelector('h3')?.textContent==='Ventas por sucursal');if(branchPanel){const links=document.createElement('div');links.className='admin-quick-actions';(d.branches||[]).filter(b=>b.id).slice(0,8).forEach(b=>{const link=document.createElement('button');link.type='button';link.className='quiet';link.textContent='Explorar '+b.name;link.onclick=()=>A.navigate(opt,'operations',{branchId:b.id,days:Number(root.querySelector('#reportDays').value)});links.append(link);});branchPanel.append(links);}
     };

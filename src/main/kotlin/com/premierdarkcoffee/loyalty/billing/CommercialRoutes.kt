@@ -46,6 +46,7 @@ fun Route.commercialRoutes(service: LoyaltyService, platformToken: String) {
     fun ApplicationCall.days() = request.queryParameters["days"]?.toIntOrNull() ?: 30
     get("/platform") { call.web("platform.html", ContentType.Text.Html) }
     get("/commercial.js") { call.web("commercial.js", ContentType.Application.JavaScript) }
+    get("/promotion-performance.mjs") { call.web("promotion-performance.mjs", ContentType.Application.JavaScript) }
     get("/commercial.css") { call.web("commercial.css", ContentType.Text.CSS) }
     route("/api/platform") {
         intercept(ApplicationCallPipeline.Call) {

@@ -1599,11 +1599,11 @@
 
     // Existing forms retain their handlers. Preserve newer rule fields when the legacy editor saves.
     const previousApi = api;
-    api = async function (path, body, method = 'POST', key = null) {
+    api = async function (path, body, method = 'POST', key = null, signal = undefined) {
         if (body && method === 'PUT' && /^\/api\/staff\/programs\//.test(path)) { const old = state.data?.programs.find(p => path.endsWith('/' + p.id)); if (old) body = {...body, program: {...body.program, productGroup: old.config.productGroup || '', countUnits: Boolean(old.config.countUnits)}}; }
         if (body && method === 'PUT' && /^\/api\/staff\/rewards\//.test(path)) { const old = state.data?.rewards.find(r => path.endsWith('/' + r.id)); if (old) body = {...body, reward: {...body.reward, benefit: old.benefit || null}}; }
         if (body && /\/api\/public\/[^/]+\/join$/.test(path)) { const node = document.querySelector('#enroll'); body = {...body, preferences: {birthday: node?.elements.birthMonthDay?.value || null, marketingConsent: Boolean(node?.elements.marketingConsent?.checked)}}; }
-        return previousApi(path, body, method, key);
+        return previousApi(path, body, method, key, signal);
     };
     function enhance() {
         enhancePurchase();

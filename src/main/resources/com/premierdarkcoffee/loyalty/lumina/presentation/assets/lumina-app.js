@@ -24,12 +24,14 @@
     }
     document.querySelectorAll('[data-platform]').forEach(section=>{section.open=section===platformGuide;});
     let prompt,completed=false;
+    const pending='Instalación solicitada. Busca Lúmina en tus aplicaciones. Puede tardar un momento.';
     function installed(){
-      completed=true;
+      // Android can still be generating or installing the WebAPK.
+      completed=platform!=='android'||standalone();
       prompt=null;
       button.hidden=true;
-      if(help)help.hidden=true;
-      info.textContent='Lúmina ya está instalada en este dispositivo.';
+      if(help)help.hidden=completed||!platformGuide;
+      info.textContent=completed?'Lúmina ya está instalada en este dispositivo.':pending;
     }
     if(standalone()){
       // Some Home Screen shortcuts save the installation URL itself.
@@ -43,6 +45,7 @@
       event.preventDefault();
       if(completed||standalone())return;
       prompt=event;
+      info.textContent='';
       if(help)help.hidden=true;
       button.hidden=false;
     });
@@ -55,7 +58,7 @@
       try{
         await current.prompt();
         const choice=await current.userChoice;
-        if(!completed)info.textContent=choice.outcome==='dismissed'?'Puedes instalarla más adelante.':'Se está instalando Lúmina…';
+        if(!completed)info.textContent=choice.outcome==='dismissed'?'Puedes instalarla más adelante.':platform==='android'?pending:'Se está instalando Lúmina…';
       }catch{info.textContent='Puedes instalarla desde el menú del navegador.';}
     });
   }

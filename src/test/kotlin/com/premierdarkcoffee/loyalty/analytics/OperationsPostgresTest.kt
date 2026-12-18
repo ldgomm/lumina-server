@@ -15,6 +15,14 @@ import com.premierdarkcoffee.loyalty.infrastructure.persistence.one
 import com.premierdarkcoffee.loyalty.infrastructure.persistence.rows
 import com.premierdarkcoffee.loyalty.fidelity.LoyaltyService
 import com.premierdarkcoffee.loyalty.fidelity.StaffPermissions
+import com.premierdarkcoffee.loyalty.fidelity.correctSale
+import com.premierdarkcoffee.loyalty.fidelity.DeletePromotion
+import com.premierdarkcoffee.loyalty.fidelity.previewPromotionRemoval
+import com.premierdarkcoffee.loyalty.fidelity.deletePromotion
+import com.premierdarkcoffee.loyalty.fidelity.SaleCorrection
+import com.premierdarkcoffee.loyalty.shared.ProgramChange
+import com.premierdarkcoffee.loyalty.shared.Reserve
+import com.premierdarkcoffee.loyalty.marketing.Benefit
 import com.premierdarkcoffee.loyalty.marketing.PurchaseItem
 import com.premierdarkcoffee.loyalty.marketing.receiptQuote
 import com.premierdarkcoffee.loyalty.shared.Confirm
@@ -168,5 +176,286 @@ class OperationsPostgresTest {
     }
     @Test fun `migration reruns preserve credentials grants and ledger`() {
         val f=fixture();val h=hire(f,StaffPermissions(false,true));buy(f);db.migrate();assertEquals(StaffPermissions(false,true),service.staff(h.str("token")).permissions);assertEquals(f.owner,service.staff(f.token));assertEquals(1,count(f,"purchases"));assertEquals(17L,db.tx{it.one("SELECT count(*) FROM comeback_migrations"){r->r.getLong(1)}})
+    }
+
+    private fun performance(f:F,q:OperationsQuery=OperationsQuery())=service.promotionPerformance(f.owner,q)
+    private fun JsonObject.program(id:String)=rows("programs").single{it.str("id")==id}
+    private fun estimates(f:F,margin:Int?=4000,cost:Long?=125,price:Long?=250,revision:Int=0,key:String=id())=
+        service.savePromotionEstimates(f.owner,PromotionEstimates(revision,margin,listOf(RewardEstimate(f.reward,cost,price))),key)
+
+    @Test fun `performance separates unassigned sales from receipts shared by multiple promotion types`() {
+        val f=fixture()
+        val stamps=service.newProgram(f.owner,Program("Visitas",Kind.STAMPS)).str("id")
+        val cash=service.newProgram(f.owner,Program("Saldo",Kind.CASHBACK,cashbackBps=500)).str("id")
+        service.purchase(f.owner,input(f,amount=1001).copy(programIds=setOf(f.program,stamps,cash)),id())
+        service.purchase(f.owner,input(f,amount=310).copy(programIds=emptySet()),id())
+        val data=performance(f);val total=data.summary()
+        assertEquals("1311",data.getValue("sales").jsonObject.str("paidMinor"))
+        assertEquals("1001",total.str("paidMinor"));assertEquals(1,total.num("tickets"))
+        assertEquals(1,total.num("shared"));assertEquals(1,total.num("buyers"))
+        assertEquals(JsonNull,total["earned"]);assertEquals(JsonNull,total["spent"])
+        assertEquals(1001,data.rows("byKind").sumOf{it.num("paidMinor")})
+        assertEquals(listOf(333L,334L,334L),data.rows("programs").map{it.num("paidMinor")}.sorted())
+        assertEquals("10",data.program(f.program).str("earned"))
+        assertEquals("1",data.program(stamps).str("earned"))
+        assertEquals("50",data.program(cash).str("earned"))
+        assertFalse(data.toString().contains(f.member.id))
+    }
+
+    @Test fun `confirmed reward costs are explicit and do not convert point balances into money`() {
+        val f=fixture();buy(f);redeem(f)
+        val missing=performance(f).summary()
+        assertEquals(1,missing.num("missingCosts"));assertEquals(1,missing.num("missingPrices"))
+        assertEquals(JsonNull,missing["incentiveMinor"]);assertEquals(JsonNull,missing["benefitMinor"])
+        assertEquals(JsonNull,missing["contributionMinor"])
+        estimates(f)
+        val data=performance(f);val row=data.summary()
+        assertEquals("125",row.str("incentiveMinor"));assertEquals("250",row.str("benefitMinor"))
+        assertEquals("275",row.str("contributionMinor"));assertEquals(1,row.num("claims"))
+        assertEquals("5",data.program(f.program).str("spent"));assertEquals(1,data["settings"]!!.jsonObject.num("revision"))
+        estimates(f,cost=0,price=null,revision=1)
+        assertEquals("400",performance(f).summary().str("contributionMinor"))
+        assertEquals(JsonNull,performance(f).summary()["benefitMinor"])
+    }
+
+    @Test fun `performance uses net corrections even when a promotion starts or stops earning`() {
+        val f=fixture()
+        val shop=service.newProgram(f.owner,Program("Monto mínimo",Kind.STAMPS,minimumSpendMinor=800)).str("id")
+        val sale=service.purchase(f.owner,input(f,amount=900).copy(programIds=setOf(f.program,shop)),id()).str("purchaseId")
+        fun correct(version:Int,amount:Long){
+            val change=SaleCorrection(version,"Registro de importe equivocado",amount)
+            val review=service.correctSale(f.owner,sale,change)
+            service.correctSale(f.owner,sale,change.copy(review=review.str("review")),id())
+        }
+        correct(0,550)
+        val reduced=performance(f)
+        assertEquals(0,reduced.program(shop).num("tickets"));assertEquals("5",reduced.program(f.program).str("earned"))
+        assertEquals(550,reduced.program(f.program).num("paidMinor"));assertEquals(0,reduced.summary().num("shared"))
+        correct(1,1100)
+        val restored=performance(f)
+        assertEquals(1,restored.summary().num("tickets"))
+        assertEquals(1100,restored.summary().num("paidMinor"));assertEquals(11,restored.program(f.program).num("earned"))
+        assertEquals(550,restored.program(shop).num("paidMinor"));assertEquals(1,restored.program(shop).num("earned"))
+    }
+
+    @Test fun `actual discounts reduce the margin once even when the same purchase earns points`() {
+        val f=fixture()
+        val stamps=service.newProgram(f.owner,Program("Menú",Kind.STAMPS)).str("id")
+        val reward=service.saveReward(f.owner,Reward(stamps,"Mitad de precio",1,benefit=Benefit(5000,"platos"))).str("id")
+        service.purchase(f.owner,input(f,amount=1000).copy(programIds=setOf(stamps)),id())
+        val revision=service.card(f.member).getValue("member").jsonObject.num("revision")
+        val sale=input(f,amount=500).copy(items=listOf(PurchaseItem("Plato","platos",1,1000)),
+            programIds=setOf(stamps,f.program),rewardId=reward,expectedRevision=revision,expectedRewardVersion=1,
+            identityVerified=true,customerConfirmed=true)
+        service.purchase(f.owner,sale,id())
+        estimates(f,cost=null,price=null)
+        val data=performance(f)
+        assertEquals(2,data.summary().num("tickets"));assertEquals(1,data.summary().num("shared"))
+        assertEquals(1500,data.summary().num("paidMinor"));assertEquals(500,data.summary().num("discountMinor"))
+        assertEquals(500,data.summary().num("benefitMinor"));assertEquals(500,data.summary().num("incentiveMinor"))
+        assertEquals(300,data.summary().num("contributionMinor"))
+        assertEquals(1250,data.program(stamps).num("paidMinor"));assertEquals(500,data.program(stamps).num("discountMinor"))
+        assertEquals(0,data.program(f.program).num("discountMinor"));assertEquals(250,data.program(f.program).num("paidMinor"))
+        assertEquals(0,data.summary().num("standalone"));assertEquals(1,data.summary().num("claims"))
+        assertTrue(data["settings"]!!.jsonObject.rows("rewards").none{it.str("rewardId")==reward})
+        assertEquals(404,assertFailsWith<Problem>{service.savePromotionEstimates(f.owner,
+            PromotionEstimates(1,4000,listOf(RewardEstimate(reward,20,30))),id())}.status)
+    }
+
+    @Test fun `visits use local dates and multiple same day receipts are not a return`() {
+        val f=fixture()
+        val q=OperationsQuery(fromDate="2026-11-02",throughDate="2026-11-03")
+        buy(f,time=Instant.parse("2026-11-02T04:59:59Z"))
+        buy(f,time=Instant.parse("2026-11-02T05:00:00Z"))
+        buy(f,time=Instant.parse("2026-11-03T04:59:59Z"))
+        assertEquals(0,performance(f,q).summary().num("repeatBuyers"))
+        buy(f,time=Instant.parse("2026-11-03T05:00:00Z"))
+        buy(f,time=Instant.parse("2026-11-04T05:00:00Z"))
+        val row=performance(f,q).program(f.program)
+        assertEquals(3,row.num("tickets"));assertEquals(1,row.num("repeatBuyers"))
+        assertEquals(3000,row.num("paidMinor"));assertEquals(1000,row.num("previousPaidMinor"))
+        assertEquals(1,row.num("previousBuyers"));assertEquals(0,row.num("absent"))
+    }
+
+    @Test fun `absences use the same audience as totals and disclose only a name suffix and last local day`() {
+        val f=fixture()
+        val q=OperationsQuery(days=7,branchId=f.branch)
+        val other=service.newProgram(f.owner,Program("Visitas",Kind.STAMPS)).str("id")
+        atTime(at.minusSeconds(10*86400)).purchase(f.owner,input(f).copy(programIds=setOf(f.program,other)),id())
+        buy(f,time=at.minusSeconds(9*86400))
+        atTime(at.minusSeconds(8*86400)).purchase(f.owner,input(f,branch=f.north).copy(programIds=emptySet()),id())
+        val report=performance(f,q)
+        assertEquals(1,report.summary().num("absent"))
+        for(group in listOf("ALL","POINTS","STAMPS",other,f.program)){
+            val list=service.promotionAbsences(f.owner,q,group,0)
+            val person=list.rows("items").single()
+            assertEquals(setOf("name","suffix","lastVisit"),person.keys)
+            assertEquals("=Cliente de prueba",person.str("name"))
+            assertEquals(4,person.str("suffix").length)
+            assertEquals("2026-11-02",person.str("lastVisit"))
+            assertEquals(1,list.num("total"))
+            assertFalse(list.toString().contains(f.member.id))
+        }
+        assertEquals(0,service.promotionAbsences(f.owner,q,"CASHBACK",0).num("total"))
+        assertEquals(0,service.promotionAbsences(f.owner,q.copy(branchId=f.north),"ALL",0).num("total"))
+        service.purchase(f.owner,input(f,branch=f.north).copy(programIds=emptySet()),id())
+        assertEquals(0,service.promotionAbsences(f.owner,q,other,0).num("total"))
+        assertEquals(0,performance(f,q).summary().num("absent"))
+    }
+
+    @Test fun `removed members and foreign programs cannot be displayed in absences`() {
+        val f=fixture();val other=fixture();val q=OperationsQuery(days=7)
+        buy(f,time=at.minusSeconds(8*86400))
+        fun people()=service.promotionAbsences(f.owner,q,f.program,0)
+        assertEquals(1,people().num("total"))
+        assertEquals(404,assertFailsWith<Problem>{service.promotionAbsences(f.owner,q,other.program,0)}.status)
+        assertEquals(400,assertFailsWith<Problem>{service.promotionAbsences(f.owner,q,"unknown",0)}.status)
+        assertEquals(400,assertFailsWith<Problem>{service.promotionAbsences(f.owner,q,"ALL",-1)}.status)
+        val contact=service.customerWorkspace(f.owner,f.member.id,CustomerTimelineQuery())["member"]!!.jsonObject.num("contactVersion")
+        service.removeCustomer(f.owner,f.member.id,CustomerRemoval(contact.toInt(),true),id())
+        assertEquals(0,people().num("total"));assertTrue(people().rows("items").isEmpty())
+        val summary=performance(f,q).summary()
+        assertEquals(0,summary.num("absent"));assertEquals(0,summary.num("previousBuyers"))
+        assertEquals(1000,summary.num("previousPaidMinor"))
+    }
+
+    @Test fun `absence pages stay in one business and count each past buyer once`() {
+        val f=fixture();val q=OperationsQuery(days=7)
+        val slug=db.tx{it.one("SELECT slug FROM tenants WHERE id=?",f.owner.tenant){rs->rs.getString(1)}}!!
+        val lastWeek=atTime(at.minusSeconds(9*86400))
+        for(index in 1..21){
+            val record=service.enrollWithoutPassword(slug,WalletEnrollment("Prueba $index","DEMO678$index",true,phone="0991234567"))
+            val person=service.member(record.str("token"))
+            lastWeek.purchase(f.owner,input(f).copy(memberId=person.id),id())
+        }
+        val page=service.promotionAbsences(f.owner,q,"ALL",0)
+        val next=service.promotionAbsences(f.owner,q,"ALL",20)
+        assertEquals(21,page.num("total"));assertEquals(20,page.rows("items").size)
+        assertTrue(page.getValue("hasMore").jsonPrimitive.boolean)
+        assertFalse(next.getValue("hasMore").jsonPrimitive.boolean)
+        assertEquals(21,(page.rows("items")+next.rows("items")).map{it.str("name")}.toSet().size)
+        assertEquals(page.num("total"),performance(f,q).summary().num("absent"))
+    }
+
+    @Test fun `lost activity considers a later visit at another branch without reallocating revenue`() {
+        val f=fixture()
+        val q=OperationsQuery(days=7,branchId=f.branch)
+        buy(f,time=at.minusSeconds(8*86400))
+        assertEquals(1,performance(f,q).program(f.program).num("absent"))
+        service.purchase(f.owner,input(f,branch=f.north,amount=100).copy(programIds=emptySet()),id())
+        val row=performance(f,q).program(f.program)
+        assertEquals(0,row.num("absent"));assertEquals(0,row.num("tickets"));assertEquals(1000,row.num("previousPaidMinor"))
+        assertEquals(0,performance(f,q)["sales"]!!.jsonObject.num("paidMinor"))
+        assertEquals(1100,performance(f)["sales"]!!.jsonObject.num("paidMinor"))
+    }
+
+    @Test fun `expired and cancelled holds are not expenses and branch rewards can have a negative contribution`() {
+        val f=fixture();buy(f,branch=f.north)
+        val hold=service.reserve(f.member,Reserve(f.reward),id())
+        assertEquals(0,performance(f).summary().num("claims"))
+        service.cancel(f.member,hold.str("id"),id())
+        assertEquals(0,performance(f).summary().num("claims"))
+        val expiring=service.reserve(f.member,Reserve(f.reward),id())
+        atTime(at.plusSeconds(360)).expireBatch()
+        assertEquals(0,performance(f).summary().num("claims"))
+        assertTrue(expiring.str("id").isNotBlank())
+        redeem(f);estimates(f)
+        val local=performance(f,OperationsQuery(branchId=f.branch)).summary()
+        assertEquals(0,local.num("paidMinor"));assertEquals(1,local.num("claims"))
+        assertEquals(-125,local.num("contributionMinor"))
+        assertEquals(400,performance(f,OperationsQuery(branchId=f.north)).summary().num("contributionMinor"))
+    }
+
+    @Test fun `owner cost revisions are isolated atomic and idempotent even for partial changes`() {
+        val f=fixture();val other=fixture();buy(f);redeem(f)
+        val key=id()
+        assertEquals(1,estimates(f,key=key).num("revision"))
+        assertEquals("true",estimates(f,key=key).str("replayed"))
+        assertEquals("IDEMPOTENCY_CONFLICT",assertFailsWith<Problem>{estimates(f,cost=126,key=key)}.code)
+        assertEquals("ESTIMATES_CHANGED",assertFailsWith<Problem>{estimates(f)}.code)
+        val mixed=PromotionEstimates(1,1000,listOf(RewardEstimate(f.reward,6,7),RewardEstimate(other.reward,1,2)))
+        assertEquals(404,assertFailsWith<Problem>{service.savePromotionEstimates(f.owner,mixed,id())}.status)
+        assertEquals(0,performance(other)["settings"]!!.jsonObject.num("revision"))
+        assertEquals(275,performance(f).summary().num("contributionMinor"))
+        val before=count(f,"ledger")
+        service.savePromotionEstimates(f.owner,PromotionEstimates(1,2000,emptyList()),id())
+        assertEquals(75,performance(f).summary().num("contributionMinor"))
+        estimates(f,margin=null,cost=null,price=null,revision=2)
+        assertEquals(1,performance(f).summary().num("missingCosts"))
+        assertEquals(before,count(f,"ledger"));assertEquals(1,count(f,"purchases"))
+    }
+
+    @Test fun `invalid or duplicate estimates and foreign branch filters fail before any changes`() {
+        val f=fixture();val other=fixture()
+        assertEquals(404,assertFailsWith<Problem>{performance(f,OperationsQuery(branchId=other.branch))}.status)
+        assertEquals(400,assertFailsWith<Problem>{performance(f,OperationsQuery(days=400))}.status)
+        assertEquals(400,assertFailsWith<Problem>{performance(f,OperationsQuery(fromDate="2026-01-01"))}.status)
+        assertEquals(400,assertFailsWith<Problem>{performance(f,OperationsQuery(actorId=id()))}.status)
+        for (bad in listOf(-1,10001)) assertEquals("INVALID_MARGIN",assertFailsWith<Problem>{estimates(f,margin=bad)}.code)
+        for (bad in listOf(-1L,1000000001L)) assertEquals("INVALID_ESTIMATE",assertFailsWith<Problem>{estimates(f,cost=bad)}.code)
+        val duplicates=List(2){RewardEstimate(f.reward,0,0)}
+        assertEquals("INVALID_ESTIMATES",assertFailsWith<Problem>{
+            service.savePromotionEstimates(f.owner,PromotionEstimates(0,0,duplicates),id())}.code)
+        assertEquals(0,count(f,"promotion_cost_settings"))
+        assertEquals(0,count(f,"promotion_reward_estimates"))
+    }
+
+    @Test fun `paused and removed promotions retain historical earnings and fulfillment with no new sales`() {
+        val f=fixture();buy(f);redeem(f);estimates(f)
+        service.editProgram(f.owner,f.program,ProgramChange(1,Program("Club",Kind.POINTS,active=false)))
+        val paused=performance(f).program(f.program)
+        assertEquals("PAUSED",paused.str("state"))
+        val review=service.previewPromotionRemoval(f.owner,f.program)
+        service.deletePromotion(f.owner,f.program,DeletePromotion(2,review.str("impactHash"),"ELIMINAR",true),id())
+        val archived=performance(f).program(f.program)
+        assertEquals("REMOVED",archived.str("state"));assertEquals(10,archived.num("earned"))
+        assertEquals(5,archived.num("spent"));assertEquals(1,archived.num("claims"))
+        assertEquals(paused["contributionMinor"],archived["contributionMinor"])
+    }
+
+    @Test fun `stale owner and cashier cannot read costs and concurrent updates have one winner`() {
+        val f=fixture()
+        val cashier=service.staff(hire(f).str("token"))
+        assertEquals(403,assertFailsWith<Problem>{service.promotionPerformance(cashier)}.status)
+        assertEquals(403,assertFailsWith<Problem>{estimates(f.copy(owner=cashier))}.status)
+        assertEquals(401,assertFailsWith<Problem>{service.promotionPerformance(f.owner.copy(version=99))}.status)
+        val pool=Executors.newFixedThreadPool(3)
+        val barrier=CyclicBarrier(3)
+        try {
+            val results=(1L..3L).map { cost -> pool.submit<String> {
+                barrier.await(10,TimeUnit.SECONDS)
+                try { estimates(f,cost=cost); "ok" } catch (e:Problem) { e.code }
+            }}.map { it.get(30,TimeUnit.SECONDS) }
+            assertEquals(1,results.count{it=="ok"});assertEquals(2,results.count{it=="ESTIMATES_CHANGED"})
+            assertEquals(1,performance(f)["settings"]!!.jsonObject.num("revision"))
+        } finally { pool.shutdownNow() }
+    }
+
+    @Test fun `promotion report endpoints keep estimates private to the live owner`()=testApplication {
+        val f=fixture();val employee=hire(f).str("token")
+        application { loyaltyRoutes(service,admin,"https://loyalty.test") }
+        val people="/api/staff/promotion-absences?group=POINTS"
+        assertEquals(HttpStatusCode.Unauthorized,client.get(people).status)
+        assertEquals(HttpStatusCode.Forbidden,client.get(people){bearerAuth(employee)}.status)
+        val empty=client.get(people){bearerAuth(f.token)}
+        assertEquals(HttpStatusCode.OK,empty.status)
+        assertEquals("no-store",empty.headers[HttpHeaders.CacheControl])
+        assertTrue(json.parseToJsonElement(empty.bodyAsText()).jsonObject.rows("items").isEmpty())
+        val path="/api/staff/promotion-performance"
+        assertEquals(HttpStatusCode.Unauthorized,client.get(path).status)
+        assertEquals(HttpStatusCode.Forbidden,client.get(path){bearerAuth(employee)}.status)
+        val payload=json.encodeToString(PromotionEstimates(0,3500,listOf(RewardEstimate(f.reward,250,400))))
+        suspend fun store(token:String)=client.put("/api/staff/promotion-estimates"){
+            bearerAuth(token);contentType(ContentType.Application.Json);header("Idempotency-Key",id());setBody(payload)
+        }
+        assertEquals(HttpStatusCode.Forbidden,store(employee).status)
+        assertEquals(HttpStatusCode.OK,store(f.token).status)
+        val response=client.get(path+"?days=7"){bearerAuth(f.token)}
+        assertEquals(HttpStatusCode.OK,response.status)
+        assertEquals("no-store",response.headers[HttpHeaders.CacheControl])
+        val data=json.parseToJsonElement(response.bodyAsText()).jsonObject
+        assertEquals(3500,data["settings"]!!.jsonObject.num("marginBps"))
+        assertEquals(7,data.num("days"));assertEquals(0,data.summary().num("tickets"))
+        assertFalse(data.toString().contains("Cliente de prueba"))
     }
 }

@@ -63,6 +63,26 @@ fun Route.managementRoutes(service: LoyaltyService, platformToken: String) {
 
         get("/wallet-health") { val s=io { service.staff(call.bearer()) };val q=call.walletHealthQuery();call.respond(io { service.walletHealth(s,q) }) }
         post("/wallet-health/{member}/{provider}/retry") { val s=io { service.staff(call.bearer()) };val input=call.body<WalletRetry>();call.respond(io { service.retryWallet(s,call.parameters["member"]!!,call.parameters["provider"]!!,input,call.key()) }) }
+        get("/promotion-performance") {
+            val s=io { service.staff(call.bearer()) }
+            val q=call.operationsQuery()
+            call.response.header(HttpHeaders.CacheControl,"no-store")
+            call.respond(io { service.promotionPerformance(s,q) })
+        }
+        get("/promotion-absences") {
+            val s=io { service.staff(call.bearer()) }
+            val q=call.operationsQuery()
+            val group=call.request.queryParameters["group"] ?: "ALL"
+            val offset=call.managementNumber("offset",0)
+            call.response.header(HttpHeaders.CacheControl,"no-store")
+            call.respond(io { service.promotionAbsences(s,q,group,offset) })
+        }
+        put("/promotion-estimates") {
+            val s=io { service.staff(call.bearer()) }
+            val input=call.body<PromotionEstimates>()
+            call.response.header(HttpHeaders.CacheControl,"no-store")
+            call.respond(io { service.savePromotionEstimates(s,input,call.key()) })
+        }
         get("/operations") { val s=io { service.staff(call.bearer()) };val q=call.operationsQuery();call.respond(io { service.operationsReport(s,q) }) }
         get("/activity.csv") { val s=io { service.staff(call.bearer()) };call.activityCsv(service,s) }
         get("/team") { val s=io { service.staff(call.bearer()) };call.respond(io { service.team(s) }) }

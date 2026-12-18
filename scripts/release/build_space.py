@@ -230,6 +230,162 @@ def transforms(required):
                 os.close(fd)
 
 
+# The immutable release is installed outside the checkout. These are copies Gradle
+# recreates in build/install on installDist, never the JARs used by a running slot.
+def build_idle():
+    return not gradle_busy() and not any((SOURCE / name).exists() for name in (
+        ".loyalty-checkpoint.lock", ".loyalty-staging.lock", ".loyalty-wallet.lock"))
+
+
+def build_dir(path):
+    if not same_disk(path) or not path.is_dir() or path.stat().st_uid != os.geteuid():
+        return False
+    for line in Path("/proc/self/mountinfo").read_text().splitlines():
+        mounted = Path(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), line.split()[4]))
+        if mounted == path or mounted.is_relative_to(path):
+            return False
+    return True
+
+
+def regular_copy(path):
+    info = path.lstat()
+    return (stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_uid == os.geteuid()
+            and not info.st_mode & 0o022 and same_disk(path))
+
+
+def file_hash(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(256 * 1024), b""):
+            digest.update(chunk)
+    return digest.digest()
+
+
+def duplicate_libraries(required):
+    copies = SOURCE / "build/install/loyalty/lib"
+    original = SOURCE / ".local-staging/gradle/caches/modules-2/files-2.1"
+    if not build_idle() or not build_dir(copies) or not build_dir(original):
+        return
+    found = {}
+    for entry in original.glob("*/*/*/*/*.jar"):
+        if re.fullmatch("[0-9a-f]{40}", entry.parent.name) and regular_copy(entry):
+            found.setdefault(entry.name, []).append(entry)
+    for jar in sorted(copies.glob("*.jar")):
+        if free() >= required or not build_idle():
+            return
+        if jar.name not in found or not regular_copy(jar):
+            continue
+        info = jar.lstat()
+        digest = file_hash(jar)
+        if any(regular_copy(p) and p.stat().st_size == info.st_size and file_hash(p) == digest for p in found[jar.name]):
+            if regular_copy(jar) and jar.lstat().st_ino == info.st_ino and free() < required:
+                jar.unlink()
+
+
+# The unpacked hash binds each relative path and its SHA-256, in lexical order.
+# Keep a changed distribution (including any local init scripts), even on a full disk.
+GRADLE_DIST = "gradle-9.5.1"
+GRADLE_URL = "https://services.gradle.org/distributions/" + GRADLE_DIST + "-bin.zip"
+GRADLE_ZIP_SHA = "bafc141b619ad6350fd975fc903156dd5c151998cc8b058e8c1044ab5f7b031f"
+GRADLE_TREE_SHA = "4d7f0c030a4d9dd3b8c33a55129e948b695ecc8173a2d2e1b2286a96eccd965f"
+
+
+def distribution_fingerprint(folder):
+    fingerprint = hashlib.sha256()
+    for path in sorted(folder.rglob("*"), key=lambda p: p.relative_to(folder).as_posix()):
+        if stat.S_ISDIR(path.lstat().st_mode):
+            continue
+        if not regular_copy(path):
+            return None
+        fingerprint.update(path.relative_to(folder).as_posix().encode("utf-8") + b"\0")
+        fingerprint.update(file_hash(path))
+    return fingerprint.hexdigest()
+
+
+def available(url):
+    return run(["curl", "-q", "--fail", "--head", "--silent", "--location", "--proto", "=https",
+                "--proto-redir", "=https", "--max-time", "15", "--output", "/dev/null", url]).returncode == 0
+
+
+def gradle_distribution(required):
+    if not build_idle() or not shutil.rmtree.avoids_symlink_attacks:
+        return
+    wrapper = SOURCE / "gradle/wrapper/gradle-wrapper.properties"
+    folder = SOURCE / ".local-staging/gradle/wrapper/dists" / (GRADLE_DIST + "-bin")
+    if not build_dir(folder):
+        return
+    settings = readsmall(wrapper).decode("utf-8").replace(r"\:", ":").splitlines()
+    if ([s for s in settings if s.startswith("distributionUrl")] != ["distributionUrl=" + GRADLE_URL] or
+            [s for s in settings if s.startswith("distributionSha256Sum")] != ["distributionSha256Sum=" + GRADLE_ZIP_SHA]):
+        return
+    keys = list(folder.iterdir())
+    if len(keys) != 1 or not re.fullmatch("[0-9a-z]{20,25}", keys[0].name) or not build_dir(keys[0]):
+        return
+    key = keys[0]
+    marker = key / (GRADLE_DIST + "-bin.zip.ok")
+    lock = key / (GRADLE_DIST + "-bin.zip.lck")
+    dist = key / GRADLE_DIST
+    if (set(key.iterdir()) != {lock, marker, dist} or not build_dir(dist)
+            or not regular_copy(marker) or not regular_copy(lock) or marker.stat().st_size):
+        return
+    # Never evict the wrapper when offline. The wrapper itself checks the pinned ZIP
+    # before installation. No redirects outside HTTPS, cookies, or curl configuration.
+    if not available(GRADLE_URL):
+        return
+    with tool_lock(lock):
+        if not build_idle() or free() >= required or distribution_fingerprint(dist) != GRADLE_TREE_SHA:
+            return
+        if not build_idle() or free() >= required:
+            return
+        fd = os.open(key, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.unlink(marker.name, dir_fd=fd)
+            shutil.rmtree(dist.name, dir_fd=fd)
+        finally:
+            os.close(fd)
+
+
+# Two reproducible public tools only. The Gradle artifact directory is the
+# repository's SHA-1 key. A separate SHA-256 pins the actual bytes we may evict.
+KOTLIN_VERSION = "2.4.20"
+KOTLIN_TOOLS = (
+    ("kotlin-compiler-embeddable", "", "23b042894dcabe39edd0f8bd30b7be0f25fe9933",
+     "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+     "https://repo.maven.apache.org/maven2/"),
+    ("kotlin-gradle-plugin", "-gradle813", "96795a83dccfa62e6f7ad209b2a10c1ed9db0ce7",
+     "e9b18ac15c81b55d6d336356f9197aa1fb9f9371e0e76fbd2b06871cb5cf46b2",
+     "https://plugins.gradle.org/m2/"),
+)
+
+
+def kotlin_tools(required):
+    cache = SOURCE / ".local-staging/gradle/caches/modules-2"
+    lock = cache / "modules-2.lock"
+    if not build_idle() or not build_dir(cache) or not lock.exists() or not regular_copy(lock):
+        return
+    if ('kotlin = "' + KOTLIN_VERSION + '"') not in readsmall(
+            SOURCE / "gradle/libs.versions.toml").decode("utf-8").splitlines():
+        return
+    for artifact, variant, key, expected, repository in KOTLIN_TOOLS:
+        if free() >= required or not build_idle():
+            return
+        name = artifact + "-" + KOTLIN_VERSION + variant + ".jar"
+        jar = cache / "files-2.1/org.jetbrains.kotlin" / artifact / KOTLIN_VERSION / key / name
+        if not jar.exists() or not regular_copy(jar):
+            continue
+        url = repository + "org/jetbrains/kotlin/" + artifact + "/" + KOTLIN_VERSION + "/" + name
+        if not available(url):
+            continue
+        with tool_lock(lock):
+            if not build_idle() or not build_dir(cache) or not regular_copy(jar):
+                continue
+            info = jar.stat()
+            if file_hash(jar).hex() != expected or free() >= required or not build_idle():
+                continue
+            if regular_copy(jar) and jar.lstat().st_ino == info.st_ino:
+                jar.unlink()
+
+
 def deploy_evidence():
     current = canonical(SOURCE / ".local-staging/deploy")
     if not current.is_dir():
@@ -419,6 +575,9 @@ def recover(required, protected, prune):
         ("CACHE_LOCAL_GRADLE", gradle_cache),
         ("CACHE_DOCKER_SIN_USO", lambda n: prune(SOURCE.parent, n, age=None)),
         ("TRANSFORMACIONES_GRADLE", transforms),
+        ("COPIAS_COMPILACION_GRADLE", duplicate_libraries),
+        ("DISTRIBUCION_GRADLE_VERIFICADA", gradle_distribution),
+        ("HERRAMIENTAS_KOTLIN_VERIFICADAS", kotlin_tools),
         ("IMAGENES_DE_PRUEBAS_RETIRADAS", lambda n: old_test_images(n, protected)),
         ("SERVIDORES_DE_PRUEBA_INACTIVOS", lambda n: retired_servers(n, protected, prune)),
     )

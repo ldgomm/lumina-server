@@ -210,6 +210,8 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
       const days=Number(new URL(req.url,'http://127.0.0.1').searchParams.get('days') || 30);
       return json(res,200,configuration.customerActivity(days));
     }
+    if (req.method==='GET' && path==='/api/staff/promotion-absences' && p.role==='OWNER')return json(res,200,{items:[],total:0,offset:0,hasMore:false});
+    if (req.method==='GET' && path==='/api/staff/promotion-performance' && p.role==='OWNER')return json(res,200,{settings:{revision:0},programs:[]});
     if (req.method==='GET' && path==='/api/staff/metrics' && p.role==='OWNER')return json(res,200,{days:30,fromDate:'2026-10-13',throughDate:'2026-11-11',totalClients:5,newClients:2,activeClients:3,repeatClients:1,purchases:7,redemptions:1,salesMinor:10500,branches:[],daily:[],topRewards:[]});
     if (req.method==='GET' && path==='/api/staff/wallet-health' && p.role==='OWNER')return json(res,200,health);
     if (req.method==='GET' && path==='/api/staff/wallet-design' && p.role==='OWNER')return json(res,200,{version:1,company:p.company.id,design:configuration.design});
@@ -223,6 +225,7 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
     let body = '';
     for await (const chunk of req) body += chunk;
     const data = JSON.parse(body);
+    if (req.method==='PUT' && path==='/api/staff/promotion-estimates' && p.role==='OWNER')return json(res,200,{revision:data.expectedRevision+1});
     if (path==='/api/staff/promotion-setups' && p.role==='OWNER')return json(res,200,{programId:uuid(),rewardId:uuid(),company:p.company.id});
     if (/^\/api\/staff\/rewards\/[a-f0-9-]{36}\/impact$/.test(path) && req.method==='POST' && p.role==='OWNER')
       return json(res,200,{impact:'review-'+data.cost,eligibleCustomers:2,redemptions:'3',atRisk:1,reserved:0});

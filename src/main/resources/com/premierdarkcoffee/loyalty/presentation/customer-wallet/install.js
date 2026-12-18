@@ -8,22 +8,29 @@
   const platform=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&(navigator.maxTouchPoints>1||/Mobile\//.test(ua)))?'ios':
     /Android/.test(ua)?'android':/Edg\//.test(ua)?'edge':/Macintosh/.test(ua)&&!/Chrome\//.test(ua)?'mac':'desktop';
   const browser=/Instagram|FBAN|FBAV|WhatsApp|Line\/|;\s*wv\)/i.test(ua);
-  let prompt=null,completed=false,status='';
+  let prompt=null,completed=false,requested=false,status='';
+  const pending='Instalación solicitada. Busca Lúmina Wallet en tus aplicaciones. Puede tardar un momento.';
   const installed=()=>completed||standalone();
   function refresh(){
     document.querySelectorAll('[data-install-link]').forEach(a=>a.hidden=installed());
     document.querySelectorAll('[data-install-button]').forEach(b=>b.hidden=installed()||!prompt);
     document.querySelectorAll('[data-install-how]').forEach(b=>b.hidden=installed()||!!prompt);
     document.querySelectorAll('[data-install-state]').forEach(el=>{
-      el.textContent=installed()?'Lúmina Wallet está instalada.':status;
+      el.textContent=installed()?'Lúmina Wallet está instalada.':requested?pending:status;
     });
   }
   window.addEventListener('beforeinstallprompt',event=>{
     // Let the browser handle installation on the registration form and other pages.
     if(!document.querySelector('#main')||standalone())return;
-    event.preventDefault();prompt=event;refresh();
+    event.preventDefault();prompt=event;requested=false;status='';refresh();
   });
-  window.addEventListener('appinstalled',()=>{prompt=null;completed=true;refresh();});
+  // On Android this event can precede WebAPK delivery. Keep the instructions available.
+  window.addEventListener('appinstalled',()=>{
+    prompt=null;
+    requested=platform==='android'&&!standalone();
+    completed=!requested;
+    refresh();
+  });
   document.addEventListener('click',async event=>{
     if(event.target.closest('[data-install-how]')){
       const guide=document.getElementById('install-steps');
@@ -40,6 +47,7 @@
     try{
       await current.prompt();
       const choice=await current.userChoice;
+      if(choice?.outcome==='accepted'&&platform==='android')requested=true;
       status=choice?.outcome==='accepted'?'Confirma la instalación en tu dispositivo.':'Puedes volver a instalarla desde el menú del navegador.';
     }catch{status='Sigue los pasos del navegador para instalarla.';}
     finally{button.disabled=false;refresh();}
@@ -50,7 +58,8 @@
       'Activa <b>Abrir como app web</b> si aparece y toca <b>Añadir</b> o <b>Agregar</b>.'],
     android:['Android','Abre esta página en Chrome y toca el menú de los tres puntos.',
       'Busca <b>Instalar aplicación</b> o <b>Agregar a la pantalla principal</b>. Puede estar en <b>Instalar y crear acceso directo</b>.',
-      'Toca <b>Instalar</b>. Si Chrome te pide agregar el icono a la pantalla de inicio, confirma y abre Lúmina Wallet desde allí.'],
+      'Toca <b>Instalar</b>. Si Chrome te pide agregar el icono a la pantalla de inicio, confirma y abre Lúmina Wallet desde allí.',
+      'Si el icono tarda en aparecer, revisa tus aplicaciones. Puedes volver a intentarlo o elegir <b>Crear acceso directo</b> para abrir la página en Chrome.'],
     mac:['Safari en Mac','Abre esta página en Safari con macOS Sonoma 14 o posterior.',
       'En <b>Archivo</b>, elige <b>Agregar al Dock</b>.','Confirma con <b>Agregar</b> y abre Lúmina Wallet desde el Dock.'],
     desktop:['Chrome en computadora','Abre esta página en Chrome y pulsa el icono de instalación de la barra de direcciones.',

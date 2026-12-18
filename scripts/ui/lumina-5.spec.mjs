@@ -232,6 +232,19 @@ try{
         assert.equal(await guide.evaluate(()=>window.invocations),1);
         assert.equal(await help.isVisible(),true);
         assert.equal(await guide.locator('[data-install]').isVisible(),false);
+        assert.ok(instructions.includes('Crear acceso directo'));
+        await guide.evaluate(()=>{
+          const event=new Event('beforeinstallprompt',{cancelable:true});
+          event.prompt=async()=>window.dispatchEvent(new Event('appinstalled'));
+          event.userChoice=Promise.resolve({outcome:'accepted'});
+          window.dispatchEvent(event);
+        });
+        await guide.locator('[data-install]:visible').first().click();
+        await guide.getByText(/Instalación solicitada/).waitFor();
+        assert.equal(await help.isVisible(),true);
+        assert.doesNotMatch(await guide.locator('[data-install-state]').first().innerText(),/está instalada/);
+        await guide.evaluate(()=>window.dispatchEvent(new Event('beforeinstallprompt',{cancelable:true})));
+        assert.equal(await guide.locator('[data-install]:visible').count(),1);
       }
       if(name==='ios'){
         await guide.addInitScript(()=>Object.defineProperty(navigator,'standalone',{value:true}));
