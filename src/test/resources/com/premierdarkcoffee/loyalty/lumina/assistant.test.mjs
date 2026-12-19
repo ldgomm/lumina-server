@@ -249,6 +249,38 @@ test('partial sheets survive navigation, empty optional fields, validation error
   assert.equal((await w.admin.get(route)).status,200);
 });
 
+test('la barra de agencia abre Lúmina IA con todos los estados y solo destaca el enlace correcto',async t=>{
+  const w=await world(t),queue='/requests?area=AI';
+  async function menu(path,client=w.admin) {
+    const response=await client.get(path);
+    assert.equal(response.status,200,path);
+    const nav=response.body.match(/<nav[^>]+id="workspace-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+    assert.ok(nav,path);
+    return nav;
+  }
+  const dashboard=await menu('/dashboard');
+  assert.match(dashboard,/<p class="nav-label">Servicios<\/p><a href="\/requests\?area=AI">(?:(?!<\/a>)[\s\S])*?<span>Lúmina IA<\/span><\/a>/);
+  assert.equal(dashboard.split('>Lúmina IA<').length-1,1);
+  assert.match(dashboard,/href="\/admin\/agenda-google"/);
+  assert.doesNotMatch(dashboard,/href="\/assistant"/);
+  const b=await business(w,1,'Taller',false),conversation='/requests/cases/ai/'+b.id,review=b.review;
+  for(const [path,current] of [[queue,queue],[queue+'&state=PENDING',queue],[conversation,queue],[review,queue],
+    ['/requests','/requests'],['/requests?area=WEB','/requests'],['/admin/agenda-google','/admin/agenda-google']]){
+    const links=await menu(path);
+    assert.deepEqual([...links.matchAll(/<a href="([^"]+)" aria-current="page"/g)].map(m=>m[1]),[current],path);
+  }
+  assert.ok((await w.admin.get(queue)).body.includes(review));
+  assert.equal((await w.admin.post(review,{decision:'approve',revision:b.revision()})).status,303);
+  assert.ok((await w.admin.get(queue)).body.includes(review));
+  await enable(b);
+  assert.equal((await w.admin.get('/assistant')).status,403);
+  const own=await menu('/home',b.client);
+  assert.match(own,/href="\/assistant"/);
+  assert.doesNotMatch(own,/href="\/requests\?area=AI"|href="\/admin\/agenda-google"/);
+  const member=await colleague(w,b.client,{name:'Solo redes',document:documentFor('barra-solo-redes'),'SOCIAL.VIEW':'yes'});
+  assert.doesNotMatch(await menu('/home',member.session),/Lúmina IA|href="\/requests\?area=AI"/);
+});
+
 test('the agency sees the submitted sheet from its dashboard, requests changes, and approves only the revision it actually read',async t=>{
   const w=await world(t),b=await business(w,1,'Cortes clásicos',false),c=await business(w,2,'Bicicletas',false);
   assert.match((await w.admin.get('/dashboard')).body,/2 solicitudes esperan tu respuesta/);
