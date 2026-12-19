@@ -755,3 +755,32 @@ test('agenda · intercalar un saludo y una tarifa conserva la reserva y exige co
   assert.match(await send('CONFIRMO'),/Reserva confirmada/);
   assert.equal(rows().length,1);assert.equal(rows()[0].name,'Luz María');assert.equal(rows()[0].units,2);
 });
+
+test('catálogo · una consulta conjunta conserva los precios de esta ficha y la regla de atención',async()=>{
+  const p={name:'Local',offering:'Menú de la casa | $8.00\nSopa | $5.00'};
+  for(const question of ['¿Qué vendes? quiero los precios', 'Que venden y cuales son sus precios?', 'Pro que vendes, dime losp recios aquí', '¿Qué ofrecen? Precios']){
+    const r=await proposeReply({},p,[],question);
+    assert.equal(r.handoff,false);assert.match(r.answer,/Sopa — \$5\.00/);
+    assert.doesNotMatch(r.answer,/asesor|bandeja|alcancé|app\b/i);
+  }
+  for(const q of ['¿Qué vendes?', 'Pro que vendes', '¿Qué platos venden?', '¿Qué es lo que venden?']){
+    assert.match(catalogAnswer(p,[],q),/Sopa/);
+    assert.equal(catalogAnswer({...p,offering:'Sin catálogo'},[],q),undefined);
+  }
+  assert.doesNotMatch(catalogAnswer(p,[],'¿Qué vendes? precio del plato secreto'),/\$/);
+  assert.equal(catalogAnswer({...p,escalation:'Derivar consultas de precios.'},[],'Qué venden y qué precios tienen').handoff,true);
+  assert.equal(catalogAnswer(p,[],'Tengo una alergia, ¿qué venden y qué precios tienen?'),undefined);
+});
+
+test('catálogo · distingue una variante completa, no confunde Pro y admite para dos en cifras',()=>{
+  const p={name:'Local',offering:'Tabla completa | $12\nTabla para dos | $23\nTabla familiar | $34\nPlan Pro | $8\nPlan básico | $4'};
+  assert.equal(catalogAnswer(p,[],'Precio de la tabla completa'),'Tabla completa — $12.');
+  assert.equal(catalogAnswer(p,[],'¿Qué vendes? precio del plan Pro'),'Plan Pro — $8.');
+  assert.match(catalogAnswer(p,[],'lista completa de precios'),/Tabla familiar — \$34/);
+  assert.equal(catalogAnswer(p,[],'Cuánto cuesta la tabla para 2'),'Tabla para dos — $23.');
+  const h=[{role:'user',content:'Precios de la tabla'},{role:'assistant',content:catalogAnswer(p,[],'Precios de la tabla')}];
+  assert.equal(catalogAnswer(p,h,'¿Y para 2?'),'Tabla para dos — $23.');
+  assert.doesNotMatch(catalogAnswer(p,[],'Precio de la tabla mega'),/\$/);
+  assert.doesNotMatch(catalogAnswer(p,[],'Precio de la tabla para 5'),/\$/);
+  assert.equal(catalogAnswer(p,[],'Quiero reservar una mesa para 2'),undefined);
+});

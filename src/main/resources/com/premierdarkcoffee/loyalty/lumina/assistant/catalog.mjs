@@ -51,7 +51,10 @@ const stop=new Set((
   'para pasar pasame pasas por podria podrias precios producto productos puedo puedes que queria quiero saber se servicio servicios si sin solo son su sus tambien tarifa tarifas tienen tiene tengo tienes '+
   'toda todas todo todos tu un una uno ustedes vale valen valor valores ver whatsapp y ya consultar sale salen cobran cobra cobrar costaria costarian opciones proporcioname directamente quisiera pero das pasarian pasarias podrian porfa porfis fis plis please cada muestras envias mandas envien envianos diganme denme escriban indiquen indica muestren muestres darian pido mejor proporcionas decirnos mostrarme compartes compartir compartirme favorcito actualmente'
 ).split(' '));
-const terms=s=>s.split(' ').filter(t=>t&&!stop.has(t));
+// Strip a conversational lead-in, not an arbitrary product token (e.g. "Pro").
+const offeringQuestion=/\b(?:pro )?que (?:es lo que )?(?:(?:productos|servicios|platos|me|nos) )?(?:vendes|venden|vende|ofreces|ofrecen|ofrece)\b/;
+const terms=s=>s.replace(offeringQuestion,' ').split(' ').filter(t=>t&&!stop.has(t));
+const generalOffer=s=>offeringQuestion.test(s)&&!terms(s).length;
 const root=t=>t.length>4?t.replace(/s$/,''):t;
 function subset(items,keys){
   return items.filter(row=>{
@@ -69,7 +72,7 @@ function previous(history){
     const s=normalize(h.content);
     if(sensitive(s))return null;
     if(prices.test(s))return {kind:'price',s};
-    if(menu.test(s))return {kind:'menu',s};
+    if(menu.test(s)||generalOffer(s))return {kind:'menu',s};
     if(!brief.test(s)&&!listNext.test(s)&&!insist(s)&&!isGreeting(s))return null;
   }
   return null;
@@ -83,7 +86,7 @@ export function inquiry(history,question){
   const otherTopic=/\b(?:ubicacion|direccion|horarios?|atienden|abren|cierran|local|telefono|parqueadero|contacto|formas? de pago|pedido|reservas?|citas?|envios?|domicilio)\b/.test(s);
   const continuation=prev && !otherTopic && (insist(s)||brief.test(s)||listNext.test(s)||/^(?:y (?:el|la|los|las|cuanto)|cuanto|cuanto es|que valor|y ese|y esa)\b/.test(s));
   if(prices.test(s)||acceptsPrices(history,question)||prev&&/^(?:y )?(?:cuanto|que valor)(?: es| tiene)?$/.test(s))return 'price';
-  if(menu.test(s))return 'menu';
+  if(menu.test(s)||generalOffer(s))return 'menu';
   return continuation?prev.kind:null;
 }
 
@@ -123,7 +126,8 @@ export function catalogAnswer(p,history,question){
   const prior=previous(history);
   if(!kind && prior?.kind!=='price')return;
   const rows=catalog(p);
-  const followItem=!kind&&prior?.kind==='price'&&!issue.test(s)&&!isGreeting(s)&&terms(s).length&&subset(rows,terms(s)).length;
+  const followItem=!kind&&prior?.kind==='price'&&!issue.test(s)&&!isGreeting(s)&&terms(s).length&&
+      (subset(rows,terms(s)).length||/^(?:y )?(?:la |el )?para 2$/.test(s));
   if(followItem)kind='price';
   if(!kind)return;
   if(kind==='menu'){
@@ -147,16 +151,24 @@ export function catalogAnswer(p,history,question){
   if(brief.test(s))return 'En resumen\n'+rows.slice(0,3).map(x=>'• '+x.label+' — '+x.price).join('\n');
   if(listNext.test(s)||insist(s))keys=[];
   if(!keys.length && prior?.kind==='price' && !prices.test(s) && insist(s) && !/\btodos\b/.test(s))keys=terms(prior.s);
-  if(/\b(?:lista|menu|carta|catalogo|todos|todas|platos|productos|servicios|precios)\b/.test(s))keys=keys.filter(t=>!['completo','completa','productos','servicios','platos','plato','vigentes','disponibles','actualizados'].includes(t));
+  if(/\b(?:lista|menu|carta|catalogo|todos|todas|platos|productos|servicios|precios)\b/.test(s)){
+    keys=keys.filter(t=>!['productos','servicios','platos','plato','vigentes','disponibles','actualizados'].includes(t));
+    // A full price list is generic. "Plan completo" is a specific presentation.
+    if(keys.length===1 && ['completo','completa'].includes(keys[0]) &&
+        (/\b(?:lista|menu|carta|catalogo)\b/.test(s)||!subset(rows,keys).length))keys=[];
+  }
   if(!keys.length&&/\b(?:cuanto cuesta|cuanto vale|que precio tiene|cuanto sale|cuanto es)\b/.test(s)){
     const before=history.filter(h=>h.role==='user').at(-1);
     if(before && !isGreeting(before.content) && !isArithmetic(before.content)){
       const hints=terms(normalize(before.content));
       keys=hints.filter(t=>subset(rows,[t]).length);
-      if(!keys.length && hints.length && !menu.test(normalize(before.content)))return notListed;
+      if(!keys.length && hints.length && !menu.test(normalize(before.content)) && !generalOffer(normalize(before.content)))return notListed;
     }
   }
   let picked=keys.length?subset(rows,keys):rows;
+  if(!picked.length && /\bpara 2\b/.test(s) && keys.filter(k=>k==='2').length===1){
+    picked=subset(rows,keys.map(k=>k==='2'?'dos':k)).filter(row=>/\bpara dos\b/.test(row.key));
+  }
   if(followItem && picked.length>1){
     // A short reply can select a presentation of the last product. Amounts
     // always come from the current profile, even if the old reply has changed.
