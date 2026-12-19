@@ -103,7 +103,7 @@ export function assistantPage({actor,profile,platform,prefs=defaults,threads,pag
     columns=approved?`<div class="ai-grid ai-approved">${line}${review}${trial}</div>`
       :`<div class="ai-grid"><div>${review}${editor}</div><div>${line}${trial}</div></div>`;
   }
-  return {title:'Lúmina IA',notice,body:`<div class="ai-workspace">${conversation?localLink(conversation,'Conversación de la solicitud','ai-back'):''}${alert}${columns}${inbox}<div class="actions">${pageNo?localLink('/assistant?page='+(pageNo-1),'← Anterior'):''}${more?localLink('/assistant?page='+(pageNo+1),'Siguiente →'):''}</div></div>${script}`};
+  return {title:'Lúmina IA',notice,body:`<div class="ai-workspace">${conversation?localLink(conversation,'Conversación de la solicitud','ai-back'):''}${localLink('/bookings','Abrir Agenda de reservas','ai-back')}${alert}${columns}${inbox}<div class="actions">${pageNo?localLink('/assistant?page='+(pageNo-1),'← Anterior'):''}${more?localLink('/assistant?page='+(pageNo+1),'Siguiente →'):''}</div></div>${script}`};
 }
 
 export function conversationPage(actor,profile,thread,messages,canReply) {

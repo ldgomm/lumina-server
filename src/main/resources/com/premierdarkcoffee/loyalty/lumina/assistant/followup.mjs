@@ -29,6 +29,7 @@ export function saveOptions(db,profile,data) {
 }
 
 export function pause(db,id,reason,at=seconds()) {
+  db.run('DELETE FROM agenda_drafts WHERE thread_id=?',id);
   db.run('UPDATE assistant_threads SET human=1 WHERE id=?',id);
   db.run(`INSERT INTO assistant_pauses(thread_id,reason,since) VALUES(?,?,?)
     ON CONFLICT(thread_id) DO UPDATE SET reason=CASE WHEN assistant_pauses.reason IN ('review','table')

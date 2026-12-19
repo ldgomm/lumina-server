@@ -569,3 +569,62 @@ test('Human takeovers, disabled timeout, legacy pauses and uncertain deliveries 
   }
   assert.equal(w.f.sends.length,1);
 });
+
+async function automated(t,kind,mode='auto'){
+  const w=await world(t),b=await business(w,1,'Ofrecemos atención con cita.');
+  await enable(b);
+  const hours=Object.fromEntries(Array.from({length:7},(_,i)=>['day'+i,'09:00-17:00']));
+  const r=await b.client.post('/bookings/resource',{kind,mode,name:'Principal',notice:0,horizon:90,capacity:4,duration:60,step:30,arrival:'15:00',departure:'11:00',...hours});
+  assert.equal(r.status,303,r.body.slice(-440));
+  let n=0;
+  const send=async(text,who=peer)=>{
+    const i=w.f.sends.length;
+    await webhook(w,batch('401',[message('book-'+(++n),text,who)]));
+    await until(()=>w.f.sends.length>i);
+    return w.f.sends[i].body.text.body;
+  };
+  return {w,b,send,rows:()=>w.db.all('SELECT * FROM agenda_bookings')};
+}
+
+test('agenda · WhatsApp confirma personas, ignora reentregas y aísla cambios por chat',async t=>{
+  const {w,b,send,rows}=await automated(t,'party');
+  const original=w.db.get('SELECT * FROM assistant_profiles WHERE company_id=?',b.id);
+  assert.match(await send('¿Puedo reservar una mesa?'),/cuántas personas/);
+  assert.match(await send('Dos para mañana a las 13:00 a nombre de Rosa'),/CONFIRMO/);
+  assert.equal(rows().length,0);
+  assert.match(await send('Confirmo con recordatorio'),/Reserva confirmada/);
+  const [a]=rows();
+  assert.equal(a.name,'Rosa');assert.equal(a.units,2);assert.equal(a.reminder,1);
+  await webhook(w,batch('401',[message('book-3','Confirmo con recordatorio')]));
+  assert.match(await send('Mis reservas'),new RegExp(a.code));
+  assert.equal(rows().length,1);
+  assert.match(await send('Cancelar reserva '+a.code,'593000000088'),/No encuentro/);
+  assert.match(await send('Mover reserva '+a.code+' para pasado mañana a las 14:00'),/Nuevo horario/);
+  assert.match(await send('Confirmo'),/Cambio confirmado/);
+  assert.equal(rows()[0].start_at-a.start_at,90000);
+  assert.match(await send('Cancelar reserva '+a.code),/Cancelamos/);
+  assert.match(await send('Confirmo'),/Cancelación registrada/);
+  assert.equal(rows()[0].status,'cancelled');
+  assert.deepEqual(w.db.get('SELECT * FROM assistant_profiles WHERE company_id=?',b.id),original);
+  assert.equal(w.f.prompts.length,0);
+});
+test('agenda · una solicitud por noches reserva cupo, el equipo la aprueba y la cola avisa',async t=>{
+  const {w,b,send,rows}=await automated(t,'night','review');
+  assert.match(await send('Quiero reservar mañana por dos noches a nombre de Ana'),/Salida/);
+  assert.match(await send('Sí'),/Solicitud registrada/);
+  const [a]=rows();
+  assert.equal(a.status,'pending');assert.equal(a.end_at-a.start_at,44*3600);
+  const page=await b.client.get('/bookings?tab=pending');assert.match(page.body,/Aprobar reserva/);
+  const r=await b.client.post('/bookings/approve',{booking:a.id,revision:a.revision});
+  assert.equal(r.status,303);assert.match(r.location,/queued/);
+  await until(()=>w.f.sends.some(m=>m.body.text.body.includes('equipo confirmó')));
+  assert.equal(rows()[0].status,'confirmed');
+  assert.equal(w.db.get('SELECT COUNT(*) AS n FROM agenda_alerts').n,1);
+});
+test('agenda · el último cupo se vuelve a comprobar al confirmar en dos hilos',async t=>{
+  const {send,rows}=await automated(t,'party'),other='593000000088';
+  for(const who of [peer,other])assert.match(await send('Reservar mañana a las 11:00 para 3 personas a nombre de Eva',who),/CONFIRMO/);
+  assert.match(await send('sí'),/confirmada/);
+  assert.match(await send('sí',other),/cupo/);
+  assert.equal(rows().length,1);
+});

@@ -17,6 +17,7 @@ export function checkRevision(profile, revision) {
 }
 
 function stopPending(db, company) {
+  db.run('DELETE FROM agenda_drafts WHERE thread_id IN (SELECT id FROM assistant_threads WHERE company_id=?)',company);
   db.run(`UPDATE assistant_messages SET state='SKIPPED',claim=NULL WHERE state IN ('PENDING','WORKING')
     AND thread_id IN (SELECT id FROM assistant_threads WHERE company_id=?)`,company);
 }

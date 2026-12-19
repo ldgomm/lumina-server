@@ -1,3 +1,4 @@
+import { agendaTurn, dueReminders, validAlert } from '../agenda/chat.mjs';
 import { randomUUID } from 'node:crypto';
 import { unseal } from '../access/security.mjs';
 import { operationState } from '../businesses/operation-state.mjs';
@@ -134,11 +135,13 @@ export function assistantQueue(db,key,platform) {
   let again = false;
   let closed = false;
 
-  let lastCleanup=0;
+  let lastCleanup=0, lastReminders=0;
   function claimNext() {
     return db.transaction(()=>{
+      if(seconds()-lastReminders>=30){dueReminders(db);lastReminders=seconds();}
       if(seconds()-lastCleanup>=300) {
         db.run('DELETE FROM assistant_table_drafts WHERE expires<=?',seconds());
+        db.run('DELETE FROM agenda_drafts WHERE expires<=?',seconds());
         lastCleanup=seconds();
       }
       // Sending is committed before the HTTP request. A lost acknowledgement belongs to the team.
@@ -171,6 +174,10 @@ export function assistantQueue(db,key,platform) {
       update(job,'SKIPPED');
       return null;
     }
+    if (job.source==='TEAM'&&job.external_id.startsWith('agenda:')) {
+      if(validAlert(db,job,t))return p;
+      update(job,'SKIPPED');return null;
+    }
     if ((job.source === 'TEAM') !== Boolean(t.human)) {
       update(job,'HELD');
       return null;
@@ -186,7 +193,12 @@ export function assistantQueue(db,key,platform) {
     const prefs=optionsFor(db,p.company_id);
     if (job.source !== 'TEAM') {
       try {
-        const result = await proposeReply(platform,{...p,...prefs},history,job.body,job.source==='MEDIA',
+        const direct=job.source==='CUSTOMER'&&!manualRequest(job.body)?db.transaction(()=>{
+          if(!db.get("SELECT 1 FROM assistant_messages WHERE seq=? AND state='WORKING' AND claim=?",job.seq,job.claim)||!live(job))return null;
+          return agendaTurn(db,job);
+        }):null;
+        const result=direct?{answer:(history.some(m=>m.role==='assistant')?'':'Soy el asistente virtual de '+p.name+'. ')+direct,handoff:false,draft:null}:
+          await proposeReply(platform,{...p,...prefs},history,job.body,job.source==='MEDIA',
           tableDraft(db,job.thread_id),job.received);
         reason=result.reason;
         draft=result.draft;

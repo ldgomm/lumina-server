@@ -1,0 +1,218 @@
+import {randomBytes} from 'node:crypto';
+import {choice,integer,requireThat as need,text,Problem} from '../shared/domain.mjs';
+import {operationState} from '../businesses/operation-state.mjs';
+
+export const clock=()=>Math.floor(Date.now()/1000);
+export const day=86400;
+export const id=()=>randomBytes(16).toString('hex');
+export const days=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+export const pad=n=>String(n).padStart(2,'0');
+export const minute=n=>pad(Math.floor(n/60))+':'+pad(n%60);
+export const local=sec=>new Date((sec-18000)*1000).toISOString().slice(0,16);
+export const dateAt=(sec=clock())=>local(sec).slice(0,10);
+export const timeAt=sec=>local(sec).slice(11);
+export const humanDate=date=>days[dow(date)]+' '+date.split('-').reverse().join('/');
+export const human=sec=>humanDate(dateAt(sec))+' a las '+timeAt(sec);
+export function midnight(date){
+  const v=Date.parse(date+'T00:00:00-05:00')/1000;
+  need(/^20\d\d-\d\d-\d\d$/.test(date)&&Number.isFinite(v)&&dateAt(v)===date,'Elige una fecha válida.');
+  return v;
+}
+export const plus=(date,n)=>dateAt(midnight(date)+n*day);
+export const dow=date=>new Date(midnight(date)*1000).getUTCDay();
+export function minutes(time,end=false) {
+  if(time==='24:00'&&end)return 1440;
+  need(/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time),'Usa una hora válida de 00:00 a 23:59.');
+  return Number(time.slice(0,2))*60+Number(time.slice(3));
+}
+const count=(n,min,max)=>integer(String(n),'unidades',{min,max});
+const field=(n,min,max)=>text(n,'nombre o contacto',min,max).replace(/\s+/g,' ');
+export const resources=(db,c)=>db.all('SELECT * FROM agenda_resources WHERE company_id=? ORDER BY name COLLATE NOCASE,id',c);
+export const availableResources=(db,c)=>resources(db,c).filter(a=>['auto','review'].includes(a.mode));
+export function resource(db,c,r) {
+  const value=db.get('SELECT * FROM agenda_resources WHERE id=? AND company_id=?',r||'',c);
+  need(value,'El recurso ya no está disponible.',404);
+  return value;
+}
+const assertRevision=(item,rev)=>need(String(item.revision)===String(rev),'Los datos cambiaron. Abre la Agenda y vuelve a intentarlo.',409);
+function schedule(data,kind){
+  if(kind==='night')return {arrival:minutes(data.arrival),departure:minutes(data.departure)};
+  const week=days.map((name,n)=>{
+    const raw=(data['day'+n]||'').trim();
+    if(!raw)return [];
+    const spans=raw.split(',').map(part=>{
+      const pair=part.trim().split(/\s*-\s*/);
+      need(pair.length===2,'Revisa el horario del '+name+'.');
+      return [minutes(pair[0]),minutes(pair[1],true)];
+    }).sort((a,b)=>a[0]-b[0]);
+    need(spans.length<=6&&spans.every(([a,b],i)=>b>a&&(!i||spans[i-1][1]<=a)),'Hay horarios que se cruzan el '+name+'.');
+    return spans;
+  });
+  need(week.some(w=>w.length),'Indica al menos un horario de atención.');
+  return week;
+}
+export function saveResource(db,c,data){
+  return db.transaction(()=>{
+    const old=data.id?resource(db,c,data.id):null;
+    if(old)assertRevision(old,data.revision);
+    else need(resources(db,c).length<100,'Ya hay 100 recursos en tu agenda.');
+    const r=old?.id||id(), name=field(data.name,2,64);
+    const kind=choice(data.kind,['slot','party','night'],'tipo');
+    const mode=choice(data.mode,['manual','auto','review','closed'],'atención');
+    const hours=schedule(data,kind), cap=count(data.capacity,1,100000);
+    if(kind==='night')need(hours.departure<=hours.arrival,'La hora de salida debe ser anterior o igual a la hora de ingreso.');
+    const duration=kind==='night'?1440:count(data.duration,5,1440), step=kind==='night'?1440:count(data.step,5,1440);
+    need(kind==='night'||hours.flat().some(([a,b])=>b-a>=duration),'La duración no cabe en el horario elegido.');
+    need(!resources(db,c).some(x=>x.id!==r&&x.name.toLocaleLowerCase('es')===name.toLocaleLowerCase('es')),'Ese nombre ya está en uso.',409);
+    if(old&&(old.kind!==kind||old.capacity>cap)){
+      need(!db.get("SELECT 1 FROM agenda_bookings WHERE company_id=? AND resource_id=? AND status!='cancelled' AND end_at>?",c,r,clock()),
+        'No puedes reducir el cupo o cambiar el tipo mientras haya reservas o bloqueos futuros.',409);
+    }
+    const args=[name,kind,mode,cap,duration,step,count(data.notice,0,525600),count(data.horizon,1,365),JSON.stringify(hours),c,r];
+    if(!old) db.run(`INSERT INTO agenda_resources(name,kind,mode,capacity,duration,step,notice,horizon,hours,company_id,id)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)`,...args);
+    else db.run(`UPDATE agenda_resources SET name=?,kind=?,mode=?,capacity=?,duration=?,step=?,notice=?,horizon=?,
+      hours=?,revision=revision+1 WHERE company_id=? AND id=?`,...args);
+    if(old&&old.name!==name) db.run(`UPDATE agenda_exports SET dirty=1 WHERE company_id=? AND booking_id IN
+      (SELECT id FROM agenda_bookings WHERE company_id=? AND resource_id=? AND end_at>?)`,c,c,r,clock());
+    return r;
+  });
+}
+
+export function interval(r,data,now=clock()) {
+  const h=JSON.parse(r.hours), start=midnight(data.date);
+  const night=r.kind==='night', nights=night?count(data.nights,1,90):1;
+  const m=night?h.arrival:minutes(data.time);
+  const units=r.kind==='party'?count(data.units,1,100000):1;
+  const from=start+m*60, until=night?start+nights*day+h.departure*60:from+r.duration*60;
+  need(from>now && from>=now+r.notice*60,'Esa hora ya pasó o no cumple la anticipación mínima.',409);
+  need(until<=midnight(dateAt(now))+(r.horizon+1)*day,'La fecha supera el período disponible para reservar.',409);
+  if(!night)need(h[dow(data.date)].some(([a,b])=>m>=a && m+r.duration<=b && (m-a)%r.step===0),
+    'Ese turno queda fuera de los horarios disponibles.',409);
+  return {start_at:from,end_at:until,units,nights};
+}
+
+// Maximum simultaneous demand, not the sum of every booking touched by a longer one.
+export function remaining(db,r,start,end,except=''){
+  const c=r.company_id;
+  const changes=new Map();
+  function add(at,n){changes.set(at,(changes.get(at)||0)+n);}
+  for(const a of db.all(`SELECT start_at,end_at,units,source FROM agenda_bookings WHERE company_id=? AND resource_id=?
+    AND status!='cancelled' AND id<>? AND start_at<? AND end_at>?`,c,r.id,except,end,start)){
+    if(a.source==='block')return 0;
+    add(Math.max(a.start_at,start),a.units);
+    add(Math.min(a.end_at,end),-a.units);
+  }
+  let peak=0,used=0;
+  for(const t of [...changes.keys()].sort((a,b)=>a-b)){used+=changes.get(t);peak=Math.max(peak,used);}
+  return r.capacity-peak;
+}
+function canFit(db,r,b,except,now){
+  need(r.mode!=='closed','La agenda de este recurso está cerrada.',409);
+  const link=db.get('SELECT last_sync,token IS NOT NULL AS active FROM agenda_google WHERE company_id=?',r.company_id);
+  if(link?.active){
+    need(link.last_sync>=now-300,'Falta actualizar Google Calendar. Inténtalo en unos minutos o pide un asesor.',409);
+    need(!db.get('SELECT 1 FROM agenda_busy WHERE company_id=? AND start_at<? AND end_at>?',r.company_id,b.end_at,b.start_at),
+      'Hay un bloqueo de Google Calendar en ese horario.',409);
+  }
+  need(remaining(db,r,b.start_at,b.end_at,except)>=b.units,'Ya no queda suficiente cupo en ese horario.',409);
+}
+export function checkSlot(db,r,data,except='',now=clock()){
+  const b=interval(r,data,now);
+  canFit(db,r,b,except,now);
+  return b;
+}
+export function suggest(db,r,data,except='',now=clock()){
+  const result=[], hours=JSON.parse(r.hours);
+  let date=data.date;
+  try{midnight(date);}catch{date=dateAt(now);}
+  if(date<dateAt(now))date=dateAt(now);
+  let budget=180;
+  for(let i=0;i<15&&result.length<3&&budget>0;i++,date=plus(date,1)) {
+    const spans=r.kind==='night'?[[hours.arrival,hours.arrival+1440]]:hours[dow(date)];
+    for(const [a,b] of spans)for(let t=a;t+r.duration<=b&&budget>0&&result.length<3;t+=r.step){
+      if(midnight(date)+t*60<=now)continue;
+      --budget;
+      try{const v=checkSlot(db,r,{...data,date,time:minute(t)},except,now);result.push(human(v.start_at));}
+      catch(e){if(!(e instanceof Problem))throw e;}
+    }
+  }
+  return result;
+}
+
+export function byId(db,c,bid){
+  const b=db.get('SELECT * FROM agenda_bookings WHERE company_id=? AND id=?',c,bid||'');
+  need(b,'No encontramos esa reserva.',404);return b;
+}
+export function exportChange(db,b){
+  const g=db.get('SELECT token IS NOT NULL AS enabled FROM agenda_google WHERE company_id=?',b.company_id);
+  if(!g?.enabled){
+    if(g)db.run('UPDATE agenda_exports SET dirty=1 WHERE company_id=? AND booking_id=?',b.company_id,b.id);
+    return;
+  }
+  if(b.status==='pending')return;
+  db.run(`INSERT INTO agenda_exports(company_id,booking_id,event_id) VALUES(?,?,?)
+    ON CONFLICT(booking_id) DO UPDATE SET dirty=1`,b.company_id,b.id,'la'+b.id);
+  db.run("UPDATE agenda_google SET next_sync=0 WHERE company_id=? AND failure=''",b.company_id);
+}
+function record(db,b,action,actor,now){
+  db.run('INSERT INTO agenda_log(booking_id,action,actor,at,rev) VALUES(?,?,?,?,?)',b.id,action,actor,now,b.revision);
+  exportChange(db,b);
+}
+export function describe(b,r){
+  return r.name+' · '+human(b.start_at)+(r.kind==='party'?' · '+b.units+' persona'+(b.units===1?'':'s'):
+    r.kind==='night'?' · salida '+human(b.end_at):'')+' · #'+b.code;
+}
+
+// Call only inside the same BEGIN IMMEDIATE as the WhatsApp turn or the portal action.
+export function change(db,c,who,action,data,now=clock()){
+  need(operationState(db,c)==='ACTIVE','El negocio no está activo.',409);
+  choice(action,['create','approve','move','cancel','block'],'acción');
+  const existing=['move','cancel','approve'].includes(action);
+  const old=existing?byId(db,c,data.booking):null;
+  if(old){
+    assertRevision(old,data.revision);
+    need(old.status!=='cancelled'&&old.end_at>now,'Esta reserva ya terminó o fue cancelada.',409);
+    if(who.thread)need(old.thread_id===who.thread && old.start_at>now,'No puedes modificar esta reserva.',403);
+  }
+  const r=resource(db,c,old?.resource_id||data.resource);
+  if(who.thread){
+    need(['auto','review'].includes(r.mode)&&!['block','approve'].includes(action),'La atención automática está en pausa.',409);
+    assertRevision(r,data.resourceRevision);
+  }
+  let status=who.thread&&r.mode==='review'?'pending':'confirmed', slot;
+  if(action==='cancel')status='cancelled';
+  else if(action==='approve'){
+    need(old.status==='pending'&&old.start_at>now,'La solicitud no admite confirmación.',409);
+    const expected=interval({...r,notice:0},{date:dateAt(old.start_at),time:timeAt(old.start_at),units:old.units,nights:old.nights},now);
+    need(expected.start_at===old.start_at&&expected.end_at===old.end_at,'El horario cambió. Elige una nueva hora para confirmar.',409);
+    canFit(db,r,old,old.id,now);
+  } else if(action==='block'){
+    const start_at=midnight(data.date)+minutes(data.time)*60,end_at=midnight(data.until)+minutes(data.end,true)*60;
+    need(end_at>start_at&&end_at>now&&end_at-start_at<=366*day,'Revisa el período del bloqueo.');
+    need(remaining(db,r,start_at,end_at)===r.capacity,'Primero mueve o cancela las reservas de ese período.',409);
+    slot={start_at,end_at,units:r.capacity,nights:1};
+  } else {
+    need(old?.source!=='block','Retira el bloqueo antes de cambiar su horario.');
+    slot=checkSlot(db,r,data,old?.id||'',now);
+    if(who.thread)need(data.start===slot.start_at && data.end===slot.end_at,'El horario cambió. Solicita la reserva de nuevo.',409);
+    if(action==='move'&&who.thread&&r.mode==='review'&&old.status==='confirmed')
+      throw new Problem('Para mover esta reserva confirmada escribe “asesor”. Se mantiene tu horario.',409);
+  }
+  const bid=old?.id||id();
+  if(!existing){
+    const name=field(data.name,1,100), contact=who.thread?'':field(data.contact||'',0,80);
+    const code=bid.slice(0,10).toUpperCase();
+    const origin=who.thread?'whatsapp':action==='block'?'block':'portal';
+    const reminder=who.thread&&data.remind&&slot.start_at>now+3600?1:0;
+    db.run(`INSERT INTO agenda_bookings(id,company_id,resource_id,code,name,contact,start_at,end_at,units,nights,status,source,thread_id,created_at,updated_at,reminder)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,bid,c,r.id,code,name,contact,slot.start_at,slot.end_at,slot.units,slot.nights,status,origin,who.thread||null,now,now,reminder);
+  } else {
+    const next=slot||old;
+    db.run(`UPDATE agenda_bookings SET start_at=?,end_at=?,units=?,nights=?,status=?,revision=revision+1,updated_at=? WHERE id=? AND company_id=?`,
+      next.start_at,next.end_at,next.units,next.nights,status,now,bid,c);
+  }
+  const result=byId(db,c,bid);
+  record(db,result,action,who.actor||'WhatsApp',now);
+  return result;
+}

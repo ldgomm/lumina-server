@@ -25,6 +25,8 @@ import { caseRoute, inboxRoutes } from './inbox-routes.mjs';
 import { caseFolder, casePath, inboxSummary, recentCases } from '../production/inbox.mjs';
 import { inboxNotice, inboxRows } from '../presentation/pages/inbox-pages.mjs';
 import { ownerAssistantStatus } from '../assistant/status.mjs';
+import {agendaRoutes,googleReturn} from './agenda-routes.mjs';
+import {googleWorker,callback as googleCallback} from '../agenda/google.mjs';
 import { assistantQueue } from '../assistant/messages.mjs';
 import { assistantProviders } from '../assistant/providers.mjs';
 import { transferRoutes } from './transfer-routes.mjs';
@@ -113,6 +115,7 @@ import { withEligibility, legacySelection } from '../memberships/coverage.mjs';
 import { ordersFor, getOrder, submitOrder, offerOrder, acceptOrder, activateOrder, cancelOrder, inclusiveEnd } from '../memberships/orders.mjs';
 
 const assets = {
+  '/assets/agenda.css':['agenda.css','text/css; charset=utf-8'],
   '/assets/legal.css':['legal.css','text/css; charset=utf-8'],
   '/assets/appearance.css':['appearance.css','text/css; charset=utf-8'],
   '/assets/appearance-dark.css':['appearance-dark.css','text/css; charset=utf-8'],
@@ -247,7 +250,8 @@ function getRequestPage(db,actor,company,url,request,feedback=null,query=null) {
       (caseFolder(db,actor,company.id,'work',request.id)==='removed'?'':localLink(url(casePath('work',request.id)),'Conversación de la solicitud','btn secondary'))+requestDetail({actor,company,url:detailUrl,request,quote,pieces,visits,audit,contracts,plan,feedback})};
 }
 
-export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integration = {}, readiness = null, fileStore = null, assistant = assistantProviders() }) {
+export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integration = {}, readiness = null, fileStore = null, assistant = assistantProviders(), googleTransport=fetch }) {
+  const google=googleWorker(db,key,googleTransport);
   const inbox = assistantQueue(db,key,assistant);
   let uploadsInProgress=0;
   const wallets = createWalletWorkspace({db,key,origin:loyaltyUrl,integration});
@@ -308,6 +312,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         return send(res, 200, legalPage(documentPath, legalProfile(db)));
       }
       requireThat(['GET','POST'].includes(method) || (path.startsWith('/wallet-api/')||path.startsWith('/management-api/')) && ['PUT','DELETE'].includes(method),'Método no permitido.',405);
+      if(path===googleCallback&&method==='GET')return googleReturn(db,key,originalTarget.searchParams,res);
       if (path === '/integrations/whatsapp/webhook') {
         api = true;
         return await assistantWebhook({db,platform:assistant,queue:inbox,req,res,target});
@@ -703,6 +708,12 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         if (adminAssistant) company=companyFor(db,actor,adminAssistant[1]);
         return assistantAdminRoutes({db,platform:assistant,actor,company:adminAssistant?company:null,method,
           query:target.searchParams,data,render,redirect:where=>redirect(res,where)});
+      }
+      if(path==='/bookings'||path.startsWith('/bookings/')||path==='/admin/agenda-google'){
+        requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre tu propia Agenda.',403);
+        if(actor.kind!=='AGENCY')company=companyFor(db,actor);
+        return await agendaRoutes({db,key,actor,getActor:()=>getSession(db,cookie),method,path,query:target.searchParams,data,
+          render,redirect:where=>redirect(res,where),origin,google,queue:inbox,transport:googleTransport});
       }
       if(path==='/assistant'||path.startsWith('/assistant/')) {
         requireThat(actor.kind!=='AGENCY'&&!req.headers['x-lumina-company'],'Abre la atención desde tu negocio.',403);
@@ -1506,6 +1517,10 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
     server.once('listening',inbox.wake);
     server.once('close',()=>{clearInterval(sweep);inbox.stop();});
   }
-  server.stopAssistant=inbox.stop;
+  const agendaTimer=setInterval(google.wake,15000);
+  agendaTimer.unref();
+  server.once('listening',google.wake);
+  server.once('close',()=>{clearInterval(agendaTimer);google.stop();});
+  server.stopAssistant=()=>Promise.all([inbox.stop(),google.stop()]);
   return server;
 }
