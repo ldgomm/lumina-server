@@ -276,7 +276,7 @@ export function walletCheckoutPage({actor,company,plans=[],contracts=[],orders={
   if(!existing&&!ongoing.length&&!blocked)sections.push(choiceForm(actor,'later','Ahora no','secondary'));
   const links=[];
   if(company.loyalty_tenant && (active||existing))links.push(localLink('/management/branches','Gestionar mis sucursales'));
-  if(existing)links.push(localLink('/billing?view=charges','Mi cuenta y pagos'));
+  if(existing)links.push(localLink('/billing?view=charges','Cargos y pagos'));
   if(legacy&&(active||blocked))links.push(localLink('/plans/wallet/legacy','Ver mi acuerdo anterior'));
   links.push(localLink('/wallet/benefits','Qué incluye Wallet'),localLink('/plans?view=catalog','Agregar otro servicio'));
   return '<div class="wallet-flow">'+sections.join('')+'<nav class="wallet-links" aria-label="Más opciones">'+links.join('')+'</nav></div>';

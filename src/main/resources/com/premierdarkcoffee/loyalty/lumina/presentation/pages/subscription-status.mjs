@@ -84,8 +84,8 @@ export function walletStatusView(status) {
     }
   }
   if(k==='UNVERIFIED')note='No pudimos consultar el estado actual. Puedes volver a intentarlo.';
-  if(k==='BUSINESS_BLOCKED')note='Consulta el estado de tu negocio en Mi cuenta y pagos.';
-  if(k==='BUSINESS_BLOCKED'||k==='RESTRICTED'){action='Mi cuenta y pagos';href='/billing';}
+  if(k==='BUSINESS_BLOCKED')note='Consulta el estado de tu negocio en Cargos y pagos.';
+  if(k==='BUSINESS_BLOCKED'||k==='RESTRICTED'){action='Cargos y pagos';href='/billing';}
   if(changing)title='Cambio de plan programado';
   if(k==='ACCESS_PAUSED' && isTrial)title=titles.TRIAL_PAUSED;
   return {key:k,companyId:status.companyId,title,plan:status.planName||'',facts,note,action,href,attention:status.attention||Boolean(deadline),canOpen:status.canOpen};

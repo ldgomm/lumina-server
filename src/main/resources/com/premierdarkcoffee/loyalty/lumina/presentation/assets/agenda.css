@@ -37,3 +37,41 @@
 .ag-return main{max-width:32rem;margin:12vh auto;padding:1.8rem}
 @media(max-width:1080px){.ag-layout,.ag-columns{grid-template-columns:1fr}}
 @media(max-width:580px){.ag-form.ag-pair{grid-template-columns:1fr}.ag-space .ag-link{font-size:.86rem;padding:.4rem .6rem}.ag-tabs{gap:.4rem}.ag-space .ag-panel{padding:.9rem}.ag-week span{font-size:.72rem}}
+
+/* Configuración de reservas por negocio */
+.ag-space .bs-form{display:grid;align-items:start;grid-template-columns:minmax(0,1.6fr) minmax(18rem,1fr);gap:1.1rem;container-type:inline-size}
+.bs-form [hidden]{display:none!important}
+.bs-main,.bs-side{display:grid;gap:1rem}
+.ag-space .bs-stage h2{display:flex;align-items:center;gap:.7rem}
+.bs-form small,.bs-form p{font-size:.88rem;line-height:1.45;font-weight:430;display:block;margin:.35rem 0}
+.bs-form small{color:inherit;opacity:.85}
+.bs-form .bs-kinds,.bs-form .bs-two{display:grid;gap:.65rem;grid-template-columns:repeat(2,minmax(0,1fr));margin:.85rem 0}
+.bs-form .bs-kinds{grid-template-columns:repeat(3,minmax(0,1fr))}
+.bs-form label{display:grid;align-content:start;gap:.36rem;font-size:.91rem}
+.bs-form .bs-two>div{display:grid}.bs-form .bs-two label{display:flex;flex-direction:column;justify-content:space-between;font-weight:560}
+.bs-form select,.bs-form input[type=number],.bs-form input[type=text],.bs-form input[type=time]{width:100%;min-height:2.85rem;padding:.6rem .72rem;background:color-mix(in srgb,currentColor 3%,transparent);color:inherit;border:1px solid var(--edge);border-radius:.75rem;font:inherit;font-size:1rem}
+.bs-kinds label,.bs-days label{position:relative;cursor:pointer}
+.bs-form .bs-kinds input,.bs-form .bs-days input{position:absolute!important;opacity:0;width:1px;height:1px;inset:50% auto auto 50%}
+.bs-kinds label>span,.bs-days label>span{border:1px solid var(--edge);border-radius:1rem;padding:.82rem}
+.bs-form :is(.bs-kinds,.bs-days) input:checked+span{background:color-mix(in srgb,#418ee9 14%,transparent);border-color:#569ae6;box-shadow:inset 0 0 0 1px #569ae6}
+.bs-form input:focus-visible+span,.bs-form button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.ag-space fieldset.bs-period{border:0;padding:0;margin:.6rem 0 .4rem}
+.bs-period legend{font-size:.86rem;font-weight:640;margin-bottom:.45rem}
+.bs-shortcuts,.bs-state{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem}
+.bs-state{font-size:.88rem;margin:.5rem 0}
+.bs-state svg{width:1.14rem;height:1.14rem}
+.ag-space .bs-shortcuts button,.ag-space button.bs-plain{min-height:2.25rem;color:inherit;background:transparent;padding:.42rem .66rem;box-shadow:none;letter-spacing:0;font-size:.82rem;border:1px solid var(--edge);border-radius:.7rem}
+.ag-space button.bs-plain{font-weight:650;margin:.3rem 0}
+.ag-space .bs-shortcuts button:hover,.ag-space button.bs-plain:hover,.bs-kinds label:hover>span,.bs-days label:hover>span{background:#3285dd18}
+.bs-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.32rem;margin-top:.74rem}
+.bs-days label>span{padding:.65rem 0;font-weight:620;text-transform:capitalize;text-align:center;font-size:.83rem;border-radius:.72rem}
+.bs-summary{margin:1rem 0;padding:.85rem;border-radius:.9rem;background:#2183cc12;font-size:.95rem}
+.bs-form button.bs-save{width:100%;margin-top:.8rem;min-height:2.9rem}
+.bs-side .bs-save+small{text-align:center;font-size:.8rem}
+@media(max-width:1100px){.ag-space .bs-form{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:540px){.bs-form .bs-two:not(.bs-period .bs-two){grid-template-columns:1fr}.bs-days{gap:.18rem}.bs-days label>span{font-size:.75rem}.ag-space .bs-shortcuts button{padding:.36rem .45rem}.bs-stage h2{font-size:1.1rem}}
+.bs-form .bs-kinds label>span{display:grid;place-items:center;text-align:center;font-size:.94rem;font-weight:630;min-height:2.75rem;padding:.5rem .24rem;border-radius:.78rem}
+.bs-form details>label{margin-top:.75rem}
+.bs-sr{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+.bs-form select option{background:var(--crystal-panel,Canvas);color:var(--ui-ink,CanvasText)}
+@container(max-width:38rem){.bs-form .bs-kinds{gap:.3rem}.bs-form .bs-kinds label>span{font-size:.82rem}}

@@ -1,3 +1,6 @@
+import {previewBooking} from '../agenda/chat.mjs';
+import {resources} from '../agenda/bookings.mjs';
+import { assistantOffer } from '../memberships/rates.mjs';
 import { webSite } from '../assistant/web.mjs';
 import { agencyOverview } from '../assistant/agency.mjs';
 import { agencyAssistantPage } from '../presentation/pages/assistant-admin.mjs';
@@ -16,7 +19,7 @@ import { operationState } from '../businesses/operation-state.mjs';
 import { assistantPage, conversationPage, signupPage } from '../presentation/pages/assistant-page.mjs';
 import { reviewDetailPage, reviewPath } from '../presentation/pages/assistant-review-pages.mjs';
 import { json, readBytes, send } from '../presentation/pages/http.mjs';
-import { inactiveServicePage } from '../presentation/pages/welcome-pages.mjs';
+import { assistantStart, inactiveServicePage } from '../presentation/pages/welcome-pages.mjs';
 import { integer, Problem, requireThat, text } from '../shared/domain.mjs';
 
 export async function assistantWebhook({db,platform,queue,req,res,target}) {
@@ -45,6 +48,9 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
   requireOperating(db,actor.company_id);
   const ownerProfile=()=>editableProfile(db,profileFor(db,actor.company_id));
   let p = ownerProfile();
+  const offer=actor.kind==='OWNER'&&method==='GET'&&path==='/assistant'?assistantOffer(query.get('offer')):null;
+  if(offer&&!p)return render({title:'Lúmina IA',body:assistantStart(actor,offer),omitCourtesy:true});
+  if(offer?.web&&p?.review_state==='APPROVED')return redirect('/assistant/web');
   if (!p && method === 'GET' && path === '/assistant' && actor.kind === 'OWNER')
     return render({title:'Lúmina IA',body:inactiveServicePage(actor,'AI')},409);
   requireThat(p,'Activa Lúmina IA desde Mis servicios.',409);
@@ -62,7 +68,7 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
       profile:p.review_state==='APPROVED'?'Tu ficha aprobada sigue vigente.':null,linked:'Número autorizado. Completa la conexión de WhatsApp.',connected:'Conexión confirmada. Ya puedes activar las respuestas.',replies:'Estado de las respuestas actualizado.',disconnected:'Número desvinculado.'};
     const saved = query.get('saved');
     const conversation=actor.kind==='OWNER'&&p.review_state!=='DRAFT'&&caseFolder(db,actor,p.company_id,'ai',p.company_id)!=='removed'?casePath('ai',p.company_id):null;
-    return render(assistantPage({actor,profile:p,web,canReply,teamTimer,teamSaved:query.get('saved'),prefs:optionsFor(db,p.company_id),platform,conversation,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,edit:query.get('edit')==='1',notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
+    return render(assistantPage({actor,offer,profile:p,web,canReply,bookings:actor.kind==='OWNER'?resources(db,p.company_id):[],teamTimer,teamSaved:query.get('saved'),prefs:optionsFor(db,p.company_id),platform,conversation,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,edit:query.get('edit')==='1',notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
   };
   if (method === 'GET' && path === '/assistant') return view();
   const threadPath = /^\/assistant\/threads\/(\d+)$/.exec(path);
@@ -138,7 +144,8 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
       requireThat(sheet.offering.trim(),'Guarda la información del negocio antes de probar la respuesta.',409);
       const question=text(data.question,'pregunta',1,1000);
       limit(db,'assistant-preview:'+actor.id,25);
-      const result=await proposeReply(platform,{...p,...sheet,...optionsFor(db,p.company_id)},[],question);
+      const simulated=db.readSnapshot(()=>previewBooking(db,p.company_id,question));
+      const result=simulated||await proposeReply(platform,{...p,...sheet,...optionsFor(db,p.company_id)},[],question);
       current();const latest=profileFor(db,actor.company_id);checkRevision(latest,data.revision);
       if (useDraft) requireThat(latest.sheet_revision===p.sheet_revision,'La ficha cambió. Vuelve a probar tu consulta.',409);
       return view({question,...result},{edit:useDraft&&p.review_state==='APPROVED'});

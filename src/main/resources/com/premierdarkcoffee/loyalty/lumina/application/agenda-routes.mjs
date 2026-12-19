@@ -23,7 +23,12 @@ function view(db,actor,query,edit){
   const start=begin-day*((dow(date)+6)%7);
   const tab=query.get('tab')||'day',offset=integer(query.get('page')||'0','página',{min:0,max:100000})*25;
   if(['settings','google'].includes(tab))need(actor.kind==='OWNER','Esta sección es para el dueño.',403);
-  const list=resources(db,c),filter=query.get('resource')||'';
+  const list=resources(db,c),newItem=tab==='settings'&&query.get('new')==='1';
+  const filter=query.get('resource')||(tab==='settings'&&!newItem?list[0]?.id||'':'');
+  const category=db.get('SELECT category FROM companies WHERE id=?',c)?.category;
+  const preset=query.get('preset');
+  const kind=['party','night','slot'].includes(preset)?preset:
+    category==='HOTEL'?'night':['CAFE','PIZZERIA','RESTAURANT','BURGERS','FAST_FOOD'].includes(category)?'party':'slot';
   need(!filter||list.some(x=>x.id===filter),'Recurso desconocido.',404);
   const values=[c,filter,filter];
   const filterExpr=" b.company_id=? AND (?='' OR b.resource_id=?) ";
@@ -35,11 +40,13 @@ function view(db,actor,query,edit){
   });
   const condition=tab==='pending'?["AND b.status='pending' AND b.end_at>?",now]:
     tab==='next'?["AND b.status!='cancelled' AND b.end_at>?",now]:['AND b.start_at<? AND b.end_at>?',begin+day,begin];
-  const rows=db.all(`SELECT b.*,t.peer FROM agenda_bookings b LEFT JOIN assistant_threads t ON t.id=b.thread_id AND t.company_id=b.company_id
+  const rows=db.all(`SELECT b.*,t.peer,x.synced AS exported,x.dirty AS waiting
+    FROM agenda_bookings b LEFT JOIN agenda_exports x ON x.company_id=b.company_id AND x.booking_id=b.id
+    LEFT JOIN assistant_threads t ON t.id=b.thread_id AND t.company_id=b.company_id
     WHERE `+filterExpr+condition[0]+' ORDER BY b.start_at,b.created_at,b.id LIMIT 26 OFFSET ?',...values,...condition.slice(1),offset);
   const busy=db.all('SELECT * FROM agenda_busy WHERE company_id=? AND start_at<? AND end_at>? ORDER BY start_at LIMIT 100',c,begin+day,begin);
   const wa=db.get('SELECT connected,enabled_since,review_state FROM assistant_profiles WHERE company_id=?',c);
-  return agendaPage({actor,edit,date,tab,list,filter,count,dates,rows,offset,busy,now,saved:query.get('saved'),
+  return agendaPage({actor,edit,date,tab,list,filter,kind,count,dates,rows,offset,busy,now,saved:query.get('saved'),
     wa:Boolean(wa?.connected&&wa.enabled_since!==null&&wa.review_state==='APPROVED'),google:googleStatus(db,c)});
 }
 export async function agendaRoutes({db,key,actor,getActor,method,path,query,data,render,redirect,origin,google,queue,transport}){

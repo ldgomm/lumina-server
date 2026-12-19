@@ -28,6 +28,31 @@ try{
  assert.equal(chrome.querySelector('.menu-toggle').getAttribute('aria-controls'),chrome.querySelector('nav').id);
  assert.equal(chrome.querySelector('.account-link').getAttribute('href'),'/account');
  assert.equal(chrome.querySelector('.brand-context').textContent,'Acceso de prueba');
+ const rail=chrome.querySelector('.lw-rail'),side=nd.getElementById('workspace-nav');
+ const screen=new nav.EventTarget();screen.matches=true;nav.matchMedia=()=>screen;
+ nav.eval(readFileSync(new URL('../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/assets/liquid-workspace.js',import.meta.url),'utf8'));
+ const hint=nd.querySelector('.lw-name');
+ const links=[...side.querySelectorAll(':scope > a')];
+ assert.equal(chrome.querySelectorAll('a[href="/account"]').length,1);
+ assert.equal(hint.hidden,true);assert.equal(hint.getAttribute('aria-hidden'),'true');
+ rail.click();assert.ok(nd.body.hasAttribute('data-rail'));
+ for (const link of links) {
+   assert.ok(!link.hasAttribute('title'));
+   link.dispatchEvent(new nav.Event('pointerenter'));
+   assert.equal(hint.hidden,false);assert.equal(hint.textContent,link.textContent.trim());
+   link.dispatchEvent(new nav.Event('pointerleave'));assert.equal(hint.hidden,true);
+   link.focus();assert.equal(hint.hidden,false);
+   link.dispatchEvent(new nav.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+   assert.equal(hint.hidden,true);assert.equal(nd.activeElement,link);
+   link.blur();
+ }
+ links[0].focus();side.dispatchEvent(new nav.Event('scroll'));assert.equal(hint.hidden,true);
+ links[1].focus();rail.click();assert.equal(hint.hidden,true);
+ links[2].focus();assert.equal(hint.hidden,true);
+ rail.click();links[0].focus();screen.matches=false;screen.dispatchEvent(new nav.Event('change'));
+ assert.equal(hint.hidden,true);assert.equal(rail.hidden,true);assert.ok(!nd.body.hasAttribute('data-rail'));
+ links[1].focus();assert.equal(hint.hidden,true);
+
  const dock=nd.querySelector('.mobile-shortcuts');
  assert.equal(Number(dock.dataset.count),dock.querySelectorAll('a').length);
  assert.equal(dock.querySelector('a[aria-current="page"]').getAttribute('href'),'/home');
@@ -86,5 +111,65 @@ try{
  type('revisar un vídeo');query.dispatchEvent(new directory.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
  assert.equal(doc.activeElement.getAttribute('href'),'/content?view=reviews');query.focus();
  query.dispatchEvent(new directory.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));assert.equal(destination,'/content?view=reviews');
+ // The settings page and its fallback post the same tenant-scoped resource.
+ const editBooking=async url=>{
+   const page=await a.client.get(url);
+   assert.equal(page.status,200);
+   const w=render(page.body);
+   w.eval(readFileSync(new URL('../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/assets/booking-settings.js',import.meta.url),'utf8'));
+   const f=w.document.getElementById('booking-settings');
+   const set=(selector,value)=>{
+     const node=f.querySelector(selector);
+     node.value=value;node.dispatchEvent(new w.Event('input',{bubbles:true}));
+   };
+   return {f,set,submit:()=>f.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true})),values:()=>Object.fromEntries(new w.FormData(f))};
+ };
+ const initial=await editBooking('/bookings?tab=settings&preset=party');
+ assert.equal(initial.values().kind,'party');
+ assert.equal(initial.values().mode,'manual');
+ assert.equal(initial.f.querySelector('[data-night]').hidden,true);
+ assert.equal(initial.values().capacity,'');
+ initial.set('[name=capacity]','10');initial.set('[name=duration]','90');
+ initial.f.querySelector('[data-days="60"]').click();
+ initial.set('[data-from]','11:00');initial.set('[data-to]','17:00');
+ initial.set('[name=mode]','auto');
+ assert.match(initial.f.querySelector('[data-preview]').textContent,/15:30/);
+ assert.match(initial.f.querySelector('[data-capacity]').textContent,/deja 6 libres/);
+ assert.equal(initial.values().day0,'11:00-17:00');
+ assert.equal(initial.values().day6,initial.values().day0);
+ assert.equal(initial.values().day5,'');
+ assert.equal(initial.values().mode,'auto');
+ initial.f.querySelector('[data-add]').click();
+ initial.f.querySelectorAll('[data-days="60"]')[1].click();
+ initial.set('.bs-period:last-child [data-from]','16:00');initial.set('.bs-period:last-child [data-to]','20:00');
+ assert.equal(initial.submit(),false);
+ assert.match(initial.f.querySelector('[data-error]').textContent,/superpuestos/);
+ initial.set('.bs-period:last-child [data-from]','18:00');
+ initial.set('.bs-period:last-child [data-to]','00:00');
+ assert.equal(initial.f.querySelector('[data-error]').hidden,true);
+ const settings=initial.values();
+ assert.equal(settings.day0,'11:00-17:00, 18:00-24:00');
+ assert.equal(initial.f.checkValidity(),true);
+ assert.equal((await a.client.post('/bookings/resource',settings)).status,303);
+ const second=await editBooking('/bookings?tab=settings');
+ assert.equal(second.values().day6,settings.day6);
+ assert.equal(second.values().mode,'auto');
+ assert.equal(second.values().capacity,'10');
+ assert.equal(second.values().duration,'90');
+ assert.equal(second.values().kind,'party');
+ assert.ok(second.values().id);
+ second.f.querySelectorAll('[data-remove]')[1].click();
+ assert.equal(second.values().day6,'11:00-17:00');
+ second.f.querySelector('[name=kind][value=night]').click();
+ assert.equal(second.values().day6,undefined);
+ assert.equal(second.values().duration,undefined);
+ assert.equal(second.values().arrival,'15:00');
+ second.f.querySelector('[name=kind][value=party]').click();
+ assert.equal(second.values().day0,'11:00-17:00');
+ const another=await editBooking('/bookings?tab=settings&new=1');
+ assert.equal(another.values().id,'');
+ assert.equal(another.values().day6,'');
+ assert.equal(another.values().kind,'slot');
+
  assert.deepEqual(errors,[]);console.log('LUMINA_NAVIGATION_DOM_PASS');
 }finally{for(const close of cleanup.reverse())await close();}

@@ -1,3 +1,4 @@
+import {settings} from './booking-settings.mjs';
 import {esc,form,input,select,hidden,check,button,localLink} from './components.mjs';
 import {dateAt,timeAt,minute,days,dow,humanDate,human,plus} from '../../agenda/bookings.mjs';
 
@@ -20,7 +21,7 @@ const dictionary={
   create:'Reserva registrada.',move:'Cambio de horario guardado.',block:'Horario bloqueado.',cancel:'Cancelación registrada.',
   approve:'Solicitud aprobada.',queued:'Cambio guardado. Aviso de WhatsApp en cola.',
   manual:'Cambio guardado. Avisa al cliente personalmente. No se envió un aviso automático.',
-  resource:'Horario guardado.',sync:'Solicitud de sincronización recibida. Vuelve a esta pestaña para revisar el resultado.',
+  resource:'Configuración guardada para este negocio.',sync:'Solicitud de sincronización recibida. Vuelve a esta pestaña para revisar el resultado.',
   off:'Se detuvo la sincronización. Los eventos se conservan en Google.'
 };
 export function adminPage(actor,uri,info,saved){
@@ -50,28 +51,6 @@ function googleSettings(v){
       '<details><summary>Administrar vínculo</summary>'+connect+
       form(google+'disconnect',v.actor,check('confirm','Dejar de consultar los bloqueos de Google y conservar los eventos ya enviados',false,true)+
       button('Desvincular Google','secondary'),'ag-form')+'</details>':connect),'ag-small');
-}
-function settings(v){
-  const {actor,list,filter}=v,r=list.find(x=>x.id===filter),h=r?JSON.parse(r.hours):null;
-  const schedule=[1,2,3,4,5,6,0].map(i=>input('day'+i,days[i],'text','placeholder="Cerrado" maxlength="90"',
-    Array.isArray(h)?h[i].map(([a,b])=>minute(a)+'-'+minute(b)).join(', '):'')).join('');
-  const tabs=localLink(path('settings',v.date),'+ Nuevo recurso','ag-link'+(!r?' is-current':''))+
-    list.map(a=>localLink(path('settings',v.date,a.id),a.name,'ag-link'+(r===a?' is-current':''))).join('');
-  const body=hidden('id',r?.id||'')+hidden('revision',r?.revision||'')+
-    input('name','Nombre del recurso','text','required minlength="2" maxlength="64" placeholder="Ej. Cancha 1, salón o terapia"',r?.name||'')+
-    select('kind','Qué se reserva',types,r?.kind||'slot')+
-    select('mode','Confirmación',modes,r?.mode||'manual')+
-    num('capacity','Capacidad simultánea',r?.capacity??1,1,100000)+
-    num('notice','Anticipación mínima en minutos',r?.notice??0,0,525600)+num('horizon','Días de anticipación máxima',r?.horizon??60,1,365)+
-    '<div class="ag-full"><h3>Turnos y cupos por persona</h3>'+help('Deja en blanco los días cerrados. Ejemplo de dos franjas en un día, 09:00-12:00, 14:00-18:00. Los turnos deben terminar antes del cierre. Para estancias se ignoran estos campos.')+'</div>'+
-    num('duration','Duración en minutos',r&&r.kind!=='night'?r.duration:60,5,1440)+num('step','Inicios cada cuántos minutos',r&&r.kind!=='night'?r.step:30,5,1440)+schedule+
-    '<div class="ag-full"><h3>Solo para estancias</h3>'+help('Se admiten llegadas todos los días. Bloquea los períodos fuera de servicio desde la Agenda.')+'</div>'+
-    time('arrival','Ingreso',minute(h?.arrival??900))+time('departure','Salida',minute(h?.departure??660))+
-    button('Guardar recurso');
-  return '<div class="ag-layout">'+panel('Mis recursos','<nav class="ag-stack">'+tabs+'</nav>'+help('Crea uno por profesional, sucursal, servicio o espacio. Los recursos son independientes. Para compartir aforo utiliza un solo recurso.')+
-    help('Un turno o estancia consume una unidad. Los grupos descuentan el número de personas. Las solicitudes pendientes también ocupan cupo.')+
-    help('Las opciones de WhatsApp requieren Lúmina IA conectada y con respuestas activas.'))+
-    panel(r?'Editar '+r.name:'Crear un recurso',form(base+'/resource',actor,body,'ag-form ag-pair'))+'</div>';
 }
 function fields(r,date,b){
   return when('date',r.kind==='night'?'Llegada':'Fecha',date)+(r.kind==='night'?num('nights','Noches',b?.nights||1,1,90):
@@ -110,6 +89,7 @@ function item(v,b){
   const peer=b.peer?localLink('/assistant/threads/'+b.thread_id,'WhatsApp · '+b.peer):esc(b.contact);
   return '<article class="ag-item '+b.status+'"><div class="ag-head"><strong>'+esc(text)+'</strong><span>'+status+'</span></div>'+
     '<h3>'+esc(b.name)+'</h3>'+help(r.name+' · #'+b.code+(r.kind==='party'?' · '+b.units+' personas':''))+
+    (v.google.connected&&b.status==='confirmed'?help(b.exported===b.revision&&!b.waiting?'Google Calendar · Sincronizada':'Google Calendar · Envío pendiente'):'')+
     (peer?'<p>'+peer+'</p>':'')+(actions?'<div class="ag-actions">'+actions+'</div>':'')+'</article>';
 }
 function calendar(v){
@@ -128,15 +108,18 @@ function calendar(v){
 }
 export function agendaPage(v){
   const owner=v.actor.kind==='OWNER';
+  if(owner&&!v.list.length&&v.tab==='day')v.tab='settings';
   const tabs=jump('day','Por día',v)+jump('next','Próximas',v)+jump('pending','Por confirmar · '+v.count,v)+
-    (v.edit&&v.list.length?jump('new','+ Nueva reserva',v):'')+(owner?jump('settings','Recursos y horarios',v,'')+jump('google','Google Calendar',v):'');
+    (v.edit&&v.list.length?jump('new','+ Nueva reserva',v):'')+(owner?jump('settings','Configurar reservas',v,'')+jump('google','Google Calendar',v):'');
   const g=v.google;
   const alerts=(Object.hasOwn(dictionary,v.saved)?note(dictionary[v.saved]):'')+
     (g.connected&&g.error?note(g.error):'')+(g.connected&&g.busy?note(g.busy+' reservas o bloqueos coinciden con eventos de Google. Revisa los horarios.'):'');
   const info='Ecuador continental · '+(v.wa?'Lúmina IA activa':'Respuestas de WhatsApp inactivas')+(g.connected?(v.now-g.last>300?' · Google pendiente':' · Google al día'):'');
   const content=v.tab==='settings'?settings(v):v.tab==='google'?googleSettings(v):!v.list.length?
-    panel('Abre tu primera agenda',help('Configura qué pueden reservar tus clientes, los horarios y la capacidad. Elige cómo confirmar por WhatsApp.')+
-      (owner?localLink(base+'?tab=settings','Crear recurso','ag-main'):help('El dueño debe configurar al menos un recurso.'))):
+    panel('Aún no hay horarios',owner?localLink(base+'?tab=settings','Configurar reservas','ag-main'):help('El dueño debe configurar las reservas de este negocio.')):
     v.tab==='new'&&v.edit?create(v):calendar(v);
-  return page('Agenda',help(info)+'<nav class="ag-tabs" aria-label="Agenda">'+tabs+'</nav>'+alerts+content);
+  const auto=v.list.filter(a=>a.mode==='auto');
+  const ready=v.list.length?auto.length?' · Modo automático en '+auto.length+' de '+v.list.length:' · Sin confirmación automática':' · Sin cupos configurados';
+  return page('Agenda',(v.tab==='settings'?'':help(info+ready))+'<nav class="ag-tabs" aria-label="Agenda">'+tabs+'</nav>'+alerts+
+    (owner&&v.tab==='google'&&!auto.length?note('Google Calendar sincroniza las reservas. Para que WhatsApp las confirme, configura los horarios y elige Automática por WhatsApp.')+bar(localLink('/bookings?tab=settings','Configurar reservas','ag-main')):'')+content);
 }

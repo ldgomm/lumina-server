@@ -174,7 +174,7 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
       }
     }
     if(surface==='wallet')requireThat(!dashboard.walletAccess || dashboard.walletAccess.effectiveState==='ACTIVE',
-      'Wallet está suspendida. El dueño puede revisar el saldo en Mi cuenta y pagos.',423);
+      'Wallet está suspendida. El dueño puede revisar el saldo en Cargos y pagos.',423);
     fresh=current(actor);
     if(method!=='GET')requireOperating(db,fresh.company_id);
     requireThat(allowed(fresh),message,403);
@@ -413,7 +413,7 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
   }
   return {browserPush,ensureBillingAccount,outlook,chargePayments,transferRequest,financeBalances,collectionBalances,firstPurchases,controlRemote,administration,teamAdministration,statusAccount,account,billingStatement,receipt,subscription,prepareActivation,ensureCompany,summary,proxy,asset,artwork,repair,validate:async actor=>{
     const {data}=await validated(actor);
-    requireThat(!data.walletAccess||data.walletAccess.effectiveState==='ACTIVE','Wallet está suspendida. Revisa Mi cuenta y pagos para reactivarla.',423);
+    requireThat(!data.walletAccess||data.walletAccess.effectiveState==='ACTIVE','Wallet está suspendida. Revisa Cargos y pagos para reactivarla.',423);
     return data;
   },
     forget:()=>{},ownerCredential:async actor=>{requireOwner(actor);const {item}=await validated(actor);return item.token;}};

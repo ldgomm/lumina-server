@@ -27,3 +27,18 @@
     button.textContent = ready ? 'Volver a probar' : 'Simular una visita';
   });
 })();
+
+(() => {
+  const demo = document.querySelector('[data-chat-demo]');
+  if (!demo) return;
+  const options = demo.querySelector('.sample-options');
+  const buttons = options.querySelectorAll('button');
+  options.hidden = false;
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      demo.querySelector('[data-question]').textContent = button.dataset.ask;
+      demo.querySelector('[data-answer]').textContent = button.dataset.reply;
+      for (const option of buttons) option.setAttribute('aria-pressed', String(option === button));
+    });
+  }
+})();

@@ -143,7 +143,7 @@ function historyFor(db, thread, seq) {
   return history;
 }
 
-export function assistantQueue(db,key,platform) {
+export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
   let draining;
   let again = false;
   let closed = false;
@@ -211,6 +211,8 @@ export function assistantQueue(db,key,platform) {
           if(!db.get("SELECT 1 FROM assistant_messages WHERE seq=? AND state='WORKING' AND claim=?",job.seq,job.claim)||!live(job))return null;
           return agendaTurn(db,job,seconds(),history);
         }):null;
+        if(direct&&db.get(`SELECT 1 FROM agenda_turns t JOIN agenda_exports e ON e.booking_id=t.booking_id
+          WHERE t.seq=? AND e.company_id=? AND e.dirty=1`,job.seq,job.company_id))wakeCalendar();
         const result=direct?{answer:(history.some(m=>m.role==='assistant')?'':'Soy el asistente virtual de '+p.name+'. ')+direct,handoff:false,draft:null}:
           await proposeReply(platform,{...p,...prefs},history,job.body,job.source==='MEDIA',
           tableDraft(db,job.thread_id),job.received);

@@ -1,7 +1,7 @@
 import { acceptsPrices, inquiry, isArithmetic, isGreeting, sensitive, words } from '../assistant/catalog.mjs';
 import { Problem } from '../shared/domain.mjs';
 import { availableResources, byId, change, checkSlot, clock, dateAt, day, days, describe, dow,
-  human, midnight, minute, pad, plus, resource, suggest } from './bookings.mjs';
+  human, midnight, minute, minutes, pad, plus, resource, suggest } from './bookings.mjs';
 
 const fold=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').trim();
 const tidy=s=>fold(s).replace(/[¿?¡!.,;:]+$/g,'').replace(/\s+/g,' ').trim();
@@ -59,7 +59,7 @@ function parseTime(s,waiting,r,date){
 
 function parseName(raw,waiting){
   const prefix=raw.match(/(?:\ba nombre de|\bmi nombre es|\bme llamo|\bsoy|\bnombre *:)\s+(.+)$/iu);
-  const name=(prefix?.[1]||(waiting?raw:'')).split(/[,;!?¿\n]|\s+(?:para|somos|hoy|a las?|mañana|el|fecha|hora|por favor|este|con|y somos|[0-9])\b/iu)[0].trim();
+  const name=(prefix?.[1]||(waiting?raw:'')).split(/[,;!?¿\n]|\s+(?:para|somos|hoy|a las?|mañana|el|fecha|hora|por favor|este|con|y somos|[0-9])\b/iu)[0].trim().replace(/\.+$/,'').trim();
   if(namePattern.test(name)&&!book.test(tidy(name))&&!/^(?:hola|buenas|gracias|si|no|alo|como|cuanto|porque|que|donde|quiero|hay|hoy|manana|el|para|ok|a las|somos|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/.test(tidy(name)))return name;
 }
 function collect(d,raw,r,now){
@@ -85,6 +85,47 @@ function collect(d,raw,r,now){
   const name=parseName(raw,d.wait==='name');
   if(name&&d.action!=='move')d.name=name;
 }
+// A direct order may skip the extra confirmation only if every part of it
+// has a single meaning. Anything else keeps the interactive review step.
+function directRequest(job,d,r,now){
+  if(d.action!=='create'||r.mode!=='auto'||!d.name||!d.date||job.received<now-600||
+     job.received>now+60||dateAt(job.received)!==dateAt(now)||job.body.length>400||/[?¿]/.test(job.body))return false;
+  let s=tidy(job.body).replace(/[,!\s¡]+/g,' ').trim().replace(/ (?:por favor|gracias)$/,'');
+  const start=/^(?:(?:hola|buenas|buenos dias|buenas tardes|buenas noches) )?(?:por favor )?(?:(?:quiero|deseo|necesito|quisiera) (?:reservar|agendar|apartar|separar)|reservame|agendame|reserva|agenda) /;
+  const end=' a nombre de '+fold(d.name);
+  if(!start.test(s)||!s.endsWith(end)||/\b(?:no|ni|si|pero|quizas|tal vez|cuando|luego|o|y|sin|espera|todavia|prueba|ejemplo|cancelar|mejor|cambiar|excepto|puedo|solo)\b/.test(s))return false;
+  s=s.slice(0,-end.length).replace(start,'');
+  const service={party:/^(?:una |la )?mesa /,slot:/^(?:una? )?(?:cita|turno) /,night:/^(?:una )?habitacion /};
+  s=s.replace(service[r.kind],'');
+  const quantityPart=new RegExp('\\b(?:(?:para|somos|por) )?'+num+' '+(r.kind==='night'?'noches?':'(?:personas?|comensales?|pax)')+'\\b');
+  if(r.kind!=='slot'){
+    const q=s.match(quantityPart);
+    if(!q||quantity(q[1])!==(r.kind==='night'?d.nights:d.units))return false;
+    s=s.replace(quantityPart,' ').replace(/\s+/g,' ').trim();
+  }
+  if(r.kind!=='night'){
+    const when=s.match(/\b(?:a las? )?(?:[0-2]?\d[:h]\d\d(?: ?[ap]m)?|\d{1,2} ?[ap]m)\b/);
+    if(!when||parseTime(when[0],false,r,d.date)!==d.time)return false;
+    s=s.replace(when[0],' ').replace(/\s+/g,' ').trim();
+  }
+  s=s.replace(/^(?:para )?(?:(?:el|este) )?/,'');
+  const relative=s.match(/^(hoy|manana|pasado manana)(?: (\w+))?$/);
+  if(relative)return (!relative[2]||relative[2]===week[dow(d.date)])&&parseDate(relative[1],dateAt(now))===d.date;
+  const explicit=new RegExp('^(?:20\\d\\d-\\d\\d-\\d\\d|\\d{1,2}/\\d{1,2}(?:/20\\d\\d)?|\\d{1,2} (?:de )?(?:'+months.join('|')+')(?: (?:de )?20\\d\\d)?)$');
+  return (week.includes(s)||explicit.test(s))&&parseDate(s,dateAt(now))===d.date;
+}
+
+// Re-sending a request with another WhatsApp ID must not consume capacity
+// twice. Search only the current customer's active bookings on this line.
+function previousBooking(db,job,d,r,now){
+  if(d.action!=='create'||!d.name||!d.date)return;
+  const at=midnight(d.date)+60*(r.kind==='night'?JSON.parse(r.hours).arrival:minutes(d.time));
+  if(at<=now)return;
+  return db.all(`SELECT * FROM agenda_bookings WHERE company_id=? AND thread_id=? AND resource_id=?
+    AND start_at=? AND status!='cancelled' AND units=? AND nights=?`,
+    job.company_id,job.thread_id,r.id,at,d.units,d.nights||1).find(b=>fold(b.name)===fold(d.name));
+}
+
 function active(db,job,now){
   return db.all(`SELECT * FROM agenda_bookings WHERE company_id=? AND thread_id=? AND status!='cancelled'
     AND start_at>? ORDER BY start_at LIMIT 12`,job.company_id,job.thread_id,now);
@@ -93,9 +134,10 @@ const line=(db,b)=>describe(b,resource(db,b.company_id,b.resource_id))+(b.status
 const prompt='Responde CONFIRMO para continuar o NO para salir.';
 function answerFor(db,job,now,history){
   const c=job.company_id, tid=job.thread_id, raw=job.body.trim(), s=tidy(raw);
-  const entry=db.get('SELECT details FROM agenda_drafts WHERE thread_id=? AND expires>?',tid,now);
+  const entry=tid!==null&&db.get('SELECT details FROM agenda_drafts WHERE thread_id=? AND expires>?',tid,now);
   let d=entry?JSON.parse(entry.details):null;
-  const options=availableResources(db,c);
+  let options=availableResources(db,c);
+  const fresh=!d;
   const end=(msg,b=null)=>({msg,b});
   const ask=(msg,wait)=>({msg,draft:{...d,wait}});
   if(!d&&!options.length&&!db.get('SELECT 1 FROM agenda_resources WHERE company_id=?',c))return null;
@@ -127,13 +169,20 @@ function answerFor(db,job,now,history){
     return end(list.length?list.map(x=>line(db,x)).join('\n')+'\nPara cambiar o cancelar, escribe “mover reserva” o “cancelar reserva” y el código.':'No tienes reservas futuras en este chat.');
   }
   if(!options.length)return end('Las reservas automáticas están en pausa. Si necesitas ayuda, escribe “asesor”.');
-  if(d?.wait==='confirm'&&positive.test(s)){
-    const r=resource(db,c,d.resource);
-    if(job.received<d.sentAt)return end('El mensaje llegó fuera de orden. Vuelve a pedir la reserva.');
-    const b=change(db,c,{thread:tid},d.action,{...d,remind:s.includes('con recordatorio')},now);
+  const repeated=(b,r)=>end((b.status==='pending'?'Tu solicitud ya está pendiente de aprobación.':'Esta reserva ya está confirmada.')+'\n'+describe(b,r),b);
+  function save(r,remind){
+    if(tid===null)return end('Con este cupo, Lúmina confirmaría la reserva para '+human(d.start)+
+      (r.kind==='party'?' · '+d.units+' personas':'')+'. Esta prueba no guarda la reserva ni envía mensajes.');
+    const b=change(db,c,{thread:tid},d.action,{...d,remind},now);
     const label=b.status==='cancelled'?'Cancelación registrada.':b.status==='pending'?'Solicitud registrada. El equipo debe confirmar la disponibilidad.':
       d.action==='move'?'Cambio confirmado.':'¡Reserva confirmada!';
     return end(label+'\n'+describe(b,r)+(b.status==='cancelled'?'':'\nA nombre de '+b.name+'.'),b);
+  }
+  if(d?.wait==='confirm'&&positive.test(s)){
+    const r=resource(db,c,d.resource);
+    if(job.received<d.sentAt)return end('El mensaje llegó fuera de orden. Vuelve a pedir la reserva.');
+    const prior=previousBooking(db,job,d,r,now);
+    return prior?repeated(prior,r):save(r,s.includes('con recordatorio'));
   }
   if(d?.wait==='confirm'&&d.action==='cancel')return ask(prompt,'confirm');
   if(!d||d.wait==='chooseBooking'||((cancel.test(s)||move.test(s))&&book.test(s))){
@@ -151,6 +200,13 @@ function answerFor(db,job,now,history){
         return ask('¿Cancelamos esta reserva?\n'+line(db,b)+'\n'+prompt,'confirm');
       }
     }
+  }
+  if(!d.resource&&d.action==='create'){
+    const initial=tidy(d.seed||raw);
+    const requested=/\bmesas?\b/.test(initial)?'party':/\b(?:habitaciones|habitacion|hospedaje)\b/.test(initial)||new RegExp('\\b'+num+' noches?\\b').test(initial)?'night':
+      /\b(?:citas?|turnos?)\b/.test(initial)?'slot':null;
+    if(requested)options=options.filter(x=>x.kind===requested);
+    if(!options.length)return end('Esa opción no está disponible para reservar por aquí. Escribe “asesor” si quieres consultar al equipo.');
   }
   let r=options.find(x=>x.id===d.resource);
   if(!r&&!d.resource){
@@ -184,6 +240,8 @@ function answerFor(db,job,now,history){
     const alternatives=suggest(db,r,d,d.booking,now);
     return ask('¿A qué hora? Usa el formato de 24 horas, por ejemplo 13:00.'+(alternatives.length?'\nOpciones disponibles\n'+alternatives.join('\n'):''),'time');
   }
+  const prior=previousBooking(db,job,d,r,now);
+  if(prior)return repeated(prior,r);
   let slot;
   try{slot=checkSlot(db,r,d,d.booking,now);}
   catch(e){
@@ -195,11 +253,18 @@ function answerFor(db,job,now,history){
   }
   if(!d.name)return ask('¿A nombre de quién registro la reserva?','name');
   d.start=slot.start_at;d.end=slot.end_at;d.sentAt=now;
+  if(fresh&&directRequest(job,d,r,now))return save(r,false);
   const msg=(d.action==='move'?'Nuevo horario':'Solicitud')+' · '+r.name+'\n'+d.name+' · '+human(d.start)+
     (r.kind==='party'?' · '+slot.units+' personas':r.kind==='night'?'\nSalida '+human(d.end):'')+
     (r.mode==='review'?'\nRequiere aprobación del equipo.':'')+'\n'+prompt+
     (d.start>now+3600&&d.action==='create'?'\nCon CONFIRMO CON RECORDATORIO te avisaremos una hora antes si WhatsApp permite el envío.':'');
   return ask(msg,'confirm');
+}
+
+// Owner preview has no WhatsApp thread, customer history or write capability.
+export function previewBooking(db,company_id,body,now=clock()){
+  const result=answerFor(db,{company_id,thread_id:null,body,received:now},now,[]);
+  return result?{answer:result.msg,handoff:false,simulation:true}:null;
 }
 
 // The incoming message ID and the booking share a durable transaction. HTTP retries use the same answer.

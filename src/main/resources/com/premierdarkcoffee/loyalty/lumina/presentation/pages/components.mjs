@@ -60,34 +60,34 @@ export function pathFor(actor,company) {
 function navLinks(actor,company,url,cash) {
   const items=[];
   if(actor.businessBlocked&&actor.kind!=='AGENCY')return [
-    ['/home','Mi negocio','home','Mi espacio'],['/services','Estado de mis servicios','plans'],
-    ...(actor.kind==='OWNER'?[['/billing','Mi cuenta y pagos','plans','Gestión']]:[]),
-    ['/help','Ayuda','content'],['/account','Mi cuenta','settings'],
+    ['/home','Mi negocio','home','Mi espacio'],['/services','Estado de mis servicios','grid'],
+    ...(actor.kind==='OWNER'?[['/billing','Cargos y pagos','receipt','Gestión']]:[]),
+    ['/help','Ayuda','help'],
   ];
-  if(actor.kind==='AGENCY')items.push(['/dashboard','Vista general','home','Agencia'],['/businesses','Clientes','clients'],[company?'/admin/businesses/'+company.id+'/team':'/teams','Equipos y roles','clients'],['/production','Producción','content'],['/requests','Solicitudes','content'],['/agency-calendar','Agenda','calendar'],['/finance','Finanzas','metrics']);
+  if(actor.kind==='AGENCY')items.push(['/dashboard','Vista general','home','Agencia'],['/businesses','Clientes','briefcase'],[company?'/admin/businesses/'+company.id+'/team':'/teams','Equipos y roles','clients'],['/production','Producción','studio'],['/requests','Solicitudes','inbox'],['/agency-calendar','Agenda','calendar'],['/finance','Finanzas','metrics']);
   if(actor.kind!=='AGENCY'||company){
-    items.push([url('/home'),company&&actor.kind==='AGENCY'?'Resumen del negocio':'Mi negocio','home',company&&actor.kind==='AGENCY'?'Negocio seleccionado':'Mi espacio']);
+    items.push([url('/home'),company&&actor.kind==='AGENCY'?'Resumen del negocio':'Mi negocio',company&&actor.kind==='AGENCY'?'shop':'home',company&&actor.kind==='AGENCY'?'Negocio seleccionado':'Mi espacio']);
     if(actor.kind==='OWNER')items.push(['/team','Equipos y roles','clients']);
-    if(actor.kind==='AGENCY'&&company)items.push(['/admin/businesses/'+company.id,'Estado y pagos','plans']);
-    if(actor.kind==='OWNER'||actor.kind==='COLLABORATOR'&&Object.keys(channels).some(scope=>can(actor,scope)))items.push([url('/requests'),'Solicitudes','content']);
+    if(actor.kind==='AGENCY'&&company)items.push(['/admin/businesses/'+company.id,'Estado y pagos','receipt']);
+    if(actor.kind==='OWNER'||actor.kind==='COLLABORATOR'&&Object.keys(channels).some(scope=>can(actor,scope)))items.push([url('/requests'),'Solicitudes','inbox']);
     if(actor.kind==='AGENCY'&&company)items.push([url('/requests'),'Solicitudes del negocio','content']);
-    if(Object.keys(channels).some(scope=>can(actor,scope)))items.push([url('/calendar'),'Grabaciones','calendar']);
+    if(Object.keys(channels).some(scope=>can(actor,scope)))items.push([url('/calendar'),'Grabaciones','video']);
     if(actor.kind!=='AGENCY'&&(actor.kind==='OWNER'||Object.keys(areas).some(scope=>can(actor,scope,'APPROVE'))))items.push([url('/attention'),'Pendientes','check']);
   }
   if(actor.kind==='AGENCY')items.push(['/admin/assistant','Lúmina IA','chat','Servicios']);
-  else items.push(['/services','Mis servicios','plans','Servicios']);
-  if(can(actor,'WALLET')||cash)items.push([url('/wallet'),'Wallet','wallet',actor.kind==='COLLABORATOR'?'Servicios':undefined]);
-  for(const [scope,route,mark] of [['SOCIAL','/content','social'],['MAPS','/services/maps','maps'],['WEB','/services/web','web'],['BRAND','/services/brand','content']])if(can(actor,scope))items.push([url(route),areas[scope],mark]);
-  if(actor.kind==='OWNER'||actor.kind==='COLLABORATOR'&&can(actor,'AI'))items.push(['/bookings','Agenda','calendar']);
-  if(actor.kind==='AGENCY'&&!company)items.push(['/admin/agenda-google','Google Calendar','calendar']);
+  else items.push(['/services','Mis servicios','grid','Servicios']);
+  if(can(actor,'WALLET')||cash)items.push([url('/wallet'),'Wallet','wallet']);
   if(actor.kind!=='AGENCY'&&can(actor,'AI'))items.push(['/assistant','Lúmina IA','chat']);
+  for(const [scope,route,mark] of [['SOCIAL','/content','social'],['MAPS','/services/maps','maps'],['WEB','/services/web','web'],['BRAND','/services/brand','drawing']])if(can(actor,scope))items.push([url(route),areas[scope],mark]);
+  if(actor.kind==='OWNER'||actor.kind==='COLLABORATOR'&&can(actor,'AI'))items.push(['/bookings','Agenda','calendar']);
+  if(actor.kind==='AGENCY'&&!company)items.push(['/admin/agenda-google','Google Calendar','googleCalendar']);
   if(actor.kind!=='COLLABORATOR')items.push([url('/plans'),'Paquetes y servicios','plans','Gestión']);
-  if((actor.kind!=='AGENCY'||company)&&socialChannels.some(scope=>can(actor,scope)))items.push([url('/reports'),'Estadísticas','metrics']);
-  if((actor.kind!=='AGENCY'||company)&&can(actor,'MAPS'))items.push([url('/maps'),'Reseñas y ubicaciones','maps']);
-  if(actor.kind==='OWNER')items.push(['/management','Administración','settings']);
-  if(actor.kind==='OWNER'&&can(actor,'WALLET')||actor.kind==='COLLABORATOR'&&can(actor,'WALLET')&&can(actor,'WALLET_REPORTS'))items.push(['/management/reports','Informes de fidelización','metrics']);
-  if(actor.kind==='OWNER')items.push(['/billing','Mi cuenta y pagos','plans']);
-  items.push(['/help','Ayuda','content'],['/account','Mi cuenta','settings']);
+  if((actor.kind!=='AGENCY'||company)&&socialChannels.some(scope=>can(actor,scope)))items.push([url('/reports'),'Estadísticas','chart']);
+  if((actor.kind!=='AGENCY'||company)&&can(actor,'MAPS'))items.push([url('/maps'),'Reseñas y ubicaciones','reviews']);
+  if(actor.kind==='OWNER')items.push(['/management','Administración','controls']);
+  if(actor.kind==='OWNER'&&can(actor,'WALLET')||actor.kind==='COLLABORATOR'&&can(actor,'WALLET')&&can(actor,'WALLET_REPORTS'))items.push(['/management/reports','Informes de fidelización','award']);
+  if(actor.kind==='OWNER')items.push(['/billing','Cargos y pagos','receipt']);
+  items.push(['/help','Ayuda','help']);
   return items;
 }
 export function mobileShortcuts(items,current) {
@@ -124,7 +124,7 @@ export function page({actor,company,path='/',title,description='',body,cash=fals
     const routes=actor.kind==='AGENCY'?['/dashboard','/businesses','/requests','/production','/agency-calendar']:['/home','/wallet','/requests','/content','/services'];
     const names={'/requests':'Bandeja','/dashboard':'Inicio','/home':'Inicio','/businesses':'Clientes','/production':'Producción','/agency-calendar':'Agenda','/wallet':'Wallet','/content':'Contenido','/services':'Servicios'};
     const items=routes.map(route=>links.find(([href])=>navBase(href)===route)).filter(Boolean);
-    shortcuts=mobileShortcuts(items.map(([href,,mark])=>[href,names[navBase(href)],navBase(href)==='/requests'?'chat':mark]),items.find(([href])=>activePath===navBase(href)||activePath.startsWith(navBase(href)+'/'))?.[0]);
+    shortcuts=mobileShortcuts(items.map(([href,,mark])=>[href,names[navBase(href)],mark]),items.find(([href])=>activePath===navBase(href)||activePath.startsWith(navBase(href)+'/'))?.[0]);
   }
   const sheetReview=actor?.kind==='AGENCY' && /^\/admin\/businesses\/[^/]+\/assistant$/.test(path);
   const menu=actor?links.map(([href,name,mark,group])=>{
@@ -137,7 +137,7 @@ export function page({actor,company,path='/',title,description='',body,cash=fals
     ${actor?'<div class="workspace-chrome">':''}<header class="site-header"><div class="top"><a class="brand"${wallet?' id="exit" data-lumina-back':''} href="${actor?esc(actor.kind==='AGENCY'?'/dashboard':'/home'):'/'}" aria-label="Lúmina Digital · Inicio">${mark}</a>${appearanceControl}
     ${actor?'':`<div class="top-links">${localLink('/login','Ingresar')}${localLink('/register','Registrar negocio cliente')}</div>`}</div>
     ${actor?`<nav class="lumina-sidebar-nav" id="workspace-nav" aria-label="Área de trabajo"><button class="navigation-close" type="button" aria-label="Cerrar navegación">Cerrar menú ×</button><div class="workspace-context"><small>ESPACIO DE TRABAJO</small><strong>${esc(company?.name||actor.company_name||(actor.kind==='AGENCY'?'Lúmina Digital':'Mi negocio'))}</strong><span>${esc(label(actor.kind))}</span></div>${navigationSearch()}${menu}<div class="nav-foot"><p>Lúmina Digital <small>Versión ${portalVersion}</small></p></div></nav>`:''}</header>
-    ${actor?`<div class="workspace-topbar" role="region" aria-label="Herramientas de mi cuenta"><button type="button" class="lw-rail" hidden aria-controls="workspace-nav" aria-pressed="false" aria-label="Barra lateral compacta"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="4"/><path d="M9 4v16M5 8h1.5M5 11h1.5M5 14h1.5"/></svg></button><span>${esc(company?.name||actor.company_name||'Lúmina Digital')}<small>${actor.kind==='AGENCY'&&company?(path.startsWith('/admin/businesses/')?'Administración del negocio':'Consulta de cliente'):'Tu centro de trabajo'}</small></span>${taskEntry(actor)}<div class="identity"><span class="avatar" aria-hidden="true">${esc(initial)}</span><span>${esc(actor.name)}<small>${esc(label(actor.kind))}</small></span><a class="account-link"${wallet?' data-lumina-account':''} href="/account" aria-label="Mi cuenta" title="Mi cuenta"><span class="account-initial" aria-hidden="true">${esc(initial)}</span><span class="account-label">Mi cuenta</span></a></div></div><button class="menu-toggle quiet" type="button" aria-label="Abrir navegación" aria-controls="workspace-nav" aria-expanded="false">${icon('menu')}</button></div>`:''}
+    ${actor?`<div class="workspace-topbar" role="region" aria-label="Herramientas de mi cuenta"><button type="button" class="lw-rail" hidden aria-controls="workspace-nav" aria-pressed="false" aria-label="Barra lateral compacta"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="4"/><path d="M9 4v16M5 8h1.5M5 11h1.5M5 14h1.5"/></svg></button><span>${esc(company?.name||actor.company_name||'Lúmina Digital')}<small>${actor.kind==='AGENCY'&&company?(path.startsWith('/admin/businesses/')?'Administración del negocio':'Consulta de cliente'):'Tu centro de trabajo'}</small></span>${taskEntry(actor)}<div class="identity"><span class="avatar" aria-hidden="true">${esc(initial)}</span><span>${esc(actor.name)}<small>${esc(label(actor.kind))}</small></span><a class="account-link"${wallet?' data-lumina-account':''} href="/account" aria-label="Mi cuenta"${path==='/account'?' aria-current="page"':''}><span class="account-initial" aria-hidden="true">${esc(initial)}</span><span class="account-label">Mi cuenta</span></a></div></div><button class="menu-toggle quiet" type="button" aria-label="Abrir navegación" aria-controls="workspace-nav" aria-expanded="false">${icon('menu')}</button></div>`:''}
     <button class="navigation-backdrop" type="button" aria-label="Cerrar navegación" hidden></button><main id="${mainId}">${sectionNav}${wallet?'':`<header class="page-title"${salutation?' data-greeting':isOverview?' data-glass-cover':''}><p class="eyebrow">${social?'Contenido · ':''}${salutation?esc(title)+' · ':''}${isOverview?esc(new Intl.DateTimeFormat('es-EC',{weekday:'long',day:'numeric',month:'long',timeZone:zone}).format(new Date())):esc(company?.name||actor?.company_name||(actor?'LÚMINA / ESPACIO PRIVADO':'LÚMINA DIGITAL'))}</p><h1>${esc(salutation||title)}</h1>${description?`<p>${esc(description)}</p>`:''}${titleAction}</header>`}
     ${social?'':actor?.kind==='AGENCY'&&company&&actor.businessBlocked&&!path.startsWith('/admin/businesses/')?businessNotice(actor,company):actor?.kind==='AGENCY'&&company&&!path.startsWith('/admin/businesses/')?`<aside class="consultation-notice" role="note"><strong>${actor.agencyWork?'Trabajo de Lúmina':'Consulta del negocio · Solo lectura'}</strong><p>${actor.agencyWork?'Las acciones se registran a nombre de la agencia. Las solicitudes y aprobaciones corresponden al negocio.':'Estás consultando '+esc(company.name)+' como administrador de Lúmina. Conservas tu identidad de agencia.'}</p></aside>`:''}
     ${notice?`<p class="notice" role="status">${esc(notice)}</p>`:''}${body}${shortcuts}</main><footer><div><span>Lúmina Digital <span class="footer-dot">·</span> Marketing y fidelización</span>${brandSocial()}<span>Ecuador continental · UTC−5</span>${legalLinks()}</div></footer></body></html>`;

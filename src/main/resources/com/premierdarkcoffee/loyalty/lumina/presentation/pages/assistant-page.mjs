@@ -12,19 +12,20 @@ const back = localLink('/assistant','← Lúmina IA');
 const rev = p => hidden('revision',p.revision);
 const shortTime = n => timestamp(new Date(n*1000).toISOString());
 
-function preferences(actor,prefs) {
+function preferences(actor,prefs,hasAgenda) {
+  const dining=!hasAgenda&&['CAFE','PIZZERIA','RESTAURANT','BURGERS','FAST_FOOD'].includes(prefs.business_category);
   const times=minuteOptions.map(n=>[String(n),n?n+' min de inactividad':'Solo al devolver el chat manualmente']);
   return disclosure('Preferencias de atención',form('/assistant/attention',actor,hidden('version',prefs.version)+
     select('minutes','Reactivar la IA en consultas sin resolver',times,String(prefs.minutes))+
-    '<p>Al terminar la espera, la IA responde al siguiente mensaje nuevo. Con una espera automática, un saludo o una pregunta de precios puede retomar antes un chat derivado por uno de esos motivos. Las solicitudes de mesa y de atención personal, los archivos y los envíos por revisar quedan con el equipo. Para volver a la IA después de una respuesta del equipo, usa el ajuste de Atención personal.</p>'+
-    select('tables_mode','Solicitudes de mesa en este chat',[
+    '<p>Al terminar la espera, la IA responde al siguiente mensaje nuevo. Con una espera automática, un saludo o una pregunta de precios puede retomar antes un chat derivado por uno de esos motivos. Los casos que requieren atención personal, los archivos y los envíos por revisar quedan con el equipo. Para volver a la IA después de una respuesta del equipo, usa el ajuste de Atención personal.</p>'+
+    (dining?select('tables_mode','Si aún no has configurado Agenda',[
       ['auto','Según la ficha del negocio'],['on','Recoger solicitudes de mesa'],['off','Desactivar la recogida de datos']
     ],prefs.tables_mode)+
-    '<p>El modo automático usa el tipo de negocio y las reservas descritas en la ficha. El equipo confirma cada solicitud. Cambiar esta opción descarta las solicitudes incompletas y conserva el historial.</p>'+
+    '<p>Esta opción solo recoge solicitudes de mesa cuando no hay horarios configurados en Agenda. Para confirmar reservas por WhatsApp, configura los cupos y la confirmación automática en Agenda.</p>':hidden('tables_mode',prefs.tables_mode))+
     button('Guardar preferencias','secondary')));
 }
 
-function linePanel(actor,p,platform,prefs) {
+function linePanel(actor,p,platform,prefs,hasAgenda) {
   const open = p.enabled_since !== null;
   const approved=p.review_state==='APPROVED';
   const stage=assistantStage(p,platform);
@@ -43,7 +44,7 @@ function linePanel(actor,p,platform,prefs) {
   } else if (platform.metaReady) controls += localLink('/assistant/connect','Conectar mi WhatsApp','btn');
   else controls += '<p>La ficha está aprobada. Lúmina debe completar la conexión con Meta para que puedas vincular tu número.</p>';
   if (p.phone_id) {
-    if(approved) controls+=preferences(actor,prefs);
+    if(approved) controls+=preferences(actor,prefs,hasAgenda);
     controls += disclosure('Administrar conexión',
       (approved&&platform.metaReady?localLink('/assistant/connect','Renovar autorización con Meta'):'')+
       form('/assistant/disconnect',actor,rev(p)+check('confirm','Quiero desvincular este número de Lúmina IA.',false,true)+button('Desvincular número','secondary')));
@@ -94,7 +95,7 @@ function previewPanel(actor,p,platform,preview,useDraft) {
   const sheet=useDraft?editorSheet(p):p;
   if (!sheet.offering.trim()) return card('Probar una consulta','<p>Guarda la información del negocio para probar una respuesta.</p>');
   return card('Probar una consulta',form('/assistant/preview',actor,rev(p)+hidden('source',useDraft?'draft':'approved')+input('question','Pregunta de un cliente','text','required maxlength="1000"',preview?.question)+button('Probar respuesta','secondary'))+
-    (preview?`<div class="ai-preview" role="status"><strong>${preview.handoff?'La atendería tu equipo':'Respuesta de prueba'}</strong><p>${esc(preview.answer)}</p></div>`:''),useDraft?'Prueba los últimos datos guardados en el formulario.':'Prueba los datos de la ficha aprobada.');
+    (preview?`<div class="ai-preview" role="status"><strong>${preview.simulation?'Simulación de Agenda · Sin guardar':preview.handoff?'La atendería tu equipo':'Respuesta de prueba'}</strong><p>${esc(preview.answer)}</p></div>`:''),useDraft?'Prueba los últimos datos guardados en el formulario.':'Prueba los datos de la ficha aprobada.');
 }
 
 function teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,teamError}) {
@@ -127,7 +128,7 @@ function teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,te
     '<ul class="ai-inbox">'+list+'</ul>':'<p>Cuando un cliente necesite a una persona, su conversación aparecerá aquí.</p>'))+'</div>';
 }
 
-export function assistantPage({actor,profile,platform,web={},prefs=defaults,threads,pageNo,more,preview,notice,values,error,attempt,edit=false,conversation=null,
+export function assistantPage({actor,offer=null,profile,platform,web={},bookings=[],prefs=defaults,threads,pageNo,more,preview,notice,values,error,attempt,edit=false,conversation=null,
   canReply=false,teamTimer={minutes:0,version:0},teamSaved='',teamError=''}) {
   const owner = actor.kind === 'OWNER';
   const inbox=teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,teamError});
@@ -136,6 +137,7 @@ export function assistantPage({actor,profile,platform,web={},prefs=defaults,thre
   const previous=attempt?disclosure('Ver el texto de tu intento',sheetDetails(attempt)):'';
   const alert=error?`<section class="notice" role="alert"><p>${esc(error)}</p>${previous}</section>`:'';
   const approved=profile.review_state==='APPROVED';
+  const selection=owner&&offer&&!approved?`<p class="ai-plan">${esc(offer.label)} · ${esc(offer.price)} al mes${offer.web?' en total':''}. Con tu ficha aprobada podrás conectar WhatsApp${offer.web?' y configurar el chat de tu sitio web':''}.</p>`:'';
   const showEditor=owner && (!approved || edit);
   const editor=showEditor?profilePanel(actor,profile,values||editorSheet(profile),Boolean(values&&error&&!attempt)):'';
   const script=showEditor?'<script defer src="/assets/assistant-draft.js"></script>':'';
@@ -145,14 +147,21 @@ export function assistantPage({actor,profile,platform,web={},prefs=defaults,thre
   }
   let columns='';
   if (owner) {
-    const review=reviewPanel(profile),line=linePanel(actor,profile,platform,prefs);
+    const review=reviewPanel(profile),line=linePanel(actor,profile,platform,prefs,bookings.length>0);
+    const auto=bookings.filter(r=>r.mode==='auto').length;
+    const bookingText=!bookings.length?'Faltan los horarios y los cupos. Vincular Google Calendar solo activa la sincronización.':
+      !auto?'Ningún servicio confirma reservas automáticamente. Revisa el modo de atención de cada uno.':
+      !profile.connected||profile.enabled_since===null?'Activa las respuestas por WhatsApp para recibir reservas.':
+      'La IA comprueba horarios y cupos antes de confirmar. Revisa cada reserva y su envío a Google Calendar en Agenda.';
+    const booking=card('Reservas por WhatsApp',badge(!bookings.length?'Sin configurar':auto&&(!profile.connected||profile.enabled_since===null)?'WhatsApp en pausa':auto?'Automáticas · '+auto+' de '+bookings.length:'Sin confirmación automática')+
+      '<p>'+bookingText+'</p>'+localLink('/bookings?tab=settings',auto?'Editar horarios y cupos':'Configurar reservas','btn secondary'));
     const integrated=card('Chat para tu página web',badge(web.enabled?'Activo':web.version?'En pausa':'Sin configurar')+
       '<p>'+esc(web.origin||'Integra el asistente en la página de tu negocio con un bloque de código.')+'</p>'+
       localLink('/assistant/web',web.enabled?'Ver conversaciones web':'Configurar chat web','btn secondary'));
-    columns=approved?`<p class="ai-plan">${esc(assistantPrice)}</p><div class="ai-grid ai-approved">${line}${integrated}${review}${trial}</div>`
+    columns=approved?`<p class="ai-plan">${esc(assistantPrice)}</p><div class="ai-grid ai-approved">${line}${booking}${integrated}${review}${trial}</div>`
       :`<div class="ai-grid"><div>${review}${editor}</div><div>${line}${trial}</div></div>`;
   }
-  return {title:'Lúmina IA',notice,body:`<div class="ai-workspace">${conversation?localLink(conversation,'Conversación de la solicitud','ai-back'):''}${localLink('/bookings','Abrir Agenda de reservas','ai-back')}${shortcut}${!owner&&web.enabled?localLink('/assistant/web','Chat web','ai-back'):''}${alert}${columns}${inbox}<div class="actions">${pageNo?localLink('/assistant?page='+(pageNo-1)+'#atencion-personal','← Anterior'):''}${more?localLink('/assistant?page='+(pageNo+1)+'#atencion-personal','Siguiente →'):''}</div></div>${script}`};
+  return {title:'Lúmina IA',notice,body:`<div class="ai-workspace">${conversation?localLink(conversation,'Conversación de la solicitud','ai-back'):''}${localLink('/bookings','Abrir Agenda de reservas','ai-back')}${shortcut}${selection}${!owner&&web.enabled?localLink('/assistant/web','Chat web','ai-back'):''}${alert}${columns}${inbox}<div class="actions">${pageNo?localLink('/assistant?page='+(pageNo-1)+'#atencion-personal','← Anterior'):''}${more?localLink('/assistant?page='+(pageNo+1)+'#atencion-personal','Siguiente →'):''}</div></div>${script}`};
 }
 
 export function conversationPage(actor,profile,thread,messages,canReply) {

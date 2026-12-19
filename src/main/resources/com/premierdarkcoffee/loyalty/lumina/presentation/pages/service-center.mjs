@@ -63,7 +63,7 @@ function serviceRow(actor,model,{code,service,state}){
   const action=active?localLink(service.path,'Abrir '+service.name,'sc-action')
     :setup||plan&&model.status.key!=='TRIAL_AVAILABLE'?localLink(plan?.href||service.path,ai?(ai.approved?'Abrir Lúmina IA':ai.action||'Ver ficha'):plan?.action||'Ver servicio','sc-action')
     :form('/services/activate',actor,hidden('service',code)+button(plan?.action||(code==='AI'?'Preparar Lúmina IA':'Activar '+service.name),'sc-action'));
-  return `<li class="sc-row" data-service="${code}" data-service-state="${state}">
+  return `<li class="sc-row" data-service="${code}" data-service-state="${state}"${code==='AI'?' id="lumina-ia"':''}>
     <span class="sc-symbol" aria-hidden="true">${icon(service.icon)}</span>
     <div class="sc-name"><h3>${esc(service.name)}</h3>${tag?`<span class="sc-chip">${esc(tag)}</span>`:''}</div>
     <p>${esc(line)}</p>
@@ -181,7 +181,6 @@ export function collaboratorServicesPage({rows},actor,cash){
     </section>
     <nav class="sc-links" aria-label="Accesos del equipo">
       ${navLink('/actions','search','Buscar mis tareas')}
-      ${navLink('/account','id','Mi cuenta')}
       ${navLink('/help','help','Centro de ayuda')}
     </nav>
     </div></div>`;

@@ -1,3 +1,4 @@
+import { assistantOffer } from '../../memberships/rates.mjs';
 import { selectionNotice } from './selection-pages.mjs';
 import { decodePick } from '../../memberships/service-selection.mjs';
 import { businessCategories } from '../../businesses/categories.mjs';
@@ -10,7 +11,13 @@ const hint = text => `<p class="field-hint">${text}</p>`;
 
 export function publicPage(path,setupAvailable,{values={},error=''}={}) {
   let view;
-  const pick=values.service!=='WALLET'&&decodePick(values.pick)?.pick,query=pick?'?pick='+pick:'';
+  const offer=assistantOffer(values.service), wallet=values.service==='WALLET';
+  const choice=wallet?'WALLET':offer?.code;
+  const pick=!choice&&decodePick(values.pick)?.pick;
+  const query=choice?'?service='+choice:pick?'?pick='+pick:'';
+  const intro=wallet?(path==='/register'?'Tu primer mes de Wallet es gratis.':'Wallet'):offer?`Lúmina IA · ${offer.label} · ${offer.price} al mes${offer.web?' en total':''}`:'';
+  const hintText=wallet?(path==='/register'?'Una vez creada la cuenta, tú eliges cuándo activar la prueba.':'Consulta tu tarjeta y tu plan al ingresar.'):'Preparar tu ficha no genera cargos. Lúmina la revisa antes de publicarla.';
+  const selection=choice?`<input type="hidden" name="service" value="${choice}"><p class="access-help"><strong>${esc(intro)}</strong> ${esc(hintText)}</p>`:selectionNotice(pick);
   if(path==='/register') {
     const business=group('Tu negocio',
       input('company','Nombre del negocio','text','required maxlength="100" autocomplete="organization"',values.company||'')+
@@ -22,7 +29,7 @@ export function publicPage(path,setupAvailable,{values={},error=''}={}) {
       input('document','Tu cédula','text','required inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="username" data-identity="document"',values.document||'')+
       `<div class="access-wide">${password('password','Crea una contraseña','required minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="password-hint"')}<p class="field-hint" id="password-hint">Usa al menos 12 caracteres.</p></div>`,'02');
     view={title:'Dale espacio a tu negocio.',description:'Crea tu cuenta y elige con qué quieres empezar.',mode:'register',
-      body:form('/register',null,selectionNotice(pick)+(values.service==='WALLET'?'<input type="hidden" name="service" value="WALLET"><p class="access-help"><strong>Tu primer mes de Wallet es gratis.</strong> Una vez creada la cuenta, tú eliges cuándo activar la prueba.</p>':'')+business+personal+
+      body:form('/register',null,selection+business+personal+
         `<p class="registration-note">Tu cédula identifica tu cuenta; el RUC, al negocio. Comprobamos el formato, sin certificar identidad ni estado tributario.</p>`+
         check('consent','Autorizo el registro de estos datos para gestionar mi cuenta.',values.consent==='yes',true)+
         submit('Crear mi cuenta','Creando tu cuenta…'),'access-form')+foot('¿Ya tienes una cuenta?','/login'+query,'Ingresar')};
@@ -54,7 +61,7 @@ export function publicPage(path,setupAvailable,{values={},error=''}={}) {
         submit('Crear cuenta de agencia','Configurando la agencia…'),'access-form')+foot('¿Ya configuraste la agencia?','/login','Ingresar')};
   } else {
     view={title:'Qué bueno verte de nuevo.',description:'Ingresa a tu espacio de trabajo.',mode:'login',
-      body:form('/login',null,selectionNotice(pick)+
+      body:form('/login',null,selection+
         input('document','Cédula o RUC','text','required inputmode="numeric" pattern="[0-9]{10}([0-9]{3})?" maxlength="13" autocomplete="username" aria-describedby="document-hint"',values.document||'')+
         '<p class="field-hint" id="document-hint">Usa tu cédula. Si eres dueño, también puedes usar el RUC del negocio.</p>'+
         password('password','Contraseña','required maxlength="128" autocomplete="current-password"')+

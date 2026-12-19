@@ -113,6 +113,18 @@ async function run() {
   }
   window.eval(script);
   assert.equal(demo.hidden, false);
+  const samples = document.querySelector('[data-chat-demo]');
+  const choices = samples.querySelectorAll('button');
+  assert.equal(choices.length, 3);
+  assert.equal(samples.querySelector('.sample-options').hidden, false);
+  for (const option of choices) {
+    option.focus();
+    option.click();
+    assert.equal(samples.querySelector('[data-question]').textContent, option.dataset.ask);
+    assert.equal(samples.querySelector('[data-answer]').textContent, option.dataset.reply);
+    assert.equal(samples.querySelectorAll('[aria-pressed=true]').length, 1);
+    assert.equal(document.activeElement, option);
+  }
   menu.open = true;
   services.click();
   assert.equal(menu.open, false);

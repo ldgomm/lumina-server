@@ -64,10 +64,10 @@ export function priceDeck({publicPage=false,signedIn=true,admin=false,history=[]
     <div class="rate-periods">
       <div class="rate-tools">${switcher('rate-term','Frecuencia de pago',[['1','Mensual'],['12','Anual']],term)}
       <span>Con el anual ahorras dos meses</span></div>
-      ${[1,12].map(months=>`<div data-cycle="${months}" class="rate-grid">${['WEB','WALLET','MAPS'].map(area=>recurring(area,months,options)).join('')}</div>`).join('')}
+      ${[1,12].map(months=>`<div data-cycle="${months}" class="rate-grid">${['WALLET','WEB','MAPS'].map(area=>recurring(area,months,options)).join('')}</div>`).join('')}
       <aside class="ai-rate-box"><div><strong>Lúmina IA</strong><p>${esc(assistantPrice)}</p>
         <small>Planes mensuales. Integra el chat en tu página existente. El diseño y alojamiento se gestionan aparte.</small></div>
-        ${admin?'':pill(!signedIn?'/register':publicPage?'/plans#prices':'/services',signedIn?'Ver en mi espacio':'Crear cuenta')}</aside>
+        ${admin?pill('/admin/assistant','Administrar Lúmina IA'):pill(publicPage?'#service-assistant':'/services#lumina-ia',publicPage?'Ver planes de Lúmina IA':'Ver en Mis servicios')}</aside>
       <p class="rate-help">${icon('calendar')}<span>Web y Google Maps se pagan el día 1 de cada mes o el 1 de enero. El primer pago cubre solo los días desde tu alta, incluido ese día.</span></p>
     </div>
     <div class="rate-singles"><div class="rate-grid">${['SOCIAL','BRAND'].map(area=>fixed(area,options)).join('')}</div>
@@ -92,7 +92,7 @@ export function serviceReview(actor,company,q) {
     <div class="rate-grid"><div class="rate-card"><div class="rate-inside">${serviceHeading(q.area)}
     ${price(q.amount,p?'primer pago':'total')}${summary}</div></div>
     <div class="rate-card"><div class="rate-inside"><h2>${esc(company.name)}</h2>
-    <p>El cargo aparecerá en Mi cuenta y pagos. No se debitará dinero de tu banco.</p>
+    <p>El cargo aparecerá en Cargos y pagos. No se debitará dinero de tu banco.</p>
     ${company.approved?form('/plans/service',actor,confirm,'rate-confirm'):'<p role="status">Lúmina debe verificar tu negocio antes de que puedas contratar.</p>'+pill('/account','Revisar mis datos')}
     </div></div></div></section>`;
 }

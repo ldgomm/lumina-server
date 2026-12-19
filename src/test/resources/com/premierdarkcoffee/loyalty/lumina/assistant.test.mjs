@@ -1,3 +1,4 @@
+import {provider as fakeGoogle} from './calendar-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
@@ -52,9 +53,9 @@ function fixture() {
   };
   return {...f,platform:assistantProviders(env,transport),state:f};
 }
-async function world(t) {
+async function world(t,extra={}) {
   const {platform,state}=fixture();
-  const w=await portal(t,undefined,{}, {assistant:platform});
+  const w=await portal(t,undefined,{}, {assistant:platform,...extra});
   return {...w,admin:await agency(w),f:state};
 }
 async function business(w,index,offering,approved=true) {
@@ -696,8 +697,8 @@ test('Human takeovers, disabled timeout, legacy pauses and uncertain deliveries 
   assert.equal(w.f.sends.length,1);
 });
 
-async function automated(t,kind,mode='auto'){
-  const w=await world(t),b=await business(w,1,'Ofrecemos atención con cita.');
+async function automated(t,kind,mode='auto',extra={}){
+  const w=await world(t,extra),b=await business(w,1,'Ofrecemos atención con cita.');
   await enable(b);
   const hours=Object.fromEntries(Array.from({length:7},(_,i)=>['day'+i,'09:00-17:00']));
   const r=await b.client.post('/bookings/resource',{kind,mode,name:'Principal',notice:0,horizon:90,capacity:4,duration:60,step:30,arrival:'15:00',departure:'11:00',...hours});
@@ -1217,4 +1218,105 @@ test('revisión · borradores privados, solicitudes sucesivas y decisiones sobre
   assert.match(await ask(),/\$25/);
   assert.equal(JSON.parse(row().draft_json).offering,'Torta | $88');
   assert.equal(row().sealed_token,original.sealed_token);assert.equal(row().enabled_since,original.enabled_since);
+});
+
+const explicitTable='Hola, quiero reservar una mesa para mañana domingo a las 13:00 para 4 personas, a nombre de Rosa Pérez.';
+const saturday=t=>t.mock.method(Date,'now',()=>Date.parse('2026-12-19T18:26:00-05:00'));
+test('agenda · una orden completa guarda una reserva y un evento de Google aunque WhatsApp repita el mensaje',async t=>{
+  saturday(t);
+  const g=fakeGoogle(),{w,b,send,rows}=await automated(t,'party','auto',{googleTransport:g.transport});
+  const {db,admin}=w;
+  const settings={client:'example.apps.googleusercontent.com',secret:'fictional-secret-abcdef',rev:'0'};
+  assert.equal((await admin.post('/admin/agenda-google',settings)).status,303);
+  const start=await b.client.post('/bookings/google/start');
+  const target=new URL(start.body.match(/href="(https:\/\/accounts.google.com[^"]+)"/)[1].replaceAll('&amp;','&'));
+  const state=target.searchParams.get('state');
+  assert.equal((await w.session().get('/bookings/google/callback?state='+state+'&code=example')).status,200);
+  assert.equal((await b.client.post('/bookings/google/finish',{state})).status,303);
+  await until(()=>db.get('SELECT last_sync FROM agenda_google').last_sync>0);
+  const trial=await b.post('preview',{source:'approved',question:explicitTable});
+  assert.equal(trial.status,200);assert.match(trial.body,/Lúmina confirmaría la reserva/);
+  assert.equal(rows().length,0);assert.equal(g.events.size,0);
+  assert.equal(db.get('SELECT count(*) n FROM agenda_turns').n,0);
+  assert.equal(db.get('SELECT count(*) n FROM agenda_drafts').n,0);
+  assert.equal(w.f.sends.length,0);
+  const reply=await send(explicitTable);
+  assert.match(reply,/¡Reserva confirmada!/);
+  const [a]=rows();assert.equal(a.source,'whatsapp');assert.equal(a.status,'confirmed');assert.equal(a.name,'Rosa Pérez');
+  assert.match(reply,new RegExp(a.code));assert.equal(a.units,4);assert.equal(a.start_at*1000,Date.parse('2026-12-20T18:00:00Z'));
+  await until(()=>db.get('SELECT dirty FROM agenda_exports')?.dirty===0);
+  const event=g.events.get('la'+a.id);
+  assert.equal(Date.parse(event.start.dateTime),a.start_at*1000);
+  assert.equal(Date.parse(event.end.dateTime),a.end_at*1000);
+  assert.doesNotMatch(JSON.stringify(event),/Rosa|Pérez/);
+  assert.match((await b.client.get('/bookings?tab=next')).body,/Google Calendar · Sincronizada/);
+  await webhook(w,batch('401',[message('book-1',explicitTable)]));
+  assert.match(await send(explicitTable),new RegExp(a.code));
+  assert.match(await send(explicitTable,'593000000081'),/cupo/);
+  assert.equal(rows().length,1);assert.equal(g.events.size,1);assert.equal(w.f.prompts.length,0);
+  assert.equal(db.get('SELECT human FROM assistant_threads WHERE id=?',a.thread_id).human,0);
+  db.run('UPDATE agenda_google SET last_sync=?',stamp()-301);
+  assert.match(await send(explicitTable.replace('13:00','15:00'),'593000000082'),/Falta actualizar/);
+  db.run('UPDATE agenda_google SET last_sync=?',stamp());
+  db.run('INSERT INTO agenda_busy VALUES(?,?,?)',b.id,a.start_at+7200,a.end_at+7200);
+  assert.match(await send(explicitTable.replace('13:00','15:00'),'593000000083'),/bloqueo de Google/);
+  assert.equal(rows().length,1);
+});
+
+test('agenda · no confirmar preguntas, alternativas, horarios incompatibles ni pedidos condicionales',async t=>{
+  saturday(t);
+  const {send,rows}=await automated(t,'party');
+  let i=10;
+  for(const query of [
+    '¿'+explicitTable+'?',explicitTable.replace('quiero','puedo'),explicitTable.replace('domingo','sábado'),
+    explicitTable.replace('13:00','13:00 o 14:00'),explicitTable.replace('4 personas','4 personas y dos niños'),
+    explicitTable.replace('Hola','Si quedan mesas'),explicitTable.replace('13:00','18:00'),
+    explicitTable.replace('Rosa Pérez.','Rosa Pérez, pero aún no confirmes.'),explicitTable.replace('4 personas','7 personas')
+  ])assert.doesNotMatch(await send(query,'5930000000'+(++i)),/¡Reserva confirmada!/);
+  assert.equal(rows().length,0);
+});
+
+test('agenda · un negocio con revisión mantiene la aprobación y un chat personal no se reactiva',async t=>{
+  saturday(t);
+  const {w,send,rows}=await automated(t,'party','review');
+  assert.match(await send(explicitTable),/Requiere aprobación/);
+  assert.equal(rows().length,0);assert.match(await send('CONFIRMO'),/Solicitud registrada/);
+  assert.equal(rows()[0].status,'pending');
+  await send('asesor');
+  await webhook(w,batch('401',[message('held-auto',explicitTable.replace('13:00','15:00'))]));
+  assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='held-auto'").state,'HELD');
+  assert.equal(rows().length,1);
+});
+
+test('agenda · Google por sí solo no inventa horarios ni aforo y el dueño ve el acceso a la configuración',async t=>{
+  saturday(t);
+  const w=await world(t),b=await business(w,1,restaurantProfile.offering);await enable(b);
+  w.db.run('INSERT INTO agenda_google(company_id,calendar,token,generation,last_sync,next_sync) VALUES(?,?,?,?,?,?)',
+    b.id,'fake-calendar','fake-token','fake-generation',stamp(),stamp()+600);
+  assert.match((await b.client.get('/assistant')).body,/Faltan los horarios y los cupos/);
+  assert.match((await b.client.get('/bookings?tab=google')).body,/Configurar reservas/);
+  const page=await b.client.get('/bookings?tab=settings&preset=party');
+  assert.match(page.body,/option value="auto" selected/);
+  await webhook(w,batch('401',[message('no-resource',explicitTable)]));
+  await until(()=>w.f.sends.length>0);
+  assert.match(w.f.sends[0].body.text.body,/pendiente de confirmación/);
+  assert.equal(w.db.get('SELECT COUNT(*) AS n FROM agenda_bookings').n,0);
+  assert.equal(w.db.get('SELECT COUNT(*) AS n FROM agenda_exports').n,0);
+});
+
+test('agenda · una cita individual y una estancia también admiten una petición inequívoca',async t=>{
+  saturday(t);
+  const clinic=await automated(t,'slot'),hotel=await automated(t,'night');
+  assert.match(await clinic.send(explicitTable),/Esa opción no está disponible/);
+  for(const url of ['/bookings','/bookings?tab=settings','/assistant']){
+    const page=await clinic.b.client.get(url);
+    assert.equal(page.status,200);
+    assert.doesNotMatch(page.body,/Mesas y grupos|solicitudes de mesa|comensales/i);
+    if(url.includes('settings'))assert.match(page.body,/Citas a la vez/);
+  }
+  assert.equal(clinic.rows().length,0);
+  assert.match(await clinic.send('Buenas noches, quiero agendar una cita mañana a las 14:00 a nombre de Elena.'),/¡Reserva confirmada!/);
+  assert.equal(clinic.rows()[0].units,1);
+  assert.match(await hotel.send('Deseo reservar una habitación mañana por dos noches a nombre de Emilia.'),/¡Reserva confirmada!/);
+  assert.equal(hotel.rows()[0].nights,2);
 });

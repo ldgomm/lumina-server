@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
-import {createHash,randomBytes} from 'node:crypto';
+import {randomBytes} from 'node:crypto';
+import {provider} from './calendar-fixture.mjs';
 import {portal,agency,owner} from './helpers.mjs';
 import {dateAt,plus,day,midnight,saveResource,change,interval,resource,remaining,clock} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/agenda/bookings.mjs';
 import {syncGoogle,disconnect} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/agenda/google.mjs';
@@ -75,33 +76,6 @@ test('agenda · el aforo se mide por concurrencia, con entradas y salidas el mis
   assert.throws(()=>run('create',row(hotel,{date:plus(tomorrow,1),nights:2})));
   run('create',row(hotel,{date:plus(tomorrow,2),nights:1}));
 });
-function provider(){
-  const events=new Map(),calls=[];
-  const g={calls,events,failure:false,drop:false};
-  g.transport=async (url,opt)=>{
-    const u=new URL(url),path=u.pathname,method=opt.method||'GET';
-    calls.push({url,method});
-    if(u.hostname==='oauth2.googleapis.com'){
-      if(g.failure)return Response.json({},{status:503});
-      if(opt.body.get('code'))g.challenge=createHash('sha256').update(opt.body.get('code_verifier')).digest('base64url');
-      return Response.json({access_token:'fictional',refresh_token:'fictional-refresh'});
-    }
-    if(path.endsWith('/calendars'))return Response.json({id:'test@example.test'});
-    if(path.endsWith('/events')&&method==='GET'){
-      if(!u.searchParams.get('pageToken'))return Response.json({items:[],nextPageToken:'page2'});
-      return Response.json({items:[...events.values()]});
-    }
-    const id=path.split('/').at(-1);
-    if(method==='DELETE'){events.delete(id);return new Response(null,{status:204});}
-    if(method==='GET')return Response.json(events.get(id)||{},{status:events.has(id)?200:404});
-    const e=JSON.parse(opt.body);e.id=e.id||id;e.etag='"1"';
-    if(events.has(e.id)&&method==='POST')return Response.json({},{status:409});
-    events.set(e.id,e);
-    if(g.drop){g.drop=false;throw Error('after write');}
-    return Response.json(e);
-  };
-  return g;
-}
 async function linked(t){
   const g=provider(),key=randomBytes(32),w=await sample(t,{googleTransport:g.transport,key}),{a,admin,db}=w;
   assert.equal((await admin.post('/admin/agenda-google',settings)).status,303);
@@ -156,4 +130,24 @@ test('agenda · bloqueos Google importados, conflictos visibles, error recuperab
   disconnect(db,a.id);await sync();
   assert.equal(db.get('SELECT token FROM agenda_google').token,null);
   assert.equal(db.get('SELECT count(*) AS n FROM agenda_busy').n,0);
+});
+
+test('agenda · el dueño edita su servicio existente sin duplicarlo y los cupos quedan aislados por negocio',async t=>{
+  const w=await sample(t),other=await owner(w,'Otro negocio',504);
+  const page=await w.a.client.get('/bookings?tab=settings');
+  assert.equal(page.status,200);
+  assert.match(page.body,/¿Cómo recibes reservas\?/);
+  assert.match(page.body,/Confirmación/);
+  assert.match(page.body,/value="Consultorio"/);
+  assert.match(page.body,/option value="auto" selected/);
+  assert.match(page.body,/09:00-12:00, 13:00-18:00/);
+  assert.equal((await other.client.get('/bookings?tab=settings&resource='+w.r)).status,404);
+  assert.equal((await other.client.post('/bookings/resource',{...config,id:w.r,revision:1,mode:'closed'})).status,404);
+  assert.equal((await other.client.get('/assets/booking-settings.js')).status,200);
+  const initial=await other.client.get('/bookings?tab=settings&preset=party');
+  assert.match(initial.body,/name="kind" value="party" checked/);
+  assert.doesNotMatch(initial.body,/value="Consultorio"/);
+  assert.equal((await w.a.client.post('/bookings/resource',{...config,id:w.r,revision:1,mode:'manual'})).status,303);
+  assert.match((await w.a.client.get('/bookings?tab=settings')).body,/option value="manual" selected/);
+  assert.equal(w.db.get('SELECT COUNT(*) n FROM agenda_resources').n,1);
 });

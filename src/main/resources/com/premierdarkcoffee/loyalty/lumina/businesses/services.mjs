@@ -3,12 +3,12 @@ import { paidWallet, trialChoice } from '../memberships/trial.mjs';
 import { requireOperating } from './control.mjs';
 
 export const serviceCatalog = Object.freeze({
-  SOCIAL: {name:'Contenido', description:'Videos, fotografías y diseños para tus redes.', icon:'social', path:'/content'},
   WALLET: {name:'Wallet', description:'Tarjetas, puntos y premios para tus clientes.', icon:'wallet', path:'/wallet'},
+  AI: {name:'Lúmina IA', description:'Atiende por WhatsApp y en tu página web con una misma ficha.', icon:'chat', path:'/assistant'},
+  SOCIAL: {name:'Contenido', description:'Videos, fotografías y diseños para tus redes.', icon:'social', path:'/content'},
   MAPS: {name:'Google Maps', description:'Tu negocio, sus reseñas y resultados.', icon:'maps', path:'/services/maps'},
   WEB: {name:'Web', description:'Tu página, tienda o menú digital.', icon:'web', path:'/services/web'},
   BRAND: {name:'Diseño de marca', description:'Tu logo e identidad visual.', icon:'content', path:'/services/brand'},
-  AI: {name:'Lúmina IA', description:'Atiende por WhatsApp y en tu página web con una misma ficha.', icon:'chat', path:'/assistant'},
 });
 export function serviceState(db,companyId,service) {
   if (service === 'AI') {

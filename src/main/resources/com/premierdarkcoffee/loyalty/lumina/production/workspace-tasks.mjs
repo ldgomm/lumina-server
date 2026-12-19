@@ -3,7 +3,7 @@ import { areas, requireThat } from '../shared/domain.mjs';
 import { walletSections } from '../wallet/access-policy.mjs';
 
 export const taskGroups = {
-  wallet:'Wallet', studio:'Contenido', services:'Servicios', account:'Mi cuenta y pagos', agency:'Agencia'
+  wallet:'Wallet', studio:'Contenido', services:'Servicios', account:'Cargos y pagos', agency:'Agencia'
 };
 
 const walletTools = [

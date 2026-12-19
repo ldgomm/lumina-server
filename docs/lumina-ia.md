@@ -18,6 +18,20 @@ En **Mis servicios → Lúmina IA → Configurar chat web**, el dueño escribe e
 
 Los canales comparten la ficha aprobada y tienen conversaciones independientes. En **Ver conversaciones web**, el equipo puede responder al visitante y devolver el chat a la IA. La agencia puede consultar los chats por negocio. Actualiza la lista para ver los nuevos. El visitante recibe las respuestas mientras la página sigue abierta. Al recargar comienza una sesión nueva. Cada sesión dura como máximo una hora y admite 60 intervenciones entre el visitante y el equipo. Los límites iniciales por negocio son 100 envíos de visitantes cada 10 minutos y 600 al día. Las reservas automáticas de Agenda y el temporizador de WhatsApp permanecen en ese canal.
 
+## Reservas por WhatsApp
+
+El dueño abre **Agenda → Configurar reservas** en el espacio de su negocio. Si ya existe un servicio, se abre para editarlo. Usa **Otro servicio** únicamente si necesitas un cupo independiente.
+
+1. Selecciona **Por persona** para descontar personas, **Por cita** para descontar una cita o **Por noche** para descontar una unidad durante todas sus noches. Escribe cuántas puedes atender a la vez. Cada negocio tiene su propio límite.
+2. Para mesas y citas, elige la duración, cada cuánto puede empezar una reserva y los días y horas. Puedes compartir una franja entre varios días y agregar otra si hay un receso. Para estancias elige entrada y salida. En **Más ajustes** puedes personalizar el nombre del servicio, el intervalo entre inicios y la anticipación.
+3. Elige **Automática por WhatsApp** y guarda. **Con mi aprobación** reserva el cupo hasta que el equipo decida. **Solo mi equipo** permite registro interno y **En pausa** detiene las altas. Vincular el calendario por sí solo deja los cupos sin definir.
+
+Con WhatsApp activo, una petición directa y completa puede confirmarse en el mismo mensaje. Si falta un dato, hay que elegir entre opciones o se trata de un cambio o cancelación, Lúmina pide al cliente que revise y confirme. Un horario completo ofrece alternativas cuando existen. La confirmación lleva un código que también aparece en **Agenda → Próximas**. El mismo cliente puede escribir «Mis reservas».
+
+Para practicar, usa **Lúmina IA → Probar una consulta**. La simulación consulta la disponibilidad y no crea eventos. Con Google vinculado, cada reserva confirmada muestra el estado del envío al calendario del negocio. Si los bloqueos llevan más de cinco minutos sin actualizarse, revisa **Agenda → Google Calendar → Sincronizar ahora**.
+
+Los chats ya entregados al equipo se conservan. Verifica si alguien registró la reserva antes de retomarlos. Desde **Atención personal** puedes elegir **Devolver a la IA** para que responda al siguiente mensaje. Las solicitudes anteriores no se procesan otra vez.
+
 ## Revisión de cambios
 
 Cada campo indica los caracteres usados y el máximo. Productos, servicios y precios admite 4.000, horarios y preguntas 2.500, tono 350 y atención humana 800. El contador y el servidor miden unidades UTF-16. Algunos emojis ocupan más de una unidad. Si el texto que intentas pegar excede el espacio disponible, se conserva el contenido anterior y se indica el exceso.

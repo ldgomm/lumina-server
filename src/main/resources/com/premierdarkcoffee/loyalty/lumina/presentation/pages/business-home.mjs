@@ -64,6 +64,8 @@ export function businessHome({actor,url,groups,upcoming,videoRequested,videoDeli
     <div class="attention-list">${others.slice(0,4).map(row=>`<a href="${esc(url(attentionDestination(row)))}"><span><small>${esc(attentionKinds[row.kind])}</small><strong>${esc(row.title)}</strong></span>${icon('arrow')}</a>`).join('')}</div>
     ${localLink('/attention','Ver todos los pendientes →')}</section>`:'';
   const shortcuts=[
+    ...(actor.kind==='OWNER'&&!can(actor,'WALLET')&&!walletEntry?.checkPayment&&!walletEntry?.choosePlan?[['/plans/wallet','Conocer Wallet','wallet','']]:[]),
+    ...(actor.kind==='OWNER'&&!can(actor,'AI')?[['/services#lumina-ia','Lúmina IA','chat','']]:[]),
     ...(counter && focus?.href!==counter?[[counter,'Abrir caja','wallet','data-wallet-counter']]:[]),
     ...(actor.kind==='OWNER' && (can(actor,'WALLET')||walletEntry?.checkPayment) && !walletEntry?.choosePlan?[['/plans/wallet','Plan de Wallet','plans','']]:[]),
     ...(newRequest && focus?.href!==newRequest?[[newRequest,'Solicitar un servicio','content','']]:[]),

@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { get as httpGet } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { join, relative } from 'node:path';
-import { portal, agency, owner, colleague, password } from './helpers.mjs';
+import { portal, agency, owner, colleague, password, documentFor } from './helpers.mjs';
 import { canonicalPath } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/shared/routes.mjs';
 const root=fileURLToPath(new URL('../../../../../../main/',import.meta.url));
 const retired=/WhatsApp Business|asistentes con IA|Business e IA|href="\/coming-soon/;
@@ -169,4 +169,87 @@ test('homepage remains usable without scripts and provides native disclosure, fo
  const hero=page.body.match(/<img\b[^>]*src="\/assets\/portada\.webp"[^>]*>/)?.[0];
  assert.ok(hero,'responsive hero image');assert.match(page.body,/<source\b(?=[^>]*media="[^"]*max-width)(?=[^>]*srcset="[^"]*portada-small\.webp)[^>]*>/);
  assert.match(hero,/\bwidth="\d+"/);assert.match(hero,/\bheight="\d+"/);
+});
+
+test('Wallet y Lúmina IA encabezan la portada, los dos menús y los ejemplos antes de Contenido',async t=>{
+ const w=await portal(t),home=(await w.session().get('/')).body;
+ assert.match(home,/<h1[^>]*>Wallet y<br><em>Lúmina IA<\/em>/);
+ for(const mark of ['desktop-nav','mobile-menu','hero-actions']){
+   const section=home.split('class="'+mark+'"')[1].split(mark==='desktop-nav'?'</nav>':mark==='mobile-menu'?'</details>':'</div>')[0];
+   assert.match(section,/href="#loyalty">Wallet/);
+   assert.match(section,/href="#service-assistant">Lúmina IA/);
+ }
+ assert.ok(home.indexOf('data-visit-demo')<home.indexOf('id="service-content"'));
+ assert.ok(home.indexOf('data-chat-demo')<home.indexOf('id="service-content"'));
+ assert.match(home,/Wallet · Primer mes gratis/);
+ assert.match(home,/\$5 al mes.*\$50 al año.*por sucursal/);
+ for(const code of ['WALLET','AI','AI_WEB'])assert.ok(home.includes('href="/register?service='+code+'"'));
+ assert.match(home,/WhatsApp \$10 al mes · WhatsApp \+ chat web \$25 al mes en total/);
+ assert.doesNotMatch(home,/href="\/requests/);
+});
+
+test('los dos canales conservan la elección al registrarse o ingresar y requieren la aprobación de la ficha',async t=>{
+ for(const [code,price] of [['AI','$10'],['AI_WEB','$25']]){
+  const w=await portal(t),admin=await agency(w),client=w.session(),document=documentFor(code);
+  for(const route of ['login','register']){
+    const html=(await client.get('/'+route+'?service='+code)).body;
+    assert.ok(html.includes('name="service" value="'+code+'"')&&html.includes(price+' al mes'));
+    assert.ok(html.includes('href="/'+(route==='login'?'register':'login')+'?service='+code+'"'));
+  }
+  const failed=await client.post('/login',{document,password,service:code});
+  assert.equal(failed.status,401);assert.ok(failed.body.includes('name="service" value="'+code+'"'));
+  const result=await client.post('/register',{company:'Taller '+code,category:'RESTAURANT',name:'Dueño',document,ruc:document+'001',phone:'0991234567',password,consent:'yes',service:code});
+  assert.equal(result.location,'/welcome?service='+code);
+  const first=(await client.get(result.location)).body;
+  assert.match(first,/name="service" value="AI" checked/);assert.ok(first.includes('name="offer" value="'+code+'"'));
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_profiles').n,0);
+  const path='/assistant?offer='+code;
+  assert.equal((await client.post('/welcome',{service:'AI',offer:code})).location,path);
+  assert.ok((await client.get(path)).body.includes(price+' al mes'));
+  assert.equal((await w.session().post('/login',{document,password,service:code})).location,path);
+  assert.equal((await client.get('/assistant?offer=AI_WEB')).location,null);
+  assert.equal((await client.post('/assistant/profile',{revision:'1',offering:'Café',details:'Horario de prueba',voice:'Cercano',escalation:'Pide ayuda al equipo.'})).status,303);
+  const {revision,company_id}=w.db.get('SELECT * FROM assistant_profiles');
+  assert.equal((await admin.post('/admin/businesses/'+company_id+'/assistant',{revision:String(revision),decision:'approve'})).status,303);
+  const approved=await client.get(path);
+  if(code==='AI_WEB')assert.equal(approved.location,'/assistant/web');
+  else assert.match(approved.body,/Configurar chat web/);
+  assert.equal(w.db.get('SELECT count(*) n FROM contracts').n,0);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_web_sites').n,0);
+  assert.equal(w.db.get('SELECT enabled_since FROM assistant_profiles').enabled_since,null);
+ }
+});
+
+test('un dueño existente prepara IA solo con una confirmación, Wallet conserva su elección y Admin entra al panel',async t=>{
+ const w=await portal(t),admin=await agency(w),{client,id}=await owner(w,'Negocio demo',101);
+ const doc=documentFor('negocio101@example.test'),landing=(await client.get('/')).body;
+ assert.match(landing,/href="\/assistant\?offer=AI_WEB"/);assert.match(landing,/href="\/wallet"/);
+ const start=await client.get('/assistant?offer=AI_WEB');
+ assert.equal(start.status,200);assert.match(start.body,/Preparar mi ficha/);
+ assert.equal(w.db.get('SELECT count(*) n FROM assistant_profiles').n,0);
+ assert.equal((await client.post('/services/activate',{service:'AI',offer:'AI_WEB'})).location,'/assistant?offer=AI_WEB');
+ assert.equal(w.db.get('SELECT company_id FROM assistant_profiles').company_id,id);
+ assert.equal((await w.session().post('/login',{document:doc,password,service:'WALLET'})).location,'/wallet');
+ assert.match((await w.session().get('/register?service=WALLET')).body,/href="\/login\?service=WALLET"/);
+ assert.doesNotMatch((await w.session().get('/register?service=AI_FAKE')).body,/name="service"/);
+ assert.equal((await w.session().post('/login',{document:doc,password,service:'https://example.org'})).location,'/home');
+ const agencyHome=(await admin.get('/')).body;
+ assert.match(agencyHome,/href="\/admin\/assistant"/);
+ assert.doesNotMatch(agencyHome,/href="\/requests|href="\/assistant\?/);
+});
+
+test('cada acceso lateral tiene su propio símbolo y Mi cuenta aparece una vez en la cabecera',async t=>{
+ const w=await portal(t),admin=await agency(w),biz=await owner(w,'Barra de prueba',112);
+ const member=await colleague(w,biz.client,{name:'Equipo',document:documentFor('barra'),'SOCIAL.VIEW':'yes'});
+ for(const [session,path] of [[admin,'/dashboard'],[admin,'/home?company='+biz.id],[biz.client,'/home'],[member.session,'/home']]){
+  const page=await session.get(path);assert.equal(page.status,200,path);
+  const rail=page.body.split('id="workspace-nav"')[1].split('</nav>')[0];
+  const marks=[...rail.matchAll(/<path d="([^"]+)"/g)].map(m=>m[1]);
+  assert.ok(marks.length>=3);
+  assert.equal(marks.length,new Set(marks).size,path);
+  assert.doesNotMatch(rail,/href="\/account"|>Mi cuenta/);
+  const header=page.body.split('<main id=')[0];
+  assert.equal(header.match(/href="\/account"/g)?.length,1);
+  assert.doesNotMatch(header,/title="Mi cuenta"/);
+ }
 });

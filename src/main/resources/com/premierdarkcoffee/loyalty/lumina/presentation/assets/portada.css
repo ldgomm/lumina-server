@@ -103,7 +103,7 @@ h1 { margin: 22px 0; font-size: clamp(4.2rem, 7.8vw, 8.45rem); line-height: .96;
 .feature h3 { font-size: clamp(1.65rem, 2.8vw, 2.65rem); }
 .feature-copy > p:not(.kicker), .small-copy > p:not(.kicker) { color: var(--muted); margin-top: 10px; }
 .text-link { padding-top: 18px; margin-top: auto; min-height: 44px; font-size: .94rem; }
-.service-cards { margin-top: clamp(16px, 1.8vw, 27px); grid-template-columns: repeat(2, minmax(0,1fr)); }
+.service-cards { margin-top: clamp(16px, 1.8vw, 27px); grid-template-columns: repeat(3, minmax(0,1fr)); }
 .small-service { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; }
 .small-copy { padding-top: 23px; }
 .service-art { height: clamp(93px, 9vw, 135px); isolation: isolate; overflow: hidden; position: relative; display: grid; place-items: center; }
@@ -190,13 +190,15 @@ summary::-webkit-details-marker { display: none; }
   .hero-photo { width: 68%; }
   .feature-copy, .small-copy { padding: 20px; }
 }
-@media (max-width: 760px) {
+@media (max-width: 1080px) {
   .desktop-nav { display: none; }
   .mobile-menu { display: block; }
   .mobile-menu summary { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; }
   .mobile-menu summary svg { width: 20px; height: 20px; }
   .mobile-menu nav { position: absolute; top: calc(100% - 1px); inset-inline: 0; background: var(--paper); box-shadow: 0 14px 16px #15233720; display: grid; padding: 8px var(--edge) 18px; }
   .mobile-menu nav a { padding: 11px 0; }
+}
+@media (max-width: 760px) {
   .header-row { min-height: 66px; }
   .features { grid-template-columns: 1fr; }
   .service-cards { grid-template-columns: 1fr; }
@@ -263,3 +265,79 @@ summary::-webkit-details-marker { display: none; }
 .wallet-feature .customer-link a {color:var(--ink);font-weight:670;min-height:44px;display:inline-flex;gap:7px;align-items:center}
 .wallet-feature .customer-link a:hover {text-decoration:underline}
 .wallet-feature .customer-link svg {width:17px;height:17px}
+
+/* Both services are usable with links alone. The examples never contact a provider. */
+.hero-account {display:inline-flex;align-items:center;min-height:44px;gap:8px;margin-top:9px;font-weight:640;font-size:.94rem;color:#e0efff}
+.hero-account svg,.channel-offer svg {width:18px;height:18px;flex:none}
+.hero-account:hover {text-decoration:underline;text-underline-offset:.24em}
+.agency-home .hero .hero-actions {max-width:38rem;gap:10px;margin-top:24px}
+.agency-home .hero .hero-actions a {padding-inline:14px;flex:1 1 auto;gap:8px;font-size:clamp(.88rem,1.1vw,1rem)}
+html body.agency-home .hero .hero-actions a[href="#loyalty"] {background:#d7fae7;color:#094237}
+html body.agency-home .hero .hero-actions a[href="#service-assistant"] {background:#cfe4ff;color:#102c57}
+.agency-home .hero .hero-actions a span {color:inherit}
+.agency-home .services-section {padding-top:clamp(38px,5vw,78px)}
+.services-section :is(#loyalty,#service-assistant) {scroll-margin-top:20px}
+.agency-home :is(.wallet-exhibit,.chat-exhibit) {min-height:clamp(306px,25vw,355px);height:auto}
+.chat-exhibit {
+  display:grid;grid-template-rows:1fr auto;align-items:center;justify-items:center;gap:12px;
+  padding:18px 16px 10px;background:radial-gradient(ellipse at 86% 6%,#336098,transparent 63%),#102548;color:#fff;
+}
+.sample-chat {width:min(100%,380px);font-size:.91rem;line-height:1.37}
+.sample-head {display:flex;align-items:center;gap:8px;font-weight:680;margin-bottom:14px}
+.sample-head small {margin-left:auto;font-weight:520;color:#d4e5ff}
+.sample-thread {min-height:125px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.sample-thread p {padding:10px 14px;max-width:88%;box-shadow:0 5px 14px #05183535}
+.sample-thread [data-question] {background:#cde4ff;color:#122d51;border-radius:17px 17px 4px 17px;align-self:flex-end}
+.sample-thread [data-answer] {background:#fff;color:#162337;border-radius:17px 17px 17px 4px}
+.sample-options:not([hidden]) {display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.sample-options button {
+  color:#f2f8ff;background:transparent;border-radius:24px;border:1px solid #92b2d8;
+  padding:7px clamp(9px,1.2vw,18px);font-size:.84rem;font-weight:650;min-height:44px
+}
+.sample-options button[aria-pressed=true] {background:#d3e7ff;color:#102548;border-color:#d3e7ff}
+.sample-options button:hover {border-color:white}
+.sample-options button:focus-visible {outline:2px solid white;outline-offset:2px}
+.channel-plans {display:grid;gap:8px;margin-top:20px;width:100%}
+.channel-offer,.agency-home .wallet-feature .text-link {
+  border:1px solid var(--ui-rule,var(--line));padding:14px 16px;border-radius:16px;display:flex;
+  align-items:center;flex-wrap:wrap;gap:4px 10px;min-height:50px;font-weight:660;line-height:1.3;
+}
+.channel-offer {font-size:.95rem;color:var(--ui-ink,var(--ink));background:var(--ui-surface,var(--paper))}
+.channel-offer strong {margin-left:auto;font-size:1.16rem}
+.channel-offer small {font-size:.79rem;font-weight:510}
+.agency-home .wallet-feature .text-link,.agency-home .channel-offer:last-child {
+  background:var(--ui-action,#17365b);color:var(--ui-action-text,#fff);
+}
+.agency-home .wallet-feature .text-link {width:100%;justify-content:space-between;margin-top:20px}
+.channel-offer:hover,.agency-home .wallet-feature .text-link:hover {outline:2px solid var(--ui-focus,#2862ad);outline-offset:2px}
+.assistant-feature .install-info {font-size:.89rem}
+.other-services {font-size:clamp(1.6rem,3vw,2.7rem);margin:clamp(42px,6vw,85px) 0 24px}
+@media(min-width:761px) {
+  .agency-home .content-feature {display:grid;grid-template-columns:1fr 1fr;align-items:center}
+  .content-feature .studio-visual {height:100%;min-height:270px}
+  .content-feature .feature-copy {align-self:center}
+  .agency-home .wallet-feature .customer-link {margin-top:auto;padding-top:14px}
+  .wallet-feature .wallet-fees {padding-top:8px}
+  .wallet-feature .text-link {margin-bottom:16px}
+}
+@media(max-width:460px),(min-width:761px) and (max-width:1040px) {
+  .channel-offer {display:grid;grid-template-columns:1fr auto;padding:10px 13px}
+  .channel-offer strong {margin-left:0}
+  .channel-offer svg {grid-area:1/2/3/3}
+}
+@media(max-width:760px) {
+  body.agency-home .hero .hero-inner {padding-block:clamp(177px,30svh,325px) 20px;min-height:min(94svh,820px)}
+  body.agency-home .hero .hero-actions {margin-top:18px;gap:8px}
+  body.agency-home .hero .hero-actions a {min-height:46px}
+  .hero-account {margin-top:4px}
+  .sample-chat {font-size:.875rem}
+  .sample-head {flex-wrap:wrap;gap:4px 7px}
+  .sample-options button {padding-inline:9px}
+  .wallet-exhibit .pass {width:min(98%,350px)}
+}
+@media(max-width:365px) {
+  .chat-exhibit,.wallet-exhibit {padding-inline:9px}
+  .sample-options button {padding-inline:6px;font-size:.78rem}
+  .demo-caption {gap:4px}
+  .stamps span {width:28px;height:28px}
+}

@@ -6,10 +6,48 @@
   const desktop=matchMedia('(min-width:761px)');
   const preference='lumina.sidebar';
   let layout;
+  // Draw outside the scrollable rail. The link text remains the accessible name.
+  const hint=document.createElement('div');
+  hint.className='lw-name';
+  hint.hidden=true;
+  hint.setAttribute('aria-hidden','true');
+  const caption=document.createElement('span');
+  hint.appendChild(caption);
+  document.body.appendChild(hint);
+  let current=null;
+  function hideName(){
+    current=null;
+    hint.hidden=true;
+  }
+  function showName(item){
+    if(!desktop.matches||!document.body.hasAttribute('data-rail')||item.hidden)return hideName();
+    current=item;
+    caption.textContent=item.querySelector('span:not(.nav-dot)')?.textContent.trim()||item.textContent.trim();
+    hint.hidden=false;
+    const rect=item.getBoundingClientRect();
+    const top=rect.top+(rect.height-hint.offsetHeight)/2;
+    hint.style.top=Math.round(Math.max(6,Math.min(top,innerHeight-hint.offsetHeight-6)))+'px';
+    hint.style.left=Math.round(Math.max(0,Math.min(rect.right-1,innerWidth-hint.offsetWidth-8)))+'px';
+  }
+  for(const item of nav.querySelectorAll(':scope > a')){
+    item.addEventListener('pointerenter',event=>{if(event.pointerType!=='touch')showName(item);});
+    item.addEventListener('pointerleave',event=>{
+      if(current===item&&!hint.contains(event.relatedTarget))hideName();
+    });
+    item.addEventListener('focus',()=>showName(item));
+    item.addEventListener('blur',()=>{if(current===item)hideName();});
+    item.addEventListener('click',hideName);
+  }
+  hint.addEventListener('pointerleave',event=>{if(!current?.contains(event.relatedTarget))hideName();});
+  document.addEventListener('keydown',event=>{if(event.key==='Escape')hideName();});
+  nav.addEventListener('scroll',hideName,{passive:true});
+  window.addEventListener('resize',hideName);
+  window.addEventListener('blur',hideName);
   function read(){
     try { layout=localStorage.getItem(preference); } catch { /* keep the session choice */ }
   }
   function sync(){
+    hideName();
     const folded=desktop.matches&&layout==='icons';
     if(folded){
       const input=nav.querySelector('[data-nav-search]');
@@ -23,7 +61,6 @@
     toggle.setAttribute('aria-pressed',String(folded));
     toggle.title=folded?'Mostrar nombres del menú':'Usar solo iconos';
   }
-  for(const item of nav.querySelectorAll(':scope > a'))item.title=item.textContent.trim();
   toggle.addEventListener('click',()=>{
     layout=document.body.hasAttribute('data-rail')?'full':'icons';
     try { localStorage.setItem(preference,layout); } catch { /* storage is optional */ }
