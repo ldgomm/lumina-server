@@ -3,6 +3,20 @@
   if (!form) return;
   const status=document.getElementById('assistant-draft-status');
   const version=form.elements.sheet_revision;
+  function pricePreview(prices) {
+    const panel=form.querySelector('[data-prices]');
+    if(!panel||!Array.isArray(prices?.entries))return;
+    const rows=prices.entries.map(line=>{
+      const row=document.createElement('li');
+      row.textContent=line;
+      return row;
+    });
+    panel.querySelector('ul').replaceChildren(...rows);
+    panel.querySelector('span').textContent=String(rows.length);
+    panel.hidden=!rows.length;
+    form.querySelector('[data-empty-prices]').hidden=Boolean(rows.length);
+    form.querySelector('[data-price-rule]').hidden=!prices.team;
+  }
   const keys=['offering','details','voice','escalation'];
   const signature=()=>JSON.stringify(keys.map(name=>form.elements[name].value));
   let saved=status.hasAttribute('data-unsaved')?null:signature();
@@ -24,6 +38,7 @@
         if(!Number.isSafeInteger(reply.sheetRevision))throw new Error();
         version.value=String(reply.sheetRevision);saved=sent;ok=true;
         if (saved===signature()) {
+          pricePreview(reply.prices);
           status.textContent='Borrador guardado.';
           form.dispatchEvent(new Event('lumina-draft-saved'));
         }

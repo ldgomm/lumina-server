@@ -19,7 +19,7 @@ export async function proposeReply(platform,profile,history,question,media=false
   let result;
   if (media || manualRequest(question)) result={handoff:true,reason:media?'media':'person'};
   else result=localReply(profile,history,question,draft,unix)
-    || afterInference(await platform.answer(profile,history,question,unix),question,profile,draft);
+    || afterInference(await platform.answer(profile,history,question,unix),question,profile,draft,history);
   const intro = history.some(m=>m.role==='assistant') ? '' : 'Soy el asistente virtual de '+profile.name+'. ';
   return {...result,answer:intro+(result.answer || handoffReply)};
 }
@@ -35,7 +35,7 @@ function enqueue(db, profile, message) {
   const receipt = db.run('INSERT INTO assistant_receipts VALUES(?,?,?) ON CONFLICT DO NOTHING',profile.company_id,profile.phone_id,message.id);
   if (!receipt.changes) return;
   const prior=db.get('SELECT id,human,last_in FROM assistant_threads WHERE company_id=? AND phone_id=? AND peer=?',profile.company_id,profile.phone_id,peer);
-  if(prior?.human && !mayResume(db,profile,prior,received,plain) && (!plain || manualRequest(body))) {
+  if(prior?.human && !mayResume(db,profile,prior,received,plain,body) && (!plain || manualRequest(body))) {
     // A new request for a person or an attachment while waiting must stay with the team.
     db.run("UPDATE assistant_pauses SET reason=?,since=max(since,?) WHERE thread_id=? AND reason IN ('question','failure')",
       plain?'person':'media',received,prior.id);
@@ -195,7 +195,7 @@ export function assistantQueue(db,key,platform) {
       try {
         const direct=job.source==='CUSTOMER'&&!manualRequest(job.body)?db.transaction(()=>{
           if(!db.get("SELECT 1 FROM assistant_messages WHERE seq=? AND state='WORKING' AND claim=?",job.seq,job.claim)||!live(job))return null;
-          return agendaTurn(db,job);
+          return agendaTurn(db,job,seconds(),history);
         }):null;
         const result=direct?{answer:(history.some(m=>m.role==='assistant')?'':'Soy el asistente virtual de '+p.name+'. ')+direct,handoff:false,draft:null}:
           await proposeReply(platform,{...p,...prefs},history,job.body,job.source==='MEDIA',

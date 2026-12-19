@@ -1,5 +1,5 @@
+import { words, isGreeting, isSocial, isArithmetic, catalogAnswer, inquiry, sensitive, unsupportedAmount } from './catalog.mjs';
 const fold=s=>String(s||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-const words=s=>fold(s).replace(/[^\p{L}0-9]+/gu,' ').trim();
 const digits=s=>String(s||'').replace(/\D/g,'');
 const marker='\uE001';
 
@@ -40,7 +40,6 @@ export function plainWhatsApp(value,display) {
 }
 
 const corrections=/\b(?:mismo (?:numero|chat|whatsapp)|(?:este|ese) (?:es )?(?:el )?numero (?:es )?el mismo|ya (?:estoy (?:aqui|en whatsapp)|te (?:estoy )?escrib(?:o|iendo)|les (?:estoy )?escrib(?:o|iendo))|estamos (?:en whatsapp|en el mismo chat))\b/;
-const hello=/^(?:alo+|hola+|buenas|sigues ahi|estas ahi|me escuchas|hay alguien ahi|hello)(?: (?:alo+|hola+))?$/;
 const unclear=/^(?:como|como asi|que|que cosa|no entendi|que quieres decir|como que|perdon|eh|mmm|ah|a ver|no entiendo)$/;
 const requestTable=/\b(?:reservar|reservaciones?|reservacion|reservas?|apartar|aparten|separar|guardar(?:me)? (?:una )?mesa|quiero (?:una )?mesa|mesa para)\b/;
 const restaurant=/\b(?:restaurante|restaurantes|comedor|parrilladas?|cuy|borrego|almuerzos?|cocina|cafeteria|pizzeria|cevicheria|asadero|comida|gastronomia|platos|costillas|alitas)\b/;
@@ -109,13 +108,22 @@ export function localReply(p,history,question,draft,unix) {
   const current=canCollect ? draft : null;
   const correction=corrections.test(s);
   const lastReservation=history.slice(-6).some(m=>m.role==='user' && tableIntent(words(m.content)));
+  if(isArithmetic(question)&&!(current&&/^\d{1,2}[-/]\d{1,2}(?:[-/]\d{2,4})?$/.test(question.trim())))return say('Puedo ayudarte con consultas sobre '+p.name+'. ¿Qué te gustaría saber del negocio?');
+  if(isGreeting(question))return say(current?'Aquí estoy. '+repeat(current):isSocial(question)?
+    '¡Muy bien, gracias! ¿En qué te puedo ayudar?':'¡Hola! Aquí estoy. ¿En qué te ayudo?');
+  if(/^(?:bueno|ok|vale|gracias|muchas gracias|listo|de acuerdo|entendido)$/.test(s))
+    return say(current?'De acuerdo. '+repeat(current):s.includes('gracias')?'¡Con gusto!':'Aquí sigo si tienes otra consulta.');
+  const quote=catalogAnswer(p,history,question);
+  if(quote)return typeof quote==='string'?say(plainWhatsApp(quote,p.display_phone)):quote;
   if(correction) {
     const intro='Tienes razón, ya estás en el chat correcto. Disculpa la confusión. ';
     if(current) return say(intro+repeat(current));
     if(canCollect && lastReservation) return say(intro+'Podemos tomar tu solicitud aquí. ¿A nombre de quién sería?',{});
     return say(intro+'¿En qué te puedo ayudar por aquí?');
   }
-  if(hello.test(s)) return say(current?'Aquí estoy. '+repeat(current):'¡Hola! Aquí estoy. ¿En qué te ayudo?');
+  if(/^(?:asi no|no asi|eso no|no es eso|asi no era|no me entendiste|no era eso)$/.test(s))
+    return say('Disculpa, quiero entenderte bien. ¿Qué necesitas que revise?');
+  if(inquiry(history,question)==='menu')return null;
   if(!s||unclear.test(s)) return current?say('Para continuar con la solicitud de mesa, dime un dato más. '+repeat(current)):
       say('Te explico. Puedo ayudarte por aquí con información del negocio. ¿Qué te gustaría saber?');
   if(!canCollect) return null;
@@ -135,16 +143,37 @@ export function localReply(p,history,question,draft,unix) {
   return say(repeat(next),next);
 }
 
-export function afterInference(result,question,p,draft) {
+const appPitch=/\b(?:app|aplicacion|iphone|android|descargar|descarga|play store|app store)\b/;
+const escalationText=/\b(?:bandeja|derivar|derivare|transferir|transferire|caso al equipo|pasare tu|te contactara|te llamara|voy a pasar|te paso con)\b/;
+function polished(answer,p,menu) {
+  const body=plainWhatsApp(answer||'',p.display_phone);
+  // An optional channel must never be the only answer to a request for the menu.
+  if(!menu)return body;
+  return body.split(/(?<=[.!?])\s+|\n+/u).map(s=>s.trim())
+    .filter(s=>s&&!appPitch.test(words(s))&&!escalationText.test(words(s))).join(' ').trim();
+}
+
+export function afterInference(result,question,p,draft,history=[]) {
   const key=words(question);
   if(result.reason==='person') return {handoff:true,reason:'person'};
   if(result.reason==='policy') return {handoff:true,reason:'staff'};
-  if(result.reason==='clarify') return clarify(draft);
+  const menu=inquiry(history,question)==='menu';
+  const answer=polished(result.answer,p,menu);
+  if(!result.handoff && !sensitive(question) && unsupportedAmount(p,answer))
+    return say('No tengo ese valor confirmado. Escribe «precios» para consultar lo que tengo disponible o «asesor» para hablar con el equipo.');
+  if(result.reason==='clarify'){
+    if(answer && !result.handoff && !escalationText.test(words(answer)) && !appPitch.test(words(answer)))
+      return say(answer);
+    return menu?say('¿Qué opción te interesa conocer? Puedo darte los detalles por aquí.'):clarify(draft);
+  }
+  if(menu && (!answer||result.handoff||result.reason==='team'))
+    return say('¿Qué opción te interesa conocer? Puedo darte los detalles por aquí.');
+  if(!sensitive(question)&&escalationText.test(words(answer))&&!result.handoff)return clarify(draft);
   if(result.handoff || result.reason==='team') {
     if((key.split(' ').length<=4 && !question.includes('?') &&
       !/\b(?:cobro|denuncia|fraude|daño|dano|reclamos?|quejas?|problema|urgente|pedido|reserva|pago|confirmar|cita|humano|persona|asesor|encargado|cancelar|contacto|factura|reembolso|cotizacion|ayuda|emergencia|horario|precio|cuanto|ubicacion|disponibilidad|abierto|direccion|saldo|abren|tienen|envio|respuesta|agente|devolucion)\b/.test(key))) return clarify(draft);
     return {handoff:true,reason:'question'};
   }
-  const answer=plainWhatsApp(result.answer,p.display_phone);
+
   return answer?say(answer):clarify(draft);
 }

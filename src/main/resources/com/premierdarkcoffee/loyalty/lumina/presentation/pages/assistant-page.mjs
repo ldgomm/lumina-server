@@ -1,3 +1,4 @@
+import { catalogView } from '../../assistant/catalog.mjs';
 import { legalLinks } from './legal-links.mjs';
 import { appearanceAssets, appearanceControl } from './appearance.mjs';
 import { randomUUID } from 'node:crypto';
@@ -14,7 +15,7 @@ function preferences(actor,prefs) {
   const times=minuteOptions.map(n=>[String(n),n?n+' min de inactividad':'Solo al devolver el chat manualmente']);
   return disclosure('Preferencias de atención',form('/assistant/attention',actor,hidden('version',prefs.version)+
     select('minutes','Reactivar la IA en consultas sin resolver',times,String(prefs.minutes))+
-    '<p>Al terminar la espera, la IA responde al siguiente mensaje nuevo. Las solicitudes de mesa y de atención personal, los archivos y los envíos por revisar quedan con el equipo. Si responde alguien del equipo, la devolución es manual.</p>'+
+    '<p>Al terminar la espera, la IA responde al siguiente mensaje nuevo. Con una espera automática, un saludo o una pregunta de precios puede retomar antes un chat derivado por uno de esos motivos. Las solicitudes de mesa y de atención personal, los archivos y los envíos por revisar quedan con el equipo. Si responde alguien del equipo, la devolución es manual.</p>'+
     select('tables_mode','Solicitudes de mesa en este chat',[
       ['auto','Según la ficha del negocio'],['on','Recoger solicitudes de mesa'],['off','Desactivar la recogida de datos']
     ],prefs.tables_mode)+
@@ -49,11 +50,21 @@ function linePanel(actor,p,platform,prefs) {
   return '<div id="whatsapp-line" tabindex="-1">'+card('WhatsApp del negocio',`<p class="ai-line">${esc(p.display_phone || 'Sin vincular')}</p>${approved?badge(stage,open&&platform.aiReady&&platform.metaReady?'success':''):''}${controls}`)+'</div>';
 }
 
+function priceInfo(sheet,editing=false) {
+  const {entries,team}=catalogView(sheet);
+  const help=editing?'<small>Para cotizar por WhatsApp, escribe una opción por línea con su presentación y moneda. Ejemplo de formato <code>Servicio básico | $12.50</code>. Comprueba el borrador en «Probar una consulta».</small>':'';
+  return '<div class="ai-price-info">'+help+
+    '<small data-empty-prices'+(entries.length?' hidden':'')+'>Sin precios detectados. El asistente indicará si le falta un valor.</small>'+
+    '<details class="disclosure" data-prices'+(entries.length?'':' hidden')+'><summary>Precios detectados · <span>'+entries.length+'</span></summary>'+
+    '<ul>'+entries.map(line=>'<li>'+esc(line)+'</li>').join('')+'</ul></details>'+
+    '<small data-price-rule'+(team?'':' hidden')+'>La regla de atención personal deriva las consultas de precios al equipo. Puedes revisarla en la ficha.</small></div>';
+}
+
 function profilePanel(actor,p,values,hasUnsavedChanges) {
   const titles={DRAFT:'Enviar a Admin',PENDING:'Actualizar solicitud',CHANGES:'Volver a enviar a Admin',APPROVED:'Guardar cambios'};
   const save=`<div class="actions"><button type="submit" name="intent" value="submit">${titles[p.review_state]}</button><button type="submit" name="intent" value="draft" formnovalidate class="secondary">Guardar borrador</button></div>`;
   return card('Lo que debe saber la IA',form('/assistant/profile',actor,rev(p)+hidden('sheet_revision',p.sheet_revision)+
-    textarea('offering',sheetFields.offering[0],'required maxlength="4000" rows="5"',values.offering)+
+    textarea('offering',sheetFields.offering[0],'required maxlength="4000" rows="5"',values.offering)+priceInfo(values,true)+
     textarea('details',sheetFields.details[0],'maxlength="2500" rows="4"',values.details)+
     input('voice',sheetFields.voice[0],'text','maxlength="350" placeholder="Por ejemplo, de tú y con respuestas cortas"',values.voice)+
     textarea('escalation',sheetFields.escalation[0],'maxlength="800" rows="2" placeholder="Por ejemplo, para confirmar una cita"',values.escalation)+
@@ -65,7 +76,7 @@ function reviewPanel(p) {
   if (p.review_state==='APPROVED') {
     return card('Ficha del negocio',badge('Aprobada','success')+
       (p.draft_json?'<p>Tienes un borrador pendiente de publicar.</p>':'')+
-      disclosure('Ver ficha aprobada',sheetDetails(p))+localLink('/assistant?edit=1','Editar ficha','ai-edit-link'));
+      disclosure('Ver ficha aprobada',sheetDetails(p))+priceInfo(p)+localLink('/assistant?edit=1','Editar ficha','ai-edit-link'));
   }
   const copy={DRAFT:'Completa la ficha y pulsa Enviar a Admin para solicitar la aprobación.',PENDING:'Admin ya recibió tu ficha. Puedes consultarla o actualizar la solicitud.',
     CHANGES:p.review_note};

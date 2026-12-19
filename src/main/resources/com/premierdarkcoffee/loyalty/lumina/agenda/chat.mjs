@@ -1,3 +1,4 @@
+import { acceptsPrices, inquiry, isArithmetic, isGreeting, sensitive, words } from '../assistant/catalog.mjs';
 import { Problem } from '../shared/domain.mjs';
 import { availableResources, byId, change, checkSlot, clock, dateAt, day, days, describe, dow,
   human, midnight, minute, pad, plus, resource, suggest } from './bookings.mjs';
@@ -90,7 +91,7 @@ function active(db,job,now){
 }
 const line=(db,b)=>describe(b,resource(db,b.company_id,b.resource_id))+(b.status==='pending'?' · pendiente':' · confirmada');
 const prompt='Responde CONFIRMO para continuar o NO para salir.';
-function answerFor(db,job,now){
+function answerFor(db,job,now,history){
   const c=job.company_id, tid=job.thread_id, raw=job.body.trim(), s=tidy(raw);
   const entry=db.get('SELECT details FROM agenda_drafts WHERE thread_id=? AND expires>?',tid,now);
   let d=entry?JSON.parse(entry.details):null;
@@ -102,11 +103,24 @@ function answerFor(db,job,now){
   if(!d&&/\b(?:no quiero|sin reserva|no necesito|politicas?|anticipo|cuanto cuesta|precio|reembolso|cobran|cancelacion)\b/.test(s))return null;
   if(d&&/^(?:no|cancelar|salir|olvidalo|no gracias|ya no|dejalo|otro tema)$/.test(s))
     return end('Listo, dejé el trámite sin cambios. ¿En qué más te ayudo?');
-  if(d&&/^(?:hola|alo|como|sigues ahi|buenas|estas ahi)$/.test(s))return ask('Aquí estoy. '+d.last.replace(/^Aquí estoy. /,''),d.wait);
-  if(d&&/\b(?:menu|precios?|donde|ubicacion|que venden|horarios? de atencion|que ofrecen)\b/.test(s)){
-    db.run('DELETE FROM agenda_drafts WHERE thread_id=?',tid);
+  // A price or menu question is a detour. Do not mistake it for a name, a
+  // choice or an approval. A later yes must not confirm an interrupted booking.
+  const sideQuestion=inquiry(history,raw) || (isArithmetic(raw)&&(!d||!/^\d{1,2}[-/]\d{1,2}(?:[-/]\d{2,4})?$/.test(s))) ||
+    (sensitive(raw)&&!/(?:^| )(?:cancelar|anular|confirmo|confirmar|reprogramar|agendar|reservame)\b/.test(s));
+  if(d && (isGreeting(raw)||/^(?:como|retomar|continuar|volver a la reserva)$/.test(words(raw)))){
+    delete d.interrupted;
+    return ask('Aquí estoy. '+d.last.replace(/^Aquí estoy. /,''),d.wait);
+  }
+  if(d?.interrupted && positive.test(s) && !acceptsPrices(history,raw)){
+    delete d.interrupted;
+    return ask(d.last,d.wait);
+  }
+  if(sideQuestion || d&&(/\b(?:donde|ubicacion|que venden|horarios? de atencion|que ofrecen|un resumen|asi no)\b/.test(words(raw))||
+    /^(?:bueno|listo|vale|gracias|muchas gracias)$/.test(words(raw)))){
+    if(d)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=?",tid);
     return null;
   }
+  if(d)delete d.interrupted;
   const reservations=()=>active(db,job,now);
   if(/\b(?:mis (?:citas|reservas|turnos)|ver (?:mi )?(?:cita|reserva)|tengo (?:una )?(?:reserva|cita)|mi reserva)\b/.test(s)&&!move.test(s)&&!cancel.test(s)){
     const list=reservations();
@@ -189,7 +203,7 @@ function answerFor(db,job,now){
 }
 
 // The incoming message ID and the booking share a durable transaction. HTTP retries use the same answer.
-export function agendaTurn(db,job,now=clock()){
+export function agendaTurn(db,job,now=clock(),history=[]){
   const prior=db.get('SELECT * FROM agenda_turns WHERE seq=?',job.seq);
   if(prior){
     if(prior.booking_id&&byId(db,job.company_id,prior.booking_id).revision!==prior.rev)
@@ -197,7 +211,7 @@ export function agendaTurn(db,job,now=clock()){
     return prior.response;
   }
   let answer;
-  try{answer=answerFor(db,job,now);}
+  try{answer=answerFor(db,job,now,history);}
   catch(e){
     if(!(e instanceof Problem))throw e;
     answer={msg:e.message+' No realicé cambios. Escribe “reservar” para empezar de nuevo.'};

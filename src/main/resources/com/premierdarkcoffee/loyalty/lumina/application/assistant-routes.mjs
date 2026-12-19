@@ -1,3 +1,4 @@
+import { catalogView } from '../assistant/catalog.mjs';
 import { createHmac } from 'node:crypto';
 import { can, limit, requireOwner } from '../access/accounts.mjs';
 import { equal } from '../access/security.mjs';
@@ -83,7 +84,7 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
     }
     case '/assistant/draft': {
       const result=saveAssistantSheet(db,actor,data,false);
-      return json(res,200,{sheetRevision:result.sheetRevision});
+      return json(res,200,{sheetRevision:result.sheetRevision,prices:catalogView(editorSheet(profileFor(db,p.company_id)))});
     }
     case '/assistant/profile': {
       requireThat(['submit','draft'].includes(data.intent??'submit'),'Acción de ficha no válida.');

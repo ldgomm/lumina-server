@@ -30,3 +30,8 @@
 
 .ai-grid.ai-approved { gap: 1.25rem; margin-bottom: 1.25rem; }
 .ai-approved > .card, .ai-approved > #whatsapp-line > .card { margin-bottom: 0; }
+
+.ai-price-info { overflow-wrap: anywhere; }
+.ai-price-info [hidden] { display: none !important; }
+.ai-price-info small:not([hidden]) { display: block; margin-block: .3rem .55rem; line-height: 1.5; }
+.ai-price-info ul { max-height: 13rem; overflow-y: auto; padding-inline-start: 1.4rem; line-height: 1.65; }

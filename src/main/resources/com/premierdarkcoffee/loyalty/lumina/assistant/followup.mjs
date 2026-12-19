@@ -1,3 +1,4 @@
+import { asksPrice, isGreeting, sensitive } from './catalog.mjs';
 import { requireThat } from '../shared/domain.mjs';
 import { seconds } from './profile.mjs';
 
@@ -45,13 +46,21 @@ export function resume(db,id) {
   db.run('DELETE FROM assistant_table_drafts WHERE thread_id=?',id);
 }
 
-export function mayResume(db,profile,thread,received,plain) {
+export function mayResume(db,profile,thread,received,plain,body) {
   if(!plain || !thread.human || received < thread.last_in) return false;
   const wait=db.get('SELECT reason,since FROM assistant_pauses WHERE thread_id=?',thread.id);
   // Old handoffs have no reliable reason. Never release people, reservations, media or ambiguous deliveries.
   if(!wait || !['question','failure'].includes(wait.reason)) return false;
   const {minutes}=optionsFor(db,profile.company_id);
-  if(!minutes || Math.min(received,seconds()) < Math.max(thread.last_in,wait.since)+minutes*60) return false;
+  if(!minutes)return false;
+  if(Math.min(received,seconds()) < Math.max(thread.last_in,wait.since)+minutes*60){
+    // Recover only an old automated false positive on a fresh customer turn.
+    // Never wake a thread because a release was installed or a receipt retried.
+    if(wait.reason!=='question'||(!isGreeting(body)&&!asksPrice(body))||sensitive(body))return false;
+    const last=db.get(`SELECT body,source,received FROM assistant_messages WHERE thread_id=?
+      AND state='SENT' ORDER BY seq DESC LIMIT 1`,thread.id);
+    if(last?.source!=='CUSTOMER'||sensitive(last.body)||(!asksPrice(last.body)&&!isGreeting(last.body)))return false;
+  }
   if(db.get(`SELECT 1 FROM assistant_messages WHERE thread_id=? AND (state='SENDING'
       OR (source='TEAM' AND state IN ('WORKING','PENDING'))) LIMIT 1`,thread.id)) return false;
   resume(db,thread.id);

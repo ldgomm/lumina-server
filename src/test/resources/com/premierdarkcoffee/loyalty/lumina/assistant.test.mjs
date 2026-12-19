@@ -628,3 +628,130 @@ test('agenda · el último cupo se vuelve a comprobar al confirmar en dos hilos'
   assert.match(await send('sí',other),/cupo/);
   assert.equal(rows().length,1);
 });
+
+import { catalog, catalogAnswer, needsPriceTeam } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/catalog.mjs';
+
+test('atención · secuencia del chat, menú breve, interrupción, precios con errata y saludo final',async t=>{
+  const w=await world(t),a=await business(w,1,'Café | $1.20\nTé | $2.00\nPan | $0.45\nGalletas | $1');
+  await enable(a);
+  const transcript=[
+    ['Hey',/Hola/],['Asi no?',/Disculpa/],['Como estas?',/bien/],['Cual es el menú?',/Café/],
+    ['Un resumen',/En resumen/],['Cuanto es 3+5?',/negocio/],['Cuales son los precios?',/Pan — \$0.45/],
+    ['Aquí quiero los precios',/Café — \$1.20/],['Quiero que me digas losp recios en este chat',/Té — \$2.00/],
+    ['¿Y el té?',/^Té — \$2.00/],['Bueno',/Aquí sigo/],['Hey',/Hola/]
+  ];
+  const payload=batch('401',transcript.map(([q],i)=>message('real-'+i,q)));
+  await webhook(w,payload);await webhook(w,payload);
+  await until(()=>w.f.sends.length===transcript.length);
+  for(const [i,[q,pattern]] of transcript.entries()){
+    const body=w.f.sends[i].body.text.body;
+    assert.match(body,pattern,q);
+    assert.doesNotMatch(body,/iphone|app\b|bandeja|alcancé|3\s*\+|=\s*8/i,q);
+  }
+  assert.equal(w.db.get('SELECT human FROM assistant_threads WHERE company_id=?',a.id).human,0);
+  assert.equal(w.f.prompts.length,0);
+});
+test('atención · sin tarifas no inventa ni obliga a instalar una app ni deriva por insistencia',async()=>{
+  const p={name:'Tienda',offering:'Pregunta en la aplicación por las tarifas. Abrimos de 8 a 15.',details:'Teléfono 0991112222'};
+  const history=[],seen=new Set(),platform={answer:async()=>assert.fail('deterministic query')};
+  for(const content of ['¿Cuáles son los precios?', 'Por aquí mismo', 'Quiero que me digas losp recios en este chat']){
+    const r=await proposeReply(platform,p,history,content);
+    assert.equal(r.handoff,false);assert.match(r.answer,/asesor/);
+    assert.doesNotMatch(r.answer,/app|aplicación|iPhone|\d|alcancé|bandeja/i);
+    history.push({role:'user',content},{role:'assistant',content:r.answer});seen.add(r.answer);
+  }
+  assert.equal(seen.size,3);
+  assert.equal((await proposeReply(platform,p,history,'asesor')).reason,'person');
+  assert.equal((await proposeReply(platform,p,history,'Aló?')).handoff,false);
+});
+test('atención · importa importes explícitos, respeta condiciones, descarta conflictos y etiquetas privadas',()=>{
+  const p={offering:'• Terapia | desde USD 14.50 por sesión\nPeinado: $8,50\nGafas 5 dólares\nEjemplo $9\nMasaje | $10\nMasaje: $15\nConsulta 123\nInterno $100\nA: $10 y B: $20',
+    details:'Noche — €30 por persona\nValor confidencial $10'};
+  assert.deepEqual(catalog(p).map(x=>x.label),['Terapia','Peinado','Gafas','Noche']);
+  assert.equal(catalogAnswer(p,[],'Cuánto cuesta la terapia'),'Terapia — desde USD 14.50 por sesión.');
+  assert.equal(catalogAnswer(p,[],'precio del peinado'),'Peinado — $8,50.');
+  assert.match(catalogAnswer(p,[],'tarifa del masaje'),/No tengo un precio/);
+  assert.doesNotMatch(catalogAnswer(p,[],'precio de zapatos'),/\d/);
+  assert.equal(catalogAnswer(p,[],'Me cobraron un precio indebido'),undefined);
+  assert.equal(catalogAnswer(p,[],'Tengo una alergia, ¿precios?'),undefined);
+});
+test('atención · páginas de precios, seguimiento y reglas comerciales expresas',async()=>{
+  const p={name:'Taller',offering:Array.from({length:17},(_,i)=>'Plan '+(i+1)+' | $'+(i+10)).join('\n')};
+  const history=[];
+  for(const [idx,content] of ['precios','MÁS','siguiente'].entries()){
+    const answer=catalogAnswer(p,history,content);
+    assert.ok(answer.includes('('+(idx+1)+'/3)'));assert.ok(answer.includes('Plan '+(idx*8+1)+' —'));
+    history.push({role:'user',content},{role:'assistant',content:answer});
+  }
+  assert.doesNotMatch(history.at(-1).content,/MÁS/);
+  assert.equal(catalogAnswer(p,history,'Plan 12'),'Plan 12 — $21.');
+  for(const content of ['Me das el menú con precios?', 'Pero quiero que me digas los precios en el chat','Precios de cada plato porfa'])
+    assert.match(catalogAnswer(p,[],content),/Plan 1 — \$10/);
+  const shop={name:'Cafetería',offering:'Pan pequeño | $1\nPan grande | $2\nCafé grande | $4'};
+  const h=[];
+  for(const content of ['Precios','¿Y el pan?','Grande']){
+    const answer=catalogAnswer(shop,h,content);
+    h.push({role:'user',content},{role:'assistant',content:answer});
+  }
+  assert.equal(h.at(-1).content,'Pan grande — $2.');
+  assert.equal(catalogAnswer(shop,h,'¿Y el horario?'),undefined);
+  assert.equal(catalogAnswer(shop,h,'¿Y la dirección?'),undefined);
+  assert.match(catalogAnswer(shop,[{role:'assistant',content:catalogAnswer(shop,[],'Menú')}],'sí'),/Café grande — \$4/);
+  assert.equal(needsPriceTeam({escalation:'Deriva si no hay precios publicados.'}),false);
+  assert.equal(needsPriceTeam({escalation:'Reclamos sobre precios.'}),false);
+  const r=await proposeReply({}, {...p,escalation:'Derivar consultas de precios.'},[],'Qué precios tienen');
+  assert.equal(r.reason,'staff');assert.equal(r.handoff,true);
+});
+test('atención · mantiene la aclaración de la IA, quita el desvío a la app y rechaza importes sin respaldo',async()=>{
+  const p={name:'Negocio',offering:'Pan y café. Menú disponible en una app.'};
+  const ask=async(question,answer,reason='reply')=>(await proposeReply({answer:async()=>({answer,reason,handoff:false})},p,[],question)).answer;
+  assert.match(await ask('Quiero uno','¿Prefieres pan o café?','clarify'),/Prefieres pan o café/);
+  assert.doesNotMatch(await ask('¿Cuál es el menú?', 'Tenemos pan y café. Mira la app para iPhone.'),/app|iPhone/);
+  assert.match(await ask('¿Qué tienen?', 'Hay un combo por USD 300.'),/No tengo ese valor/);
+  assert.doesNotMatch(await ask('Dame el menú', 'Descarga la aplicación en tu iPhone.'),/iPhone|aplicaci/);
+});
+test('atención · tarifas aisladas por línea, vista del borrador y publicación sin volver a vincular',async t=>{
+  const w=await world(t),a=await business(w,1,'Corte | $10'),b=await business(w,2,'Corte | $27');
+  await enable(a);await enable(b);
+  const profile=()=>w.db.get('SELECT * FROM assistant_profiles WHERE company_id=?',a.id);
+  const before=profile();
+  const d=await a.post('draft',{sheet_revision:String(before.sheet_revision),offering:'Corte | $35'});
+  assert.equal(d.status,200);assert.deepEqual(JSON.parse(d.body).prices.entries,['Corte — $35']);
+  const live=(await a.client.get('/assistant')).body;
+  assert.match(live,/Corte — \$10/);assert.doesNotMatch(live,/Corte — \$35/);
+  assert.match((await a.client.get('/assistant?edit=1')).body,/Corte — \$35/);
+  for(const [index,line] of ['401','402','401'].entries()){
+    if(index===2)assert.equal((await a.post('profile',{sheet_revision:String(profile().sheet_revision),offering:'Corte | $35'})).status,303);
+    await webhook(w,batch(line,[message('tarifa-'+index,'precio del corte')]));
+    await until(()=>w.f.sends.length===index+1);
+    assert.equal(w.f.sends[index].body.text.body.match(/\$\d+/g).join(),['$10','$27','$35'][index]);
+  }
+  assert.equal(profile().sealed_token,before.sealed_token);assert.equal(profile().enabled_since,before.enabled_since);
+});
+test('atención · reanuda un falso positivo antiguo sin reenviar pendientes y respeta al asesor solicitado',async t=>{
+  const w=await world(t),a=await business(w,1,'Consulta | USD 40');await enable(a);
+  await webhook(w,batch('401',[message('old-price','losp recios')]));
+  await until(()=>w.db.get("SELECT state FROM assistant_messages WHERE external_id='old-price'")?.state==='SENT');
+  const {id}=w.db.get('SELECT id FROM assistant_threads WHERE company_id=?',a.id);
+  w.db.run('UPDATE assistant_threads SET human=1 WHERE id=?',id);
+  w.db.run("INSERT INTO assistant_pauses VALUES(?,'question',?)",id,stamp());
+  await webhook(w,batch('401',[message('waiting','Bueno')]));
+  await webhook(w,batch('401',[message('resume-price','Hey')]));
+  await until(()=>w.f.sends.length===2);
+  assert.match(w.f.sends[1].body.text.body,/Hola/);
+  assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='waiting'").state,'HELD');
+  await webhook(w,batch('401',[message('manual','asesor')]));await until(()=>w.f.sends.length===3);
+  await webhook(w,batch('401',[message('stay','precios')]));
+  assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='stay'").state,'HELD');
+  assert.equal(w.db.get('SELECT reason FROM assistant_pauses WHERE thread_id=?',id).reason,'person');
+});
+test('agenda · intercalar un saludo y una tarifa conserva la reserva y exige confirmación inequívoca',async t=>{
+  const {send,rows}=await automated(t,'party');
+  assert.match(await send('Quiero reservar una mesa para dos mañana a las 13:00'),/nombre/);
+  assert.match(await send('Hey'),/nombre/);
+  assert.match(await send('Luz María'),/CONFIRMO/);
+  assert.match(await send('¿Cuáles son los precios?'),/asesor/);
+  assert.match(await send('Sí'),/CONFIRMO/);assert.equal(rows().length,0);
+  assert.match(await send('CONFIRMO'),/Reserva confirmada/);
+  assert.equal(rows().length,1);assert.equal(rows()[0].name,'Luz María');assert.equal(rows()[0].units,2);
+});
