@@ -40,3 +40,7 @@ export function activePeriod(row,today=localDay()) {
   const start=boundary<row.starts_on?row.starts_on:boundary;
   return calendarPrice(start,row.months,row.rate_minor,row.stops_before);
 }
+
+// Monthly catalogue prices in USD cents. The bundle is a total, never an add-on to the WhatsApp rate.
+export const assistantRates=Object.freeze({whatsapp:1000,bundle:2500});
+export const assistantPrice=`WhatsApp ${money(assistantRates.whatsapp)} al mes · WhatsApp + chat web ${money(assistantRates.bundle)} al mes en total`;

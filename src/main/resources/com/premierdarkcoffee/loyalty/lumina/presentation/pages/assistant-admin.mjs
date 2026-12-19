@@ -11,7 +11,7 @@ const at=seconds=>seconds?esc(timestamp(seconds*1000)):'Sin actividad';
 const contact=peer=>/^\d+$/.test(peer)?'+'+peer:peer;
 const delay=minutes=>minutes?minutes+' min':'Manual';
 const status=p=>badge(p.status,p.active?'success':'');
-const filterOptions=[['all','Todos los negocios'],['linked','Con WhatsApp'],['unlinked','Sin conexión'],['team','Con chats en equipo']];
+const filterOptions=[['all','Todos los negocios'],['linked','Con WhatsApp'],['unlinked','Sin WhatsApp'],['web','Con chat web'],['team','Con chats en equipo']];
 const chatOptions=[['all','Todas'],['team','Con el equipo'],['ai','Con la IA']];
 const scope=f=>({business:f.business,view:f.view,status:f.status,q:f.q,page:f.page});
 
@@ -37,7 +37,7 @@ function summary(pairs) {
 function directory(model) {
   const {totals:n,f,items}=model;
   const review={PENDING:'En revisión',CHANGES:'Cambios solicitados',APPROVED:'Aprobados'};
-  return summary([['Negocios',n.n],['Líneas conectadas',n.linked],['Conversaciones',n.chats],['Con el equipo',n.human]])+
+  return summary([['Negocios',n.n],['Líneas conectadas',n.linked],['Chats de WhatsApp',n.chats],['Con el equipo',n.human]])+
     `<section class="card ia-directory"><div class="ia-row"><h2>Negocios y números de WhatsApp</h2>
     ${localLink(url(f),'Actualizar')}</div>${f.view?badge(review[f.view]):''}${filters(f)}
     ${items.map(p=>`<article class="ia-business">
@@ -45,9 +45,11 @@ function directory(model) {
       <div>${status(p)}</div></div>
       <div><b>${p.chats} ${p.chats===1?'conversación':'conversaciones'}</b>
       <span>${p.human} con el equipo</span>
-      <small>${p.last_in?'Última entrada · '+at(p.last_in):'Sin mensajes entrantes'}</small></div>
+      <small>WhatsApp · ${p.last_in?'Última entrada · '+at(p.last_in):'Sin mensajes entrantes'}</small></div>
       <div><b>Temporizadores</b><span>Equipo · ${delay(p.team_minutes)}</span><span>Consultas · ${delay(p.auto_minutes)}</span></div>
-      ${localLink(url({business:p.company_id}),p.readable?'Ver mensajes':'Ver estado','ia-open')}
+      <div>${localLink(url({business:p.company_id}),p.readable?'Ver mensajes':'Ver estado','ia-open')}
+      ${p.review_state==='APPROVED'&&p.operation==='ACTIVE'?localLink('/admin/assistant/web?business='+p.company_id,'Chat web · '+(p.web_enabled?p.web_chats:p.web_enabled===0?'En pausa':'Sin activar')):''}
+      ${p.updating==='PENDING'||p.review_state==='PENDING'?localLink('/admin/businesses/'+p.company_id+'/assistant',p.updating?'Revisar cambios':'Revisar ficha'):''}</div>
     </article>`).join('')||message(f.q||f.view||f.status!=='all'?'No hay negocios con esos filtros.':'Todavía no hay negocios con una ficha enviada de Lúmina IA.')}
     ${pager(model)}</section>`;
 }

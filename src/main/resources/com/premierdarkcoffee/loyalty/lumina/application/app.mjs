@@ -1,3 +1,4 @@
+import { publicChat, webChatRoutes } from './web-chat-routes.mjs';
 import { decodePick, acceptSelection, reviewSelection } from '../memberships/service-selection.mjs';
 import { selectionReview, resumeSelection } from '../presentation/pages/selection-pages.mjs';
 import { serviceQuote, acceptService, stopService, serviceHistory } from '../memberships/service-checkout.mjs';
@@ -127,6 +128,10 @@ const assets = {
   '/assets/appearance.js':['appearance.js','text/javascript; charset=utf-8'],
   '/assets/assistant-draft.js':['assistant-draft.js','text/javascript; charset=utf-8'],
   '/assets/assistant-signup.js':['assistant-signup.js','text/javascript; charset=utf-8'],
+  '/assets/chat-widget.js':['chat-widget.js','text/javascript; charset=utf-8'],
+  '/assets/chat-widget.css':['chat-widget.css','text/css; charset=utf-8'],
+  '/assets/web-chat.js':['web-chat.js','text/javascript; charset=utf-8'],
+  '/assets/web-chat.css':['web-chat.css','text/css; charset=utf-8'],
   '/assets/assistant-admin.js':['assistant-admin.js','text/javascript; charset=utf-8'],
   '/assets/assistant-admin.css':['assistant-admin.css','text/css; charset=utf-8'],
   '/assets/assistant.css':['assistant.css','text/css; charset=utf-8'],
@@ -320,6 +325,10 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         return await assistantWebhook({db,platform:assistant,queue:inbox,req,res,target});
       }
       if (method!=='GET') requireThat(req.headers.origin === origin,'Esta acción requiere el formulario del portal.',403);
+      if(path.startsWith('/chat/')){
+        api=true;
+        return await publicChat({db,key,platform:assistant,req,res,target});
+      }
       if (/^\/(?:agency\/)?(?:plans|paquetes)\/(?:black-friday|viernes-negro)\/?$/.test(path) || path.startsWith('/assets/') && !Object.hasOwn(sourceAssets,path)) {
         throw new Problem('Página no encontrada.',404);
       }
@@ -702,6 +711,11 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         if(actor.kind!=='AGENCY'||scopedCompany)company=companyFor(db,actor,scopedCompany);
         if(actor.kind==='AGENCY'&&company&&!agencyWork)actor={...actor,readOnlyCompany:true};
         return inboxRoutes({db,actor,company,query:target.searchParams,method,data,match:caseMatch,render,redirect:where=>redirect(res,where)});
+      }
+      if(['/assistant/web','/admin/assistant/web'].includes(path)){
+        requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre el chat desde tu espacio.',403);
+        if(actor.kind!=='AGENCY')company=companyFor(db,actor);
+        return webChatRoutes({db,actor,path,method,query:target.searchParams,data,origin,platform:assistant,render,redirect:where=>redirect(res,where)});
       }
       const adminAssistant=/^\/admin\/businesses\/([0-9a-f-]{36})\/assistant$/i.exec(path);
       if (path==='/admin/assistant' || adminAssistant) {

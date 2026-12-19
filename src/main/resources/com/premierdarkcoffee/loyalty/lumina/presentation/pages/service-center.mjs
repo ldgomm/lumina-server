@@ -1,3 +1,4 @@
+import { assistantPrice } from '../../memberships/rates.mjs';
 import { serviceCatalog, serviceState } from '../../businesses/services.mjs';
 import { serviceHistory } from '../../memberships/service-checkout.mjs';
 import { serviceAgenda, serviceTotal } from '../../memberships/service-agenda.mjs';
@@ -21,7 +22,7 @@ const navLink=(href,mark,name)=>`<a href="${esc(href)}">${icon(mark)}<span>${esc
 export function serviceInfo(code,active,model){
   const {wallet,status,assistant,agenda,packages}=model;
   const copy=serviceCatalog[code].description;
-  if(code==='AI')return {tag:assistant?.label||'',line:copy};
+  if(code==='AI')return {tag:assistant?.label||'',line:assistantPrice,more:assistant?.approved?detail('/assistant/web','Chat web'):''};
   if(code==='WALLET'){
     const last=status.trial?.used && status.key==='TRIAL_ACTIVE' && status.trial.lastDay;
     const line=last?'Gratis hasta el '+readableDay(last):status.key==='TRIAL_AVAILABLE'?
@@ -60,7 +61,7 @@ function serviceRow(actor,model,{code,service,state}){
   const plan=code==='WALLET'?model.wallet:null,ai=code==='AI'?model.assistant:null;
   const {tag,line,more}=serviceInfo(code,active,model);
   const action=active?localLink(service.path,'Abrir '+service.name,'sc-action')
-    :setup||plan&&model.status.key!=='TRIAL_AVAILABLE'?localLink(plan?.href||service.path,ai?.action||plan?.action||'Ver servicio','sc-action')
+    :setup||plan&&model.status.key!=='TRIAL_AVAILABLE'?localLink(plan?.href||service.path,ai?(ai.approved?'Abrir Lúmina IA':ai.action||'Ver ficha'):plan?.action||'Ver servicio','sc-action')
     :form('/services/activate',actor,hidden('service',code)+button(plan?.action||(code==='AI'?'Preparar Lúmina IA':'Activar '+service.name),'sc-action'));
   return `<li class="sc-row" data-service="${code}" data-service-state="${state}">
     <span class="sc-symbol" aria-hidden="true">${icon(service.icon)}</span>
@@ -125,7 +126,7 @@ export function ownerServiceModel(db,actor,status,assistant){
 export function servicesPage(db,actor,status,assistant){
   const company=actor.company_id,model=ownerServiceModel(db,actor,status,assistant);
   const {agenda}=model;
-  const rows=Object.entries(serviceCatalog).filter(([code])=>code!=='AI'||!assistant?.title).map(([code,service])=>{
+  const rows=Object.entries(serviceCatalog).map(([code,service])=>{
     let state=code==='AI'?assistant?.activation||'INACTIVE':serviceState(db,company,code);
     if(code==='WALLET'&&!status.canOpen&&state==='ACTIVE')state='SETUP';
     return {code,service,state};

@@ -10,12 +10,16 @@ const batchSize=24, historySize=40;
 const operating=businessStateSql('p.company_id');
 const visible=`p.review_state<>'DRAFT' AND ${operating}<>'ARCHIVED'`;
 const directory=`WITH lines AS (
-  SELECT p.company_id,c.name,p.display_phone,p.phone_id,p.connected,p.enabled_since,p.review_state,
+  SELECT p.company_id,c.name,p.display_phone,p.phone_id,p.connected,p.enabled_since,p.review_state,u.state AS updating,w.enabled AS web_enabled,
+    CASE WHEN p.review_state='APPROVED' AND ${operating}='ACTIVE' THEN
+      (SELECT count(*) FROM assistant_web_threads wt WHERE wt.company_id=p.company_id AND wt.revision>0) ELSE 0 END AS web_chats,
     ${operating} AS operation,coalesce(s.minutes,0) AS team_minutes,coalesce(o.minutes,${defaults.minutes}) AS auto_minutes
   FROM assistant_profiles p JOIN companies c ON c.id=p.company_id
+  LEFT JOIN assistant_web_sites w ON w.company_id=p.company_id
+  LEFT JOIN assistant_sheet_updates u ON u.company_id=p.company_id
   LEFT JOIN assistant_team_settings s ON s.company_id=p.company_id
   LEFT JOIN assistant_options o ON o.company_id=p.company_id
-  WHERE ${visible} AND (?='' OR p.company_id=?) AND (?='' OR p.review_state=?)
+  WHERE ${visible} AND (?='' OR p.company_id=?) AND (?='' OR coalesce(u.state,p.review_state)=?)
     AND (?='' OR instr(search_text(c.name),?) OR (?<>'' AND instr(p.display_phone,?)))
 ), businesses AS (
   SELECT l.*,count(t.id) AS chats,coalesce(sum(t.human),0) AS human,max(t.last_in) AS last_in
@@ -39,7 +43,7 @@ function parse(query) {
   requireThat(!query.has('business')||isId(business),'Negocio no válido.');
   requireThat(!query.has('before')||query.has('thread'),'Selecciona una conversación.');
   const value=key=>query.has(key)?integer(query.get(key),key,{min:1}):null;
-  const status=choice(query.get('status')||'all',business?['all','ai','team']:['all','linked','unlinked','team'],'el filtro');
+  const status=choice(query.get('status')||'all',business?['all','ai','team']:['all','linked','unlinked','team','web'],'el filtro');
   const view=choice(query.get('view')||'',['','PENDING','CHANGES','APPROVED'],'el estado');
   const page=integer(query.get('page')??'0','página',{max:100000});
   const q=text(query.get('q')||'','búsqueda',0,80);
@@ -53,7 +57,7 @@ function phoneQuery(value) {
 function businesses(db,platform,f) {
   const q=searchText(f.q),digits=phoneQuery(q);
   const params=['','',f.view,f.view,q,q,digits,digits];
-  const filter={all:'',linked:' WHERE connected=1',unlinked:' WHERE connected=0',team:' WHERE human>0'}[f.status];
+  const filter={all:'',linked:' WHERE connected=1',unlinked:' WHERE connected=0',web:` WHERE web_enabled=1 AND operation='ACTIVE' AND review_state='APPROVED'`,team:' WHERE human>0'}[f.status];
   const source=directory+'SELECT * FROM businesses'+filter;
   const totals=db.get(`SELECT count(*) AS n,coalesce(sum(connected),0) AS linked,coalesce(sum(chats),0) AS chats,
     coalesce(sum(human),0) AS human FROM (${source})`,...params);

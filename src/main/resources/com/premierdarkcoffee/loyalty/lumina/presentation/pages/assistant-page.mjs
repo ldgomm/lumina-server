@@ -1,3 +1,4 @@
+import { assistantPrice } from '../../memberships/rates.mjs';
 import { catalogView } from '../../assistant/catalog.mjs';
 import { legalLinks } from './legal-links.mjs';
 import { appearanceAssets, appearanceControl } from './appearance.mjs';
@@ -29,7 +30,7 @@ function linePanel(actor,p,platform,prefs) {
   const stage=assistantStage(p,platform);
   let controls = '';
   if (!approved) {
-    controls='<p>Cuando Admin apruebe la ficha, podrás vincular el WhatsApp de tu negocio y activar las respuestas.</p>';
+    controls='<p>Cuando Admin apruebe la ficha, podrás vincular WhatsApp y configurar el chat de tu página web.</p>';
   } else if (p.connected) {
     const ready = p.offering && platform.aiReady && platform.metaReady;
     controls += open || ready ? form('/assistant/replies',actor,rev(p)+hidden('mode',open?'off':'on')+button(open?'Pausar respuestas':'Activar respuestas')) : '';
@@ -52,7 +53,7 @@ function linePanel(actor,p,platform,prefs) {
 
 function priceInfo(sheet,editing=false) {
   const {entries,team}=catalogView(sheet);
-  const help=editing?'<small>Para cotizar por WhatsApp, escribe una opción por línea con su presentación y moneda. Ejemplo de formato <code>Servicio básico | $12.50</code>. Comprueba el borrador en «Probar una consulta».</small>':'';
+  const help=editing?'<small>Para cotizar en los dos canales, escribe una opción por línea con su presentación y moneda. Ejemplo de formato <code>Servicio básico | $12.50</code>. Comprueba el borrador en «Probar una consulta».</small>':'';
   return '<div class="ai-price-info">'+help+
     '<small data-empty-prices'+(entries.length?' hidden':'')+'>Sin precios detectados. El asistente indicará si le falta un valor.</small>'+
     '<details class="disclosure" data-prices'+(entries.length?'':' hidden')+'><summary>Precios detectados · <span>'+entries.length+'</span></summary>'+
@@ -61,21 +62,24 @@ function priceInfo(sheet,editing=false) {
 }
 
 function profilePanel(actor,p,values,hasUnsavedChanges) {
-  const titles={DRAFT:'Enviar a Admin',PENDING:'Actualizar solicitud',CHANGES:'Volver a enviar a Admin',APPROVED:'Guardar cambios'};
+  const titles={DRAFT:'Enviar a Admin',PENDING:'Actualizar solicitud',CHANGES:'Volver a enviar a Admin',APPROVED:'Enviar cambios a Admin'};
   const save=`<div class="actions"><button type="submit" name="intent" value="submit">${titles[p.review_state]}</button><button type="submit" name="intent" value="draft" formnovalidate class="secondary">Guardar borrador</button></div>`;
   return card('Lo que debe saber la IA',form('/assistant/profile',actor,rev(p)+hidden('sheet_revision',p.sheet_revision)+
-    textarea('offering',sheetFields.offering[0],'required maxlength="4000" rows="5"',values.offering)+priceInfo(values,true)+
-    textarea('details',sheetFields.details[0],'maxlength="2500" rows="4"',values.details)+
-    input('voice',sheetFields.voice[0],'text','maxlength="350" placeholder="Por ejemplo, de tú y con respuestas cortas"',values.voice)+
-    textarea('escalation',sheetFields.escalation[0],'maxlength="800" rows="2" placeholder="Por ejemplo, para confirmar una cita"',values.escalation)+
+    textarea('offering',sheetFields.offering[0],'required maxlength="'+sheetFields.offering[1]+'" rows="5"',values.offering)+priceInfo(values,true)+
+    textarea('details',sheetFields.details[0],'maxlength="'+sheetFields.details[1]+'" rows="4"',values.details)+
+    input('voice',sheetFields.voice[0],'text','maxlength="'+sheetFields.voice[1]+'" placeholder="Por ejemplo, de tú y con respuestas cortas"',values.voice)+
+    textarea('escalation',sheetFields.escalation[0],'maxlength="'+sheetFields.escalation[1]+'" rows="2" placeholder="Por ejemplo, para confirmar una cita"',values.escalation)+
     save+`<small id="assistant-draft-status" role="status"${hasUnsavedChanges?' data-unsaved':''}>${hasUnsavedChanges?'Hay cambios sin guardar.':p.draft_json?'Borrador guardado.':''}</small>`,'','assistant-profile'),
-    p.review_state==='APPROVED'?'Los cambios se aplican a las respuestas cuando pulsas Guardar cambios.':'El borrador se guarda mientras escribes. Admin recibe la ficha cuando se la envías.');
+    p.review_state==='APPROVED'?'Cada modificación requiere aprobación de Admin. Tus canales usarán la ficha vigente mientras revisamos los cambios.':'El borrador se guarda mientras escribes. Admin recibe la ficha cuando se la envías.');
 }
 
 function reviewPanel(p) {
   if (p.review_state==='APPROVED') {
     return card('Ficha del negocio',badge('Aprobada','success')+
-      (p.draft_json?'<p>Tienes un borrador pendiente de publicar.</p>':'')+
+      (p.draft_json?'<p>Tienes un borrador privado sin enviar.</p>':'')+
+      (p.update?badge(p.update.state==='PENDING'?'Cambios en revisión':'Correcciones solicitadas')+
+        (p.update.note?'<p class="ai-verbatim">'+esc(p.update.note)+'</p>':'')+
+        disclosure('Ver cambios enviados',sheetDetails(p.update.sheet)):'')+
       disclosure('Ver ficha aprobada',sheetDetails(p))+priceInfo(p)+localLink('/assistant?edit=1','Editar ficha','ai-edit-link'));
   }
   const copy={DRAFT:'Completa la ficha y pulsa Enviar a Admin para solicitar la aprobación.',PENDING:'Admin ya recibió tu ficha. Puedes consultarla o actualizar la solicitud.',
@@ -123,7 +127,7 @@ function teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,te
     '<ul class="ai-inbox">'+list+'</ul>':'<p>Cuando un cliente necesite a una persona, su conversación aparecerá aquí.</p>'))+'</div>';
 }
 
-export function assistantPage({actor,profile,platform,prefs=defaults,threads,pageNo,more,preview,notice,values,error,attempt,edit=false,conversation=null,
+export function assistantPage({actor,profile,platform,web={},prefs=defaults,threads,pageNo,more,preview,notice,values,error,attempt,edit=false,conversation=null,
   canReply=false,teamTimer={minutes:0,version:0},teamSaved='',teamError=''}) {
   const owner = actor.kind === 'OWNER';
   const inbox=teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,teamError});
@@ -142,10 +146,13 @@ export function assistantPage({actor,profile,platform,prefs=defaults,threads,pag
   let columns='';
   if (owner) {
     const review=reviewPanel(profile),line=linePanel(actor,profile,platform,prefs);
-    columns=approved?`<div class="ai-grid ai-approved">${line}${review}${trial}</div>`
+    const integrated=card('Chat para tu página web',badge(web.enabled?'Activo':web.version?'En pausa':'Sin configurar')+
+      '<p>'+esc(web.origin||'Integra el asistente en la página de tu negocio con un bloque de código.')+'</p>'+
+      localLink('/assistant/web',web.enabled?'Ver conversaciones web':'Configurar chat web','btn secondary'));
+    columns=approved?`<p class="ai-plan">${esc(assistantPrice)}</p><div class="ai-grid ai-approved">${line}${integrated}${review}${trial}</div>`
       :`<div class="ai-grid"><div>${review}${editor}</div><div>${line}${trial}</div></div>`;
   }
-  return {title:'Lúmina IA',notice,body:`<div class="ai-workspace">${conversation?localLink(conversation,'Conversación de la solicitud','ai-back'):''}${localLink('/bookings','Abrir Agenda de reservas','ai-back')}${shortcut}${alert}${columns}${inbox}<div class="actions">${pageNo?localLink('/assistant?page='+(pageNo-1)+'#atencion-personal','← Anterior'):''}${more?localLink('/assistant?page='+(pageNo+1)+'#atencion-personal','Siguiente →'):''}</div></div>${script}`};
+  return {title:'Lúmina IA',notice,body:`<div class="ai-workspace">${conversation?localLink(conversation,'Conversación de la solicitud','ai-back'):''}${localLink('/bookings','Abrir Agenda de reservas','ai-back')}${shortcut}${!owner&&web.enabled?localLink('/assistant/web','Chat web','ai-back'):''}${alert}${columns}${inbox}<div class="actions">${pageNo?localLink('/assistant?page='+(pageNo-1)+'#atencion-personal','← Anterior'):''}${more?localLink('/assistant?page='+(pageNo+1)+'#atencion-personal','Siguiente →'):''}</div></div>${script}`};
 }
 
 export function conversationPage(actor,profile,thread,messages,canReply) {

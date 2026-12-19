@@ -1,0 +1,173 @@
+import { createHmac } from 'node:crypto';
+import { isIP } from 'node:net';
+import { can, limit } from '../access/accounts.mjs';
+import { equal } from '../access/security.mjs';
+import { operationState } from '../businesses/operation-state.mjs';
+import { event, integer, isId, requireThat, text, uuid } from '../shared/domain.mjs';
+import { seconds } from './profile.mjs';
+import { optionsFor } from './followup.mjs';
+import { proposeReply } from './messages.mjs';
+
+export function webSite(db,company) {
+  return db.get('SELECT * FROM assistant_web_sites WHERE company_id=?',company) || {enabled:0,version:0,origin:''};
+}
+
+export function webBusiness(db,company) {
+  const profile=db.get(`SELECT c.name,p.review_state,p.offering,p.details,p.voice,p.escalation,p.sheet_revision
+    FROM assistant_profiles p JOIN companies c ON c.id=p.company_id WHERE p.company_id=?`,company);
+  requireThat(profile?.review_state==='APPROVED' && profile.offering && operationState(db,company)==='ACTIVE',
+    'El chat requiere un negocio activo y una ficha aprobada.',409);
+  return profile;
+}
+
+function normalizeOrigin(value,portal) {
+  const msg='Indica solo el dominio con https, por ejemplo https://www.tunegocio.com.';
+  const raw=text(value,'sitio web',10,260);
+  let u;
+  try {u=new URL(raw);} catch {}
+  requireThat(/^https:\/\/[^/?#@\\\s]+\/?$/i.test(raw) && u && u.origin!==portal && !u.port &&
+    !isIP(u.hostname) && u.hostname.length<=253 && u.hostname.includes('.') && !/\.(local|localhost|internal)$/.test(u.hostname) &&
+    u.hostname.split('.').every(v=>/^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/.test(v)),msg);
+  return u.origin;
+}
+
+export function configureWeb(db,actor,data,portal,platform) {
+  requireThat(actor.kind==='OWNER','Solo el dueño administra los canales.',403);
+  const company=actor.company_id;
+  db.transaction(()=>{
+    webBusiness(db,company);
+    const site=webSite(db,company);
+    requireThat(data.version===String(site.version),'La configuración cambió. Vuelve a abrir el chat web.',409);
+    const enable=data.action==='enable';
+    requireThat(enable || data.action==='pause' && site.enabled,'Acción no disponible.');
+    if(enable)requireThat(platform.aiReady,'El proveedor de IA está pendiente.',409);
+    const origin=enable?normalizeOrigin(data.origin,portal):site.origin;
+    if(site.enabled===Number(enable)&&origin===site.origin)return;
+    const embed=site.origin===origin?site.embed_id:uuid();
+    db.run(`INSERT INTO assistant_web_sites(company_id,embed_id,origin,enabled,version) VALUES(?,?,?,?,1)
+      ON CONFLICT(company_id) DO UPDATE SET embed_id=excluded.embed_id,origin=excluded.origin,
+      enabled=excluded.enabled,version=assistant_web_sites.version+1`,company,embed,origin,Number(enable));
+    event(db,actor,company,'SERVICE','AI',enable?'CHAT_WEB_ACTIVADO':'CHAT_WEB_PAUSADO','','AI');
+  });
+}
+
+// A public embed identifier never grants history. Sign one random, time-limited tab in a separate namespace.
+const sign=(key,site,value)=>createHmac('sha256',key).update(['lumina/web/1',site.embed_id,site.version,value].join('|')).digest('base64url');
+function session(key,site,token) {
+  const [id,end,mac,extra]=typeof token==='string'?token.split('.'):[];
+  requireThat(isId(id)&&/^\d{10}$/.test(end)&&!extra&&token.split('.').length===3&&Number(end)>seconds()&&
+    equal(sign(key,site,id+'.'+end),mac),'La sesión del chat terminó. Recarga la página.',403);
+  return {id,expires:Number(end)};
+}
+function published(db,embed) {
+  const site=db.get('SELECT * FROM assistant_web_sites WHERE embed_id=? AND enabled=1',embed);
+  requireThat(site,'Chat no disponible.',404);
+  return {site,profile:webBusiness(db,site.company_id)};
+}
+export function openWeb(db,key,embed,referer) {
+  const {site,profile}=published(db,embed);
+  let from;
+  try {from=new URL(referer).origin;} catch {}
+  requireThat(from===site.origin,'Sitio sin autorización para mostrar el chat.',403);
+  limit(db,'chat:open:'+embed,1200,10);
+  const value=uuid()+'.'+(seconds()+3600);
+  return {name:profile.name,origin:site.origin,token:value+'.'+sign(key,site,value)};
+}
+function visibleMessages(db,id,after) {
+  return db.all('SELECT seq,author,body,sent FROM assistant_web_messages WHERE thread_id=? AND seq>? ORDER BY seq LIMIT 150',id,after);
+}
+const threadFor=(db,id,company)=>db.get('SELECT * FROM assistant_web_threads WHERE id=? AND company_id=?',id,company);
+const record=(db,id,author,body,message)=>db.run('INSERT INTO assistant_web_messages(thread_id,author,body,sent,message_id) VALUES(?,?,?,?,?)',id,author,body,seconds(),message);
+
+export async function webTurn(db,key,platform,embed,data) {
+  const {site,profile}=published(db,embed),company=site.company_id;
+  const {id,expires}=session(key,site,data.token);
+  const after=integer(data.after??'0','último mensaje',{max:Number.MAX_SAFE_INTEGER});
+  const snapshot=()=>({messages:visibleMessages(db,id,after),human:Boolean(threadFor(db,id,company)?.human)});
+  if(data.action==='updates'){
+    limit(db,'chat:read:'+embed,3000,1);
+    return snapshot();
+  }
+  requireThat(data.action==='send'&&isId(data.message),'Revisa el mensaje.');
+  const question=text(data.body,'mensaje',1,1000);
+  const lease=uuid(),clock=seconds();
+  const start=db.transaction(()=>{
+    db.run(`INSERT INTO assistant_web_threads(id,company_id,web_version,expires,last_at) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING`,
+      id,company,site.version,expires,clock);
+    const thread=threadFor(db,id,company);
+    requireThat(thread?.web_version===site.version,'Vuelve a abrir el chat.',403);
+    const already=db.get("SELECT body FROM assistant_web_messages WHERE thread_id=? AND message_id=? AND author='visitor'",id,data.message);
+    if(already){
+      requireThat(already.body===question,'Este envío ya se usó.',409);
+      return null;
+    }
+    requireThat(thread.lease_until<=clock,'Hay una respuesta en curso.',409);
+    requireThat(thread.revision<60,'Esta conversación llegó al límite.',429);
+    limit(db,'chat:turns:'+embed,100,10);
+    limit(db,'chat:day:'+company,600,1440);
+    db.run('UPDATE assistant_web_threads SET lease=?,lease_until=? WHERE id=?',lease,clock+90,id);
+    const history=db.all(`SELECT author,body FROM assistant_web_messages WHERE thread_id=? ORDER BY seq DESC LIMIT 12`,id)
+      .reverse().map(m=>({role:m.author==='visitor'?'user':'assistant',content:m.body}));
+    return {thread,history,options:optionsFor(db,company)};
+  });
+  if(!start)return snapshot();
+  const {thread,history,options}=start;
+  try{
+    let result=null;
+    if(!thread.human){
+      try{
+        requireThat(platform.aiReady,'La IA no está disponible.',503);
+        result=await proposeReply(platform,{...profile,...options,channel:'web'},history,question,false,
+          thread.draft?JSON.parse(thread.draft):null,clock);
+      }catch{
+        result={handoff:true,answer:'El equipo puede ayudarte por aquí. Mantén esta página abierta para ver su respuesta.'};
+      }
+    }
+    return db.transaction(()=>{
+      const latest=published(db,embed);
+      requireThat(latest.site.version===site.version && latest.site.company_id===company && expires>seconds() &&
+        ['name','offering','voice','details','escalation'].every(k=>latest.profile[k]===profile[k]) &&
+        optionsFor(db,company).version===options.version && threadFor(db,id,company)?.lease===lease,
+        'El chat cambió. Vuelve a intentarlo.',409);
+      record(db,id,'visitor',question,data.message);
+      if(result)record(db,id,'ai',result.answer,data.message);
+      const draft=result?.handoff?null:result?.draft===undefined?thread.draft:JSON.stringify(result.draft);
+      db.run(`UPDATE assistant_web_threads SET last_at=?,lease=NULL,lease_until=0,human=?,draft=?,revision=revision+1 WHERE id=?`,
+        seconds(),Number(Boolean(thread.human||result?.handoff)),draft,id);
+      return snapshot();
+    });
+  } catch(error){
+    db.run('UPDATE assistant_web_threads SET lease=NULL,lease_until=0 WHERE id=? AND lease=?',id,lease);
+    throw error;
+  }
+}
+
+export function webInbox(db,company,query) {
+  const page=integer(query.get('page')||'0','página',{max:100000});
+  const rows=db.all(`SELECT t.id,t.last_at,t.human,t.revision,t.expires,t.web_version,
+    (SELECT substr(m.body,1,112) FROM assistant_web_messages m WHERE m.thread_id=t.id ORDER BY seq DESC LIMIT 1) AS preview
+    FROM assistant_web_threads t WHERE company_id=? AND revision>0 ORDER BY last_at DESC,id LIMIT 26 OFFSET ?`,company,page*25);
+  const chat=query.get('chat');
+  const selected=chat&&isId(chat)?threadFor(db,chat,company):null;
+  requireThat(!query.has('chat')||selected?.revision,'Conversación no encontrada.',404);
+  return {page,rows:rows.slice(0,25),more:rows.length>25,selected,messages:selected?visibleMessages(db,chat,0):[]};
+}
+export function webWrite(db,actor,data) {
+  requireThat(actor.kind!=='AGENCY' && can(actor,'AI','EDIT'),'Sin permiso para responder.',403);
+  const company=actor.company_id;
+  db.transaction(()=>{
+    webBusiness(db,company);
+    const site=webSite(db,company);
+    const chat=isId(data.chat)&&threadFor(db,data.chat,company);
+    requireThat(chat?.revision,'Conversación no encontrada.',404);
+    requireThat(site.enabled&&chat.web_version===site.version&&chat.expires>seconds(),'La sesión de la página terminó.',409);
+    requireThat(String(chat.revision)===data.revision && chat.lease_until<=seconds() && chat.revision<60,
+      'El chat cambió. Actualízalo antes de responder.',409);
+    const reply=data.action==='reply';
+    requireThat(reply||data.action==='resume'&&chat.human,'Acción no disponible.');
+    if(reply)record(db,chat.id,'team',text(data.body,'respuesta',1,2000),uuid());
+    db.run(`UPDATE assistant_web_threads SET last_at=?,human=?,draft=NULL,revision=revision+1,lease=NULL,lease_until=0 WHERE id=?`,
+      seconds(),Number(reply),chat.id);
+    event(db,actor,company,'SERVICE','AI',reply?'CHAT_WEB_RESPUESTA':'CHAT_WEB_REANUDADO',chat.id,'AI');
+  });
+}

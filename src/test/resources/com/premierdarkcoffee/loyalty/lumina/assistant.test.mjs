@@ -508,7 +508,7 @@ test('request notices and approved sheet editing belong only to the operating bu
   for (const path of ['/home','/services']) assert.doesNotMatch((await b.client.get(path)).body,/class="assistant-notice"/);
 });
 
-test('approved sheets open for consultation; only optional editing publishes changes, with the live sheet and private drafts kept apart',async t=>{
+test('approved sheets open for consultation; only approval publishes submitted edits, and private drafts stay apart',async t=>{
   const w=await world(t),b=await business(w,1,'Pan de maíz');
   const current=()=>w.db.get('SELECT offering,review_state,sheet_revision,revision FROM assistant_profiles WHERE company_id=?',b.id);
   const initial=current(),summary=await b.client.get('/assistant');
@@ -535,9 +535,15 @@ test('approved sheets open for consultation; only optional editing publishes cha
   assert.equal(conflict.status,409);assert.match(conflict.body,/id="assistant-profile"/);assert.match(conflict.body,/Intento anterior/);
   assert.equal(current().offering,'Pan de maíz');
   const saved=await b.post('profile',{sheet_revision:savedRevision,offering:'Pan de centeno'});
-  assert.equal(saved.location,'/assistant?saved=profile');assert.equal(current().review_state,'APPROVED');
+  assert.equal(saved.location,'/assistant?saved=submitted');assert.equal(current().review_state,'APPROVED');
+  assert.equal(current().offering,'Pan de maíz');
+  assert.match((await b.client.get(saved.location)).body,/Cambios en revisión/);
+  assert.ok((await w.admin.get('/requests?area=AI&state=PENDING')).body.includes(b.review));
+  assert.ok((await w.admin.get('/admin/assistant?view=PENDING')).body.includes(b.review));
+  assert.match((await w.admin.get(b.review)).body,/Pan de maíz[\s\S]+Pan de centeno[\s\S]+Aprobar y publicar/);
+  assert.equal((await w.admin.post(b.review,{revision:b.revision(),decision:'approve'})).status,303);
   assert.equal(current().offering,'Pan de centeno');
-  const done=await b.client.get(saved.location);
+  const done=await b.client.get('/assistant');
   assert.match(done.body,/<dd>Pan de centeno<\/dd>/);assert.doesNotMatch(done.body,/id="assistant-profile"|Tienes un borrador/);
   assert.doesNotMatch((await w.admin.get('/requests?area=AI&state=PENDING')).body,new RegExp(b.review));
 });
@@ -840,11 +846,12 @@ test('atención · tarifas aisladas por línea, vista del borrador y publicació
   const live=(await a.client.get('/assistant')).body;
   assert.match(live,/Corte — \$10/);assert.doesNotMatch(live,/Corte — \$35/);
   assert.match((await a.client.get('/assistant?edit=1')).body,/Corte — \$35/);
-  for(const [index,line] of ['401','402','401'].entries()){
+  for(const [index,line] of ['401','402','401','401'].entries()){
     if(index===2)assert.equal((await a.post('profile',{sheet_revision:String(profile().sheet_revision),offering:'Corte | $35'})).status,303);
+    if(index===3)assert.equal((await w.admin.post(a.review,{decision:'approve',revision:a.revision()})).status,303);
     await webhook(w,batch(line,[message('tarifa-'+index,'precio del corte')]));
     await until(()=>w.f.sends.length===index+1);
-    assert.equal(w.f.sends[index].body.text.body.match(/\$\d+/g).join(),['$10','$27','$35'][index]);
+    assert.equal(w.f.sends[index].body.text.body.match(/\$\d+/g).join(),['$10','$27','$10','$35'][index]);
   }
   assert.equal(profile().sealed_token,before.sealed_token);assert.equal(profile().enabled_since,before.enabled_since);
 });
@@ -1066,4 +1073,148 @@ test('retorno · la aceptación tardía de una respuesta anterior no libera el r
   await until(()=>w.db.get("SELECT state FROM assistant_messages WHERE source='TEAM'")?.state==='SENT');
   assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='newer'").state,'HELD');
   assert.ok(!armed());assert.equal(sweep(stamp()+9000),0);assert.equal(human(),1);
+});
+
+const siteA='https://uno.example.com';
+const webPath='/assistant/web';
+const setupWeb=(b,origin=siteA,version='0')=>b.client.post(webPath,{origin,version,action:'enable'});
+const siteInfo=(w,b)=>w.db.get('SELECT * FROM assistant_web_sites WHERE company_id=?',b.id);
+async function visitor(w,b,referer=siteA){
+  const url=w.origin+'/chat/'+siteInfo(w,b).embed_id;
+  const page=await fetch(url,{headers:{referer:referer+'/'}});
+  const html=await page.text(),token=html.match(/data-session="([^"]+)"/)?.[1];
+  const send=(body,extra={},origin=w.origin)=>fetch(url,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+    body:JSON.stringify({token,action:'send',body,message:randomUUID(),...extra})});
+  return {token,page,url,html,send};
+}
+test('canales · precios mensuales claros, sin contratación al visitar y límites de la ficha',async t=>{
+  const w=await world(t),a=await business(w,1,'Lavado | $20');
+  for(const path of ['/','/services','/assistant','/plans',webPath]){
+    const res=await a.client.get(path);assert.equal(res.status,200,path);
+    assert.ok(res.body.includes('WhatsApp $10 al mes · WhatsApp + chat web $25 al mes en total'),path);
+  }
+  const edit=(await a.client.get('/assistant?edit=1')).body;
+  for(const n of [4000,2500,350,800])assert.ok(edit.includes(' / '+n+' caracteres'));
+  assert.ok(edit.includes('Enviar cambios a Admin'));
+  assert.equal(siteInfo(w,a),undefined);
+  assert.equal(w.db.get('SELECT count(*) n FROM service_agreements').n,0);
+  assert.equal((await a.post('profile',{voice:'x'.repeat(351)})).status,400);
+});
+
+test('canales · instalación por dominio, bloqueo de sitios externos y sesiones aisladas sin WhatsApp',async t=>{
+  const w=await world(t),a=await business(w,1,'Lavado | $20'),b=await business(w,2,'Ruedas',false);
+  assert.equal((await setupWeb(b)).status,409);
+  for(const bad of ['http://inseguro.com','https://*.ejemplo.com','https://evil@ejemplo.com','https://localhost','https://127.0.0.1','https://www.ejemplo.com/path','https://www.ejemplo.com;']){
+    assert.equal((await setupWeb(a,bad)).status,400,bad);
+  }
+  assert.equal((await a.client.post(webPath,{action:'enable',version:'0',origin:siteA,_csrf:'x'})).status,403);
+  assert.equal((await setupWeb(a)).status,303);
+  assert.equal((await setupWeb(a)).status,409);
+  assert.match((await a.client.get(webPath)).body,/&lt;iframe src=&quot;http:[^<]+referrerpolicy=&quot;origin/);
+  assert.ok((await a.client.get('/services')).body.includes('Chat web activo'));
+  assert.equal((await visitor(w,a,'https://uno.example.com.bad.net')).page.status,403);
+  const v=await visitor(w,a);
+  assert.equal(v.page.status,200);assert.equal(v.page.headers.get('x-frame-options'),null);
+  assert.ok(v.page.headers.get('content-security-policy').endsWith('frame-ancestors '+siteA));
+  assert.equal(v.page.headers.get('cache-control'),'no-store');
+  assert.doesNotMatch(v.html,/Lavado|secret|_csrf|sealed_token/);
+  assert.equal((await a.client.get('/assistant')).headers.get('x-frame-options'),'DENY');
+  assert.equal((await v.send('Hola',{},siteA)).status,403);
+  assert.equal((await v.send('Hola',{token:v.token+'0'})).status,403);
+  assert.equal((await v.send('Hola',{body:'A'.repeat(1001)})).status,400);
+  const message=randomUUID(),one=await v.send('Precio del lavado',{message});
+  assert.equal(one.status,200);
+  const response=await one.json();assert.match(response.messages[1].body,/\$20/);
+  assert.deepEqual(await (await v.send('Precio del lavado',{message})).json(),response);
+  assert.equal((await v.send('Otra pregunta',{message})).status,409);
+  const other=await visitor(w,a);
+  assert.deepEqual((await (await other.send('',{action:'updates'})).json()).messages,[]);
+  assert.equal(w.f.sends.length+w.f.calls.length,0);
+  assert.equal(w.db.get('select count(*) n from assistant_threads').n,0);
+  assert.equal((await a.client.post(webPath,{action:'pause',version:'1'})).status,303);
+  assert.equal((await v.send('Hola')).status,404);
+  assert.equal((await setupWeb(a,siteA,'2')).status,303);
+  assert.equal((await v.send('Hola')).status,403);
+  const before=siteInfo(w,a).embed_id;
+  assert.equal((await setupWeb(a,'https://dos.example.com','3')).status,303);
+  assert.notEqual(siteInfo(w,a).embed_id,before);
+  assert.equal((await v.send('Hola')).status,404);
+});
+test('canales · mensajes de visitante y equipo, permisos, disponibilidad y lectura de agencia por negocio',async t=>{
+  const w=await world(t),a=await business(w,1,'Barbería'),b=await business(w,2,'Gimnasio');
+  await enable(a);await setupWeb(a);await setupWeb(b,'https://dos.example.com');
+  const v=await visitor(w,a),v2=await visitor(w,b,'https://dos.example.com');
+  assert.equal((await v2.send('Hola',{token:v.token})).status,403);
+  assert.equal((await (await v.send('Quiero hablar con una persona')).json()).human,true);
+  await v.send('<script>privado</script>');
+  const chat=w.db.get('select id from assistant_web_threads where company_id=?',a.id).id;
+  const link=webPath+'?chat='+chat,admin='/admin'+link+'&business=';
+  const data={action:'reply',chat,revision:'2',body:'Respuesta del negocio'};
+  assert.equal((await b.client.get(link)).status,404);
+  assert.equal((await b.client.post(webPath,data)).status,404);
+  assert.equal((await w.admin.get(admin+b.id)).status,404);
+  const read=await w.admin.get(admin+a.id);
+  assert.equal(read.status,200);
+  assert.match(read.body,/&lt;script&gt;privado/);
+  assert.doesNotMatch(read.body,/Enviar respuesta|widget-code|<script>privado|sealed_token/);
+  assert.equal((await w.admin.post(admin+a.id,data)).status,403);
+  const viewer=await colleague(w,a.client,{name:'Visor',document:documentFor('vista-web'),'AI.VIEW':'yes'});
+  assert.equal((await viewer.session.get(link)).status,200);
+  assert.equal((await viewer.session.post(webPath,data)).status,403);
+  assert.equal((await viewer.session.post(webPath,{version:'1',action:'pause'})).status,403);
+  assert.equal((await a.client.post(webPath,data)).status,303);
+  assert.equal((await a.client.post(webPath,data)).status,409);
+  const messages=(await (await v.send('',{action:'updates'})).json()).messages;
+  assert.equal(messages.at(-1).body,data.body);
+  assert.equal((await a.client.post(webPath,{action:'resume',chat,revision:'3'})).status,303);
+  assert.equal((await (await v.send('Hola')).json()).human,false);
+  w.db.run("INSERT INTO business_controls(company_id,state,revision,reason,updated_at) VALUES(?,'SUSPENDED',1,'Prueba',CURRENT_TIMESTAMP) ON CONFLICT(company_id) DO UPDATE SET state='SUSPENDED'",a.id);
+  assert.equal((await v.send('Otra pregunta')).status,409);
+  assert.equal((await w.admin.get(admin+a.id)).status,409);
+  assert.equal(w.f.sends.length,0);
+});
+
+test('canales · una pausa durante la inferencia impide publicar y preserva la línea de WhatsApp',async t=>{
+  const w=await world(t),a=await business(w,1,'Ferretería');
+  await enable(a);const line=()=>w.db.get('SELECT * FROM assistant_profiles WHERE company_id=?',a.id);
+  const before=line();await setupWeb(a);
+  const v=await visitor(w,a);
+  w.f.answerHook=async()=>{await a.client.post(webPath,{action:'pause',version:'1'});};
+  const r=await v.send('¿Qué herramientas venden?');
+  assert.equal(r.status,404);
+  assert.match(w.f.prompts[0].instructions,/chat de la página/);
+  assert.doesNotMatch(w.f.prompts[0].instructions,/Ya atiendes por WhatsApp/);
+  assert.deepEqual(line(),before);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_web_messages').n,0);
+  assert.equal(w.f.sends.length,0);
+});
+test('revisión · borradores privados, solicitudes sucesivas y decisiones sobre una sola versión en ambos canales',async t=>{
+  const w=await world(t),a=await business(w,1,'Torta | $10');
+  await enable(a);await setupWeb(a);
+  const v=await visitor(w,a);
+  const row=()=>w.db.get('SELECT * FROM assistant_profiles WHERE company_id=?',a.id);
+  const original=row();
+  const send=values=>a.post('profile',{sheet_revision:String(row().sheet_revision),...values});
+  const decide=(revision,decision='approve')=>w.admin.post(a.review,{revision,decision,note:'Corrige el detalle.'});
+  assert.equal((await send({voice:'Nuevo tono'})).status,303);
+  const old=a.revision();
+  assert.equal((await send({offering:'Torta | $25',details:'Nuevo horario',escalation:'Nueva regla'})).status,303);
+  assert.equal((await decide(old)).status,409);
+  assert.equal((await a.client.post(a.review,{revision:a.revision(),decision:'approve'})).status,403);
+  assert.equal((await decide(a.revision(),'changes')).status,303);
+  assert.match((await a.client.get('/assistant')).body,/Corrige el detalle/);
+  assert.equal(row().voice,original.voice);
+  assert.throws(()=>w.db.run("UPDATE assistant_profiles SET voice='Cambiada' WHERE company_id=?",a.id),/aprobación/);
+  assert.equal((await send({details:'Horario corregido'})).status,303);
+  const rev=a.revision();
+  await a.post('draft',{sheet_revision:String(row().sheet_revision),offering:'Torta | $88'});
+  const review=await w.admin.get(a.review);
+  assert.match(review.body,/Torta \| \$25/);assert.doesNotMatch(review.body,/\$88/);
+  const ask=async()=> (await (await v.send('Precio de la torta')).json()).messages.at(-1).body;
+  assert.match(await ask(),/\$10/);
+  assert.equal((await decide(rev)).status,303);
+  assert.equal(row().voice,'Nuevo tono');assert.equal(row().details,'Horario corregido');assert.equal(row().escalation,'Nueva regla');
+  assert.match(await ask(),/\$25/);
+  assert.equal(JSON.parse(row().draft_json).offering,'Torta | $88');
+  assert.equal(row().sealed_token,original.sealed_token);assert.equal(row().enabled_since,original.enabled_since);
 });

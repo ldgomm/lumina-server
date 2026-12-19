@@ -331,3 +331,7 @@ body .rate-history .due-stop[open] summary{text-align:left}
   body .rate-ui .mix-hero{background:#0b3272}
   body .rate-ui .mix-check{border-color:currentColor}
 }
+
+.rate-ui .ai-rate-box{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;justify-content:space-between;border:1px solid color-mix(in srgb,currentColor 20%,transparent);padding:1.25rem;border-radius:1.25rem;margin-block:1rem}
+.rate-ui .ai-rate-box p{font-weight:640;margin:.4rem 0}
+.rate-ui .ai-rate-box .rate-cta{width:auto}

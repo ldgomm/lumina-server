@@ -53,3 +53,5 @@
   .ai-workspace .ai-return-action { flex: 1 0 auto; }
   .ai-workspace .ai-return-action button, .ai-workspace .ai-return-setting button { width: 100%; }
 }
+
+.ai-workspace .ai-plan{font-weight:650;margin:1rem 0;line-height:1.6}

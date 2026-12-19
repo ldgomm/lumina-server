@@ -8,12 +8,12 @@ export const serviceCatalog = Object.freeze({
   MAPS: {name:'Google Maps', description:'Tu negocio, sus reseñas y resultados.', icon:'maps', path:'/services/maps'},
   WEB: {name:'Web', description:'Tu página, tienda o menú digital.', icon:'web', path:'/services/web'},
   BRAND: {name:'Diseño de marca', description:'Tu logo e identidad visual.', icon:'content', path:'/services/brand'},
-  AI: {name:'Lúmina IA', description:'Atiende consultas en tu WhatsApp con la información y el tono de tu negocio.', icon:'chat', path:'/assistant'},
+  AI: {name:'Lúmina IA', description:'Atiende por WhatsApp y en tu página web con una misma ficha.', icon:'chat', path:'/assistant'},
 });
 export function serviceState(db,companyId,service) {
   if (service === 'AI') {
-    const profile = db.get('SELECT enabled_since,review_state FROM assistant_profiles WHERE company_id=?',companyId);
-    return !profile ? 'INACTIVE' : profile.review_state==='APPROVED' && profile.enabled_since!==null ? 'ACTIVE' : 'SETUP';
+    const profile = db.get('SELECT p.enabled_since,p.review_state,w.enabled AS web_enabled FROM assistant_profiles p LEFT JOIN assistant_web_sites w USING(company_id) WHERE p.company_id=?',companyId);
+    return !profile ? 'INACTIVE' : profile.review_state==='APPROVED' && (profile.enabled_since!==null || profile.web_enabled) ? 'ACTIVE' : 'SETUP';
   }
   if(service==='WALLET'){
     if(!trialChoice(db,companyId).enabled && !paidWallet(db,companyId)){

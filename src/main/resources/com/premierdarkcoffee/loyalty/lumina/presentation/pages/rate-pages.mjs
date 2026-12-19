@@ -1,3 +1,4 @@
+import { assistantPrice } from '../../memberships/rates.mjs';
 import { combination, rateMark } from './selection-pages.mjs';
 import { decodePick } from '../../memberships/service-selection.mjs';
 export { servicePanel } from './payment-schedule.mjs';
@@ -64,6 +65,9 @@ export function priceDeck({publicPage=false,signedIn=true,admin=false,history=[]
       <div class="rate-tools">${switcher('rate-term','Frecuencia de pago',[['1','Mensual'],['12','Anual']],term)}
       <span>Con el anual ahorras dos meses</span></div>
       ${[1,12].map(months=>`<div data-cycle="${months}" class="rate-grid">${['WEB','WALLET','MAPS'].map(area=>recurring(area,months,options)).join('')}</div>`).join('')}
+      <aside class="ai-rate-box"><div><strong>Lúmina IA</strong><p>${esc(assistantPrice)}</p>
+        <small>Planes mensuales. Integra el chat en tu página existente. El diseño y alojamiento se gestionan aparte.</small></div>
+        ${admin?'':pill(!signedIn?'/register':publicPage?'/plans#prices':'/services',signedIn?'Ver en mi espacio':'Crear cuenta')}</aside>
       <p class="rate-help">${icon('calendar')}<span>Web y Google Maps se pagan el día 1 de cada mes o el 1 de enero. El primer pago cubre solo los días desde tu alta, incluido ese día.</span></p>
     </div>
     <div class="rate-singles"><div class="rate-grid">${['SOCIAL','BRAND'].map(area=>fixed(area,options)).join('')}</div>

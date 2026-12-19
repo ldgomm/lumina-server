@@ -5,7 +5,7 @@ import { icon } from './icons.mjs';
 
 export function assistantStatusNotice(status) {
   if (!status?.title) return '';
-  return `<aside class="assistant-notice" data-service="AI" data-service-state="${esc(status.activation)}" aria-labelledby="assistant-notice-title">
+  return `<aside class="assistant-notice" data-notice-service="AI" data-service-state="${esc(status.activation)}" aria-labelledby="assistant-notice-title">
     <span class="assistant-notice-icon" aria-hidden="true">${icon(status.icon || 'chat')}</span>
     <div><h2 id="assistant-notice-title">${esc(status.title)}</h2><p>${esc(status.detail)}</p></div>
     ${localLink(status.href || '/assistant',status.action,'btn assistant-notice-action')}</aside>`;

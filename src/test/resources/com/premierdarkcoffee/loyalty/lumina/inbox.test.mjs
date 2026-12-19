@@ -351,3 +351,26 @@ test('non-urgent notices leave the request task visible and the owner can naviga
   assert.ok(form.includes('name="preferred"')&&form.includes('Enviar solicitud'));
   assert.match((await w.client.get('/home')).body,/class="mobile-shortcuts"[^>]*>[\s\S]*?href="\/requests"[\s\S]*?>Bandeja<\/span>/);
 });
+
+test('correo de solicitudes · carpetas por lado, vista previa y acciones desde la lista con versión',async t=>{
+  const w=await setup(t),r=await job(w.client,'Nuevo sitio');
+  const list=async(client,folder)=>records((await client.get('/requests?folder='+folder)).body);
+  assert.ok((await list(w.client,'sent')).includes(r.path));
+  assert.ok(!(await list(w.client,'received')).includes(r.path));
+  const inbox=await list(w.admin,'received');
+  assert.ok(inbox.includes(r.path));assert.match(inbox,/Archivar/);assert.match(inbox,/>Eliminar</);
+  assert.ok(!(await list(w.admin,'replies')).includes(r.path));
+  assert.equal((await reply(w.admin,r.path,'Ya podemos <revisar>')).status,303);
+  assert.match(await list(w.client,'replies'),/Ya podemos &lt;revisar&gt;/);
+  assert.ok((await list(w.admin,'sent')).includes(r.path));
+  assert.ok(!(await list(w.admin,'replies')).includes(r.path));
+  const html=await list(w.client,'received');
+  const version=field(html,'version');
+  const action=html.match(/action="([^"]+\/folder\?[^"]+)"/)[1].replaceAll('&amp;','&');
+  assert.equal((await w.client.post(action,{version,folder:'trash'})).location,'/requests?folder=received&saved=trash');
+  assert.match(await list(w.client,'trash'),/Restaurar.*Eliminar definitivamente/s);
+  assert.ok(!(await list(w.client,'sent')).includes(r.path));
+  assert.ok((await list(w.admin,'sent')).includes(r.path));
+  assert.equal((await move(w.client,r.path,'inbox')).status,303);
+  assert.ok((await list(w.client,'replies')).includes(r.path));
+});

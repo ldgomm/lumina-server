@@ -10,6 +10,26 @@ Al abrir el título de una solicitud, el negocio y Lúmina pueden responder en l
 
 Al actualizar desde 4.1.0, las fichas con productos o servicios guardados aparecen en revisión. Los formularios vacíos siguen como borradores. Las líneas que ya habían atendido conservan su configuración y su estado de respuestas. Un envío que nunca llegó al servidor carece de un registro para recuperar.
 
+## Canales y tarifas
+
+WhatsApp cuesta USD 10 al mes. El plan de WhatsApp con chat web cuesta USD 25 al mes en total. Se integra en una página existente. El diseño y el alojamiento de la web se gestionan por separado. Las tarifas se muestran en el catálogo. La instalación mantiene los contratos vigentes y no crea cobros.
+
+En **Mis servicios → Lúmina IA → Configurar chat web**, el dueño escribe el origen HTTPS exacto de la página, incluida la variante con www si la usa. Al pulsar **Activar chat web** aparece **Copiar código**. Pega el bloque en el HTML del sitio y prueba una pregunta desde la página publicada. Si el sitio filtra contenido, debe aceptar el iframe de Lúmina y enviar el origen de la página. Para cambiar de dominio, guarda el nuevo y sustituye el código. Pausar el chat invalida las sesiones de la web y conserva los mensajes.
+
+Los canales comparten la ficha aprobada y tienen conversaciones independientes. En **Ver conversaciones web**, el equipo puede responder al visitante y devolver el chat a la IA. La agencia puede consultar los chats por negocio. Actualiza la lista para ver los nuevos. El visitante recibe las respuestas mientras la página sigue abierta. Al recargar comienza una sesión nueva. Cada sesión dura como máximo una hora y admite 60 intervenciones entre el visitante y el equipo. Los límites iniciales por negocio son 100 envíos de visitantes cada 10 minutos y 600 al día. Las reservas automáticas de Agenda y el temporizador de WhatsApp permanecen en ese canal.
+
+## Revisión de cambios
+
+Cada campo indica los caracteres usados y el máximo. Productos, servicios y precios admite 4.000, horarios y preguntas 2.500, tono 350 y atención humana 800. El contador y el servidor miden unidades UTF-16. Algunos emojis ocupan más de una unidad. Si el texto que intentas pegar excede el espacio disponible, se conserva el contenido anterior y se indica el exceso.
+
+**Guardar borrador** permite probar una nueva versión de la ficha en privado. **Enviar cambios a Admin** solicita revisión. Admin puede comparar la propuesta con la ficha vigente en **Solicitudes → IA**. **Aprobar y publicar cambios** aplica solamente el texto enviado. **Solicitar cambios** conserva la ficha vigente y adjunta la observación a la propuesta. El dueño puede editar su borrador mientras espera. Un nuevo envío sustituye la propuesta y obliga a revisar la última versión antes de aprobarla.
+
+En la actualización, las fichas con una edición posterior a la última aprobación identificable en el historial aparecen para revalidación. Cuando no existe una copia de la versión anterior, el contenido ya publicado sigue activo mientras se revisa. Revisa estas fichas también desde **Lúmina IA → En revisión**.
+
+## Solicitudes
+
+**Bandeja** reúne los hilos activos. **Recibidas** y **Enviadas** agrupan los intercambios de cada lado. Un hilo puede estar en ambas. **Respuestas** muestra los hilos cuya última respuesta vigente llegó de la otra parte. Usa las acciones en la fila para responder, archivar o eliminar. **Archivadas** y **Eliminadas** permiten restaurar. Quitar definitivamente una conversación de tu buzón exige confirmación y conserva el registro de servicio y la copia del otro lado.
+
 ## Panel de la agencia
 
 En **Servicios → Lúmina IA** (`/admin/assistant`), busca el negocio por nombre o número de WhatsApp. La lista incluye las fichas enviadas y muestra el estado registrado de cada línea, cuántos chats están con el equipo y los dos plazos configurados por el negocio. Una ficha aprobada puede estar pendiente de conexión.
@@ -45,7 +65,7 @@ Configura `https://lumina.premierdarkcoffee.com/integrations/whatsapp/webhook` c
 
 ## Precios en el chat
 
-En **Editar ficha**, usa una línea por producto o servicio. Incluye la presentación, la moneda y las condiciones. Un ejemplo ficticio de formato es `Servicio básico | desde USD 12.50 por sesión`. Para dos presentaciones del mismo producto, escribe un nombre distinto en cada línea. **Precios detectados** muestra las opciones identificadas en el último borrador guardado. Si dos precios se contradicen bajo el mismo nombre, corrige la ficha antes de publicarla. Comprueba los importes y pulsa **Guardar cambios** para actualizar una ficha aprobada.
+En **Editar ficha**, usa una línea por producto o servicio. Incluye la presentación, la moneda y las condiciones. Un ejemplo ficticio de formato es `Servicio básico | desde USD 12.50 por sesión`. Para dos presentaciones del mismo producto, escribe un nombre distinto en cada línea. **Precios detectados** muestra las opciones identificadas en el último borrador guardado. Si dos precios se contradicen bajo el mismo nombre, corrige la ficha antes de publicarla. Comprueba los importes y pulsa **Enviar cambios a Admin**. Los precios nuevos entran en vigor cuando Admin aprueba esa versión.
 
 Prueba desde el chat con «¿Qué precios tienen?», «Aquí mismo» y el nombre de una opción. Cada página muestra hasta ocho precios y se avanza con «más». Si falta un importe, el cliente puede escribir «asesor» para pedir atención personal. Una regla expresa de derivar las consultas de precios al equipo tiene prioridad. Si una pregunta interrumpe la confirmación de una reserva en Agenda, se vuelve a mostrar el resumen antes de aceptarla.
 

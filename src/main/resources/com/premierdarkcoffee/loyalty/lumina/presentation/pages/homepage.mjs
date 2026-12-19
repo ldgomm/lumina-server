@@ -11,7 +11,7 @@ import { publicArrow as arrow, publicBrand } from './public-shell.mjs';
 const nav = '<a href="#services">Servicios</a><a href="#loyalty">Wallet</a><a href="#prices">Precios</a><a href="#contact">Contacto</a>';
 
 const services = [
-  ['assistant', 'Lúmina IA', 'Atiende en tu propio WhatsApp.', 'Enseña al asistente qué ofreces y cómo respondes. Tu equipo puede retomar la conversación cuando un cliente lo necesite.'],
+  ['assistant', 'Lúmina IA', 'Atiende en WhatsApp y en tu página web.', 'Usa la misma ficha para responder preguntas sobre productos, precios y horarios. Tu equipo puede retomar cada conversación.'],
   ['web', 'Páginas web', 'Del interés al pedido.', 'Una página, un menú digital o una tienda para quien ya quiere saber más de tu negocio.'],
   ['maps', 'Google Maps', 'Que encuentren tu puerta.', 'Pon al día tu ubicación, tus horarios y tus fotos para que la próxima visita empiece en el mapa.'],
   ['brand', 'Diseño de marca', 'Que te reconozcan.', 'Un logo, una paleta y una identidad que se sientan tuyos, desde tu empaque hasta tus redes.'],

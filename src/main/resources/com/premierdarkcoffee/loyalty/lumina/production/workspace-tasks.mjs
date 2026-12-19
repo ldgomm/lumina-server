@@ -35,8 +35,8 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
     if(!actor.businessBlocked) {
       if(owner || can(actor,'AI')) {
         const profile=db.get('SELECT enabled_since FROM assistant_profiles WHERE company_id=?',actor.company_id);
-        if(profile && (owner || profile.enabled_since!==null))
-          add('assistant','services','Abrir Lúmina IA',owner?'Revisa la ficha y la conexión de WhatsApp.':'Consulta las conversaciones del negocio.',
+        if(profile && (owner || can(actor,'AI')))
+          add('assistant','services','Abrir Lúmina IA',owner?'Revisa la ficha, WhatsApp y el chat web.':'Consulta las conversaciones del negocio.',
             'conversation','/assistant','whatsapp mensajes chat conversaciones asistente inteligencia artificial');
       }
       const walletService=actor.services?.includes('WALLET');

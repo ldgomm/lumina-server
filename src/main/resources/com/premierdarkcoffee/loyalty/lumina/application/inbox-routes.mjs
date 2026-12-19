@@ -31,7 +31,7 @@ export function inboxRoutes({db,actor,company,query,method,data,match,render,red
     const {row,thread,continuation}=db.readSnapshot(()=>{
       const row=findCase(db,actor,company?.id,kind,id);
       let continuation=null;
-      if(!action&&saved==='sent'&&mayReply(actor,row)&&(!list||list.folder==='inbox')) {
+      if(!action&&saved==='sent'&&mayReply(actor,row)&&(!list||!['archive','trash'].includes(list.folder))) {
         const filters={...(list||inboxFilters(actor,new URLSearchParams())),waiting:'mine',page:0};
         const {rows,total}=listCases(db,actor,company?.id,filters);
         const current=rows.some(item=>item.id===id&&item.kind===kind);

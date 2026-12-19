@@ -21,10 +21,16 @@ export const localValue = value => value ? localDateInput.format(new Date(value)
 export const badge = (value, variant = '') => `<span class="badge ${variant}">${esc(label(value))}</span>`;
 export const message = (copy) => `<div class="empty">${esc(copy)}</div>`;
 export const hidden = (name,value) => `<input type="hidden" name="${esc(name)}" value="${esc(value)}">`;
+function counter(extra,value){
+  const max=/\bmaxlength="(\d+)"/.exec(extra)?.[1];
+  if(!max||extra.includes('readonly'))return '';
+  const size=String(value??'').replace(/\r\n?/g,'\n').length;
+  return `<small class="field-counter" data-max="${max}"><span>${size}</span> / ${max} caracteres</small>`;
+}
 export const input = (name,caption,type='text',extra='',value='') =>
-  `<label><span>${esc(caption)}</span><input type="${esc(type)}" name="${esc(name)}" ${extra} value="${esc(value)}"></label>`;
+  `<label><span>${esc(caption)}</span><input type="${esc(type)}" name="${esc(name)}" ${extra} value="${esc(value)}">${['text','url'].includes(type)?counter(extra,value):''}</label>`;
 export const textarea = (name,caption,extra='',value='') =>
-  `<label><span>${esc(caption)}</span><textarea name="${esc(name)}" ${extra}>${esc(value)}</textarea></label>`;
+  `<label><span>${esc(caption)}</span><textarea name="${esc(name)}" ${extra}>${esc(value)}</textarea>${counter(extra,value)}</label>`;
 export const options = (values, selected) => values.map(([key,caption]) =>
   `<option value="${esc(key)}"${key === selected ? ' selected' : ''}>${esc(caption)}</option>`).join('');
 export const select = (name,caption,values,selected,extra='') =>

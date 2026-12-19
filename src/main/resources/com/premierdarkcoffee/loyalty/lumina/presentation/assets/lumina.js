@@ -230,3 +230,40 @@ for(const field of document.querySelectorAll('[data-video-quantity]')){
   field.addEventListener('input',update);
   update();
 }
+
+
+// Count the same UTF-16 units as native maxlength and server validation, including pasted content.
+(() => {
+  const update=field=>{
+    const meter=field?.nextElementSibling;
+    if(!meter?.matches('small.field-counter'))return;
+    meter.querySelector('[data-paste-feedback]')?.remove();
+    const used=field.value.length;
+    meter.firstElementChild.textContent=String(used);
+    meter.classList.toggle('near-limit',used>=field.maxLength*.9);
+    meter.title=String(Math.max(0,field.maxLength-used))+' caracteres disponibles';
+  };
+  const refresh=()=>document.querySelectorAll('.field-counter').forEach(el=>update(el.previousElementSibling));
+  document.addEventListener('paste',e=>{
+    const field=e.target,meter=field?.nextElementSibling;
+    if(e.defaultPrevented||!meter?.matches('small.field-counter')||field.selectionStart==null)return;
+    let pasted=e.clipboardData?.getData('text/plain');
+    if(!pasted)return;
+    pasted=pasted.replace(/\r\n?|\n/g,field.tagName==='TEXTAREA'?'\n':'');
+    const available=field.maxLength-field.value.length+(field.selectionEnd-field.selectionStart);
+    if(pasted.length<=available)return;
+    // Leave the original value and clipboard intact instead of silently saving part of a menu.
+    e.preventDefault();
+    update(field);
+    const warning=document.createElement('strong');
+    warning.dataset.pasteFeedback='';
+    warning.setAttribute('role','alert');
+    warning.textContent=' · No se pegó el texto. Excede el límite por '+(pasted.length-available)+
+      (pasted.length-available===1?' carácter.':' caracteres.');
+    meter.append(warning);
+  });
+  document.addEventListener('input',e=>update(e.target));
+  document.addEventListener('reset',()=>setTimeout(refresh,0));
+  window.addEventListener('pageshow',refresh);
+  refresh();
+})();

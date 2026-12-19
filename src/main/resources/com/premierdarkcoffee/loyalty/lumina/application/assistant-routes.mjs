@@ -1,3 +1,4 @@
+import { webSite } from '../assistant/web.mjs';
 import { agencyOverview } from '../assistant/agency.mjs';
 import { agencyAssistantPage } from '../presentation/pages/assistant-admin.mjs';
 import { catalogView } from '../assistant/catalog.mjs';
@@ -9,7 +10,7 @@ import { optionsFor, saveOptions } from '../assistant/followup.mjs';
 import { ingest, proposeReply, teamAction, threadFor } from '../assistant/messages.mjs';
 import { checkRevision, completeConnection, disconnectPhone, linkPhone, ownerCheck, profileFor, setReplies } from '../assistant/profile.mjs';
 import { caseFolder, casePath } from '../production/inbox.mjs';
-import { decideReview, editorSheet, requireApproved, saveAssistantSheet, submittedSheet } from '../assistant/review.mjs';
+import { decideReview, editableProfile, editorSheet, requireApproved, saveAssistantSheet, submittedSheet } from '../assistant/review.mjs';
 import { requireOperating } from '../businesses/control.mjs';
 import { operationState } from '../businesses/operation-state.mjs';
 import { assistantPage, conversationPage, signupPage } from '../presentation/pages/assistant-page.mjs';
@@ -42,10 +43,13 @@ export async function assistantWebhook({db,platform,queue,req,res,target}) {
 export async function assistantRoutes({db,key,platform,queue,getActor,actor,method,path,query,data,res,render,redirect}) {
   requireThat(actor.kind !== 'AGENCY' && actor.company_id && !query.has('company'),'Abre esta área desde la cuenta de tu negocio.',403);
   requireOperating(db,actor.company_id);
-  let p = profileFor(db,actor.company_id);
+  const ownerProfile=()=>editableProfile(db,profileFor(db,actor.company_id));
+  let p = ownerProfile();
   if (!p && method === 'GET' && path === '/assistant' && actor.kind === 'OWNER')
     return render({title:'Lúmina IA',body:inactiveServicePage(actor,'AI')},409);
   requireThat(p,'Activa Lúmina IA desde Mis servicios.',409);
+  const web=webSite(db,actor.company_id);
+  if (actor.kind==='COLLABORATOR'&&method==='GET'&&path==='/assistant'&&p.enabled_since===null&&web.enabled&&can(actor,'AI'))return redirect('/assistant/web');
   if (actor.kind !== 'OWNER') requireThat(p.enabled_since !== null && can(actor,'AI'),'No tienes acceso a las conversaciones de este negocio.',403);
   const current = () => ownerCheck(db,getActor,actor);
   const context = {db,key,platform,current};
@@ -54,11 +58,11 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
     const threads = personalInbox(db,p,pageNo);
     const teamTimer=teamSettings(db,p.company_id);
     const canReply=can(actor,'AI','EDIT');
-    const notices = {attention:'Preferencias de atención guardadas.',draft:'Borrador guardado.',submitted:p.review_state==='PENDING'?'Ficha enviada a Admin.':null,
-      profile:p.review_state==='APPROVED'?'Información actualizada.':null,linked:'Número autorizado. Completa la conexión de WhatsApp.',connected:'Conexión confirmada. Ya puedes activar las respuestas.',replies:'Estado de las respuestas actualizado.',disconnected:'Número desvinculado.'};
+    const notices = {attention:'Preferencias de atención guardadas.',draft:'Borrador guardado.',submitted:p.review_state==='PENDING'?'Ficha enviada a Admin.':p.update?'Cambios enviados a Admin. La ficha aprobada sigue vigente.':null,
+      profile:p.review_state==='APPROVED'?'Tu ficha aprobada sigue vigente.':null,linked:'Número autorizado. Completa la conexión de WhatsApp.',connected:'Conexión confirmada. Ya puedes activar las respuestas.',replies:'Estado de las respuestas actualizado.',disconnected:'Número desvinculado.'};
     const saved = query.get('saved');
     const conversation=actor.kind==='OWNER'&&p.review_state!=='DRAFT'&&caseFolder(db,actor,p.company_id,'ai',p.company_id)!=='removed'?casePath('ai',p.company_id):null;
-    return render(assistantPage({actor,profile:p,canReply,teamTimer,teamSaved:query.get('saved'),prefs:optionsFor(db,p.company_id),platform,conversation,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,edit:query.get('edit')==='1',notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
+    return render(assistantPage({actor,profile:p,web,canReply,teamTimer,teamSaved:query.get('saved'),prefs:optionsFor(db,p.company_id),platform,conversation,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,edit:query.get('edit')==='1',notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
   };
   if (method === 'GET' && path === '/assistant') return view();
   const threadPath = /^\/assistant\/threads\/(\d+)$/.exec(path);
@@ -103,7 +107,7 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
     }
     case '/assistant/draft': {
       const result=saveAssistantSheet(db,actor,data,false);
-      return json(res,200,{sheetRevision:result.sheetRevision,prices:catalogView(editorSheet(profileFor(db,p.company_id)))});
+      return json(res,200,{sheetRevision:result.sheetRevision,prices:catalogView(editorSheet(ownerProfile()))});
     }
     case '/assistant/profile': {
       requireThat(['submit','draft'].includes(data.intent??'submit'),'Acción de ficha no válida.');
@@ -113,7 +117,7 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
         return redirect('/assistant?saved='+(!submit?'draft':result.state==='APPROVED'?'profile':'submitted'));
       } catch (issue) {
         if (!(issue instanceof Problem) || ![400,409].includes(issue.status)) throw issue;
-        p=profileFor(db,actor.company_id);
+        p=ownerProfile();
         const conflict=issue.status===409;
         return view(null,{edit:true,error:issue.message,values:conflict?editorSheet(p):{...editorSheet(p),...data},attempt:conflict?data:null},issue.status);
       }

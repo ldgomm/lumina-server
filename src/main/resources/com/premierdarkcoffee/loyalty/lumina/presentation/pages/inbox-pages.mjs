@@ -7,7 +7,8 @@ import { icon } from './icons.mjs';
 import { requestNextStep } from './work-progress.mjs';
 import { paging } from './workday-pages.mjs';
 
-const folderNames={inbox:'Bandeja',archive:'Archivadas',trash:'Papelera'};
+const folderNames={inbox:'Bandeja',received:'Recibidas',replies:'Respuestas',sent:'Enviadas',archive:'Archivadas',trash:'Eliminadas'};
+const descriptions={inbox:'Todas las conversaciones activas de tu buzón.',received:'Solicitudes y actualizaciones que recibiste.',replies:'Conversaciones con una respuesta de la otra parte como último mensaje.',sent:'Conversaciones en las que enviaste una solicitud, respuesta o actualización.',archive:'Una nueva respuesta devuelve el hilo a la bandeja.',trash:'Puedes restaurar una solicitud o quitar tu copia definitivamente. La otra parte conserva la suya.'};
 const tag=row=>'<span class="inbox-service" data-area="'+esc(row.channel)+'">'+esc(inboxAreas[row.channel]||row.channel)+'</span>';
 const sideName=(side,company)=>side==='AGENCY'?'Lúmina':company;
 
@@ -65,21 +66,25 @@ export function inboxRows(rows,actor,company,url,filters=null) {
     const path=casePath(row.kind,row.id),where=url(path,origin),next=serviceLink(row,actor,company,url),status=progress(row,actor);
     const match=row.match_seq?`<a class="inbox-match" href="${esc(url(path,{...origin,message:row.match_seq}))}#mensaje-${row.match_seq}">
       ${icon('chat')}<span><strong>Ver mensaje</strong> <span>${messageExcerpt(row.match_body,filters.q)}</span></span></a>`:'';
+    const last=row.source_mark===row.mark&&row.last_seq;
+    const author=last?(row.side===inboxSide(actor)?'Tu equipo':row.sender):'';
+    const excerpt=last?row.last_body:row.summary?.slice(0,155);
+    const preview=filters&&!match&&excerpt?'<span class="mail-excerpt">'+(author?'<b>'+esc(author)+'</b> · ':'')+esc(excerpt)+'</span>':'';
     const work=row.work;
     const multi=work&&work.quantity>1&&!['VISIT','PLAN'].includes(work.type);
     const meter=multi?'<span class="request-delivery-count">'+work.delivered+' de '+work.quantity+' piezas entregadas</span>'+
       '<progress max="'+work.quantity+'" value="'+work.delivered+'" aria-label="Piezas entregadas de '+esc(row.title)+'"></progress>':'';
     const date='<time datetime="'+esc(row.activity)+'">'+esc(timestamp(row.activity))+'</time>';
     const urgent=folder!=='trash'&&next.attention;
-    const replyLink=row.waiting_for===inboxSide(actor)&&mayReply(actor,row)?localLink(where+'#case-reply','Responder','inbox-reply') : '';
+    const replyLink=(filters||row.waiting_for===inboxSide(actor))&&mayReply(actor,row)?localLink(where+'#case-reply','Responder','inbox-reply') : '';
     const actions=urgent?'<a class="inbox-work-action work-needs-review" href="'+esc(next.href)+'">'+date+meter+'<span>'+esc(next.caption)+'</span></a>':
       date+(folder==='trash'?'':localLink(next.href,next.caption,'inbox-work-action'));
     return '<li class="inbox-row" id="solicitud-'+esc(row.kind)+'-'+esc(row.id)+'" tabindex="-1"><div class="inbox-row-main"><div class="inbox-meta">'+tag(row)+'<span>'+esc(inboxStates[row.state])+'</span></div>'+
       '<a class="request-record inbox-title" href="'+esc(where)+'">'+esc(row.title)+'</a>'+
       (actor.kind==='AGENCY'?'<span class="inbox-company">'+esc(row.company_name)+'</span>':'')+
-      match+(next.title?'<span>'+esc(next.title)+'</span>':'')+(urgent?'':meter)+
+      preview+match+(next.title?'<span>'+esc(next.title)+'</span>':'')+(urgent?'':meter)+
       (status?'<span class="inbox-turn'+(row.overdue?' overdue':'')+'">'+esc(status)+'</span>':'')+'</div>'+
-      '<div class="inbox-row-actions">'+actions+replyLink+'</div></li>';
+      '<div class="inbox-row-actions">'+actions+replyLink+(filters?manageFolder(actor,row,url,path,origin,true):'')+'</div></li>';
   }).join('');
 }
 
@@ -90,7 +95,7 @@ export function inboxPage({actor,company,url,filters,result,notice=''}) {
   const link=(address,caption,active)=>'<a href="'+esc(address)+'"'+(active?' aria-current="page"':'')+'>'+esc(caption)+'</a>';
   const scoped=Object.entries(inboxAreas).filter(([key])=>actor.kind!=='COLLABORATOR'||!['AI','PACKAGES'].includes(key)&&can(actor,key));
   const baseAreas=scoped.filter(([key])=>['AI','WALLET','SOCIAL'].includes(key)||key===area);
-  const folders=Object.entries(folderNames).map(([key,title])=>link(listUrl({folder:key}),title,folder===key)).join('');
+  const folders=Object.entries(folderNames).map(([key,title])=>'<a href="'+esc(listUrl({folder:key}))+'"'+(folder===key?' aria-current="page"':'')+'><span>'+title+'</span> <b>'+result.folders[key]+'</b></a>').join('');
   const tabs=[['','Todas'],...baseAreas].map(([key,title])=>link(listUrl({area:key,state:''}),title,area===key)).join('');
   const companyField=actor.kind==='AGENCY'&&company?hidden('company',company.id):'';
   const responseFilters=[['','Todas'],['mine','Me toca responder'],['theirs','Espero respuesta'],['late','Sin respuesta · '+replyHours+' h']];
@@ -108,7 +113,7 @@ export function inboxPage({actor,company,url,filters,result,notice=''}) {
   const empty=q?'No encontramos solicitudes con estos filtros. Prueba otra palabra del título o de la conversación.':waiting==='mine'?'No tienes solicitudes por responder con estos filtros.':waiting==='theirs'?'Con estos filtros no hay respuestas pendientes de la otra parte.':waiting==='late'?'Ninguna solicitud de esta vista lleva 24 horas esperando respuesta.':filtered?'No encontramos solicitudes con estos filtros.':folder==='archive'?'Aquí aparecerán las solicitudes que archives.':folder==='trash'?'La papelera está vacía.':'Aquí aparecerán las solicitudes cuando se envíen.';
   const countText=counts.open+' en curso'+(counts.blocked?' · '+counts.blocked+' detenidas':'')+' · '+counts.closed+(counts.closed===1?' cerrada':' cerradas');
   return {title:'Solicitudes',notice,omitCourtesy:true,walletStatusBelow:true,body:'<div class="case-inbox"><div class="inbox-heading"><nav class="inbox-folders" aria-label="Carpetas">'+folders+'</nav>'+
-    (create?localLink(url('/requests/new'),'Nueva solicitud','btn'):'')+'</div><section class="card inbox-list"><nav class="inbox-tabs" aria-label="Servicios">'+tabs+'</nav>'+
+    (create?localLink(url('/requests/new'),'Nueva solicitud','btn'):'')+'</div><section class="card inbox-list"><header class="mail-intro"><h2>'+folderNames[folder]+'</h2><p>'+descriptions[folder]+'</p></header><nav class="inbox-tabs" aria-label="Servicios">'+tabs+'</nav>'+
     '<form method="get" class="inbox-filters" action="'+esc(url('/requests').split('?')[0])+'">'+filterFields+'</form>'+
     '<nav class="inbox-response" aria-label="Filtrar por respuesta">'+responseLinks+'</nav>'+
     '<div class="inbox-totals">'+esc(countText)+(filtered?' · '+localLink(url('/requests',listParams({folder})),folder==='inbox'?'Ver todas las solicitudes':'Quitar filtros'):'')+'</div>'+
@@ -116,13 +121,13 @@ export function inboxPage({actor,company,url,filters,result,notice=''}) {
     paging({url,path:'/requests',params:listParams(filters),page,total,size:30})+'</section></div>'};
 }
 
-function manageFolder(actor,row,url,path,origin) {
+function manageFolder(actor,row,url,path,origin,compact=false) {
   if(actor.kind==='COLLABORATOR'||actor.readOnlyCompany||row.business_state!=='ACTIVE')return '';
   const submit=(target,caption,extra='')=>form(url(path+'/folder',origin),actor,hidden('folder',target)+hidden('version',folderToken(row))+extra+button(caption,'secondary'));
-  const moves=row.folder==='inbox'?submit('archive','Archivar'):submit('inbox','Restaurar a la bandeja');
+  const moves=row.folder==='inbox'?submit('archive','Archivar'):submit('inbox',compact?'Restaurar':'Restaurar a la bandeja');
   const remove=row.folder==='trash'?'<details><summary>Eliminar definitivamente</summary>'+
     submit('removed','Eliminar de mi bandeja',check('confirm','Quitar definitivamente esta solicitud de mi bandeja. La otra parte conserva su copia.',false,true))+'</details>':
-    submit('trash','Mover a la papelera');
+    submit('trash',compact?'Eliminar':'Mover a la papelera');
   return '<div class="inbox-manage" aria-label="Administrar solicitud">'+moves+remove+'</div>';
 }
 

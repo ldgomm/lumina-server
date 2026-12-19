@@ -16,13 +16,15 @@ export function reviewDetailPage(actor,p,state,platform,{error='',note='',notice
   if (p.review_state==='PENDING' && state==='ACTIVE') {
     const rev=hidden('revision',p.revision);
     controls=card('Resolver solicitud',
-      form(path,actor,rev+hidden('decision','approve')+button('Aprobar Lúmina IA'))+
+      form(path,actor,rev+hidden('decision','approve')+button(p.live?'Aprobar y publicar cambios':'Aprobar Lúmina IA'))+
       `<details${error?' open':''}><summary>Solicitar cambios</summary>${form(path,actor,rev+hidden('decision','changes')+textarea('note','Qué debe ajustar el negocio','required maxlength="800" rows="3"',note)+button('Enviar observación','secondary'))}</details>`,
-      'La aprobación permite que el dueño conecte su WhatsApp y active las respuestas.');
+      p.live?'La aprobación publicará únicamente la versión enviada en los canales del negocio.':'La aprobación permite al dueño configurar WhatsApp y el chat web.');
   }
+  const diff=p.live?Object.keys(sheetFields).filter(key=>p[key]!==p.live[key]).map(key=>sheetFields[key][0]):[];
+  const compare=p.live?card('Ficha vigente',sheetDetails(p.live),diff.length?'Campos modificados · '+diff.join(' · '):'Revalidación de la versión actual.'):'';
   const last=p.review_state==='CHANGES'?`<p><strong>Cambios solicitados</strong></p><p class="ai-verbatim">${esc(p.review_note)}</p>`:'';
   const date=p.submitted_at?`<p>Último envío · ${esc(timestamp(p.submitted_at))}</p>`:'';
   const blocked=state!=='ACTIVE'?`<p>Estado del negocio · ${esc(operationLabels[state])}. La ficha se conserva para consulta.</p>`:'';
   return {title:'Lúmina IA · '+p.name,notice,body:`<div class="ai-workspace">${localLink(queue,'← Solicitudes')+(conversation?' · '+localLink(conversation,'Conversación de la solicitud'):'')}${error?`<p class="notice" role="alert">${esc(error)}</p>`:''}
-    ${card('Ficha enviada por '+p.name,badge(assistantStage(p,platform))+date+blocked+sheetDetails(p)+last)}${controls}</div>`};
+    ${compare}${card((p.live?'Cambios enviados por ':'Ficha enviada por ')+p.name,badge(assistantStage(p,platform))+date+blocked+sheetDetails(p)+last)}${controls}</div>`};
 }
