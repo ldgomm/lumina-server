@@ -107,7 +107,7 @@ export function inboxPage({actor,company,url,filters,result,notice=''}) {
   const filtered=Boolean(q||area||waiting||state||view!=='all');
   const empty=q?'No encontramos solicitudes con estos filtros. Prueba otra palabra del título o de la conversación.':waiting==='mine'?'No tienes solicitudes por responder con estos filtros.':waiting==='theirs'?'Con estos filtros no hay respuestas pendientes de la otra parte.':waiting==='late'?'Ninguna solicitud de esta vista lleva 24 horas esperando respuesta.':filtered?'No encontramos solicitudes con estos filtros.':folder==='archive'?'Aquí aparecerán las solicitudes que archives.':folder==='trash'?'La papelera está vacía.':'Aquí aparecerán las solicitudes cuando se envíen.';
   const countText=counts.open+' en curso'+(counts.blocked?' · '+counts.blocked+' detenidas':'')+' · '+counts.closed+(counts.closed===1?' cerrada':' cerradas');
-  return {title:'Solicitudes',inboxArea:area,notice,omitCourtesy:true,walletStatusBelow:true,body:'<div class="case-inbox"><div class="inbox-heading"><nav class="inbox-folders" aria-label="Carpetas">'+folders+'</nav>'+
+  return {title:'Solicitudes',notice,omitCourtesy:true,walletStatusBelow:true,body:'<div class="case-inbox"><div class="inbox-heading"><nav class="inbox-folders" aria-label="Carpetas">'+folders+'</nav>'+
     (create?localLink(url('/requests/new'),'Nueva solicitud','btn'):'')+'</div><section class="card inbox-list"><nav class="inbox-tabs" aria-label="Servicios">'+tabs+'</nav>'+
     '<form method="get" class="inbox-filters" action="'+esc(url('/requests').split('?')[0])+'">'+filterFields+'</form>'+
     '<nav class="inbox-response" aria-label="Filtrar por respuesta">'+responseLinks+'</nav>'+
@@ -153,7 +153,7 @@ export function conversationPage({actor,company,url,row,thread,continuation,canW
   const composer=canWrite?form(url(path+'/reply',origin),actor,hidden('key',draft.key||uuid())+hidden('reply_version',folderToken(row))+
     textarea('body','Tu respuesta','id="case-reply" required rows="3" maxlength="4000"',draft.body||'')+
     '<div class="inbox-send">'+check('needs_reply','Espero respuesta',draft.key?draft.needs_reply==='yes':true)+button('Enviar respuesta')+'</div>','inbox-composer'):'';
-  return {title:row.title,inboxArea:row.channel,omitCourtesy:true,walletStatusBelow:true,notice:continuation?'':notice,body:'<div class="case-inbox">'+localLink(back,list?'← Volver a los resultados':'← Solicitudes','inbox-back')+
+  return {title:row.title,omitCourtesy:true,walletStatusBelow:true,notice:continuation?'':notice,body:'<div class="case-inbox">'+localLink(back,list?'← Volver a los resultados':'← Solicitudes','inbox-back')+
     '<section class="card inbox-case"><div class="inbox-meta">'+tag(row)+badge(inboxStates[row.state])+'</div><h2>'+esc(row.company_name)+'</h2>'+
     (row.summary?'<p class="inbox-brief">'+esc(row.summary)+'</p>':'')+
     (status?'<p class="inbox-turn'+(row.overdue?' overdue':'')+'">'+esc(status)+(row.waiting_for?' · Desde '+esc(timestamp(row.waiting_since)):'')+'</p>':'')+

@@ -48,6 +48,7 @@ const row=`SELECT t.id,t.peer,t.last_in,t.resumed_at,h.reason,h.since,a.ticket,a
 const snapshot=t=>[t.reason,t.since,t.last_in,t.seq,t.resumed_at,t.ticket].join('.');
 const due=t=>t.reason==='staff' && t.minutes && t.ticket
   ? Math.max(t.last_in,t.since,t.answered_at)+60*t.minutes : null;
+export { due as teamDeadline };
 export function personalInbox(db,profile,page) {
   const items=db.all(row+` WHERE t.company_id=? AND t.phone_id=? AND t.human=1 AND t.last_in>0
     ORDER BY t.last_in DESC,t.id DESC LIMIT 31 OFFSET ?`,profile.company_id,profile.phone_id,page*30);

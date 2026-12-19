@@ -1,3 +1,5 @@
+import { agencyOverview } from '../assistant/agency.mjs';
+import { agencyAssistantPage } from '../presentation/pages/assistant-admin.mjs';
 import { catalogView } from '../assistant/catalog.mjs';
 import { createHmac } from 'node:crypto';
 import { can, limit, requireOwner } from '../access/accounts.mjs';
@@ -143,11 +145,8 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
 
 export function assistantAdminRoutes({db,platform,actor,company,method,query,data,render,redirect}) {
   if (!company) {
-    requireThat(method==='GET','Consulta la ficha del negocio para revisarla.',405);
-    const state=query.get('view')||'PENDING';
-    const page=integer(query.get('page')||'0','página',{max:100000});
-    requireThat(['PENDING','CHANGES','APPROVED'].includes(state),'Estado de revisión inválido.');
-    return redirect('/requests?'+new URLSearchParams({area:'AI',state,...(page?{page:String(page)}:{})}));
+    requireThat(method==='GET','El panel de la agencia es de consulta.',405);
+    return render(agencyAssistantPage(db.readSnapshot(()=>agencyOverview(db,actor,platform,query))));
   }
   const show=(extra={},status=200)=>{
     const p=submittedSheet(db,company.id);

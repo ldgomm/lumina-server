@@ -127,6 +127,8 @@ const assets = {
   '/assets/appearance.js':['appearance.js','text/javascript; charset=utf-8'],
   '/assets/assistant-draft.js':['assistant-draft.js','text/javascript; charset=utf-8'],
   '/assets/assistant-signup.js':['assistant-signup.js','text/javascript; charset=utf-8'],
+  '/assets/assistant-admin.js':['assistant-admin.js','text/javascript; charset=utf-8'],
+  '/assets/assistant-admin.css':['assistant-admin.css','text/css; charset=utf-8'],
   '/assets/assistant.css':['assistant.css','text/css; charset=utf-8'],
   '/assets/portada-social.jpg':['portada-social.jpg','image/jpeg'],
   '/assets/portada.webp':['portada.webp','image/webp'],
@@ -704,7 +706,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       const adminAssistant=/^\/admin\/businesses\/([0-9a-f-]{36})\/assistant$/i.exec(path);
       if (path==='/admin/assistant' || adminAssistant) {
         requireAgency(actor);
-        requireThat(!target.searchParams.has('company'),'Abre esta solicitud desde Administración.',403);
+        requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre Lúmina IA desde la agencia.',403);
         if (adminAssistant) company=companyFor(db,actor,adminAssistant[1]);
         return assistantAdminRoutes({db,platform:assistant,actor,company:adminAssistant?company:null,method,
           query:target.searchParams,data,render,redirect:where=>redirect(res,where)});

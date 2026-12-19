@@ -10,6 +10,14 @@ Al abrir el título de una solicitud, el negocio y Lúmina pueden responder en l
 
 Al actualizar desde 4.1.0, las fichas con productos o servicios guardados aparecen en revisión. Los formularios vacíos siguen como borradores. Las líneas que ya habían atendido conservan su configuración y su estado de respuestas. Un envío que nunca llegó al servidor carece de un registro para recuperar.
 
+## Panel de la agencia
+
+En **Servicios → Lúmina IA** (`/admin/assistant`), busca el negocio por nombre o número de WhatsApp. La lista incluye las fichas enviadas y muestra el estado registrado de cada línea, cuántos chats están con el equipo y los dos plazos configurados por el negocio. Una ficha aprobada puede estar pendiente de conexión.
+
+En **Ver mensajes**, elige el número o identificador del cliente. Puedes filtrar por quién atiende y recorrer las conversaciones anteriores. El historial muestra los mensajes que guardó Lúmina para esa línea, incluidos los de la IA, equipo y recordatorios de Agenda. Las intervenciones desde el celular pueden registrar la pausa sin aportar el texto. Pulsa **Actualizar** para consultar la situación más reciente.
+
+La cuenta regresiva toma la hora del servidor. Al vencer un plazo, el panel indica si se necesita un nuevo mensaje o una actualización del estado. Una pausa sin temporizador indica retorno manual. La agencia tiene acceso de lectura, sin permisos para escribir por el negocio, cambiar sus preferencias ni reactivar una conversación. El dueño y el equipo conservan sus controles en `/assistant`. Las revisiones y las activaciones se tramitan en **Solicitudes → IA**.
+
 ## Conexión de la agencia
 
 La instalación necesita una aplicación de Meta habilitada para incorporar negocios externos con WhatsApp Cloud API y Embedded Signup v4. En Facebook Login for Business autoriza el dominio del portal y la URL HTTPS `https://lumina.premierdarkcoffee.com/assistant/connect`, con inicio de sesión mediante el SDK de JavaScript. Configura el producto WhatsApp Cloud API y los permisos de administración y mensajería de WhatsApp que correspondan a tu aplicación. Completa la revisión y el acceso avanzado para operar con clientes externos. [Implementación oficial de Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/implementation/)

@@ -52,7 +52,7 @@ test('one inbox groups all existing service records for the owner and across cli
       for(const path of paths)assert.ok(filtered.includes(path));
     }
   }
-  assert.equal((await w.admin.get('/admin/assistant?view=CHANGES')).location,'/requests?area=AI&state=CHANGES');
+  assert.match((await w.admin.get('/admin/assistant?view=CHANGES')).body,/<h1>Lúmina IA<\/h1>/);
   assert.equal((await w.client.get('/admin/assistant')).status,403);
   assert.ok(records((await w.admin.get('/requests?q=reservas')).body).includes(web.path));
   assert.ok(!records((await w.admin.get('/requests?q=reservas')).body).includes(work.path));

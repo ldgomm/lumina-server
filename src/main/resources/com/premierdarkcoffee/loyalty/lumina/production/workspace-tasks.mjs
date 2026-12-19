@@ -21,7 +21,8 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
   }
   if(actor.kind==='AGENCY') {
     add('clients','agency','Buscar un negocio','Abre su ficha, sus servicios y su equipo.','clients','/businesses','clientes locales tienda empresa verificar');
-    add('inbox','agency','Responder solicitudes','Abre la bandeja de los negocios por servicio.','conversation','/requests','mensajes pendientes conversaciones whatsapp ia');
+    add('inbox','agency','Responder solicitudes','Abre la bandeja de los negocios por servicio.','conversation','/requests','pendientes fichas aprobaciones');
+    add('assistant','agency','Abrir Lúmina IA','Consulta líneas, mensajes y temporizadores por negocio.','conversation','/admin/assistant','whatsapp chat conversaciones números equipo asistente inteligencia artificial');
     add('work','agency','Revisar producción','Sigue los trabajos por negocio y etapa.','social','/production','videos piezas contenido proyectos solicitudes');
     add('agenda','agency','Ver la agenda de grabaciones','Consulta las visitas programadas de la agencia.','calendar','/agency-calendar','calendario rodajes fechas');
     add('finance','agency','Finanzas','Compara ingresos, saldos y vencimientos.','metrics','/finance','cobros mes ingresos pagos csv exportar margen');

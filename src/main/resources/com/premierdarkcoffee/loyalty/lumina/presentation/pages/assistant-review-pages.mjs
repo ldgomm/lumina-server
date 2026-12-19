@@ -1,7 +1,8 @@
 import { operationLabels } from '../../businesses/operation-state.mjs';
 import { assistantStage, reviewLabel, sheetFields } from '../../assistant/review.mjs';
-import { agencyAssistantInbox, badge, button, card, esc, form, hidden, localLink, textarea, timestamp } from './components.mjs';
+import { badge, button, card, esc, form, hidden, localLink, textarea, timestamp } from './components.mjs';
 
+const queue='/requests?area=AI';
 export const reviewPath = id => '/admin/businesses/'+id+'/assistant';
 export function sheetDetails(values) {
   const fields=Object.entries(sheetFields).map(([key,[caption]])=>
@@ -22,6 +23,6 @@ export function reviewDetailPage(actor,p,state,platform,{error='',note='',notice
   const last=p.review_state==='CHANGES'?`<p><strong>Cambios solicitados</strong></p><p class="ai-verbatim">${esc(p.review_note)}</p>`:'';
   const date=p.submitted_at?`<p>Último envío · ${esc(timestamp(p.submitted_at))}</p>`:'';
   const blocked=state!=='ACTIVE'?`<p>Estado del negocio · ${esc(operationLabels[state])}. La ficha se conserva para consulta.</p>`:'';
-  return {title:'Lúmina IA · '+p.name,inboxArea:'AI',notice,body:`<div class="ai-workspace">${localLink(agencyAssistantInbox,'← Solicitudes')+(conversation?' · '+localLink(conversation,'Conversación de la solicitud'):'')}${error?`<p class="notice" role="alert">${esc(error)}</p>`:''}
+  return {title:'Lúmina IA · '+p.name,notice,body:`<div class="ai-workspace">${localLink(queue,'← Solicitudes')+(conversation?' · '+localLink(conversation,'Conversación de la solicitud'):'')}${error?`<p class="notice" role="alert">${esc(error)}</p>`:''}
     ${card('Ficha enviada por '+p.name,badge(assistantStage(p,platform))+date+blocked+sheetDetails(p)+last)}${controls}</div>`};
 }

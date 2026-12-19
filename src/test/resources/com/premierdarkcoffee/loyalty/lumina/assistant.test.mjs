@@ -249,36 +249,123 @@ test('partial sheets survive navigation, empty optional fields, validation error
   assert.equal((await w.admin.get(route)).status,200);
 });
 
-test('la barra de agencia abre Lúmina IA con todos los estados y solo destaca el enlace correcto',async t=>{
-  const w=await world(t),queue='/requests?area=AI';
-  async function menu(path,client=w.admin) {
-    const response=await client.get(path);
+const panel='/admin/assistant';
+const businessPanel=b=>panel+'?business='+b.id;
+test('panel de agencia · Lúmina IA es independiente de Solicitudes y sus filtros',async t=>{
+  const w=await world(t),b=await business(w,1,'Taller',false);
+  const menu=body=>body.match(/<nav[^>]+id="workspace-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+  const home=menu((await w.admin.get('/dashboard')).body);
+  assert.match(home,/<p class="nav-label">Servicios<\/p><a href="\/admin\/assistant">(?:(?!<\/a>)[\s\S])*?<span>Lúmina IA<\/span><\/a>/);
+  assert.equal(home.split('>Lúmina IA<').length-1,1);
+  assert.match(home,/href="\/requests"/);assert.match(home,/href="\/admin\/agenda-google"/);
+  assert.doesNotMatch(home,/href="\/assistant"|href="\/requests\?area=AI"/);
+  for(const [path,current] of [[panel,panel],[businessPanel(b),panel],[panel+'?view=PENDING',panel],
+    ['/requests','/requests'],['/requests?area=AI','/requests'],['/requests?area=WEB','/requests'],
+    ['/requests/cases/ai/'+b.id,'/requests'],[b.review,'/requests'],['/admin/agenda-google','/admin/agenda-google']]){
+    const response=await w.admin.get(path);
     assert.equal(response.status,200,path);
-    const nav=response.body.match(/<nav[^>]+id="workspace-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
-    assert.ok(nav,path);
-    return nav;
+    assert.deepEqual([...menu(response.body).matchAll(/<a href="([^"]+)" aria-current="page"/g)].map(m=>m[1]),[current],path);
+    if(current===panel){
+      assert.match(response.body,/<h1>Lúmina IA<\/h1>/);assert.doesNotMatch(response.body,/case-inbox|Buscar solicitudes|<h1>Solicitudes/);
+      assert.equal(response.location,null);assert.equal(response.headers.get('cache-control'),'no-store');
+    }
   }
-  const dashboard=await menu('/dashboard');
-  assert.match(dashboard,/<p class="nav-label">Servicios<\/p><a href="\/requests\?area=AI">(?:(?!<\/a>)[\s\S])*?<span>Lúmina IA<\/span><\/a>/);
-  assert.equal(dashboard.split('>Lúmina IA<').length-1,1);
-  assert.match(dashboard,/href="\/admin\/agenda-google"/);
-  assert.doesNotMatch(dashboard,/href="\/assistant"/);
-  const b=await business(w,1,'Taller',false),conversation='/requests/cases/ai/'+b.id,review=b.review;
-  for(const [path,current] of [[queue,queue],[queue+'&state=PENDING',queue],[conversation,queue],[review,queue],
-    ['/requests','/requests'],['/requests?area=WEB','/requests'],['/admin/agenda-google','/admin/agenda-google']]){
-    const links=await menu(path);
-    assert.deepEqual([...links.matchAll(/<a href="([^"]+)" aria-current="page"/g)].map(m=>m[1]),[current],path);
-  }
-  assert.ok((await w.admin.get(queue)).body.includes(review));
-  assert.equal((await w.admin.post(review,{decision:'approve',revision:b.revision()})).status,303);
-  assert.ok((await w.admin.get(queue)).body.includes(review));
-  await enable(b);
+  assert.match((await w.admin.get('/actions')).body,/class="task-destination" href="\/admin\/assistant"/);
+  assert.ok((await w.admin.get('/requests?area=AI')).body.includes(b.review));
+  assert.equal((await w.admin.post(b.review,{decision:'approve',revision:b.revision()})).status,303);
+  assert.ok((await w.admin.get('/requests?area=AI')).body.includes(b.review));
   assert.equal((await w.admin.get('/assistant')).status,403);
-  const own=await menu('/home',b.client);
-  assert.match(own,/href="\/assistant"/);
-  assert.doesNotMatch(own,/href="\/requests\?area=AI"|href="\/admin\/agenda-google"/);
-  const member=await colleague(w,b.client,{name:'Solo redes',document:documentFor('barra-solo-redes'),'SOCIAL.VIEW':'yes'});
-  assert.doesNotMatch(await menu('/home',member.session),/Lúmina IA|href="\/requests\?area=AI"/);
+  await enable(b);
+  assert.match(menu((await b.client.get('/home')).body),/href="\/assistant"/);
+  for(const asset of ['assistant-admin.js','assistant-admin.css'])assert.equal((await w.admin.get('/assets/'+asset)).status,200);
+});
+
+test('panel de agencia · negocio y número delimitan los mensajes y las búsquedas',async t=>{
+  const w=await world(t),a=await business(w,1,'Restaurante'),b=await business(w,2,'Taller');
+  await enable(a);await enable(b);
+  await webhook(w,batch('401',[message('m-a','¿Tienen mesa? <script>bad()</script>')]));
+  await webhook(w,batch('402',[message('m-b','Neumático privado')]));
+  await until(()=>w.db.get("SELECT count(*) AS n FROM assistant_messages WHERE state='SENT'").n===2);
+  const tid=company=>w.db.get('SELECT id FROM assistant_threads WHERE company_id=?',company.id).id;
+  const status=await w.admin.get(panel);
+  assert.match(status.body,/\+12025550101/);assert.match(status.body,/\+12025550102/);
+  assert.match(status.body,/Líneas conectadas<\/dt><dd>2/);
+  assert.doesNotMatch(status.body,/Neumático privado|Tienen mesa|private-40|fake-code|sealed_token/);
+  const byPhone=await w.admin.get(panel+'?q=%2B1+202+555+0101');
+  assert.match(byPhone.body,/Negocio 1/);assert.doesNotMatch(byPhone.body,/Negocio 2/);
+  const view=businessPanel(a)+'&thread='+tid(a);
+  const page=(await w.admin.get(view)).body;
+  assert.match(page,/&lt;script&gt;bad\(\)&lt;\/script&gt;/);assert.match(page,/class="ia-bubble ia-out"><b>Lúmina IA/);
+  assert.doesNotMatch(page,/<script>bad|Neumático privado|Taller|private-40|sealed_token|accepted-1/);
+  assert.match((await w.admin.get(businessPanel(a)+'&status=ai&q=%2B593+000+000+099')).body,/593000000099/);
+  assert.doesNotMatch((await w.admin.get(businessPanel(a)+'&status=team')).body,/593000000099/);
+  assert.equal((await w.admin.get(businessPanel(b)+'&thread='+tid(a))).status,404);
+  w.db.run("UPDATE assistant_threads SET phone_id='retired' WHERE id=?",tid(a));
+  assert.equal((await w.admin.get(view)).status,404);
+  assert.doesNotMatch((await w.admin.get(businessPanel(a))).body,/593000000099/);
+});
+
+test('panel de agencia · distingue persona, temporizador del equipo, consulta pendiente y pausa sin reactivar',async t=>{
+  const {w,a,thread,human,armed}=await pausedExample(t,'5');
+  const url=businessPanel(a)+'&thread='+thread;
+  const manual=await w.admin.get(url);
+  assert.match(manual.body,/Pidió hablar con el equipo/);assert.match(manual.body,/Retorno manual/);
+  assert.match(manual.body,/Tras responder el equipo<\/dt><dd>5 min/);
+  assert.match(manual.body,/Consultas pendientes<\/dt><dd>15 min/);
+  assert.doesNotMatch(manual.body,/data-ia-due=/);
+  await phoneReply(w,'phone-answered');
+  const turn=armed(),calls=w.f.calls.length;
+  const arm=await w.admin.get(url);
+  assert.match(arm.body,new RegExp('data-ia-due="'+(turn.answered_at+300)+'" data-ia-mode="idle"'));
+  assert.ok(!arm.body.includes(turn.ticket));
+  assert.match((await w.admin.get(panel+'?status=team')).body,/Negocio 1/);
+  await webhook(w,batch('401',[message('return','Sigo aquí')]));
+  assert.match((await w.admin.get(url)).body,/data-ia-mode="next"/);
+  assert.equal(human(),1);assert.deepEqual(armed(),turn);
+  w.db.run("UPDATE assistant_pauses SET reason='question' WHERE thread_id=?",Number(thread));
+  const last=w.db.get('SELECT last_in FROM assistant_threads WHERE id=?',thread).last_in;
+  assert.match((await w.admin.get(url)).body,new RegExp('data-ia-due="'+(last+900)+'"'));
+  w.db.run('UPDATE assistant_profiles SET enabled_since=NULL WHERE company_id=?',a.id);
+  const off=await w.admin.get(url);assert.doesNotMatch(off.body,/data-ia-due=/);assert.match(off.body,/Respuestas desactivadas/);
+  assert.equal(w.f.calls.length,calls);assert.equal(human(),1);
+});
+
+test('panel de agencia · sin suplantación, sin borradores y sin acceso mediante scopes o campos manipulados',async t=>{
+  const w=await world(t),a=await business(w,1,'Aprobado');
+  await enable(a);
+  const editor=await colleague(w,a.client,{name:'Editor',document:documentFor('admin-panel-ai'),'AI.VIEW':'yes','AI.EDIT':'yes'});
+  for(const client of [a.client,editor.session]){
+    assert.equal((await client.get(panel)).status,403);assert.equal((await client.get(businessPanel(a))).status,403);
+    assert.doesNotMatch((await client.get('/home')).body,/href="\/admin\/assistant"/);
+  }
+  const b=await owner(w,'Negocio en borrador','draft-ia');
+  await b.client.post('/services/activate',{service:'AI'});
+  assert.equal((await w.admin.get(businessPanel(b))).status,404);
+  assert.doesNotMatch((await w.admin.get(panel)).body,/Negocio en borrador/);
+  assert.equal((await w.admin.get(panel+'?company='+a.id)).status,403);
+  assert.equal((await w.admin.get(panel,{headers:{'x-lumina-company':a.id}})).status,403);
+  for(const invalid of ['?thread=1','?business=abc','?business='+a.id+'&business='+b.id,'?q=x&q=y','?page=-1','?view=abc','?status=fake'])
+    assert.equal((await w.admin.get(panel+invalid)).status,400,invalid);
+  assert.equal((await w.admin.post(businessPanel(a),{action:'reply',answer:'Test'})).status,405);
+  assert.equal(w.f.sends.length,0);
+});
+
+test('panel de agencia · historial paginado, mensajes del equipo una sola vez y clientes con identificador',async t=>{
+  const w=await world(t),a=await business(w,1,'Servicios');
+  await enable(a);
+  for(let i=1;i<=26;i++)w.db.run('INSERT INTO assistant_threads(company_id,phone_id,peer,last_in) VALUES(?,?,?,?)',a.id,'401','EC.'+i,stamp());
+  const thread=w.db.get("SELECT id FROM assistant_threads WHERE peer='EC.26'").id;
+  for(let i=1;i<=42;i++)w.db.run("INSERT INTO assistant_messages(thread_id,external_id,source,body,state,response,received) VALUES(?,?,'TEAM',?,'SENT',?,?)",
+    thread,'team:'+i,'texto-'+i,'texto-'+i,stamp());
+  const url=businessPanel(a)+'&thread='+thread;
+  const page=(await w.admin.get(url)).body;
+  assert.match(page,/Siguiente →/);assert.match(page,/EC\.26/);assert.doesNotMatch(page,/\+EC\.26/);
+  assert.match(page,/Ver anteriores/);assert.doesNotMatch(page,/>texto-1</);
+  assert.equal((page.match(/>texto-41</g)||[]).length,1);
+  assert.ok(page.indexOf('>texto-3<')<page.indexOf('>texto-41<'));
+  const older=await w.admin.get(url+'&before=3');
+  assert.match(older.body,/>texto-1</);assert.doesNotMatch(older.body,/>texto-3</);
+  assert.match((await w.admin.get(businessPanel(a)+'&page=1')).body,/EC\.1</);
 });
 
 test('the agency sees the submitted sheet from its dashboard, requests changes, and approves only the revision it actually read',async t=>{

@@ -51,7 +51,6 @@ export function pathFor(actor,company) {
     return (provider?'/agency':'') + path + (params.size ? '?' + params : '');
   };
 }
-export const agencyAssistantInbox='/requests?area=AI';
 function navLinks(actor,company,url,cash) {
   const items=[];
   if(actor.businessBlocked&&actor.kind!=='AGENCY')return [
@@ -69,7 +68,7 @@ function navLinks(actor,company,url,cash) {
     if(Object.keys(channels).some(scope=>can(actor,scope)))items.push([url('/calendar'),'Grabaciones','calendar']);
     if(actor.kind!=='AGENCY'&&(actor.kind==='OWNER'||Object.keys(areas).some(scope=>can(actor,scope,'APPROVE'))))items.push([url('/attention'),'Pendientes','check']);
   }
-  if(actor.kind==='AGENCY')items.push([agencyAssistantInbox,'Lúmina IA','chat','Servicios']);
+  if(actor.kind==='AGENCY')items.push(['/admin/assistant','Lúmina IA','chat','Servicios']);
   else items.push(['/services','Mis servicios','plans','Servicios']);
   if(can(actor,'WALLET')||cash)items.push([url('/wallet'),'Wallet','wallet',actor.kind==='COLLABORATOR'?'Servicios':undefined]);
   for(const [scope,route,mark] of [['SOCIAL','/content','social'],['MAPS','/services/maps','maps'],['WEB','/services/web','web'],['BRAND','/services/brand','content']])if(can(actor,scope))items.push([url(route),areas[scope],mark]);
@@ -98,7 +97,7 @@ export function taskEntry(actor) {
 export function navigationSearch(placeholder='Equipo, pagos…') {
   return `<div class="navigation-find" hidden><label>Filtrar este menú<input type="search" data-nav-search autocomplete="off" placeholder="${esc(placeholder)}"></label><button type="button" data-nav-clear hidden>Limpiar</button><p data-nav-result role="status" aria-live="polite"></p></div>`;
 }
-export function page({actor,company,path='/',inboxArea='',title,description='',body,cash=false,notice='',salutation='',section='',sectionAssets='',titleAction='',sectionNav=''}) {
+export function page({actor,company,path='/',title,description='',body,cash=false,notice='',salutation='',section='',sectionAssets='',titleAction='',sectionNav=''}) {
   const wallet=section==='wallet'||section==='cashier';
   const social=section==='content';
   const sectionPath=wallet?'/wallet':social?'/content':null;
@@ -121,10 +120,9 @@ export function page({actor,company,path='/',inboxArea='',title,description='',b
     const items=routes.map(route=>links.find(([href])=>navBase(href)===route)).filter(Boolean);
     shortcuts=mobileShortcuts(items.map(([href,,mark])=>[href,names[navBase(href)],navBase(href)==='/requests'?'chat':mark]),items.find(([href])=>activePath===navBase(href)||activePath.startsWith(navBase(href)+'/'))?.[0]);
   }
-  // La bandeja de IA comparte /requests con Solicitudes. Distinguirlas también al revisar una ficha.
-  const agencyAI=actor?.kind==='AGENCY'&&inboxArea==='AI';
+  const sheetReview=actor?.kind==='AGENCY' && /^\/admin\/businesses\/[^/]+\/assistant$/.test(path);
   const menu=actor?links.map(([href,name,mark,group])=>{
-    const active=agencyAI?href===agencyAssistantInbox:href!==agencyAssistantInbox&&navBase(href)===activeBase;
+    const active=sheetReview ? href==='/requests' : navBase(href)===activeBase;
     return `${group?`<p class="nav-label">${esc(group)}</p>`:''}<a href="${esc(href)}"${active?' aria-current="page"':''}>${icon(mark)}<span>${esc(name)}</span>${mark==='wallet'?'<span class="nav-dot" aria-hidden="true"></span>':''}</a>`;
   }).join(''):'';
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="application-name" content="Lúmina ${portalVersion}">${actor?`<meta name="lumina-csrf" content="${esc(actor.csrf)}">`:""}
