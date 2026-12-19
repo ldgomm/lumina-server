@@ -6,6 +6,8 @@ import { isId, requireThat, text } from '../shared/domain.mjs';
 import { handoffReply, partnerRemoved, profileFor, seconds, tokenContext } from './profile.mjs';
 import { afterInference, localReply } from './conversation.mjs';
 import { mayResume, optionsFor, pause, recordDraft, resume, tableDraft } from './followup.mjs';
+import { busySending, checkInboxRow, releaseIdleTeams, resumeOnTurn, teamAnswered } from './team-return.mjs';
+import { sensitive } from './catalog.mjs';
 import { ProviderFailure } from './providers.mjs';
 
 const day = 86400;
@@ -34,17 +36,20 @@ function enqueue(db, profile, message) {
   if (!body) return;
   const receipt = db.run('INSERT INTO assistant_receipts VALUES(?,?,?) ON CONFLICT DO NOTHING',profile.company_id,profile.phone_id,message.id);
   if (!receipt.changes) return;
-  const prior=db.get('SELECT id,human,last_in FROM assistant_threads WHERE company_id=? AND phone_id=? AND peer=?',profile.company_id,profile.phone_id,peer);
-  if(prior?.human && !mayResume(db,profile,prior,received,plain,body) && (!plain || manualRequest(body))) {
-    // A new request for a person or an attachment while waiting must stay with the team.
-    db.run("UPDATE assistant_pauses SET reason=?,since=max(since,?) WHERE thread_id=? AND reason IN ('question','failure')",
-      plain?'person':'media',received,prior.id);
+  const prior=db.get('SELECT id,human,last_in,resumed_at FROM assistant_threads WHERE company_id=? AND phone_id=? AND peer=?',profile.company_id,profile.phone_id,peer);
+  const late=prior && received<prior.resumed_at;
+  if(prior?.human && !late && received>=prior.last_in) {
+    const keep=!plain?'media':manualRequest(body)?'person':sensitive(body)?'staff':'';
+    if(keep) {
+      const h=db.get('SELECT reason FROM assistant_pauses WHERE thread_id=?',prior.id);
+      if(h && !['review','table','media'].includes(h.reason))pause(db,prior.id,keep,received);
+    } else if(!resumeOnTurn(db,prior,received))mayResume(db,profile,prior,received,plain,body);
   }
   const thread = db.get(`INSERT INTO assistant_threads(company_id,phone_id,peer,last_in) VALUES(?,?,?,?)
     ON CONFLICT(company_id,phone_id,peer) DO UPDATE SET last_in=max(last_in,excluded.last_in)
     RETURNING id,human`,profile.company_id,profile.phone_id,peer,received);
   db.run(`INSERT INTO assistant_messages(thread_id,external_id,source,body,received,state) VALUES(?,?,?,?,?,?)
-    ON CONFLICT(thread_id,external_id) DO NOTHING`,thread.id,message.id,plain?'CUSTOMER':'MEDIA',body,received,thread.human?'HELD':'PENDING');
+    ON CONFLICT(thread_id,external_id) DO NOTHING`,thread.id,message.id,plain?'CUSTOMER':'MEDIA',body,received,thread.human||late?'HELD':'PENDING');
 }
 
 function deliveryStatus(db, profile, status) {
@@ -83,10 +88,18 @@ export function ingest(db, payload) {
           if (!echo || !inWindow(Number(echo.timestamp)) || Number(echo.timestamp)<p.enabled_since) continue;
           const peer = echo.to_user_id || echo.to;
           if (validPeer(peer)) {
+            const at=Number(echo.timestamp);
+            if(typeof echo.id==='string' && echo.id && echo.id.length<=500 && !db.run(
+              'INSERT INTO assistant_receipts VALUES(?,?,?) ON CONFLICT DO NOTHING',p.company_id,line,echo.id).changes)continue;
             const contact=db.get(`INSERT INTO assistant_threads(company_id,phone_id,peer,human) VALUES(?,?,?,1)
               ON CONFLICT(company_id,phone_id,peer) DO UPDATE SET human=1 WHERE resumed_at<? RETURNING id`,
-              p.company_id,line,peer,Number(echo.timestamp));
-            if(contact) pause(db,contact.id,'staff',Number(echo.timestamp));
+              p.company_id,line,peer,at);
+            if(contact) {
+              const h=db.get('SELECT since FROM assistant_pauses WHERE thread_id=?',contact.id);
+              if(h && h.since>at)continue;
+              pause(db,contact.id,'staff',at);
+              teamAnswered(db,contact.id,at);
+            }
           }
         }
       }
@@ -103,19 +116,19 @@ export function threadFor(db, profile, rawId) {
 export function teamAction(db, profile, data) {
   db.transaction(()=>{
     const thread = threadFor(db,profile,data.thread);
-    requireThat(['resume','reply'].includes(data.action),'Acción de conversación desconocida.');
+    requireThat(['resume','resume-inbox','reply'].includes(data.action),'Acción de conversación desconocida.');
     requireThat(profile.review_state==='APPROVED' && profile.enabled_since !== null && thread.human,'La conversación cambió. Vuelve a abrirla.',409);
-    if (data.action === 'resume') {
-      const waiting = db.get("SELECT 1 FROM assistant_messages WHERE thread_id=? AND source='TEAM' AND state IN ('PENDING','WORKING','SENDING')",thread.id);
-      requireThat(!waiting,'Espera a que termine el envío de tu respuesta.',409);
+    if (data.action === 'resume' || data.action==='resume-inbox') {
+      if(data.action==='resume-inbox')checkInboxRow(db,thread,data);
+      requireThat(!busySending(db,thread.id),'Espera a que termine el envío de la respuesta.',409);
       resume(db,thread.id);
       return;
     }
     requireThat(isId(data.key) && inWindow(thread.last_in),'La ventana de respuesta de WhatsApp se cerró. Espera otro mensaje del cliente.',409);
     const body = text(data.answer,'respuesta',1,3500);
-    pause(db,thread.id,'staff');
-    db.run(`INSERT INTO assistant_messages(thread_id,external_id,source,body,received,state) VALUES(?,?,'TEAM',?,?,'PENDING')
+    const queued=db.run(`INSERT INTO assistant_messages(thread_id,external_id,source,body,received,state) VALUES(?,?,'TEAM',?,?,'PENDING')
       ON CONFLICT(thread_id,external_id) DO NOTHING`,thread.id,'team:'+data.key,body,seconds());
+    if(queued.changes)pause(db,thread.id,'staff');
   });
 }
 
@@ -135,9 +148,10 @@ export function assistantQueue(db,key,platform) {
   let again = false;
   let closed = false;
 
-  let lastCleanup=0, lastReminders=0;
+  let lastCleanup=0, lastReminders=0, lastReturn=0;
   function claimNext() {
     return db.transaction(()=>{
+      if(seconds()-lastReturn>=15){releaseIdleTeams(db);lastReturn=seconds();}
       if(seconds()-lastReminders>=30){dueReminders(db);lastReminders=seconds();}
       if(seconds()-lastCleanup>=300) {
         db.run('DELETE FROM assistant_table_drafts WHERE expires<=?',seconds());
@@ -230,6 +244,8 @@ export function assistantQueue(db,key,platform) {
       db.transaction(()=>{
         const accepted=db.run("UPDATE assistant_messages SET state='SENT',outbound_id=?,claim=NULL WHERE seq=? AND claim=?",id,job.seq,job.claim);
         const earlyAck=!accepted.changes && db.get("SELECT 1 FROM assistant_messages WHERE seq=? AND state='SENT' AND outbound_id=?",job.seq,id);
+        if((accepted.changes || earlyAck) && job.source==='TEAM' && job.external_id.startsWith('team:'))
+          teamAnswered(db,job.thread_id,seconds(),job.seq);
         if((accepted.changes || earlyAck) && draft!==undefined && optionsFor(db,p.company_id).version===prefs.version &&
           db.get('SELECT 1 FROM assistant_threads WHERE id=? AND human=0',job.thread_id)) recordDraft(db,job.thread_id,draft);
       });

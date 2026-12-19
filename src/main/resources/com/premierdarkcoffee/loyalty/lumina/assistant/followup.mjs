@@ -31,17 +31,18 @@ export function saveOptions(db,profile,data) {
 
 export function pause(db,id,reason,at=seconds()) {
   db.run('DELETE FROM agenda_drafts WHERE thread_id=?',id);
+  db.run('DELETE FROM assistant_team_turns WHERE thread_id=?',id);
   db.run('UPDATE assistant_threads SET human=1 WHERE id=?',id);
   db.run(`INSERT INTO assistant_pauses(thread_id,reason,since) VALUES(?,?,?)
-    ON CONFLICT(thread_id) DO UPDATE SET reason=CASE WHEN assistant_pauses.reason IN ('review','table')
+    ON CONFLICT(thread_id) DO UPDATE SET reason=CASE WHEN assistant_pauses.reason IN ('review','table','media')
     AND excluded.reason='staff' THEN assistant_pauses.reason ELSE excluded.reason END,since=max(assistant_pauses.since,excluded.since)`,id,reason,at);
   db.run('DELETE FROM assistant_table_drafts WHERE thread_id=?',id);
 }
 
-export function resume(db,id) {
+export function resume(db,id,at=seconds()) {
   // The new turn gets a fresh job. Never replay old replies or messages held for a human.
   db.run("UPDATE assistant_messages SET state='HELD',claim=NULL WHERE thread_id=? AND source<>'TEAM' AND state IN ('PENDING','WORKING')",id);
-  db.run('UPDATE assistant_threads SET human=0,resumed_at=? WHERE id=?',seconds(),id);
+  db.run('UPDATE assistant_threads SET human=0,resumed_at=? WHERE id=?',at,id);
   db.run('DELETE FROM assistant_pauses WHERE thread_id=?',id);
   db.run('DELETE FROM assistant_table_drafts WHERE thread_id=?',id);
 }

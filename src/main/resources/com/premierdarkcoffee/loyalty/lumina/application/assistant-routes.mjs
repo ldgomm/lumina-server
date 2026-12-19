@@ -2,6 +2,7 @@ import { catalogView } from '../assistant/catalog.mjs';
 import { createHmac } from 'node:crypto';
 import { can, limit, requireOwner } from '../access/accounts.mjs';
 import { equal } from '../access/security.mjs';
+import { personalInbox, setTeamTimer, teamSettings } from '../assistant/team-return.mjs';
 import { optionsFor, saveOptions } from '../assistant/followup.mjs';
 import { ingest, proposeReply, teamAction, threadFor } from '../assistant/messages.mjs';
 import { checkRevision, completeConnection, disconnectPhone, linkPhone, ownerCheck, profileFor, setReplies } from '../assistant/profile.mjs';
@@ -48,12 +49,14 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
   const context = {db,key,platform,current};
   const pageNo = integer(query.get('page') || '0','página',{max:100000});
   const view = (preview=null,extra={},status=200) => {
-    const threads = db.all('SELECT t.id,t.peer,t.last_in,h.reason FROM assistant_threads t LEFT JOIN assistant_pauses h ON h.thread_id=t.id WHERE t.company_id=? AND t.phone_id=? AND t.human=1 AND t.last_in>0 ORDER BY t.last_in DESC,t.id DESC LIMIT 31 OFFSET ?',p.company_id,p.phone_id,pageNo*30);
+    const threads = personalInbox(db,p,pageNo);
+    const teamTimer=teamSettings(db,p.company_id);
+    const canReply=can(actor,'AI','EDIT');
     const notices = {attention:'Preferencias de atención guardadas.',draft:'Borrador guardado.',submitted:p.review_state==='PENDING'?'Ficha enviada a Admin.':null,
       profile:p.review_state==='APPROVED'?'Información actualizada.':null,linked:'Número autorizado. Completa la conexión de WhatsApp.',connected:'Conexión confirmada. Ya puedes activar las respuestas.',replies:'Estado de las respuestas actualizado.',disconnected:'Número desvinculado.'};
     const saved = query.get('saved');
     const conversation=actor.kind==='OWNER'&&p.review_state!=='DRAFT'&&caseFolder(db,actor,p.company_id,'ai',p.company_id)!=='removed'?casePath('ai',p.company_id):null;
-    return render(assistantPage({actor,profile:p,prefs:optionsFor(db,p.company_id),platform,conversation,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,edit:query.get('edit')==='1',notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
+    return render(assistantPage({actor,profile:p,canReply,teamTimer,teamSaved:query.get('saved'),prefs:optionsFor(db,p.company_id),platform,conversation,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,edit:query.get('edit')==='1',notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
   };
   if (method === 'GET' && path === '/assistant') return view();
   const threadPath = /^\/assistant\/threads\/(\d+)$/.exec(path);
@@ -64,7 +67,16 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
   }
   if (method === 'POST' && path === '/assistant/thread') {
     requireThat(can(actor,'AI','EDIT'),'Necesitas permiso para responder conversaciones.',403);
-    teamAction(db,p,data);
+    const quick=data.action==='resume-inbox';
+    try { teamAction(db,p,data); }
+    catch(e) {
+      if(quick && e instanceof Problem && e.status===409)return view(null,{teamError:e.message},409);
+      throw e;
+    }
+    if(quick) {
+      const back=pageNo && !personalInbox(db,p,pageNo).length ? pageNo-1 : pageNo;
+      return redirect('/assistant?saved=resumed&page='+back+'#atencion-personal');
+    }
     queue.wake();
     return redirect('/assistant/threads/'+encodeURIComponent(data.thread));
   }
@@ -77,6 +89,11 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
   }
   requireThat(method === 'POST','Página no encontrada.',404);
   switch (path) {
+    case '/assistant/team-timer': {
+      current();
+      setTeamTimer(db,p,data);
+      return redirect('/assistant?saved=timer&page='+pageNo+'#atencion-personal');
+    }
     case '/assistant/attention': {
       current();
       saveOptions(db,p,data);

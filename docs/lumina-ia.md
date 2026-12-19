@@ -43,6 +43,12 @@ Prueba desde el chat con «¿Qué precios tienen?», «Aquí mismo» y el nombre
 
 ## Atención personal
 
-El asistente contesta mensajes de texto y utiliza los últimos intercambios de esa conversación. Los casos que requieren una gestión personal y los mensajes multimedia pasan al equipo. En modo de reactivación automática un nuevo saludo o consulta de precios puede recuperar una conversación derivada automáticamente por ese mismo tipo de consulta. Las solicitudes de atención personal y las conversaciones tomadas por el equipo permanecen con el equipo. El dueño puede dar a sus colaboradores permisos de consulta y respuesta en **Equipos y roles → Lúmina IA**. La bandeja permite responder por la misma línea dentro de la ventana de atención y devolver la conversación al asistente. Una persona que interviene desde la aplicación móvil también pone en pausa la automatización de ese chat al recibirse el aviso de Meta.
+En **Lúmina IA → Atención personal**, pulsa **Reactivar IA** junto al número para que el asistente conteste el próximo mensaje. Si el chat cambió desde que abriste la lista, revisa la última actividad antes de volver a pulsar. El dueño gestiona los permisos de consulta y respuesta en **Equipos y roles → Lúmina IA**.
+
+Para automatizarlo, el dueño elige una espera en **Reactivar la IA tras responder el equipo** y pulsa **Guardar**. Cada negocio empieza con **Solo con el botón**. El ajuste se aplica a las próximas respuestas del equipo y no libera chats anteriores. Puedes elegir 5, 10, 15, 30, 60 o 120 minutos. Cambiar el plazo también ajusta los temporizadores ya iniciados. Volver a **Solo con el botón** los cancela.
+
+El plazo empieza cuando WhatsApp acepta la respuesta enviada desde Lúmina o cuando Meta informa de la intervención desde el celular. Con cada intervención se cuenta de nuevo. Si el cliente escribió al final, su consulta sigue visible. Transcurrida la espera, la IA responde cuando llegue otro mensaje. No se envían mensajes al cumplirse el plazo ni se contestan mensajes antiguos.
+
+Cuando el cliente pide una persona, espera la respuesta del equipo. Las solicitudes de mesa pendientes, los archivos y los envíos que requieren revisión quedan en modo manual. Para las consultas que la IA dejó sin resolver sin intervención del equipo se mantiene el ajuste independiente de **Preferencias de atención**.
 
 La ficha y las conversaciones se identifican por negocio y número receptor. Los tokens de cada negocio se cifran con la clave privada existente del portal. Los mensajes firmados se guardan antes de confirmar su recepción a Meta. Si se interrumpe un envío y se desconoce su resultado, queda en revisión para evitar duplicarlo.

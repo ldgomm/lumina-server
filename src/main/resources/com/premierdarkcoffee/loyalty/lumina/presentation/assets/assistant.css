@@ -35,3 +35,21 @@
 .ai-price-info [hidden] { display: none !important; }
 .ai-price-info small:not([hidden]) { display: block; margin-block: .3rem .55rem; line-height: 1.5; }
 .ai-price-info ul { max-height: 13rem; overflow-y: auto; padding-inline-start: 1.4rem; line-height: 1.65; }
+
+#atencion-personal { scroll-margin-top: 6rem; }
+.ai-workspace .ai-inbox-link { margin-inline-start: 1.25rem; }
+.ai-workspace .ai-inbox li { align-items: center; gap: .65rem 1.15rem; }
+.ai-inbox li > div { flex: 1 1 13rem; min-width: 0; overflow-wrap: anywhere; }
+.ai-inbox li small { display: block; margin-top: .3rem; line-height: 1.5; }
+.ai-workspace .ai-return-action { margin: 0; }
+.ai-workspace .ai-return-setting { grid-template-columns: minmax(0,23rem) auto; align-items: end; }
+.ai-workspace .ai-return-setting label { min-width: 0; }
+.ai-workspace .ai-return-setting button, .ai-workspace .ai-return-action button { min-height: 2.75rem; }
+.ai-return-saved { font-weight: 650; }
+.ai-return-help { max-width: 65ch; line-height: 1.5; margin-block: .6rem 1rem; }
+@media (max-width: 520px) {
+  .ai-workspace .ai-inbox-link { display: block; margin-inline-start: 0; }
+  .ai-workspace .ai-return-setting { grid-template-columns: minmax(0,1fr); gap: .55rem; }
+  .ai-workspace .ai-return-action { flex: 1 0 auto; }
+  .ai-workspace .ai-return-action button, .ai-workspace .ai-return-setting button { width: 100%; }
+}
