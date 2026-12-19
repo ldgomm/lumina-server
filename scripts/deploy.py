@@ -331,6 +331,8 @@ def check_build_space(*, auto=False, protected=()):
     available=shutil.disk_usage(target).free
     if available < BUILD_SPACE_REQUIRED and auto and SOURCE==Path(target)/'source':
         before=available
+        mib=1024**2
+        print(f'DISCO_INICIAL_MIB={before//mib} · FALTAN_MIB={(BUILD_SPACE_REQUIRED-before+mib-1)//mib}',flush=True)
         prune_old_build_cache(target,BUILD_SPACE_REQUIRED)
         available=shutil.disk_usage(target).free
         if available < BUILD_SPACE_REQUIRED:

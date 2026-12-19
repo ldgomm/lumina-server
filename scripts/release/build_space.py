@@ -11,6 +11,9 @@ import shlex
 import shutil
 import stat
 import subprocess
+import time
+import zipfile
+import zlib
 
 SOURCE = Path(__file__).resolve().parents[2]
 APT = Path("/var/cache/apt/archives")
@@ -567,8 +570,305 @@ def old_test_images(required, protected):
             run([*DOCKER, "image", "rm", "--no-prune", tag], 120)
 
 
+# Extra recovery only on the authorized production checkout, under startup.lock.
+# The ZIP written by checkpoint.py already contains the full after/ tree. Remove
+# only expanded duplicates from completed old tests, never the ZIP or receipts.
+HISTORY_RUN = re.compile(r'loyalty_v[0-9]+_resultado_[0-9]{8}T[0-9]{12}Z_[a-f0-9]{6}')
+HISTORY_ROOT = Path('/var/lib/lumina/runtime')
+SLOTS_ROOT = Path('/etc/lumina/slots')
+PROC_ROOT = Path('/proc')
+HISTORY_ERRORS = (OSError, Invalid, ValueError, TypeError, KeyError, AttributeError,
+                  RuntimeError, EOFError, zipfile.BadZipFile, zlib.error, subprocess.TimeoutExpired)
+
+
+def mounted_paths():
+    values = (PROC_ROOT / 'self/mountinfo').read_text().splitlines()
+    need(values and all(len(line.split()) >= 6 for line in values), 'MONTAJES_DESCONOCIDOS')
+    return {Path(re.sub(r'\\([0-7]{3})', lambda m: chr(int(m[1], 8)), line.split()[4]))
+            for line in values}
+
+
+def plain_tree(folder, mounts):
+    return same_disk(folder) and folder.is_dir() and not any(
+        p == folder or p.is_relative_to(folder) for p in mounts)
+
+
+def history_runs(protected):
+    for _, folder, run, raw in retired_builds(protected):
+        try:
+            receipt = Path(raw)
+            if (not HISTORY_RUN.fullmatch(receipt.parent.name)
+                    or not retired_fingerprint(folder, raw, test_project(run))
+                    or not plain_tree(folder, mounts := mounted_paths())):
+                continue
+            # No attribution based on a directory name alone.
+            chain = (folder.parent, folder, folder / 'tests', receipt.parent)
+            if any(not same_disk(d) or d.stat().st_uid != os.geteuid()
+                   or d.stat().st_mode & 0o022 for d in chain):
+                continue
+            if not all(regular_copy(p) for p in (folder / 'staging-run.json', folder / 'deployment.json', receipt)):
+                continue
+            report = json.loads(readsmall(receipt, 8 * 1024 * 1024))
+            stamp = json.loads(readsmall(folder / 'deployment.json'))
+            if (report.get('project') != str(SOURCE) or stamp.get('state') != 'HTTPS_PASS'
+                    or stamp.get('receipt') != raw or 'snapshot_error' in report):
+                continue
+            yield folder, receipt, report, stamp, mounts
+        except HISTORY_ERRORS:
+            continue
+
+
+def expanded_copy(folder, receipt, report, mounts):
+    root = receipt.parent
+    after = root / 'after'
+    archive = root.parent / (root.name + '.zip')
+    manifest = root / 'current_manifest.json'
+    if not plain_tree(after, mounts) or not regular_copy(manifest) or not regular_copy(archive):
+        return False
+    source = json.loads(readsmall(manifest, 8 * 1024 * 1024))
+    need(source and source == report['tested_manifest'], 'MANIFIESTO_DISTINTO')
+    members = {}
+    folders = set()
+    for child in after.rglob('*'):
+        info = child.lstat()
+        need(info.st_dev == after.stat().st_dev and info.st_uid == os.geteuid()
+             and not info.st_mode & 0o022, 'COPIA_AJENA')
+        name = child.relative_to(after).as_posix()
+        if stat.S_ISDIR(info.st_mode):
+            folders.add(name)
+        else:
+            need(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, 'COPIA_ESPECIAL')
+            members[name] = child
+    need(set(members) == set(source) and folders == {
+        p.as_posix() for file in members for p in Path(file).parents if p.parts
+    }, 'COPIA_NO_IDENTICA')
+    ainfo = archive.stat()
+    need(0 < ainfo.st_size <= 256 * 1024**2, 'ZIP_INESPERADO')
+    signature = lambda s: (s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+    with zipfile.ZipFile(archive) as z:
+        entries = z.infolist()
+        names = {entry.filename for entry in entries}
+        need(len(names) == len(entries) and sum(i.file_size for i in entries) <= 512 * 1024**2,
+             'ZIP_AMBIGUO')
+        prefix = root.name + '/'
+        need(all(i.filename.startswith(prefix) and not i.flag_bits & 1
+                 and '..' not in Path(i.filename).parts and i.file_size <= 32 * 1024**2
+                 and stat.S_ISREG(i.external_attr >> 16) for i in entries), 'ZIP_INVALIDO')
+        need(z.read(prefix + 'RESULTADO.json') == receipt.read_bytes()
+             and z.read(prefix + 'current_manifest.json') == manifest.read_bytes(), 'ZIP_AJENO')
+        for name, path in members.items():
+            member = prefix + 'after/' + name
+            need(z.getinfo(member).file_size == path.stat().st_size, 'LONGITUD_DISTINTA')
+            contents = z.read(member)
+            need(hashlib.sha256(contents).hexdigest() == source[name]['sha256']
+                 and contents == path.read_bytes(), 'COPIA_MODIFICADA')
+        need(z.testzip() is None, 'ZIP_DANADO')
+    if not build_idle() or not plain_tree(folder, mounted_paths()) or not regular_copy(archive):
+        return False
+    return signature(archive.stat()) == signature(ainfo)
+
+
+def archived_snapshots(required, protected):
+    if not shutil.rmtree.avoids_symlink_attacks or not build_idle():
+        return
+    for folder, receipt, report, _, mounts in history_runs(protected):
+        if free() >= required or not build_idle():
+            break
+        try:
+            after = receipt.parent / 'after'
+            if not after.exists():
+                continue
+            initial = after.lstat()
+            if not expanded_copy(folder, receipt, report, mounts) or free() >= required:
+                continue
+            fd = os.open(receipt.parent, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+            try:
+                if os.path.samestat(initial, os.stat('after', dir_fd=fd, follow_symlinks=False)):
+                    shutil.rmtree('after', dir_fd=fd)
+                    print('COPIA_DE_PRUEBA_EN_ZIP=' + folder.name[:12], flush=True)
+            finally:
+                os.close(fd)
+        except HISTORY_ERRORS:
+            continue
+
+
+# Last resort on a small VPS. Each immutable package contains its own Gradle
+# libraries. Only coalesce identical dependency JARs between retired packages.
+# Keep both paths and the exact bytes. Neither side can belong to a slot, be
+# open by a process, or be linked to a file outside this operation.
+def excluded_releases(protected):
+    releases = SOURCE.parent / 'releases'
+    refuse = set()
+    def exclude(name):
+        item = Path(name)
+        need(item.parent == releases and item.is_absolute(), 'RUTA_DE_VERSION')
+        refuse.add(item)
+    now = json.loads(readsmall(HISTORY_ROOT / 'active.json'))
+    exclude(now['release'])
+    need(now['slot'] in ('blue', 'green'), 'SLOT_DESCONOCIDO')
+    if now.get('previous'):
+        exclude(now['previous']['release'])
+    for slot in ('blue', 'green'):
+        config = SLOTS_ROOT / (slot + '.env')
+        value = readsmall(config, 4096).decode().strip()
+        need(value.startswith('RELEASE=') and '\n' not in value, 'SLOT_INESPERADO')
+        exclude(value.split('=', 1)[1])
+    need(Path(now['release']).name.startswith(protected[0] + '-'), 'ACTIVA_CAMBIO')
+    # Supplement the authoritative slots with command lines, open files and
+    # mapped files. Unreadable process information disables this fallback.
+    base = os.fsencode(releases) + b'/'
+    names = re.compile(re.escape(base) + rb'([0-9a-f]{40}-[0-9a-f]{8})(?:/|$|\x00)')
+    def keep(blob):
+        for match in names.finditer(blob):
+            refuse.add(releases / match[1].decode())
+    for process in PROC_ROOT.glob('[0-9]*'):
+        try:
+            keep((process / 'cmdline').read_bytes())
+            keep((process / 'maps').read_bytes())
+            for fileno in (process / 'fd').iterdir():
+                try:
+                    keep(os.fsencode(os.readlink(fileno)))
+                except (FileNotFoundError, ProcessLookupError):
+                    pass
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+    return refuse
+
+
+def historical_libraries(folder, stamp, excluded, mounts):
+    release = Path(stamp['release'])
+    if (release in excluded or release.parent != SOURCE.parent / 'releases'
+            or not re.fullmatch(folder.name + r'-[0-9a-f]{8}', release.name)
+            or not plain_tree(release, mounts)):
+        return
+    candidate = folder / 'candidate.json'
+    if not regular_copy(candidate) or json.loads(readsmall(candidate)) != {
+            'release': str(release), 'sha': stamp['sha']}:
+        return
+    manifest = json.loads(readsmall(release / 'release.json', 8 * 1024**2))
+    files = manifest['files']
+    raw = json.dumps(files, sort_keys=True, separators=(',', ':')).encode()
+    if (manifest['format'] != 1 or manifest['commit'] != folder.name or not isinstance(files, dict)
+            or manifest['sha'] != stamp['sha'] or hashlib.sha256(raw).hexdigest() != stamp['sha']):
+        return
+    lib = release / 'wallet/lib'
+    if not plain_tree(lib, mounts) or any(d.stat().st_mode & 0o022 for d in (release, lib.parent, lib)):
+        return
+    for relative, digest in files.items():
+        if (not re.fullmatch(r'wallet/lib/[a-zA-Z0-9_.+-]+-[0-9][a-zA-Z0-9_.+-]*\.jar', relative)
+                or Path(relative).name.lower().startswith(('loyalty-', 'lumina-', 'comeback-'))
+                or not re.fullmatch('[a-f0-9]{64}', digest)):
+            continue
+        jar = release / relative
+        s = jar.lstat()
+        if (stat.S_ISREG(s.st_mode) and s.st_nlink == 1 and 256*1024 <= s.st_size <= 128*1024**2
+                and stat.S_IMODE(s.st_mode) in (0o400, 0o444, 0o600, 0o644) and not os.listxattr(jar)
+                and s.st_uid == lib.stat().st_uid == release.stat().st_uid and same_disk(jar)):
+            yield (jar.name, digest, s.st_size, s.st_uid, s.st_gid, s.st_mode), jar
+
+
+@contextlib.contextmanager
+def directory_fd(path):
+    # Walk each component through a directory handle, refusing symbolic links.
+    need(path.is_absolute() and '..' not in path.parts, 'RUTA_INESPERADA')
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
+    handle = os.open('/', flags)
+    try:
+        for name in path.parts[1:]:
+            previous, handle = handle, os.open(name, flags, dir_fd=handle)
+            os.close(previous)
+        yield handle
+    finally:
+        os.close(handle)
+
+
+def share_equal_jars(first, second, key, expected_links, required):
+    name, expected, *attributes = key
+    with directory_fd(first.parent) as a, directory_fd(second.parent) as b, contextlib.ExitStack() as stack:
+        def checked(d, count):
+            f = stack.enter_context(os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                                                       dir_fd=d), 'rb'))
+            st = os.fstat(f.fileno())
+            need(st.st_nlink == count and not os.listxattr(f.fileno())
+                 and [st.st_size, st.st_uid, st.st_gid, st.st_mode] == attributes
+                 and st.st_dev == SOURCE.parent.stat().st_dev, 'BIBLIOTECA_DISTINTA')
+            return f, st
+        left, before = checked(a, expected_links)
+        right, other = checked(b, 1)
+        need(before.st_ino != other.st_ino, 'MISMA_COPIA')
+        h = hashlib.sha256()
+        while chunk := left.read(256 * 1024):
+            if left.tell() == len(chunk) and not chunk.startswith(b'PK\x03\x04'):
+                raise Invalid('JAR_NO_RECONOCIDO')
+            need(chunk == right.read(len(chunk)), 'JAR_DISTINTO')
+            h.update(chunk)
+        need(not right.read(1) and h.hexdigest() == expected, 'HUELLA_JAR_DISTINTA')
+        def info(d, item=name):
+            return os.stat(item, dir_fd=d, follow_symlinks=False)
+        def same(x, y):
+            return (os.path.samestat(x, y) and x.st_size == y.st_size
+                    and x.st_mtime_ns == y.st_mtime_ns and x.st_mode == y.st_mode
+                    and x.st_uid == y.st_uid and x.st_gid == y.st_gid)
+        if free() >= required or not same(info(a), before) or not same(info(b), other):
+            return False
+        temporary = '.lumina-' + os.urandom(16).hex()
+        os.link(name, temporary, src_dir_fd=a, dst_dir_fd=b, follow_symlinks=False)
+        try:
+            if (not same(info(b, temporary), before) or not same(info(a), before)
+                    or info(a).st_nlink != expected_links + 1 or not same(info(b), other)
+                    or info(b).st_nlink != 1 or free() >= required):
+                return False
+            # Atomic replacement. The destination remains accessible on failure.
+            os.replace(temporary, name, src_dir_fd=b, dst_dir_fd=b)
+            temporary = None
+            os.fsync(b)
+        finally:
+            if temporary is not None:
+                os.unlink(temporary, dir_fd=b)
+        return True
+
+
+def historical_duplicates(required, protected):
+    if (len(protected) != 2 or not all(re.fullmatch('[a-f0-9]{40}', s) for s in protected)
+            or not build_idle() or not same_disk(SOURCE.parent / 'releases')):
+        return
+    lock = canonical(HISTORY_ROOT / 'release.lock')
+    with os.fdopen(os.open(lock, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as guard:
+        need(stat.S_ISREG(os.fstat(guard.fileno()).st_mode), 'LOCK_INVALIDO')
+        fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        excluded = excluded_releases(protected)
+        originals = {}
+        for folder, _, _, stamp, mounts in history_runs(protected):
+            if free() >= required or not build_idle():
+                break
+            try:
+                # Any concurrent change of the slot protection set aborts sharing.
+                if excluded != excluded_releases(protected):
+                    return
+                jars = sorted(historical_libraries(folder, stamp, excluded, mounts),
+                              key=lambda item: -item[0][2])
+                linked = 0
+                for key, jar in jars:
+                    if free() >= required:
+                        break
+                    if key not in originals:
+                        originals[key] = (jar, 1)
+                        continue
+                    original, count = originals[key]
+                    if count >= 8:
+                        originals[key] = (jar, 1)
+                        continue
+                    if share_equal_jars(original, jar, key, count, required):
+                        originals[key] = (original, count + 1)
+                        linked += 1
+                if linked:
+                    print('BIBLIOTECAS_HISTORICAS_COMPACTADAS=' + str(linked), flush=True)
+            except HISTORY_ERRORS:
+                continue
+
+
 def recover(required, protected, prune):
-    """Try progressively broader disposable caches and stop at the first sufficient measurement."""
+    """Stop as soon as the filesystem reports enough space for the full build."""
     actions = (
         ("PAQUETES_APT_DESCARGADOS", apt_archives),
         ("CACHE_DOCKER_1H", lambda n: prune(SOURCE.parent, n, age="1h")),
@@ -576,10 +876,12 @@ def recover(required, protected, prune):
         ("CACHE_DOCKER_SIN_USO", lambda n: prune(SOURCE.parent, n, age=None)),
         ("TRANSFORMACIONES_GRADLE", transforms),
         ("COPIAS_COMPILACION_GRADLE", duplicate_libraries),
+        ("COPIAS_DE_PRUEBAS_ARCHIVADAS", lambda n: archived_snapshots(n, protected)),
         ("DISTRIBUCION_GRADLE_VERIFICADA", gradle_distribution),
         ("HERRAMIENTAS_KOTLIN_VERIFICADAS", kotlin_tools),
         ("IMAGENES_DE_PRUEBAS_RETIRADAS", lambda n: old_test_images(n, protected)),
         ("SERVIDORES_DE_PRUEBA_INACTIVOS", lambda n: retired_servers(n, protected, prune)),
+        ("BIBLIOTECAS_HISTORICAS_IGUALES", lambda n: historical_duplicates(n, protected)),
     )
     for label, cleanup in actions:
         before = free()
@@ -588,7 +890,7 @@ def recover(required, protected, prune):
         print("LIBERACION_AUTOMATICA=" + label, flush=True)
         try:
             cleanup(required)
-        except (Invalid, subprocess.TimeoutExpired, ValueError, OSError) as exc:
+        except HISTORY_ERRORS as exc:
             print("LIBERACION_OMITIDA=" + label + " · " + type(exc).__name__, flush=True)
         after = free()
         print(
@@ -597,4 +899,11 @@ def recover(required, protected, prune):
         )
         if after >= required:
             return after
+    # Deleting a Docker tag can return before the last layer is reclaimed.
+    # Recheck accounting, never repeat a prune or a deployment in a loop.
+    if len(protected) == 2 and SOURCE == Path('/opt/lumina/source'):
+        for seconds in (1, 2, 4):
+            if free() >= required:
+                break
+            time.sleep(seconds)
     return free()
