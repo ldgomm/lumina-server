@@ -1,0 +1,150 @@
+const fold=s=>String(s||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const words=s=>fold(s).replace(/[^\p{L}0-9]+/gu,' ').trim();
+const digits=s=>String(s||'').replace(/\D/g,'');
+const marker='\uE001';
+
+export function localClock(unix) {
+  return new Intl.DateTimeFormat('es-EC',{timeZone:'America/Guayaquil',weekday:'long',day:'numeric',month:'long',
+    year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(unix*1000));
+}
+
+export function plainWhatsApp(value,display) {
+  const own=digits(display),numbers=new Set();
+  if(own.length>=7) numbers.add(own);
+  if(/^593\d{9}$/.test(own)) {
+    numbers.add('0'+own.slice(3)); numbers.add(own.slice(3)); numbers.add('5930'+own.slice(3));
+  }
+  function link(raw,label='') {
+    try {
+      const url=new URL(/^https?:/i.test(raw)?raw:'https://'+raw);
+      const host=url.hostname.toLowerCase().replace(/^www\./,'');
+      const n=host==='wa.me'?url.pathname.split('/')[1]:
+        ['api.whatsapp.com','web.whatsapp.com','whatsapp.com'].includes(host) ? url.searchParams.get('phone') : '';
+      if(numbers.has(digits(n))) return marker;
+    } catch {}
+    return label && label!==raw ? label+' '+raw : raw;
+  }
+  let body=String(value).replaceAll(marker,'').replace(/\[([^\]\n]{1,240})\]\((https?:\/\/[^\s)]+)\)/gi,(_,label,url)=>link(url,label))
+    .replace(/(?:https?:\/\/)?(?:www\.)?(?:wa\.me|(?:api\.|web\.)?whatsapp\.com)\/[^\s<>()\]]+/gi,url=>{
+      const raw=url.replace(/[.,!?;]+$/,'');return link(raw)+url.slice(raw.length);
+    })
+    .replace(/^\s*#{1,6}\s+/gm,'').replace(/\*{2}([^*\n]+)\*{2}/g,'$1').replace(/__([^_\n]+)__/g,'$1')
+    .replace(/\x60{1,3}/g,'')
+    .replace(/(?<![\d/])\+?\d(?:[\s().-]{0,3}\d){6,14}(?!\d)/g,v=>numbers.has(digits(v))?marker:v);
+  body=body.replace(/(?:escr[ií]b(?:e(?:nos|me)?|anos)|cont[aá]ctanos|env[ií]anos (?:un|tu) mensaje|manda (?:un|tu) mensaje)(?:\s+(?:por|al?|en|este|el|nuestro|n[uú]mero|de|whats\s?app|siguiente|chat)){0,8}\s*[:\-]?\s*\uE001/gi,'Escríbenos por aquí')
+    .replace(/(?:whats\s?app\s*[:\-]?\s*)?\uE001(?:[\s()[\]]*\uE001)*/gi,'este chat')
+    .replace(/(?:por |a |en )?(?:nuestro )?whats\s?app\s+(?:al?|en)\s+este chat/gi,'por aquí')
+    .replace(/\b(escr[ií]benos|cont[aá]ctanos|escribe)\s+(?:por|a|al)\s+(?:nuestro\s+)?whats\s?app\b(?!\s*(?:al?|en|:|\+|\d))/gi,'$1 por aquí')
+    .replace(/[ \t]+([,.!?])/g,'$1').replace(/[ \t]{2,}/g,' ').trim();
+  return body.slice(0,3500);
+}
+
+const corrections=/\b(?:mismo (?:numero|chat|whatsapp)|(?:este|ese) (?:es )?(?:el )?numero (?:es )?el mismo|ya (?:estoy (?:aqui|en whatsapp)|te (?:estoy )?escrib(?:o|iendo)|les (?:estoy )?escrib(?:o|iendo))|estamos (?:en whatsapp|en el mismo chat))\b/;
+const hello=/^(?:alo+|hola+|buenas|sigues ahi|estas ahi|me escuchas|hay alguien ahi|hello)(?: (?:alo+|hola+))?$/;
+const unclear=/^(?:como|como asi|que|que cosa|no entendi|que quieres decir|como que|perdon|eh|mmm|ah|a ver|no entiendo)$/;
+const requestTable=/\b(?:reservar|reservaciones?|reservacion|reservas?|apartar|aparten|separar|guardar(?:me)? (?:una )?mesa|quiero (?:una )?mesa|mesa para)\b/;
+const restaurant=/\b(?:restaurante|restaurantes|comedor|parrilladas?|cuy|borrego|almuerzos?|cocina|cafeteria|pizzeria|cevicheria|asadero|comida|gastronomia|platos|costillas|alitas)\b/;
+const refusal=/\b(?:sin reservas?|no (?:se )?(?:(?:acepta|admite|toma|hace|recibe|ofrece|realiza|maneja|permite|trabaja)\w* )?(?:las )?reserv(?:a|aciones?)\w*|solo (?:se atiende )?por orden de llegada)\b/;
+const notTable=/\b(?:citas?|turnos?|habitacion(?:es)?|hospedaje|doctor|hotel|cuarto|producto|vuelo|entradas?|pedido|cancha|local completo|eventos?)\b/;
+const fieldLabels={name:'¿A nombre de quién sería?',date:'¿Para qué día sería?',time:'¿A qué hora llegarían?',party:'¿Para cuántas personas?'};
+const missing=d=>Object.keys(fieldLabels).filter(k=>!d[k]);
+const repeat=d=>fieldLabels[missing(d)[0]];
+const tableIntent=s=>requestTable.test(s) && !notTable.test(s) && !/\b(?:precio|costo|cuesta|cobran|politica|anticipo|deposito|cancela\w*|modificar|cambiar|mi reserva|ya reserve|no quiero|sin reserva|reserva hecha|tengo (?:una )?reserva)\b/.test(s);
+
+function nameValue(text,loose=false) {
+  const first=text.trim().replace(/[.?!]+$/,'');
+  const prefixed=first.match(/(?:^|\s)(?:a nombre de|mi nombre es|me llamo|soy|nombre\s*:?)\s+(.+)/iu);
+  if(!prefixed&&!loose) return;
+  const candidate=(prefixed?.[1]||first).split(/(?:[,;!\n]|\s+(?:para|hoy|mañana|pasado|a la|somos|el|este|fecha|hora|y somos|por favor|[0-9])\b)/iu)[0].trim();
+  const key=words(candidate);
+  if(!/^[\p{L}][\p{L}'’\-]{1,29}(?:\s+[\p{L}][\p{L}'’\-]{0,29}){0,4}$/u.test(candidate) ||
+    key.length>64 || /^(?:hola|alo|si|no|por|la|las|el|que|como|cuando|gracias|para|ahi|buenas|puedo|podria|donde|cuanto|quiero|oye|una|hay|tienen|me|somos|con|ya|hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|este|a|listo|bien|vale|ok|perdon|ayer|menu|en|para|pueden|ustedes|entonces|quieres|eso|tengo|es|dime|necesito|reserva|reservar|aqui|yo|sabes|abren|abierto|atienden|hora|personas|mesa|disculpa)\b/.test(key)) return;
+  return candidate;
+}
+
+const partyWords={una:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12};
+function extract(text,draft,unix) {
+  const out={...draft}, lower=fold(text).trim(), expected=missing(out)[0];
+  const day=lower.match(/\b(pasado manana|hoy|manana|(?:este |proximo )?(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo)(?:\s+[0-3]?\d(?: de [a-z]+)?)?|(?:[12]?\d|3[01]) de (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)|(?:[0-2]?\d|3[01])[/.-](?:0?[1-9]|1[0-2])(?:[/.-]\d{2,4})?)\b/);
+  if(day && !/\b(?:de|por) la $/.test(lower.slice(0,day.index))) {
+    const offset=['hoy','manana','pasado manana'].indexOf(day[0]);
+    out.date=offset<0?text.slice(day.index,day.index+day[0].length):
+      new Intl.DateTimeFormat('es-EC',{timeZone:'America/Guayaquil',year:'numeric',month:'long',day:'numeric'}).format((unix+offset*86400)*1000);
+  }
+  const tm=lower.match(/\b(?:a (?:la|las) |hora[: ]+)?([01]?\d|2[0-3])(?:[:h]([0-5]\d)\s*([ap]\.? ?m\.?)?|\s*([ap]\.? ?m\.?)\b)/)
+    || lower.match(/\b(?:a las? |hora[: ]+)([01]?\d|2[0-3])\b(?![h:])(?: (de la (?:manana|tarde|noche)))?/)
+    || (expected==='time' && lower.match(/^([01]?\d|2[0-3])$/));
+  if(tm) {
+    const suffix=tm[3]||tm[4]||'';
+    if(!suffix||(Number(tm[1])>=1&&Number(tm[1])<=12)) out.time=tm[1]+':'+(/^\d\d$/.test(tm[2])?tm[2]:'00')+(suffix?' '+suffix:tm[2]?.startsWith('de la')?' '+tm[2]:'');
+  }
+  const count=lower.match(/\b(\d{1,3}|[a-z]+)\s+(?:personas?|comensales|pax)\b/) ||
+      lower.match(/\b(?:somos|seremos|iremos|para)\s+(\d{1,3}|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\b(?!\s*(?:[:h/.-]\d|de [a-z]|[ap]\.?m))/) ||
+      (expected==='party' && lower.match(/^(\d{1,3}|[a-z]+)$/));
+  if(count) {
+    const size=Number(count[1])||partyWords[count[1]];
+    if(Number.isInteger(size) && size>0 && size<=999) out.party=size;
+  }
+  const name=nameValue(text, Boolean(draft && expected==='name' && !/[?¿]/.test(text)));
+  if(name) out.name=name;
+  return out;
+}
+
+const say=(answer,draft)=>({answer,handoff:false,draft});
+const clarify=d=>d ? say('¿Me lo aclaras, por favor? '+repeat(d)) :
+  say('No alcancé a entenderte. ¿Puedes decirme con otras palabras qué necesitas?');
+
+export function localReply(p,history,question,draft,unix) {
+  const s=words(question);
+  const sheet=words([p.offering,p.details].join(' '));
+  const mode=p.tables_mode||'auto';
+  const differentSector=/\b(?:consultorio|clinica|odontolog\w*|peluqueria|muebleria|mobiliario|veterinaria|barberia|ferreteria|dentista|inmobiliaria|repuestos)\b/.test(sheet);
+  const category=p.business_category||'GENERAL';
+  const dining=['CAFE','PIZZERIA','RESTAURANT','BURGERS','FAST_FOOD'].includes(category);
+  const bookedTables=/\b(?:reserva\w* (?:de |una )?mesas?|apartar (?:una )?mesa)\b/.test(sheet);
+  const food=dining || (category==='GENERAL' && (restaurant.test(sheet)||bookedTables)) ||
+    (['BAKERY','PASTRY','ICE_CREAM','DRINKS'].includes(category) && bookedTables);
+  const canCollect=mode!=='off' && !refusal.test(sheet) &&
+    (mode==='on'||(!differentSector && food && /\breserv\w*|apartar (?:una )?mesa/.test(sheet)));
+  const current=canCollect ? draft : null;
+  const correction=corrections.test(s);
+  const lastReservation=history.slice(-6).some(m=>m.role==='user' && tableIntent(words(m.content)));
+  if(correction) {
+    const intro='Tienes razón, ya estás en el chat correcto. Disculpa la confusión. ';
+    if(current) return say(intro+repeat(current));
+    if(canCollect && lastReservation) return say(intro+'Podemos tomar tu solicitud aquí. ¿A nombre de quién sería?',{});
+    return say(intro+'¿En qué te puedo ayudar por aquí?');
+  }
+  if(hello.test(s)) return say(current?'Aquí estoy. '+repeat(current):'¡Hola! Aquí estoy. ¿En qué te ayudo?');
+  if(!s||unclear.test(s)) return current?say('Para continuar con la solicitud de mesa, dime un dato más. '+repeat(current)):
+      say('Te explico. Puedo ayudarte por aquí con información del negocio. ¿Qué te gustaría saber?');
+  if(!canCollect) return null;
+  if(current && /^(?:cancelar|cancela|olvidalo|dejalo|ya no|mejor no|no quiero reservar|no gracias|otro tema|salir)$/.test(s))
+    return say('Dejamos la solicitud sin enviar. ¿En qué más te ayudo?',null);
+  const start=tableIntent(s);
+  if(!start&&!current) return null;
+  if(current && !start && (/[?¿]/.test(question)||/\b(?:almorzar|precios?|venden|ubicacion|horarios?|tienen|llegar|menu|parqueadero|direccion|abren|atienden)\b/.test(s))) return null;
+  const next=extract(question,current,unix);
+  const open=missing(next);
+  if(!open.length) {
+    return {handoff:true,reason:'table',answer:'Tu solicitud de mesa queda pendiente de confirmación por el equipo.\nNombre: '+next.name+
+      '\nDía: '+next.date+'\nHora: '+next.time+'\nPersonas: '+next.party+'\nTe responderán en este chat para confirmar la disponibilidad.'};
+  }
+  if(!current&&!Object.keys(next).length) return say('¡Claro! Podemos tomar tu solicitud por aquí. ¿A nombre de quién, para qué día y hora y para cuántas personas? El equipo confirmará la disponibilidad.',next);
+  if(current && JSON.stringify(current)===JSON.stringify(next) && !start) return clarify(current);
+  return say(repeat(next),next);
+}
+
+export function afterInference(result,question,p,draft) {
+  const key=words(question);
+  if(result.reason==='person') return {handoff:true,reason:'person'};
+  if(result.reason==='policy') return {handoff:true,reason:'staff'};
+  if(result.reason==='clarify') return clarify(draft);
+  if(result.handoff || result.reason==='team') {
+    if((key.split(' ').length<=4 && !question.includes('?') &&
+      !/\b(?:cobro|denuncia|fraude|daño|dano|reclamos?|quejas?|problema|urgente|pedido|reserva|pago|confirmar|cita|humano|persona|asesor|encargado|cancelar|contacto|factura|reembolso|cotizacion|ayuda|emergencia|horario|precio|cuanto|ubicacion|disponibilidad|abierto|direccion|saldo|abren|tienen|envio|respuesta|agente|devolucion)\b/.test(key))) return clarify(draft);
+    return {handoff:true,reason:'question'};
+  }
+  const answer=plainWhatsApp(result.answer,p.display_phone);
+  return answer?say(answer):clarify(draft);
+}

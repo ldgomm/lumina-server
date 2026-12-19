@@ -3,20 +3,24 @@ import { unseal } from '../access/security.mjs';
 import { operationState } from '../businesses/operation-state.mjs';
 import { isId, requireThat, text } from '../shared/domain.mjs';
 import { handoffReply, partnerRemoved, profileFor, seconds, tokenContext } from './profile.mjs';
+import { afterInference, localReply } from './conversation.mjs';
+import { mayResume, optionsFor, pause, recordDraft, resume, tableDraft } from './followup.mjs';
 import { ProviderFailure } from './providers.mjs';
 
 const day = 86400;
 const validPeer = peer => typeof peer === 'string' && /^(?:[1-9]\d{5,14}|[A-Z]{2}\.(?:ENT\.)?[0-9]{1,32})$/.test(peer);
 const inWindow = time => Number.isSafeInteger(time) && time > seconds()-day && time <= seconds()+60;
-const manualRequest = body => /\b(?:hablar|comunicarme|contactar|conversar|atenci[oó]n)\s+(?:(?:con|a|de)\s+)?(?:(?:un|una|el|la)\s+)?(?:persona|humano|humana|asesor[a]?|agente)|\b(?:human agent|speak to a (?:person|human))\b/i.test(body);
+const manualRequest = body => /^(?:un[ao]? )?(?:asesor[a]?|agente|humano|persona|atenci[oó]n humana)(?: por favor)?[.!?]*$|(?:p[aá]same|quiero|necesito|prefiero|habla[r]? con)\s+(?:con |a )?(?:(?:un|una|el|la) )?(?:persona|humano|humana|asesor[a]?|encargad[oa]|agente)\b|\b(?:hablar|comunicarme|contactar|conversar|atenci[oó]n)\s+(?:(?:con|a|de)\s+)?(?:(?:un|una|el|la)\s+)?(?:persona|humano|humana|asesor[a]?|agente)|\b(?:human agent|speak to a (?:person|human))\b/i.test(body);
 const rows = value => Array.isArray(value) ? value : [];
 const sleepBackoff = n => Math.min(900,5*2**Math.min(n,7));
 
-export async function proposeReply(platform,profile,history,question,media=false) {
-  const result = media || manualRequest(question) ? {handoff:true} : await platform.answer(profile,history,question);
-  const body = result.handoff ? handoffReply : result.answer;
+export async function proposeReply(platform,profile,history,question,media=false,draft=null,unix=seconds()) {
+  let result;
+  if (media || manualRequest(question)) result={handoff:true,reason:media?'media':'person'};
+  else result=localReply(profile,history,question,draft,unix)
+    || afterInference(await platform.answer(profile,history,question,unix),question,profile,draft);
   const intro = history.some(m=>m.role==='assistant') ? '' : 'Soy el asistente virtual de '+profile.name+'. ';
-  return {handoff:result.handoff,answer:intro+body};
+  return {...result,answer:intro+(result.answer || handoffReply)};
 }
 
 function enqueue(db, profile, message) {
@@ -29,6 +33,12 @@ function enqueue(db, profile, message) {
   if (!body) return;
   const receipt = db.run('INSERT INTO assistant_receipts VALUES(?,?,?) ON CONFLICT DO NOTHING',profile.company_id,profile.phone_id,message.id);
   if (!receipt.changes) return;
+  const prior=db.get('SELECT id,human,last_in FROM assistant_threads WHERE company_id=? AND phone_id=? AND peer=?',profile.company_id,profile.phone_id,peer);
+  if(prior?.human && !mayResume(db,profile,prior,received,plain) && (!plain || manualRequest(body))) {
+    // A new request for a person or an attachment while waiting must stay with the team.
+    db.run("UPDATE assistant_pauses SET reason=?,since=max(since,?) WHERE thread_id=? AND reason IN ('question','failure')",
+      plain?'person':'media',received,prior.id);
+  }
   const thread = db.get(`INSERT INTO assistant_threads(company_id,phone_id,peer,last_in) VALUES(?,?,?,?)
     ON CONFLICT(company_id,phone_id,peer) DO UPDATE SET last_in=max(last_in,excluded.last_in)
     RETURNING id,human`,profile.company_id,profile.phone_id,peer,received);
@@ -45,7 +55,7 @@ function deliveryStatus(db, profile, status) {
   if (!row || !['SENDING','REVIEW','SENT'].includes(row.state)) return;
   if (status.status === 'failed') {
     db.run("UPDATE assistant_messages SET state='REVIEW',outbound_id=?,claim=NULL WHERE seq=?",status.id,row.seq);
-    db.run('UPDATE assistant_threads SET human=1 WHERE id=?',row.thread_id);
+    pause(db,row.thread_id,'review');
   } else if (['sent','delivered','read'].includes(status.status)) {
     db.run("UPDATE assistant_messages SET state='SENT',outbound_id=?,claim=NULL WHERE seq=?",status.id,row.seq);
   }
@@ -71,8 +81,12 @@ export function ingest(db, payload) {
         for (const echo of rows(value.message_echoes)) {
           if (!echo || !inWindow(Number(echo.timestamp)) || Number(echo.timestamp)<p.enabled_since) continue;
           const peer = echo.to_user_id || echo.to;
-          if (validPeer(peer)) db.run(`INSERT INTO assistant_threads(company_id,phone_id,peer,human) VALUES(?,?,?,1)
-            ON CONFLICT(company_id,phone_id,peer) DO UPDATE SET human=1 WHERE resumed_at<?`,p.company_id,line,peer,Number(echo.timestamp));
+          if (validPeer(peer)) {
+            const contact=db.get(`INSERT INTO assistant_threads(company_id,phone_id,peer,human) VALUES(?,?,?,1)
+              ON CONFLICT(company_id,phone_id,peer) DO UPDATE SET human=1 WHERE resumed_at<? RETURNING id`,
+              p.company_id,line,peer,Number(echo.timestamp));
+            if(contact) pause(db,contact.id,'staff',Number(echo.timestamp));
+          }
         }
       }
     }
@@ -93,12 +107,12 @@ export function teamAction(db, profile, data) {
     if (data.action === 'resume') {
       const waiting = db.get("SELECT 1 FROM assistant_messages WHERE thread_id=? AND source='TEAM' AND state IN ('PENDING','WORKING','SENDING')",thread.id);
       requireThat(!waiting,'Espera a que termine el envío de tu respuesta.',409);
-      db.run("UPDATE assistant_messages SET state='HELD',claim=NULL WHERE thread_id=? AND source<>'TEAM' AND state IN ('PENDING','WORKING')",thread.id);
-      db.run('UPDATE assistant_threads SET human=0,resumed_at=? WHERE id=?',seconds(),thread.id);
+      resume(db,thread.id);
       return;
     }
     requireThat(isId(data.key) && inWindow(thread.last_in),'La ventana de respuesta de WhatsApp se cerró. Espera otro mensaje del cliente.',409);
     const body = text(data.answer,'respuesta',1,3500);
+    pause(db,thread.id,'staff');
     db.run(`INSERT INTO assistant_messages(thread_id,external_id,source,body,received,state) VALUES(?,?,'TEAM',?,?,'PENDING')
       ON CONFLICT(thread_id,external_id) DO NOTHING`,thread.id,'team:'+data.key,body,seconds());
   });
@@ -120,13 +134,18 @@ export function assistantQueue(db,key,platform) {
   let again = false;
   let closed = false;
 
+  let lastCleanup=0;
   function claimNext() {
     return db.transaction(()=>{
+      if(seconds()-lastCleanup>=300) {
+        db.run('DELETE FROM assistant_table_drafts WHERE expires<=?',seconds());
+        lastCleanup=seconds();
+      }
       // Sending is committed before the HTTP request. A lost acknowledgement belongs to the team.
       const expired = db.all("SELECT seq,thread_id FROM assistant_messages WHERE state='SENDING' AND available<=? LIMIT 100",seconds());
       for (const m of expired) {
         db.run("UPDATE assistant_messages SET state='REVIEW',claim=NULL WHERE seq=?",m.seq);
-        db.run('UPDATE assistant_threads SET human=1 WHERE id=?',m.thread_id);
+        pause(db,m.thread_id,'review');
       }
       const job = db.get(`SELECT m.*,t.peer,t.phone_id,t.company_id FROM assistant_messages m
         JOIN assistant_threads t ON t.id=m.thread_id WHERE m.state IN ('PENDING','WORKING') AND m.available<=?
@@ -163,10 +182,14 @@ export function assistantQueue(db,key,platform) {
     const p = live(job);
     if (!p) return;
     const history = historyFor(db,job.thread_id,job.seq);
-    let answer = job.body, handoff = false;
+    let answer = job.body, handoff = false, reason='failure', draft;
+    const prefs=optionsFor(db,p.company_id);
     if (job.source !== 'TEAM') {
       try {
-        const result = await proposeReply(platform,p,history,job.body,job.source==='MEDIA');
+        const result = await proposeReply(platform,{...p,...prefs},history,job.body,job.source==='MEDIA',
+          tableDraft(db,job.thread_id),job.received);
+        reason=result.reason;
+        draft=result.draft;
         handoff = result.handoff;
         answer = result.answer;
       } catch (error) {
@@ -182,22 +205,27 @@ export function assistantQueue(db,key,platform) {
     const sending = db.transaction(()=>{
       const fresh = live(job);
       if (!fresh) return false;
-      if (fresh.revision !== p.revision) { update(job,'PENDING'); return false; }
+      if (fresh.revision !== p.revision || optionsFor(db,p.company_id).version!==prefs.version) { update(job,'PENDING'); return false; }
       const changed = db.run("UPDATE assistant_messages SET state='SENDING',available=?,response=? WHERE seq=? AND claim=? AND state='WORKING'",
         seconds()+90,answer,job.seq,job.claim).changes;
-      if (changed && handoff) db.run('UPDATE assistant_threads SET human=1 WHERE id=?',job.thread_id);
+      if(changed && handoff) pause(db,job.thread_id,reason);
       return Boolean(changed);
     });
     if (!sending) return;
     try {
       const token=unseal(key,tokenContext(p.company_id,p.phone_id),p.sealed_token);
       const id=await platform.send({phone:p.phone_id,waba:p.waba_id,token,peer:job.peer,body:answer,reference:'lumina-ai-'+job.seq});
-      db.run("UPDATE assistant_messages SET state='SENT',outbound_id=?,claim=NULL WHERE seq=? AND claim=?",id,job.seq,job.claim);
+      db.transaction(()=>{
+        const accepted=db.run("UPDATE assistant_messages SET state='SENT',outbound_id=?,claim=NULL WHERE seq=? AND claim=?",id,job.seq,job.claim);
+        const earlyAck=!accepted.changes && db.get("SELECT 1 FROM assistant_messages WHERE seq=? AND state='SENT' AND outbound_id=?",job.seq,id);
+        if((accepted.changes || earlyAck) && draft!==undefined && optionsFor(db,p.company_id).version===prefs.version &&
+          db.get('SELECT 1 FROM assistant_threads WHERE id=? AND human=0',job.thread_id)) recordDraft(db,job.thread_id,draft);
+      });
     } catch (error) {
       db.transaction(()=>{
         if (!handoff && error instanceof ProviderFailure && error.retry && !error.uncertain && job.attempts < 4) {
           update(job,'PENDING',seconds()+sleepBackoff(job.attempts));
-        } else if (update(job,'REVIEW')) db.run('UPDATE assistant_threads SET human=1 WHERE id=?',job.thread_id);
+        } else if (update(job,'REVIEW')) pause(db,job.thread_id,'review');
       });
     }
   }

@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { can, limit, requireOwner } from '../access/accounts.mjs';
 import { equal } from '../access/security.mjs';
+import { optionsFor, saveOptions } from '../assistant/followup.mjs';
 import { ingest, proposeReply, teamAction, threadFor } from '../assistant/messages.mjs';
 import { checkRevision, completeConnection, disconnectPhone, linkPhone, ownerCheck, profileFor, setReplies } from '../assistant/profile.mjs';
 import { caseFolder, casePath } from '../production/inbox.mjs';
@@ -46,12 +47,12 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
   const context = {db,key,platform,current};
   const pageNo = integer(query.get('page') || '0','página',{max:100000});
   const view = (preview=null,extra={},status=200) => {
-    const threads = db.all('SELECT id,peer,last_in FROM assistant_threads WHERE company_id=? AND phone_id=? AND human=1 AND last_in>0 ORDER BY last_in DESC,id DESC LIMIT 31 OFFSET ?',p.company_id,p.phone_id,pageNo*30);
-    const notices = {draft:'Borrador guardado.',submitted:p.review_state==='PENDING'?'Ficha enviada a Admin.':null,
+    const threads = db.all('SELECT t.id,t.peer,t.last_in,h.reason FROM assistant_threads t LEFT JOIN assistant_pauses h ON h.thread_id=t.id WHERE t.company_id=? AND t.phone_id=? AND t.human=1 AND t.last_in>0 ORDER BY t.last_in DESC,t.id DESC LIMIT 31 OFFSET ?',p.company_id,p.phone_id,pageNo*30);
+    const notices = {attention:'Preferencias de atención guardadas.',draft:'Borrador guardado.',submitted:p.review_state==='PENDING'?'Ficha enviada a Admin.':null,
       profile:p.review_state==='APPROVED'?'Información actualizada.':null,linked:'Número autorizado. Completa la conexión de WhatsApp.',connected:'Conexión confirmada. Ya puedes activar las respuestas.',replies:'Estado de las respuestas actualizado.',disconnected:'Número desvinculado.'};
     const saved = query.get('saved');
     const conversation=actor.kind==='OWNER'&&p.review_state!=='DRAFT'&&caseFolder(db,actor,p.company_id,'ai',p.company_id)!=='removed'?casePath('ai',p.company_id):null;
-    return render(assistantPage({actor,profile:p,platform,conversation,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,edit:query.get('edit')==='1',notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
+    return render(assistantPage({actor,profile:p,prefs:optionsFor(db,p.company_id),platform,conversation,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,edit:query.get('edit')==='1',notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
   };
   if (method === 'GET' && path === '/assistant') return view();
   const threadPath = /^\/assistant\/threads\/(\d+)$/.exec(path);
@@ -75,6 +76,11 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
   }
   requireThat(method === 'POST','Página no encontrada.',404);
   switch (path) {
+    case '/assistant/attention': {
+      current();
+      saveOptions(db,p,data);
+      return redirect('/assistant?saved=attention');
+    }
     case '/assistant/draft': {
       const result=saveAssistantSheet(db,actor,data,false);
       return json(res,200,{sheetRevision:result.sheetRevision});
@@ -108,7 +114,7 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
       requireThat(sheet.offering.trim(),'Guarda la información del negocio antes de probar la respuesta.',409);
       const question=text(data.question,'pregunta',1,1000);
       limit(db,'assistant-preview:'+actor.id,25);
-      const result=await proposeReply(platform,{...p,...sheet},[],question);
+      const result=await proposeReply(platform,{...p,...sheet,...optionsFor(db,p.company_id)},[],question);
       current();const latest=profileFor(db,actor.company_id);checkRevision(latest,data.revision);
       if (useDraft) requireThat(latest.sheet_revision===p.sheet_revision,'La ficha cambió. Vuelve a probar tu consulta.',409);
       return view({question,...result},{edit:useDraft&&p.review_state==='APPROVED'});

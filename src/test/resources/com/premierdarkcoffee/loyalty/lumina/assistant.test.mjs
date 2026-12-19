@@ -421,3 +421,151 @@ test('approved sheets open for consultation; only optional editing publishes cha
   assert.match(done.body,/<dd>Pan de centeno<\/dd>/);assert.doesNotMatch(done.body,/id="assistant-profile"|Tienes un borrador/);
   assert.doesNotMatch((await w.admin.get('/requests?area=AI&state=PENDING')).body,new RegExp(b.review));
 });
+import { plainWhatsApp, localReply, localClock } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/conversation.mjs';
+import { proposeReply } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/messages.mjs';
+
+const restaurantProfile={name:'Prueba',offering:'Restaurante y parrilladas. Aceptamos reservas por WhatsApp.',display_phone:'+593960000001'};
+const askTable=(q,d=null,overrides={})=>localReply({...restaurantProfile,...overrides},[],q,d,stamp());
+const makeHumanOlder=(db,id,n=3600)=>{
+  db.run('UPDATE assistant_threads SET last_in=? WHERE id=?',stamp()-n,id);
+  db.run('UPDATE assistant_pauses SET since=? WHERE thread_id=?',stamp()-n,id);
+};
+
+test('WhatsApp converts links, excludes only the current line and keeps useful external links',()=>{
+  const clean=s=>plainWhatsApp(s,restaurantProfile.display_phone);
+  for(const target of ['[096 000 0001](https://wa.me/593960000001)','https://wa.me/5930960000001?text=Hola',
+    'https://api.whatsapp.com/send?phone=593960000001','+593 96 000 0001','096-000-0001']){
+    assert.equal(clean('Escríbenos por WhatsApp al '+target+' con tu nombre.'),'Escríbenos por aquí con tu nombre.');
+  }
+  assert.equal(clean('**Menú** [aquí](https://example.org/menu)'),'Menú aquí https://example.org/menu');
+  assert.match(clean('Otro contacto https://wa.me/593960000002'),/593960000002/);
+  assert.doesNotMatch(plainWhatsApp('[contact](https://wa.me/12025550101)','+12025550101'),/1202555/);
+});
+
+test('Context corrections and unclear messages continue the same chat even when the provider suggests handoff',async()=>{
+  const platform={answer:async()=>({handoff:true,reason:'team'})};
+  for(const q of ['Pero si es este mismo número pues','Aló?','La all land','Como?','No entendí','¿?']){
+    const result=await proposeReply(platform,restaurantProfile,[],q);
+    assert.equal(result.handoff,false,q);assert.doesNotMatch(result.answer,/bandeja|wa\.me/);
+  }
+  assert.equal((await proposeReply(platform,restaurantProfile,[],'Quiero hablar con una persona')).reason,'person');
+  assert.equal((await proposeReply(platform,restaurantProfile,[],'Necesito presentar un reclamo')).handoff,true);
+  assert.equal((await proposeReply(platform,restaurantProfile,[],'audio',true)).reason,'media');
+  for(const [reason,expected] of [['person','person'],['policy','staff']]) {
+    const result=await proposeReply({answer:async()=>({handoff:true,reason})},restaurantProfile,[],'Necesito un cambio');
+    assert.equal(result.reason,expected);
+    assert.equal(result.handoff,true);
+  }
+  assert.match(localClock(Date.parse('2026-12-19T17:02:00Z')/1000),/12:02/);
+});
+
+test('Table capture is opt-in by profile and does not cross into other businesses or override a refusal',()=>{
+  for(const offering of ['Tienda de mesas. Reservas de mobiliario.', 'Veterinaria. Reservas de citas para perros y cuy.', 'Mueblería. Mesas de cocina y reservas.','Consultorio. Reservas por WhatsApp.','Peluquería, reservar citas.',
+    'Restaurante. No aceptamos reservas.', 'Restaurante con almuerzos.']){
+    assert.equal(askTable('Puedo reservar una mesa?',null,{offering}),null,offering);
+  }
+  assert.equal(askTable('¿Puedo reservar una mesa?',null,{tables_mode:'off'}),null);
+  for(const business_category of ['HARDWARE','BEAUTY','HOTEL','HOME','CLOTHING','GROCERY','PET_SHOP','PHONES']) {
+    assert.equal(askTable('¿Puedo reservar una mesa?',null,{business_category}),null);
+  }
+  assert.match(askTable('¿Puedo reservar una mesa?',null,{business_category:'RESTAURANT',offering:'Aceptamos reservas.'}).answer,/por aquí/);
+  assert.equal(askTable('Quiero reservar una cita'),null);
+  assert.equal(askTable('No quiero reservar'),null);
+  assert.equal(askTable('¿Cuánto cuesta la reserva de una mesa?'),null);
+  assert.match(askTable('Quiero reservar mesa',null,{tables_mode:'on',offering:'Brunch'}).answer,/por aquí/);
+  assert.equal(askTable('cancelar',{}).draft,null);
+  assert.equal(askTable('¿Puedo ir a almorzar en este momento?',{}),null);
+});
+
+test('A single message or several can complete a request without promising availability',()=>{
+  for(const q of ['Deseo reservar una mesa para 4 el sábado a las 13h00, a nombre de María José',
+    'Quiero reservar para el sábado a las 13:00 somos cuatro a nombre de María José']){
+    const res=askTable(q);
+    assert.equal(res.reason,'table');assert.match(res.answer,/María José/);assert.match(res.answer,/Personas: 4/);
+    assert.match(res.answer,/pendiente de confirmación/);
+  }
+  const first=askTable('¿Mesa para 3 mañana?');
+  assert.equal(first.draft.party,3);assert.ok(first.draft.date);assert.equal(first.draft.name,undefined);
+  const second=askTable('Soy Pablo',first.draft);
+  assert.match(second.answer,/hora/);
+  assert.equal(askTable('25:67',second.draft).handoff,false);
+  assert.equal(askTable('13h30',second.draft).reason,'table');
+});
+
+test('Live chat simulation collects the four fields, handles the correction and queues a single pending request for the right team',async t=>{
+  const w=await world(t),a=await business(w,1,restaurantProfile.offering);await enable(a);
+  const identity=()=>w.db.get('SELECT sealed_token,enabled_since,waba_id,phone_id,connected,display_phone,linked_at FROM assistant_profiles WHERE company_id=?',a.id);
+  const before=identity();
+  const send=async (id,body)=>{
+    const n=w.f.sends.length;
+    const m=message(id,body);
+    await webhook(w,batch('401',[m,m]));await until(()=>w.f.sends.length===n+1);
+    return w.f.sends.at(-1).body.text.body;
+  };
+  assert.match(await send('r0','¿Puedo reservar una mesa?'),/por aquí/);
+  assert.match(await send('r1','Pero si es este mismo número pues'),/chat correcto/);
+  assert.match(await send('r2','La all land'),/aclaras/);
+  assert.match(await send('r3','Como?'),/a nombre/i);
+  assert.match(await send('r4','Ana Torres'),/día/);
+  assert.match(await send('r5','mañana'),/hora/);
+  assert.match(await send('r6','13:30'),/personas/);
+  const last=await send('r7','Somos 5');
+  assert.match(last,/Nombre: Ana Torres/);assert.match(last,/Personas: 5/);
+  assert.equal(w.f.prompts.length,0);
+  const th=w.db.get('SELECT * FROM assistant_threads WHERE company_id=?',a.id);
+  assert.equal(th.human,1);assert.equal(w.db.get('SELECT count(*) AS n FROM assistant_table_drafts').n,0);
+  assert.match((await a.client.get('/assistant')).body,/Solicitud de mesa/);
+  assert.match((await a.client.get('/assistant/threads/'+th.id)).body,/pendiente de confirmación/);
+  makeHumanOlder(w.db,th.id);
+  await webhook(w,batch('401',[message('r8','¿Aló?')]));
+  assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='r8'").state,'HELD');
+  assert.equal((await a.client.post('/assistant/thread',{thread:String(th.id),action:'resume'})).status,303);
+  assert.match(await send('r9','¡Hola!'),/Aquí estoy/);
+  assert.equal(w.f.sends.length,9);assert.deepEqual(identity(),before);
+});
+
+test('Timeout can be changed by its owner only, and takes effect on the first new message after inactivity',async t=>{
+  const w=await world(t),a=await business(w,1,'Consulta tu horario'),b=await business(w,2,'Otro');await enable(a);await enable(b);
+  const prefs={version:'0',minutes:'5',tables_mode:'off'};
+  const partner=await colleague(w,a.client,{name:'Equipo',document:documentFor('agent-pref'),'AI.VIEW':'yes','AI.EDIT':'yes'});
+  assert.equal((await partner.session.post('/assistant/attention',prefs)).status,403);
+  assert.equal((await a.client.post('/assistant/attention',{...prefs,minutes:'-5'})).status,400);
+  assert.equal((await a.client.post('/assistant/attention',prefs)).status,303);
+  assert.equal((await a.client.post('/assistant/attention',prefs)).status,409);
+  assert.match((await a.client.get('/assistant')).body,/value="5" selected/);
+  assert.match((await b.client.get('/assistant')).body,/value="15" selected/);
+  await webhook(w,batch('401',[message('h1','¿Está disponible una cita?')]));await until(()=>w.f.sends.length===1);
+  const th=w.db.get('SELECT * FROM assistant_threads WHERE company_id=?',a.id);
+  assert.equal(th.human,1);
+  makeHumanOlder(w.db,th.id,60);
+  await webhook(w,batch('401',[message('h2','¿Aló?')]));
+  assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='h2'").state,'HELD');
+  makeHumanOlder(w.db,th.id,301);
+  await webhook(w,batch('401',[message('h3','Hola')]));
+  await until(()=>w.f.sends.length===2);
+  assert.equal(w.db.get('SELECT human FROM assistant_threads WHERE id=?',th.id).human,0);
+  assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='h2'").state,'HELD');
+  assert.equal(w.f.sends.length,2);
+  await webhook(w,batch('401',[message('h4','¿Tengo cita?')]));await until(()=>w.f.sends.length===3);
+  await webhook(w,batch('401',[message('h5','Quiero hablar con un asesor')]));
+  assert.equal(w.db.get('SELECT reason FROM assistant_pauses WHERE thread_id=?',th.id).reason,'person');
+  makeHumanOlder(w.db,th.id,400);
+  await webhook(w,batch('401',[message('h6','Hola')]));
+  assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='h6'").state,'HELD');
+});
+
+test('Human takeovers, disabled timeout, legacy pauses and uncertain deliveries stay in the inbox',async t=>{
+  const w=await world(t),a=await business(w,1,'Comercio');await enable(a);
+  await webhook(w,batch('401',[message('h1','Quiero hablar con una persona')]));
+  await until(()=>w.f.sends.length===1);
+  const th=w.db.get('SELECT * FROM assistant_threads WHERE company_id=?',a.id);
+  for(const reason of ['person','staff','review','media','legacy','question']){
+    if(reason==='legacy') w.db.run('DELETE FROM assistant_pauses WHERE thread_id=?',th.id);
+    else w.db.run('INSERT OR REPLACE INTO assistant_pauses VALUES(?,?,?)',th.id,reason,stamp());
+    if(reason==='question') assert.equal((await a.client.post('/assistant/attention',{version:'0',minutes:'0',tables_mode:'auto'})).status,303);
+    makeHumanOlder(w.db,th.id);
+    await webhook(w,batch('401',[message('check-'+reason,'Aló?')]));
+    assert.equal(w.db.get('SELECT state FROM assistant_messages WHERE external_id=?','check-'+reason).state,'HELD');
+  }
+  assert.equal(w.f.sends.length,1);
+});

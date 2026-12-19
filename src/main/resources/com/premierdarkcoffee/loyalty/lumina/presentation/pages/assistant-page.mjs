@@ -3,13 +3,26 @@ import { appearanceAssets, appearanceControl } from './appearance.mjs';
 import { randomUUID } from 'node:crypto';
 import { assistantStage, editorSheet, reviewLabel, sheetFields } from '../../assistant/review.mjs';
 import { sheetDetails } from './assistant-review-pages.mjs';
-import { badge,button,card,check,disclosure,esc,form,hidden,input,localLink,textarea,timestamp } from './components.mjs';
+import { defaults,minuteOptions,reasons } from '../../assistant/followup.mjs';
+import { select,badge,button,card,check,disclosure,esc,form,hidden,input,localLink,textarea,timestamp } from './components.mjs';
 
 const back = localLink('/assistant','← Lúmina IA');
 const rev = p => hidden('revision',p.revision);
 const shortTime = n => timestamp(new Date(n*1000).toISOString());
 
-function linePanel(actor,p,platform) {
+function preferences(actor,prefs) {
+  const times=minuteOptions.map(n=>[String(n),n?n+' min de inactividad':'Solo al devolver el chat manualmente']);
+  return disclosure('Preferencias de atención',form('/assistant/attention',actor,hidden('version',prefs.version)+
+    select('minutes','Reactivar la IA en consultas sin resolver',times,String(prefs.minutes))+
+    '<p>Al terminar la espera, la IA responde al siguiente mensaje nuevo. Las solicitudes de mesa y de atención personal, los archivos y los envíos por revisar quedan con el equipo. Si responde alguien del equipo, la devolución es manual.</p>'+
+    select('tables_mode','Solicitudes de mesa en este chat',[
+      ['auto','Según la ficha del negocio'],['on','Recoger solicitudes de mesa'],['off','Desactivar la recogida de datos']
+    ],prefs.tables_mode)+
+    '<p>El modo automático usa el tipo de negocio y las reservas descritas en la ficha. El equipo confirma cada solicitud. Cambiar esta opción descarta las solicitudes incompletas y conserva el historial.</p>'+
+    button('Guardar preferencias','secondary')));
+}
+
+function linePanel(actor,p,platform,prefs) {
   const open = p.enabled_since !== null;
   const approved=p.review_state==='APPROVED';
   const stage=assistantStage(p,platform);
@@ -28,6 +41,7 @@ function linePanel(actor,p,platform) {
   } else if (platform.metaReady) controls += localLink('/assistant/connect','Conectar mi WhatsApp','btn');
   else controls += '<p>La ficha está aprobada. Lúmina debe completar la conexión con Meta para que puedas vincular tu número.</p>';
   if (p.phone_id) {
+    if(approved) controls+=preferences(actor,prefs);
     controls += disclosure('Administrar conexión',
       (approved&&platform.metaReady?localLink('/assistant/connect','Renovar autorización con Meta'):'')+
       form('/assistant/disconnect',actor,rev(p)+check('confirm','Quiero desvincular este número de Lúmina IA.',false,true)+button('Desvincular número','secondary')));
@@ -68,10 +82,10 @@ function previewPanel(actor,p,platform,preview,useDraft) {
     (preview?`<div class="ai-preview" role="status"><strong>${preview.handoff?'La atendería tu equipo':'Respuesta de prueba'}</strong><p>${esc(preview.answer)}</p></div>`:''),useDraft?'Prueba los últimos datos guardados en el formulario.':'Prueba los datos de la ficha aprobada.');
 }
 
-export function assistantPage({actor,profile,platform,threads,pageNo,more,preview,notice,values,error,attempt,edit=false,conversation=null}) {
+export function assistantPage({actor,profile,platform,prefs=defaults,threads,pageNo,more,preview,notice,values,error,attempt,edit=false,conversation=null}) {
   const owner = actor.kind === 'OWNER';
   const inbox=card('Atención personal',threads.length
-    ? `<ul class="ai-inbox">${threads.map(t=>`<li>${localLink('/assistant/threads/'+t.id,t.peer)} <small>${esc(shortTime(t.last_in))}</small></li>`).join('')}</ul>`
+    ? `<ul class="ai-inbox">${threads.map(t=>`<li>${localLink('/assistant/threads/'+t.id,t.peer)} <small>${esc(shortTime(t.last_in))} · ${esc(reasons[t.reason]||'Atención personal')}</small></li>`).join('')}</ul>`
     : '<p>Cuando un cliente necesite a una persona, su conversación aparecerá aquí.</p>');
   const previous=attempt?disclosure('Ver el texto de tu intento',sheetDetails(attempt)):'';
   const alert=error?`<section class="notice" role="alert"><p>${esc(error)}</p>${previous}</section>`:'';
@@ -85,7 +99,7 @@ export function assistantPage({actor,profile,platform,threads,pageNo,more,previe
   }
   let columns='';
   if (owner) {
-    const review=reviewPanel(profile),line=linePanel(actor,profile,platform);
+    const review=reviewPanel(profile),line=linePanel(actor,profile,platform,prefs);
     columns=approved?`<div class="ai-grid ai-approved">${line}${review}${trial}</div>`
       :`<div class="ai-grid"><div>${review}${editor}</div><div>${line}${trial}</div></div>`;
   }

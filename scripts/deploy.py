@@ -413,6 +413,46 @@ def ensure_main_timer():
         print('AUTODESPLIEGUE=PENDIENTE · La versión está activa por HTTPS.',flush=True)
         return False
 
+def whatsapp_snapshot(portal):
+    """Local comparison only. Never print or store rows, verification tokens or digests."""
+    import sqlite3
+    folder=safe(portal['LUMINA_DATA_DIR'])
+    path=safe(folder/'agency.sqlite')
+    with contextlib.closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True,timeout=12)) as db:
+        db.execute('PRAGMA query_only=ON')
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='assistant_profiles'").fetchone():
+            return (0,'')
+        rows=db.execute("""SELECT company_id,waba_id,phone_id,display_phone,sealed_token,linked_at,connected,
+                           enabled_since,contact_sync,history_sync,review_state FROM assistant_profiles
+                           WHERE connected=1 OR enabled_since IS NOT NULL ORDER BY company_id""").fetchall()
+    if not rows: return (0,'')
+    need(all(all(row[i] for i in (0,1,2,3,4,6)) for row in rows),'WHATSAPP_LINK_INCOMPLETE')
+    need(all(portal.get(key) for key in ('LUMINA_META_APP_SECRET','LUMINA_META_VERIFY_TOKEN','LUMINA_META_APP_ID','LUMINA_META_CONFIG_ID')),
+         'WHATSAPP_CONFIG_INCOMPLETE')
+    private_env={k:v for k,v in portal.items() if k.startswith(('LUMINA_META_','LUMINA_AI_'))}
+    marker=json.dumps([rows,private_env,digest(safe(folder/'agency.key').read_bytes())],sort_keys=True).encode()
+    return (len(rows),digest(marker))
+
+def whatsapp_challenge(portal,slot):
+    # Use the local listener only. No message is sent and Meta settings are not touched.
+    import urllib.parse
+    challenge=secrets.token_hex(16)
+    query=urllib.parse.urlencode({'hub.mode':'subscribe','hub.verify_token':portal['LUMINA_META_VERIFY_TOKEN'],'hub.challenge':challenge})
+    conn=http.client.HTTPConnection('127.0.0.1',{'blue':9199,'green':9299}[slot],timeout=7)
+    try:
+        conn.request('GET','/integrations/whatsapp/webhook?'+query,headers={'Host':'lumina.premierdarkcoffee.com'})
+        response=conn.getresponse()
+        need(response.status==200 and response.read(256)==challenge.encode(),'WHATSAPP_WEBHOOK_CHECK_FAILED')
+    except (OSError,http.client.HTTPException):
+        raise Blocked('WHATSAPP_WEBHOOK_UNAVAILABLE') from None
+    finally:
+        conn.close()
+
+def check_whatsapp(baseline,portal,slot):
+    need(whatsapp_snapshot(portal)==baseline,'WHATSAPP_BINDINGS_CHANGED')
+    if baseline[0]: whatsapp_challenge(portal,slot)
+    print('WHATSAPP_CONTINUITY_OK='+str(baseline[0]),flush=True)
+
 def deploy_locked(expected_commit):
     old=json.loads((STATE/'active.json').read_text());release=safe(old['release'])
     need(release.parent==Path('/opt/lumina/releases'),'RELEASE_LOCATION_INVALID')
@@ -491,6 +531,7 @@ def deploy_locked(expected_commit):
         finish_staging(staging_run)
     need(json.loads((STATE/'active.json').read_text())==old,'ACTIVE_RELEASE_CHANGED')
     prod.check(config)
+    wa_before=whatsapp_snapshot(config['portal'])
     stage('VERIFIED_BACKUP')
     backup=Path(prod.backup(config)['backup'])
     need(prod.verify_backup(config,backup)['status']=='RESTORE_PASS','BACKUP_RESTORE_FAILED')
@@ -529,6 +570,7 @@ def deploy_locked(expected_commit):
     write_json(stamp,{'previous':old,**candidate,'slot':slot,'receipt':str(receipt),'backup':str(backup),'state':'PREPARED'})
     stage('PORTAL_DRAIN_AND_SWITCH')
     def switch_as_service():
+        check_whatsapp(wa_before,prod.load_config(CONFIG)['portal'],slot)
         # The running gateway reads its config as lumina, so replacement files
         # must be written by that same account, not root.
         run(['runuser','-u','lumina','--','/usr/bin/python3',str(Path(candidate['release'])/'scripts/production.py'),
@@ -543,6 +585,7 @@ def deploy_locked(expected_commit):
     # Its immutable files remain available; it is not restarted on reboot.
     stage('PUBLIC_HTTPS')
     public_checks(prod,config,candidate['sha'])
+    check_whatsapp(wa_before,prod.load_config(CONFIG)['portal'],slot)
     write_json(stamp,{'previous':old,**candidate,'slot':slot,'receipt':str(receipt),'backup':str(backup),'state':'HTTPS_PASS','physical_wallet':'PENDING'})
     return 'PRODUCTION_HTTPS_PASS_WALLET_DEVICE_TEST_PENDING'
 
