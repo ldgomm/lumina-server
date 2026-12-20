@@ -35,7 +35,8 @@
   const idPattern=/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/;
   const color=value=>/^#[a-f\d]{6}$/i.test(value)?value:null;
   const plain=value=>String(value).toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu,'');
-  const integer=value=>BigInt(value).toLocaleString('es-EC');
+  const numberFormat=new Intl.NumberFormat('es-EC');
+  const integer=value=>numberFormat.format(BigInt(value));
   function money(value,currency='USD'){
     const v=BigInt(value),amount=integer(v/100n)+','+String(v%100n).padStart(2,'0');
     return currency==='USD'?'$'+amount:amount+' '+currency;
@@ -44,8 +45,14 @@
     if(kind==='CASHBACK')return money(value,card.currency);
     return integer(value)+' '+(kind==='STAMPS'?'sello':'punto')+(String(value)==='1'?'':'s');
   }
+  let lastZone,dates;
   function date(value,card){
-    return new Date(value).toLocaleString('es-EC',{dateStyle:'medium',timeStyle:'short',timeZone:card?.timezone});
+    // Entries on the same card share a zone, but the next business may not.
+    if(!dates||lastZone!==card?.timezone){
+      lastZone=card?.timezone;
+      dates=new Intl.DateTimeFormat('es-EC',{dateStyle:'medium',timeStyle:'short',timeZone:lastZone});
+    }
+    return dates.format(new Date(value));
   }
   const confirmed={confirmed:true};
   // Keep open tabs in sync on this origin without passing credentials, card data or URLs.
@@ -62,7 +69,14 @@
   let clearSheet=()=>{},snackTimer,loading=false,mutation=false;
   // Remember a list only while its card is open, in memory on this tab.
   let returnView=null;
-  const byId=id=>account.cards.find(c=>c.id===id);
+  // Key lookups by the authorized response itself. A refresh or a revoked
+  // device replaces that collection, never reusing results from another one.
+  const indices=new WeakMap();
+  function index(cards){
+    if(!indices.has(cards))indices.set(cards,new Map(cards.map(card=>[card.id,card])));
+    return indices.get(cards);
+  }
+  const byId=id=>index(account.cards).get(id);
   const valid=seq=>iteration===seq&&!controller.signal.aborted;
   const message=(text,root=main)=>{
     const area=$('[data-message]',root);
@@ -219,7 +233,7 @@
       '<button class="link" data-action="code">Ingresar un código</button>')}`;
   }
   function brand(card){
-    const mark=card.theme.logo?`<img src="/wallet/brand/${encodeURIComponent(card.slug)}/logo.png?v=${encodeURIComponent(card.theme.logoVersion??0)}" alt="">`:esc(card.business.trim()[0]?.toUpperCase());
+    const mark=card.theme.logo?`<img loading="lazy" decoding="async" src="/wallet/brand/${encodeURIComponent(card.slug)}/logo.png?v=${encodeURIComponent(card.theme.logoVersion??0)}" alt="">`:esc(card.business.trim()[0]?.toUpperCase());
     return `<span class="brand-mark" aria-hidden="true">${mark}</span>`;
   }
   function theme(root=main){
@@ -235,11 +249,12 @@
     }
   }
   function progress(reward,card,large=false){
-    const completed=BigInt(reward.balance)>=BigInt(reward.goal);
-    const count=completed?BigInt(reward.goal):BigInt(reward.balance);
-    const percent=Number((10000n*count)/BigInt(reward.goal))/100;
+    const balance=BigInt(reward.balance),target=BigInt(reward.goal);
+    const completed=balance>=target;
+    const count=completed?target:balance;
+    const percent=Number((10000n*count)/target)/100;
     const unit=units(reward.goal,reward.kind,card);
-    const earned=reward.kind==='CASHBACK'?money(reward.balance,card.currency):integer(reward.balance);
+    const earned=completed?'':reward.kind==='CASHBACK'?money(balance,card.currency):integer(balance);
     const description=esc(completed?'Saldo de '+units(reward.balance,reward.kind,card)+' · Canje por '+unit:earned+' de '+unit);
     // Older servers during a rolling update only provide the mode and the unit.
     const goal=Number(reward.goal);
@@ -309,7 +324,7 @@
       (reward.conditions?'Solicita el descuento al hacer tu compra.':'Pide el premio en caja y muestra tu QR.'):
       (reward.kind==='CASHBACK'?'Te faltan ':'Te falta'+(reward.remaining==='1'?' ':'n '))+units(reward.remaining,reward.kind,card)+'.';
     return `<article class="reward box" data-filter="${!card.active?'paused':ready?'ready':'pending'}" data-search="${esc(card.business+' '+reward.program+' '+reward.name)}">
-      ${cross?`<a class="shop-link" data-go="card/${card.id}" href="/app#card/${card.id}" data-theme-card="${card.id}">
+      ${cross?`<a class="shop-link" data-entry="reward-${esc(reward.id)}" data-go="card/${card.id}" href="/app#card/${card.id}" data-theme-card="${card.id}">
         ${brand(card)}<b>${esc(card.business)}</b>${icon('right')}</a>`:''}
       <div class="reward-heading"><small>${esc(reward.program)}</small>
         <span class="chip ${ready?'positive':''}">${!card.active?'En pausa':ready?'Disponible':'En progreso'}</span></div>
@@ -327,7 +342,7 @@
     `<button data-${group}="${key}" aria-pressed="${i===0}">${title}</button>`).join('')}</div>`;
   function balanceTile(card,program){
     return `<article class="reward box" data-filter="${card.active?'pending':'paused'}" data-search="${esc(card.business+' '+program.name)}">
-      <a class="shop-link" data-go="card/${card.id}" href="/app#card/${card.id}" data-theme-card="${card.id}">
+      <a class="shop-link" data-entry="balance-${esc(program.id)}" data-go="card/${card.id}" href="/app#card/${card.id}" data-theme-card="${card.id}">
         ${brand(card)}<b>${esc(card.business)}</b>${icon('right')}</a>
       <div class="reward-heading"><small>${esc(program.name)}</small>
         <span class="chip">${card.active?'Saldo':'En pausa'}</span></div>
@@ -368,7 +383,7 @@
     return `<article class="box announcement"><div class="shop-link" data-theme-card="${card.id}">${brand(card)}
       <strong>${esc(card.business)}</strong></div>${screen==='news'?'<h2>'+esc(item.title)+'</h2>':'<h3>'+esc(item.title)+'</h3>'}<p>${esc(item.body)}</p>
       ${item.until?'<small>Hasta el '+esc(date(item.until,card))+'</small>':''}
-      <a class="link" href="/app#card/${card.id}" data-go="card/${card.id}">Abrir tarjeta ${icon('right')}</a></article>`;
+      <a class="link" data-entry="news-${esc(item.id||'ready')}" href="/app#card/${card.id}" data-go="card/${card.id}">Abrir tarjeta ${icon('right')}</a></article>`;
   }
   function news(){
     const title=heading('Avisos','Premios disponibles y mensajes vigentes de tus negocios.');
@@ -954,7 +969,7 @@
   async function announce(previous,next){
     if(!alertsEnabled()||document.hidden||!document.hasFocus())return;
     const fresh=next.cards.some(card=>{
-      const before=previous.cards.find(one=>one.id===card.id);
+      const before=index(previous.cards).get(card.id);
       return before&&(card.ready>before.ready||card.announcements.some(note=>!before.announcements.some(old=>old.id===note.id)));
     });
     if(!fresh)return;
@@ -967,23 +982,37 @@
   }
 
   const selectedGroup=()=>$('.filter-block [aria-pressed="true"]',main);
+  const groupOf=choice=>choice?.dataset.beneficios||choice?.dataset.tarjetas||'all';
   function listView(){
-    const choice=selectedGroup();
-    return {name:screen,query:$('#search')?.value||'',group:choice?.dataset.beneficios||choice?.dataset.tarjetas||'all',y:window.scrollY};
+    return {name:screen,query:$('#search')?.value||'',group:groupOf(selectedGroup()),y:window.scrollY};
   }
+  // A render replaces the search box and its rows together. Normalize the
+  // business, program and award labels once for that view, never in storage.
+  const searches=new WeakMap();
   function filter(){
-    const {query:raw,group}=listView(),query=plain(raw).trim();
-    const entries=main.querySelectorAll('[data-search]');
-    let visible=0;
-    for(const el of entries){
-      el.hidden=group!=='all'&&!el.dataset.filter.split(' ').includes(group)||!plain(el.dataset.search).includes(query);
-      if(!el.hidden)visible++;
+    const input=$('#search');
+    if(!input)return;
+    const query=plain(input.value).trim(),group=groupOf(selectedGroup());
+    const words=query?query.split(/\s+/):[];
+    if(!searches.has(input)){
+      searches.set(input,Array.from(main.querySelectorAll('[data-search]'),el=>
+        ({el,text:plain(el.dataset.search),groups:el.dataset.filter.split(' ')})));
     }
-    if($('.none'))$('.none').hidden=visible!==0;
+    const entries=searches.get(input);
+    let visible=0;
+    for(const {el,text,groups} of entries){
+      const show=(group==='all'||groups.includes(group))&&words.every(word=>text.includes(word));
+      if(el.hidden===show)el.hidden=!show;
+      if(show)visible++;
+    }
+    const none=$('.none');
+    if(none)none.hidden=visible!==0;
     const info=$('.search-results',main);
     if(info){
       info.hidden=!query&&group==='all';
-      $('[role=status]',info).textContent=visible+(visible===1?' resultado':' resultados')+' de '+entries.length;
+      const status=$('[role=status]',info);
+      const result=visible+(visible===1?' resultado':' resultados')+' de '+entries.length;
+      if(status.textContent!==result)status.textContent=result;
     }
   }
   function restoreList(view){
@@ -997,11 +1026,11 @@
     for(const item of main.querySelectorAll('['+attribute+']'))item.setAttribute('aria-pressed',String(item===button));
   }
   const locationFor=name=>['install','add'].includes(name)?'/app/'+name:'/app'+(name==='home'?'':'#'+name);
-  async function navigate(name,replace=false){
+  async function navigate(name,replace=false,source=null){
     const target=locationFor(name);
     $('#toast').hidden=true;
     if(location.pathname+location.search+location.hash!==target)history[replace?'replaceState':'pushState'](null,'',target);
-    await render();
+    await render(undefined,false,source);
   }
   function destination(){
     const part=location.pathname.split('/')[2];
@@ -1030,13 +1059,14 @@
   }
   const titles={home:'Mis tarjetas',settings:'Ajustes',benefits:'Mis beneficios',news:'Avisos',add:'Agregar tarjeta',install:'Instalación',card:'Mi tarjeta'};
   let routeKey='',pendingChange=false;
-  async function render(snapshot,quiet=false){
+  async function render(snapshot,quiet=false,source=null){
     const [name,id,tab]=destination();
     const switchingTab=screen==='card'&&id&&current?.id===id;
     const list=['home','benefits','news'].includes(screen)?listView():null;
     if(name==='card'&&list&&byId(id)){
       const links=[...main.querySelectorAll('[data-go="card/'+id+'"]')];
-      returnView={...list,id,index:Math.max(0,links.indexOf(document.activeElement))};
+      const index=links.indexOf(source||document.activeElement);
+      returnView={...list,id,index:Math.max(0,index),entry:links[index]?.dataset.entry,top:links[index]?.getBoundingClientRect().top};
     }else if(name==='card'&&returnView?.id!==id)returnView=null;
     const returning=screen==='card'&&returnView?.name===name?returnView:null;
     if(name!=='card')returnView=null;
@@ -1095,9 +1125,23 @@
         window.scrollTo(0,y);
       }else if(returning&&byId(returning.id)){
         restoreList(returning);
-        const link=main.querySelectorAll('[data-go="card/'+returning.id+'"]')[returning.index];
-        (link&&!link.closest('[hidden]')?link:main).focus({preventScroll:true});
+        const links=[...main.querySelectorAll('[data-go="card/'+returning.id+'"]')];
+        const link=(returning.entry&&links.find(el=>el.dataset.entry===returning.entry))||links[returning.index];
+        const target=link&&!link.closest('[hidden]')?link:main;
+        target.focus({preventScroll:true});
         window.scrollTo(0,returning.y);
+        if(target===link&&Number.isFinite(returning.top)){
+          // Off-screen cards may have a different final height after layout.
+          // Align the actual link, including after rotate or a rank change.
+          const top=Math.min(Math.max(returning.top,$('.top').getBoundingClientRect().bottom+8),
+            (matchMedia('(max-width:900px)').matches?nav.getBoundingClientRect().top:innerHeight)-link.offsetHeight-8);
+          const align=()=>window.scrollBy(0,link.getBoundingClientRect().top-top);
+          align();
+          const y=window.scrollY;
+          requestAnimationFrame(()=>{
+            if(valid(seq)&&document.activeElement===link&&window.scrollY===y)align();
+          });
+        }
       }else if(switchingTab&&matchMedia('(max-width:740px)').matches){
         const section=$('.sections');
         section.querySelector('[aria-current]').focus({preventScroll:true});section.scrollIntoView({block:'start'});
@@ -1125,7 +1169,7 @@
     try{
       const next=normalize(await api());
       if(!valid(seq)||mutation)return;
-      const removed=account.cards.some(c=>!next.cards.some(item=>item.id===c.id));
+      const removed=account.cards.some(c=>!index(next.cards).has(c.id));
       const changed=account.connected!==next.connected||next.cards.length!==account.cards.length||
         next.renewal?.other!==account.renewal?.other||next.renewal?.until!==account.renewal?.until||
         next.cards.some(c=>c.snapshot!==byId(c.id)?.snapshot);
@@ -1167,7 +1211,7 @@
         confirmation('Cambios sin guardar','Al salir se descartarán los cambios de esta tarjeta.','Salir sin guardar',async()=>{
           dismiss();await navigate(next);
         },true);
-      }else navigate(next);
+      }else navigate(next,false,item);
       return;
     }
     if(mutation)return;

@@ -668,3 +668,15 @@ dialog p b {color:var(--text)}
   #preferences input[type=checkbox]:checked {background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
   #preferences input[type=checkbox]:checked::after {content:"";width:11px;height:6px;border-left:2px solid;border-bottom:2px solid;transform:translateY(-1px) rotate(-45deg)}
 }
+
+/* A long collection can have hundreds of goals. Let the browser defer
+   off-screen layout while keeping the original links and searchable text. */
+@supports(content-visibility:auto){
+  @media screen {
+    .filter-block~.grid:has(>.reward:nth-child(12))>.reward,
+    .cards:has(>.card-box:nth-child(12))>.card-box {
+      content-visibility:auto;contain-intrinsic-block-size:auto 275px
+    }
+    .filter-block~.grid:has(>.reward:nth-child(12))>.reward:has(.qr-btn) {contain-intrinsic-block-size:auto 340px}
+  }
+}

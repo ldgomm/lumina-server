@@ -12,7 +12,7 @@ const origin='https://wallet.example.test';
 const browser=await chromium.launch({headless:true,executablePath:process.env.LOYALTY_UI_CHROMIUM});
 const errors=[];
 function example(business,name,balance,goal,active=true,favorite=false){
-  const reward={kind:'POINTS',name,remaining:String(BigInt(balance)<BigInt(goal)?BigInt(goal)-BigInt(balance):0n),
+  const reward={id:randomUUID(),kind:'POINTS',name,remaining:String(BigInt(balance)<BigInt(goal)?BigInt(goal)-BigInt(balance):0n),
     program:'Puntos',programId:randomUUID(),balance:String(balance),goal:String(goal)};
   return {id:randomUUID(),business,slug:'ejemplo',theme:{name:business,background:'#275580',symbol:'★'},
     snapshot:randomUUID(),news:0,announcements:[],ready:Number(active&&reward.remaining==='0'),
@@ -202,6 +202,40 @@ try{
   assert.equal(await day.inputValue(),'07');
   assert.equal(writes.length,1);
   await capture('cumpleanos');
+  // Many benefits of varying heights, including repeated businesses. The
+  // return link must land on the original entry even with deferred layout.
+  const long=Array.from({length:36},(_,i)=>{
+    const card=example('Café del Parque '+i,'Tostada '+i,10,20);
+    card.highlight.conditions='Válido de lunes a viernes. '.repeat(1+i%5);
+    card.rewards.push({...card.highlight,id:randomUUID(),name:'Sandwich '+i,goal:'25',remaining:'15'});
+    return card;
+  });
+  all.push(...long);
+  cards=long;
+  await page.locator('#nav [data-go=benefits]').click();
+  await page.locator('#search').fill('  parque   tostada CAFE ');
+  assert.equal(await page.locator('.reward:not([hidden])').count(),36);
+  assert.match(await page.locator('.search-results').innerText(),/36 resultados de 72/);
+  await page.locator('#search').fill('parque');
+  const anchor=page.locator('.shop-link[data-entry="reward-'+long[25].rewards[1].id+'"]');
+  const frame=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))));
+  const top=()=>anchor.evaluate(link=>link.getBoundingClientRect().top);
+  await anchor.evaluate(link=>link.scrollIntoView({block:'center'}));await frame();
+  await anchor.focus();await frame();
+  const original=await top();
+  await anchor.press('Enter');
+  await page.locator('.detail').waitFor();
+  const moved=long[25];
+  Object.assign(moved.rewards[1],{goal:'15',remaining:'5'});
+  moved.rewards.reverse();moved.highlight=moved.rewards[0];moved.snapshot=randomUUID();
+  await page.getByRole('link',{name:'Mis beneficios',exact:true}).click();
+  await page.locator('#search').waitFor();await frame();
+  assert.equal(await page.locator('#search').inputValue(),'parque');
+  assert.ok(await anchor.evaluate(link=>document.activeElement===link));
+  const after=await top();
+  assert.ok(Math.abs(original-after)<5,'Posición al volver '+original+' → '+after);
+  assert.ok(after>60&&after<550,'El enlace debe quedar visible');
+  await capture('lista-larga');
   assert.deepEqual(errors,[]);
   console.log('RESULTADO=WALLET_NAVIGATION_PASS');
 }finally{await browser.close();}
