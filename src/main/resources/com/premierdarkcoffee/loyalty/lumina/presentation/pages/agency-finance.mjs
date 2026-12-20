@@ -14,15 +14,23 @@ export function financePage(report){
     for(const [k,v] of Object.entries({year,month,q,currency,client,view,...extra}))if(v)query.set(k,v);
     return '/finance'+(csv?'.csv':'')+'?'+esc(query.toString());
   }
+  // A forecast can exist without a ledger. Only actual ledgers establish a verified zero.
+  const verified=rows.filter(row=>row.hasLedger).length;
+  const unknown=missing.length>0&&!verified;
+  const reported=amount=>unknown?'Sin verificar':money(amount);
+  const unverified=new Set(missing.map(row=>row.id));
   const peak=Math.max(...total.months,1);
   const activity=total.months.map((value,i)=>{
-    const name=months[i+1],hint=name+' · '+format.format(value/100);
-    const height=Math.max(value?4:1,Math.round(120*value/peak));
-    return `<a href="${url({month:month===i+1?0:i+1})}" aria-label="${esc(hint)}" title="${esc(hint)}"${month===i+1?' aria-current="true"':''}>
-      <svg width="24" height="120" viewBox="0 0 24 120" preserveAspectRatio="none" aria-hidden="true"><rect width="24" height="120" rx="6" class="fn-track"/>
-      <rect width="24" y="${120-height}" height="${height}" rx="6" class="fn-value"/></svg>
-      <span>${name.slice(0,3)}</span></a>`;
+    const name=months[i+1],current=month===i+1;
+    const hint=name+' · '+(unknown?'Sin verificar':format.format(value/100)+(missing.length?' verificados':''));
+    const height=value?Math.max(4,Math.round(120*value/peak)):0;
+    const bar=unknown?'':`<svg width="24" height="120" viewBox="0 0 24 120" preserveAspectRatio="none" aria-hidden="true"><rect width="24" height="120" rx="6" class="fn-track"/>
+      <rect width="24" y="${120-height}" height="${height}" rx="6" class="fn-value"/></svg>`;
+    return `<a href="${url({month:current?0:i+1})}#monthly-charges" aria-label="${esc(hint)}${current?' · Ver año completo':''}" title="${esc(hint)}"${current?' aria-current="true"':''}>
+      ${bar}<span>${name.slice(0,3)}</span></a>`;
   }).join('');
+  const comparison=!verified?'':`<details class="fn-amounts"><summary>${missing.length?'Comparar cobros verificados':'Comparar importes por mes'}</summary>
+    <dl>${total.months.map((value,i)=>`<div${month===i+1?' class="selected"':''}><dt>${months[i+1]}</dt><dd>${money(value)}</dd></div>`).join('')}</dl></details>`;
   const filters=`<form action="/finance" method="get" class="fn-filters">
     ${client?`<input type="hidden" name="client" value="${client}">`:''}
     <label>Negocio<input type="search" name="q" placeholder="Buscar por nombre" maxlength="100" value="${esc(q)}"></label>
@@ -35,8 +43,8 @@ export function financePage(report){
     const base='/admin/businesses/'+r.id;
     return `<article class="fn-row">
       <div><a href="${url({client:r.id,view:'all',q:''})}">${esc(r.name)}</a>
-        <small>${r.due?'Primer vencimiento · '+readableDay(r.due):r.hasLedger?'Sin saldo':'Próximo corte'}</small></div>
-      <div><small>Cobrado</small><b>${money(r.paid)}</b></div>
+        <small>${r.due?'Primer vencimiento · '+readableDay(r.due):r.hasLedger?'Sin saldo':unverified.has(r.id)?'Cobros sin verificar':'Próximo corte'}</small></div>
+      <div><small>Cobrado</small><b>${r.hasLedger?money(r.paid):'—'}</b></div>
       <div><small>Por cobrar</small><b>${r.hasLedger?money(r.balance):'—'}</b></div>
       <div>${r.overdue?`<span class="fn-late">${money(r.overdue)} vencidos</span>`:''}
         ${r.pending?`<a href="${base}/transfers">${money(r.pending)} en revisión</a>`:''}</div>
@@ -52,29 +60,30 @@ export function financePage(report){
   return `<div class="fn" data-finance="${currency}">
     ${filters}
     ${client?`<div class="fn-head"><b>${esc(rows[0]?.name||missing[0]?.name||'Negocio seleccionado')}</b><a href="${url({client:'',q:'',view:'all'})}">Todos los negocios</a></div>`:''}
-    ${missing.length?`<aside role="status" class="fn-missing"><b>Informe parcial · ${missing.length} sin verificar</b><p>Faltan los cobros de ${esc(missing.slice(0,4).map(c=>c.name).join(', '))}${missing.length>4?' y otros':''}. Podrás exportar al completar la consulta.</p><a href="${url()}">Volver a consultar</a></aside>`:''}
+    ${missing.length?`<aside role="status" id="monthly-charges" tabindex="-1" class="fn-missing"><b>Informe parcial · ${missing.length} sin verificar</b><p>Faltan los cobros de ${esc(missing.slice(0,4).map(c=>c.name).join(', '))}${missing.length>4?' y otros':''}. Podrás exportar al completar la consulta.</p><a href="${url()}">Volver a consultar</a></aside>`:''}
     <div class="fn-grid">
-      <section class="fn-pane fn-trend"><div class="fn-head"><span>${missing.length?'Cobros verificados':'Cobrado'} · ${months[month]} ${year}</span><b>${currency}</b></div>
-        <strong>${!rows.length&&missing.length?'Sin verificar':money(total.paid)}</strong>
-        <p>${month?'Total de '+year+' · '+money(total.annual):'Pagos confirmados por mes'}</p>
-        <nav class="fn-chart" aria-label="Cobros por mes de ${year}">${activity}</nav>
-        <div class="fn-head"><a href="${url({month:0})}">Ver año completo</a>${!missing.length&&rows.length?`<a class="fn-download" href="${url({},true)}" download>Exportar CSV ${icon('arrow')}</a>`:''}</div>
+      <section class="fn-pane fn-trend"${missing.length?'':' id="monthly-charges" tabindex="-1"'}><div class="fn-head"><span>${unknown?'Cobros':missing.length?'Cobros verificados':'Cobrado'} · ${months[month]} ${year}</span><b>${currency}</b></div>
+        <strong>${reported(total.paid)}</strong>
+        <p>${unknown?'Elige un mes o vuelve a consultar los cobros.':month?(missing.length?'Verificado en ':'Total de ')+year+' · '+money(total.annual):missing.length?'Solo se incluyen los cobros que se pudieron verificar.':'Pagos confirmados por mes'}</p>
+        <nav class="fn-chart" aria-label="Cobros por mes de ${year}"${unknown?' data-unverified':''}>${activity}</nav>
+        ${comparison}
+        <div class="fn-head"><a href="${url({month:0})}#monthly-charges">Ver año completo</a>${!missing.length&&rows.length?`<a class="fn-download" href="${url({},true)}" download>Exportar CSV ${icon('arrow')}</a>`:''}</div>
       </section>
-      <section class="fn-pane"><h2>Saldo por cobrar</h2><p>Saldo abierto al ${readableDay(today)}</p>
-        <strong>${!rows.length&&missing.length?'Sin verificar':money(total.balance)}</strong>
+      <section class="fn-pane"><h2>Saldo por cobrar</h2><p>Saldo abierto al ${readableDay(today)}${missing.length&&!unknown?' · Parcial':''}</p>
+        <strong>${reported(total.balance)}</strong>
         <div class="fn-list">
-        <a href="${url({view:'overdue'})}"><span>Vencido</span><b>${money(total.overdue)}</b></a>
-        <a href="${url({view:'pending'})}"><span>En revisión</span><b>${money(total.pending)}</b></a></div>
+        <a href="${url({view:'overdue'})}"><span>Vencido</span><b>${reported(total.overdue)}</b></a>
+        <a href="${url({view:'pending'})}"><span>En revisión</span><b>${reported(total.pending)}</b></a></div>
         <p>El saldo incluye las transferencias en revisión hasta que se confirmen.</p>
       </section>
     </div>
     <section class="fn-pane"><div class="fn-head"><h2>Negocios · ${rows.length}</h2><a href="/businesses/wallet-collections">Cobros de Wallet ${icon('arrow')}</a></div>
-      ${accounts||'<p>No hay registros para estos filtros.</p>'}
+      ${accounts||(unknown?'<p>No hay cobros verificados para mostrar.</p>':'<p>No hay registros para estos filtros.</p>')}
       ${rows.length>20?`<div class="fn-head">${page?`<a href="${url({page:page-1})}">Anterior</a>`:''}<span>Página ${page+1} de ${Math.ceil(rows.length/20)}</span>${(page+1)*20<rows.length?`<a href="${url({page:page+1})}">Siguiente</a>`:''}</div>`:''}
     </section>
     <div class="fn-grid">
-      <section class="fn-pane"><h2>Cobros por servicio</h2><p>${months[month]} ${year} · ${currency}</p>
-        ${split||'<p>Sin cobros confirmados en este período.</p>'}${margin}</section>
+      <section class="fn-pane"><h2>${missing.length&&!unknown?'Cobros verificados por servicio':'Cobros por servicio'}</h2><p>${months[month]} ${year} · ${currency}</p>
+        ${split||(unknown?'<p>Pendiente de verificación.</p>':'<p>Sin cobros confirmados en este período.</p>')}${margin}</section>
       <section class="fn-pane"><h2>Próximos cortes</h2><p>Web y Google Maps · Período en curso</p>
         ${currency==='USD'?`<strong>${money(total.forecast)}</strong>
         <p>Proyección según los días contratados. Estos importes aún no cuentan como ingresos.</p>`:'<p>Los contratos directos se proyectan en USD.</p>'}

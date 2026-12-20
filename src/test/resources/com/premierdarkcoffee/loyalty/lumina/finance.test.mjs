@@ -49,6 +49,10 @@ test('El informe distingue cobros anuales y mensuales de saldo, mora y transfere
   const html=await w.admin.get('/finance?month=2');
   assert.equal(html.status,200);
   assert.match(html.body,/Café Nácar/);assert.match(html.body,/Exportar CSV/);
+  assert.match(html.body,/Comparar importes por mes/);
+  assert.match(html.body,/class="selected"><dt>Febrero<\/dt><dd>[^<]*25[,.]00/);
+  assert.match(html.body,/Enero · [^"<]*0[,.]00/);
+  assert.equal((html.body.match(/class="fn-value"/g)||[]).length,12);
   assert.doesNotMatch(html.body,new RegExp(w.report.tenant));
   assert.deepEqual(w.calls[0].searchParams.getAll('tenant'),[w.report.tenant]);
   const csv=await w.admin.get('/finance.csv?month=10');
@@ -70,7 +74,14 @@ test('Las cuentas incompletas, cruzadas o incoherentes se excluyen y bloquean la
     assert.throws(()=>financeCsv(result),e=>e.status===503);
   }
   w.report.tenant=randomUUID();
-  assert.match((await w.admin.get('/finance')).body,/Informe parcial/);
+  for(const route of ['/finance','/finance?month=2']){
+    const page=(await w.admin.get(route)).body;
+    assert.match(page,/Informe parcial/);
+    assert.match(page,/Febrero · Sin verificar/);
+    assert.match(page,/Vencido<\/span><b>Sin verificar/);
+    assert.match(page,/En revisión<\/span><b>Sin verificar/);
+    assert.doesNotMatch(page,/Total de [0-9]{4}|fn-value|fn-amounts|Exportar CSV|Sin cobros confirmados/);
+  }
   assert.equal((await w.admin.get('/finance.csv')).status,503);
 });
 test('Un cambio de asociación durante la consulta descarta el resultado anterior',async t=>{
