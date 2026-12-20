@@ -1,6 +1,7 @@
 import { transferCoverage } from '../billing/transfer-updates.mjs';
 import { requireLiveTeamManager } from '../access/team-administration.mjs';
 import { requireOperating } from '../businesses/control.mjs';
+import { requireService } from '../businesses/services.mjs';
 import { isManagementPath, managementRouteAllowed } from './management-policy.mjs';
 import { syncCalendars } from '../memberships/calendar.mjs';
 import { walletDues } from '../memberships/wallet-balance.mjs';
@@ -233,10 +234,20 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
       event(db,actor,company.id,'ACCOUNT',row.account_id,'ACCESO_WALLET_REPARADO',reason,'WALLET');
     });
   }
+  function requireAssetAccess(actor) {
+    const fresh=current(actor);
+    requireThat(fresh.kind!=='AGENCY'&&fresh.revision===actor.revision,message,403);
+    requireThat(fresh.kind!=='COLLABORATOR'||walletSections(fresh).length,message,403);
+    requireOperating(db,fresh.company_id);
+    requireService(db,fresh.company_id,'WALLET');
+  }
   async function asset(actor,name) {
-    const fresh=current(actor);requireThat(fresh.kind!=='AGENCY',message,403);requireThat(fresh.kind!=='COLLABORATOR'||walletSections(fresh).length,message,403);
+    requireAssetAccess(actor);
     requireThat(Object.hasOwn(cashierAssets,name),'Recurso no encontrado.',404);
-    const result=await remote('/'+name,{raw:true});requireThat(result.status===200,'No se pudo cargar Loyalty.',503);current(actor);return result.bytes;
+    const result=await remote('/'+name,{raw:true});
+    requireThat(result.status===200,'No se pudo cargar Loyalty.',503);
+    requireAssetAccess(actor);
+    return result.bytes;
   }
   async function artwork(actor,path,query='') {
     const {data,fresh}=await validated(actor);

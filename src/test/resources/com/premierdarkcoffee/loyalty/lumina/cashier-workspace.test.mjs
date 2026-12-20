@@ -1,15 +1,84 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { agency,owner,colleague,portal,teamRevision } from './helpers.mjs';
 import { fakeLoyalty } from './loyalty-fixture.mjs';
 import { uuid } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/shared/domain.mjs';
-async function setup(t,grants={}){
- const native=await fakeLoyalty(t),world=await portal(t,native.origin,{platformToken:native.platformToken}),admin=await agency(world),business=await owner(world,'Caja propia','8');
+async function setup(t,grants={},webFolder=null){
+ const native=await fakeLoyalty(t,webFolder),world=await portal(t,native.origin,{platformToken:native.platformToken}),admin=await agency(world),business=await owner(world,'Caja propia','8');
  const person=await colleague(world,business.client,{name:'Operador',document:'1759607508',...grants});
  const tenant=world.db.get('SELECT loyalty_tenant FROM companies WHERE id=?',business.id).loyalty_tenant,branch=native.branches.get(tenant)[0].id;
  const assign=data=>business.client.post('/team/'+person.id+'/cashier/save',{revision:teamRevision(world,person.id),branch,...data});
  return {...world,native,admin,business,person,branch,assign};
 }
+test('Wallet comprime sólo recursos autorizados y vuelve a comprobar el servicio antes de responder 304',async t=>{
+ const folder=fileURLToPath(new URL('../../../../../../main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty/',import.meta.url));
+ const w=await setup(t,{},folder),client=w.business.client,path='/loyalty-assets/style.css';
+ const page=await client.get('/wallet');
+ assert.equal(page.status,200);
+ assert.match(page.body,/href="\/assets\/loyalty-workspace\.css\?v=[\da-f]{20}"/);
+ assert.match(page.body,/src="\/assets\/loyalty-launch\.js\?v=[\da-f]{20}"/);
+ assert.equal(page.headers.get('cache-control'),'no-store');
+ const original=await client.get(path,{headers:{'Accept-Encoding':'identity'}});
+ assert.equal(original.status,200);
+ assert.equal(original.headers.get('cache-control'),'private, no-cache, must-revalidate');
+ assert.equal(original.headers.get('vary'),'Cookie, Accept-Encoding');
+ const tag=original.headers.get('etag'),headers={'If-None-Match':tag};
+ assert.match(tag,/^W\/"[0-9a-f]{20}"$/);
+ for(const format of ['gzip','br']){
+  const encoded=await client.get(path,{headers:{'Accept-Encoding':format}});
+  assert.equal(encoded.status,200);assert.equal(encoded.body,original.body);
+  assert.equal(encoded.headers.get('content-encoding'),format);
+  assert.equal(encoded.headers.get('etag'),tag);
+  assert.ok(+encoded.headers.get('content-length')<Buffer.byteLength(original.body)/2);
+ }
+ const hit=await client.get(path,{headers});
+ assert.equal(hit.status,304);assert.equal(hit.body,'');
+ assert.equal(hit.headers.get('cache-control'),original.headers.get('cache-control'));
+ assert.equal((await w.admin.get(path,{headers})).status,403);
+ assert.equal((await w.session().get(path,{headers})).location,'/login');
+ assert.equal((await w.person.session.get(path,{headers})).status,403);
+ assert.equal((await client.get('/loyalty-assets/other.js',{headers})).status,404);
+ w.native.unavailable(true);
+ assert.equal((await client.get(path,{headers})).status,503);
+ w.native.unavailable(false);
+ w.native.beforeRequest(({path})=>{
+  if(path==='/style.css')w.db.run("UPDATE company_services SET status='SETUP' WHERE company_id=? AND service='WALLET'",w.business.id);
+ });
+ const denied=await client.get(path,{headers});
+ assert.equal(denied.status,409);assert.equal(denied.headers.get('etag'),null);
+ assert.equal(denied.headers.get('cache-control'),'no-store');
+});
+
+test('Caja reemplaza los archivos cambiados y rechaza incluso una revalidación si el permiso cambia durante la descarga',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'lumina-caja-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const body=n=>'/* '+String(n).repeat(800)+' */',file=join(dir,'app.js');
+ writeFileSync(file,body(1));
+ const w=await setup(t,{},dir),client=w.person.session,path='/cashier-assets/app.js';
+ assert.equal((await w.assign({purchases:'yes'})).status,303);
+ const page=await client.get('/cashier');
+ assert.equal(page.status,200);assert.match(page.body,/src="\/assets\/cashier\.js\?v=[\da-f]{20}"/);
+ assert.equal(page.headers.get('cache-control'),'no-store');
+ const first=await client.get(path);
+ assert.equal(first.status,200);assert.equal(first.body,body(1));
+ const headers={'If-None-Match':first.headers.get('etag')};
+ assert.equal((await client.get(path,{headers})).status,304);
+ writeFileSync(file,body(2));
+ const newFile=await client.get(path,{headers});
+ assert.equal(newFile.status,200);assert.equal(newFile.body,body(2));
+ assert.notEqual(newFile.headers.get('etag'),headers['If-None-Match']);
+ headers['If-None-Match']=newFile.headers.get('etag');
+ w.native.beforeRequest(({path})=>{
+  if(path==='/app.js')w.db.run("UPDATE cash_grants SET status='REVOKING' WHERE account_id=?",w.person.id);
+ });
+ const denied=await client.get(path,{headers});
+ assert.equal(denied.status,403);assert.equal(denied.headers.get('cache-control'),'no-store');
+ assert.equal(denied.headers.get('etag'),null);assert.doesNotMatch(denied.body,/22222222/);
+});
 test('Wallet es la entrada única de un cajero sin permisos de servicios y conserva el módulo visual',async t=>{
  const w=await setup(t);assert.equal((await w.assign({purchases:'yes',rewards:'yes'})).status,303);
  const home=await w.person.session.get('/home');assert.match(home.body,/href="\/wallet"/);assert.doesNotMatch(home.body,/Loyalty · Caja/);

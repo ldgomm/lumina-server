@@ -73,6 +73,15 @@ try{
       console.log(name,tab,width,JSON.stringify(metrics));
       assert.ok(metrics.scroll<=width+1);
       assert.ok(metrics.active&&metrics.hit);
+      if(name==='content'&&['production','reviews','deliveries'].includes(tab)){
+        const lanes=page.locator('.rs-lanes a');
+        assert.equal(await lanes.count(),3);
+        assert.equal(await page.locator('.rs-lanes a[aria-current=page][href*="view='+tab+'"]').count(),1);
+        assert.ok(await lanes.evaluateAll((links,width)=>links.every(link=>{
+          const rect=link.getBoundingClientRect();
+          return rect.left>=0&&rect.right<=width+1&&rect.height>=44&&link.scrollWidth<=link.clientWidth+1;
+        }),width),'Las tres etapas deben poder leerse y tocarse sin deslizar la pantalla');
+      }
       assert.ok(await route(name).isVisible());
     };
     try{

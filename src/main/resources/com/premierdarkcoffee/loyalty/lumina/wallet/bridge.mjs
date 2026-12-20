@@ -343,7 +343,9 @@ export function createLoyaltyBridge({ db, key, origin, administration }) {
     asset: async (actor,name) => {
       activeGrant(actor);
       requireThat(Object.hasOwn(cashierAssets,name),'Archivo no disponible.',404);
-      return request('/' + name,{asset:true});
+      const bytes=await request('/' + name,{asset:true});
+      activeGrant(actor);
+      return bytes;
     },
   };
 }

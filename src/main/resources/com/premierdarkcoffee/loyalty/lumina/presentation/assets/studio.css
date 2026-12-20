@@ -1,21 +1,24 @@
 /* Review workspace. The stage stays neutral even when the interface changes colour. */
 @media screen {
   .rs-entry[hidden], .rs-entry [hidden],html body dialog.rs-studio [hidden],html body dialog.rs-studio:not([open]){display:none!important}
-  .content-app .rs-lanes,.request-detail .rs-entry,.piece-summary .rs-summary{
+  .module-content .rs-lanes,.request-detail .rs-entry,.piece-summary .rs-summary{
     display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0
   }
-  .content-app .rs-lanes {
+  .module-content .rs-lanes {
     width:fit-content;max-width:100%;border:1px solid var(--ui-rule);padding:5px;margin:0 0 18px;
     background:var(--ui-glass);border-radius:28px;box-shadow:var(--lens-bevel)
   }
-  .content-app .rs-lanes a {
+  .module-content .rs-lanes a {
     display:flex;gap:9px;flex:1;align-items:center;justify-content:center;text-decoration:none;color:var(--ui-secondary);
-    font-size:14px;font-weight:620;border-radius:24px;min-height:44px;padding:6px 16px
+    font-size:14px;font-weight:620;border-radius:24px;min-height:44px;padding:6px 16px;
+    white-space:normal;text-align:center;overflow-wrap:anywhere
   }
-  .content-app .rs-lanes b,.rs-notes .rs-total {
+  .module-content .rs-lanes b,.rs-notes .rs-total {
     padding:3px 7px;line-height:1.3;border-radius:15px;font-size:12px;background:var(--ui-active);color:var(--ui-link)
   }
-  .content-app .rs-lanes a[aria-current] {background:var(--ui-action);color:var(--ui-action-text);box-shadow:var(--lens-bevel)}
+  .module-content .rs-lanes a:hover {background:var(--ui-active);color:var(--ui-link)}
+  .module-content .rs-lanes a[aria-current] {background:var(--ui-action);color:var(--ui-action-text);box-shadow:var(--lens-bevel)}
+  .module-content .rs-lanes a[aria-current] b {color:inherit;background:transparent}
   .content-app .piece-summary:has(.rs-go) {border-radius:25px;box-shadow:var(--lens-bevel),0 8px 24px #0e234016}
   .content-app .piece-summary .rs-summary {font-size:13px;color:var(--ui-secondary);margin-block:8px}
   .content-app .rs-summary strong,.rs-notes b.rs-open {color:var(--ui-warn);background:var(--ui-warn-bg);padding:4px 8px;border-radius:10px}
@@ -193,12 +196,12 @@
     html body dialog.rs-studio button.rs-decision {font-size:12px;max-width:102px;gap:4px}
     .rs-studio .rs-note {padding-block:12px}
     .rs-studio .rs-compose {overflow:visible;padding:7px 15px}
-    .content-app .rs-lanes {width:100%;display:grid;grid-template-columns:1fr 1fr 1fr;border-radius:21px;gap:3px}
-    .content-app .rs-lanes a {padding:6px 2px;flex-direction:column;gap:3px;font-size:13px;border-radius:17px}
+    .module-content .rs-lanes {width:100%;display:grid;grid-template-columns:minmax(0,1.2fr) repeat(2,minmax(0,1fr));border-radius:21px;gap:3px;align-items:stretch}
+    .module-content .rs-lanes a {min-width:0;padding:6px 2px;flex-direction:column;gap:3px;font-size:13px;border-radius:17px}
   }
   @media (max-width:390px) {
     .rs-studio .rs-logo {display:none}
-    .content-app .rs-lanes a {font-size:11px}
+    .module-content .rs-lanes a {font-size:12px}
     html body dialog.rs-studio .rs-main select {width:38%}
     html body dialog.rs-studio .rs-main .rs-compare {font-size:12px}
   }

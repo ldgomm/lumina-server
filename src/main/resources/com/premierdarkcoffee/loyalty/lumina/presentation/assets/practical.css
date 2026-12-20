@@ -197,7 +197,11 @@
 .wallet-trial-pause .check:has(input:checked) { border-color: var(--wallet-navy); background: #f0f5fa; }
 .wallet-trial-pause .check:focus-within { outline: 2px solid var(--wallet-navy); outline-offset: 2px; }
 .wallet-flow .wallet-tabs { display: flex; width: fit-content; max-width: 100%; border: 1px solid var(--wallet-line); border-radius: 12px; padding: 3px; margin: .9rem 0; background: #edf2f6; }
-.wallet-flow .wallet-tabs a { display: grid; place-content: center; text-align: center; padding: .55rem .8rem; min-height: 42px; color: #435971; border-radius: 8px; text-decoration: none; font-weight: 650; }
+.wallet-flow .wallet-tabs a { display: grid; place-content: center; min-width: 0; text-align: center; white-space: normal; text-wrap: balance; overflow-wrap: anywhere; padding: .55rem .8rem; min-height: 44px; color: #435971; border-radius: 8px; text-decoration: none; font-weight: 650; }
+@media (max-width: 480px) {
+  .wallet-flow .wallet-tabs { display: grid; width: 100%; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .wallet-flow .wallet-tabs a { padding-inline: .4rem; }
+}
 .wallet-flow .wallet-tabs a:hover { background: #e0eaf4; color: var(--wallet-navy); }
 .wallet-flow .wallet-tabs [aria-current] { background: white; color: var(--wallet-navy); box-shadow: 0 1px 4px #192f4820; }
 .wallet-flow .wallet-offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px),1fr)); gap: .9rem; margin: 1rem 0; }

@@ -82,7 +82,7 @@ import { businessOverview, attentionData } from '../production/overview.mjs';
 import { requestAccessSql } from '../access/content-policy.mjs';
 import { walletSections } from '../wallet/access-policy.mjs';
 import { createServer } from 'node:http';
-import { loadAssets, serveAsset, versionedPage } from './public-assets.mjs';
+import { loadAssets, serveAsset, versionedPage, walletAssetResponder } from './public-assets.mjs';
 import { activate, approveCompany, authenticate, authenticateLegacy, claimIdentity, can, changePassword, companyFor, createAgency, createSession, createTeamMember,
   getSession, limit, logout, manageAccount, register, requireAccess, requireAgency, requireOwner, teamMember, updateGrants, updateMember, updateContact } from '../access/accounts.mjs';
 import { teamDirectory, teamHistory } from '../access/team-directory.mjs';
@@ -266,6 +266,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
   const inbox = assistantQueue(db,key,assistant,google.wake);
   let uploadsInProgress=0;
   const wallets = createWalletWorkspace({db,key,origin:loyaltyUrl,integration});
+  const sendWalletAsset=walletAssetResponder(cashierAssets);
   const notices = browserAlerts(db,key,wallets.browserPush);
   const bridge = createLoyaltyBridge({db,key,origin:loyaltyUrl,administration:wallets.teamAdministration});
   const commercialWork=new Map();
@@ -469,7 +470,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       }
       if (method==='GET' && path.startsWith('/loyalty-assets/')) {
         const name=path.slice('/loyalty-assets/'.length);
-        return send(res,200,await wallets.asset(actor,name),cashierAssets[name]);
+        return sendWalletAsset(req,res,name,await wallets.asset(actor,name));
       }
       if(method==='GET' && path==='/platform')return redirect(res,'/wallet');
       if (method==='GET' && (path==='/wallet/management' || path==='/wallet' && actor.kind!=='AGENCY' && (walletSections(actor).length || cash))) {
@@ -493,7 +494,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           return render({title:'Abrir Wallet',body:walletPage({actor,company,error:issue.status>=500?'Wallet no está disponible en este momento. Tu cuenta y tus tarjetas se conservan. Vuelve a intentarlo en unos minutos.':issue.message,blocked})},issue.status);
         }
         company=companyFor(db,actor,company.id);
-        return send(res,200,loyaltyWorkspaceHtml(actor,section,sections,company,cash,ownerWallet));
+        return send(res,200,versionedPage(loyaltyWorkspaceHtml(actor,section,sections,company,cash,ownerWallet),sourceAssets));
       }
       if (method==='GET' && /^\/join\/[a-z0-9-]+$/.test(path)) {
         if(target.searchParams.has('company')){actor={...actor,wallet_company:target.searchParams.get('company')};target.searchParams.delete('company');}
@@ -525,11 +526,11 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if (method==='GET' && path==='/cashier') {
         const grant=bridge.activeGrant(actor);
         await bridge.proxy(actor,'/api/staff/dashboard',{method:'GET'});
-        return send(res,200,cashierHtml(actor,companyFor(db,actor),grant,ownerWallet));
+        return send(res,200,versionedPage(cashierHtml(actor,companyFor(db,actor),grant,ownerWallet),sourceAssets));
       }
       if (method==='GET' && path.startsWith('/cashier-assets/')) {
         const name = path.slice('/cashier-assets/'.length);
-        return send(res,200,await bridge.asset(actor,name),cashierAssets[name]);
+        return sendWalletAsset(req,res,name,await bridge.asset(actor,name));
       }
       const uploadMatch=path.match(/^\/requests\/([^/]+)\/pieces\/([^/]+)\/upload$/);
       if(method==='POST'&&uploadMatch) {
@@ -1243,7 +1244,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         if(path==='/management')return render({title:'Administración',body:managementPage()});
         if(path==='/management/view') {
           const section=target.searchParams.get('section');requireThat(Object.hasOwn(managementSections,section),'Sección no disponible.',404);
-          await wallets.validate(actor);return send(res,200,managementDocument(actor,company,section));
+          await wallets.validate(actor);return send(res,200,versionedPage(managementDocument(actor,company,section),sourceAssets));
         }
         const slug=path.slice('/management/'.length);requireThat(Object.hasOwn(managementTitles,slug),'Sección no disponible.',404);
         return render({title:managementTitles[slug],description:'Administración del negocio desde Lúmina.',body:managementFramePage(slug,target.searchParams)});

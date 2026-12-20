@@ -94,7 +94,15 @@ try {
     const response=await page.goto(w.origin+path);assert.equal(response.status(),200);await fit();
     if(output && path==='/plans/wallet' && javaScriptEnabled && [390,1440].includes(width))await page.screenshot({path:resolve(output,'plans-'+width+'.png'),fullPage:true});
     assert.doesNotMatch(await page.locator('body').innerText(),/identificación del proveedor|Por confirmar/);
-    if(path==='/plans/wallet')assert.match(await page.locator('.wallet-next').innerText(),/Sin períodos de pago confirmados para este corte/);
+    if(path==='/plans/wallet'){
+     assert.match(await page.locator('.wallet-next').innerText(),/Sin períodos de pago confirmados para este corte/);
+     const tabs=page.locator('.wallet-tabs a');
+     assert.equal(await tabs.count(),2);
+     assert.ok(await tabs.evaluateAll((links,width)=>links.every(link=>{
+      const rect=link.getBoundingClientRect();
+      return rect.left>=0&&rect.right<=width+1&&rect.height>=44&&link.scrollWidth<=link.clientWidth+1;
+     }),width),'Los dos tipos de plan deben poder leerse y tocarse completos');
+    }
    }
   }
   await page.goto(w.origin+'/wallet');assert.equal(new URL(page.url()).pathname,'/plans/wallet');

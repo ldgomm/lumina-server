@@ -2,6 +2,16 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 
+function variants(body,type) {
+  const version=createHash('sha256').update(body).digest('hex').slice(0,20);
+  const asset={body,type,version,tag:'W/"'+version+'"'};
+  if(type.startsWith('text/') && body.length>=512){
+    asset.br=brotliCompressSync(body,{params:{[constants.BROTLI_PARAM_QUALITY]:4}});
+    asset.gzip=gzipSync(body);
+  }
+  return asset;
+}
+
 // Only the fixed public files registered by the portal are eligible. Build once
 // per process, never from an authenticated page or an upstream Wallet response.
 export function loadAssets(files) {
@@ -27,14 +37,8 @@ export function loadAssets(files) {
           return prefix+name+'?v='+load(target).version+quote;
         }));
     }
-    const version=createHash('sha256').update(body).digest('hex').slice(0,20);
-    const asset={body,type,version,tag:'W/"'+version+'"'};
-    if(type.startsWith('text/') && body.length>=512){
-      asset.br=brotliCompressSync(body,{params:{[constants.BROTLI_PARAM_QUALITY]:4}});
-      asset.gzip=gzipSync(body);
-    }
     loading.delete(path);
-    return loaded[path]=asset;
+    return loaded[path]=variants(body,type);
   }
   for(const path of Object.keys(files))load(path);
   return loaded;
@@ -60,15 +64,39 @@ function encoding(header='') {
 }
 
 export function serveAsset(req,res,asset,search) {
+  const {version,type}=asset;
+  const pinned=version && search==='?v='+version;
+  const cache=pinned?'public, max-age=31536000, immutable':
+    !search && type.startsWith('image/')?'public, max-age=3600':'public, no-cache';
+  return writeAsset(req,res,asset,cache,'Accept-Encoding');
+}
+
+// Solely the fixed, account-independent scripts and styles returned by the
+// native server. Every request still authenticates, obtains the current bytes
+// and rechecks access before it can use even a 304. Keep at most one set of
+// encodings per allowed filename, scoped to this portal instance.
+export function walletAssetResponder(files) {
+  const encodings=new Map();
+  return (req,res,name,body)=>{
+    if(!Object.hasOwn(files,name)||!/^text\/(?:javascript|css);/.test(files[name])||!Buffer.isBuffer(body)){
+      throw new Error('Recurso de Wallet inválido.');
+    }
+    let asset=encodings.get(name);
+    if(!asset?.body.equals(body)){
+      asset=variants(body,files[name]);
+      encodings.set(name,asset);
+    }
+    return writeAsset(req,res,asset,'private, no-cache, must-revalidate','Cookie, Accept-Encoding');
+  };
+}
+
+function writeAsset(req,res,asset,cache,vary) {
   let {body,type,version,tag}=asset;
   if(version){
-    const pinned=search==='?v='+version;
-    const cache=pinned?'public, max-age=31536000, immutable':
-      !search && type.startsWith('image/')?'public, max-age=3600':'public, no-cache';
     res.setHeader('Cache-Control',cache);
     res.setHeader('ETag',tag);
+    res.setHeader('Vary',vary);
     if(asset.br){
-      res.setHeader('Vary','Accept-Encoding');
       const format=encoding(req.headers['accept-encoding']);
       if(format){
         res.setHeader('Content-Encoding',format);
