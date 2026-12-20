@@ -7,7 +7,26 @@
   const timers=Array.from(panel.querySelectorAll('[data-ia-due]'));
   const base=Number(panel.dataset.iaNow);
   const start=performance.now();
+  const until=panel.querySelector('[data-ia-until]');
+  let alarm;
+  function replyWindow(now) {
+    const left=Number(until.dataset.iaUntil)-now;
+    until.dataset.urgent=String(left<=900);
+    if(left<=0){
+      until.textContent='El plazo terminó. Conserva tu texto y actualiza el chat cuando el cliente vuelva a escribir.';
+      const button=until.closest('form').querySelector('button[type=submit]');
+      button.disabled=true;
+      return 0;
+    }
+    const h=Math.floor(left/3600),m=Math.floor(left%3600/60);
+    const label=h?h+' h'+(m?' '+m+' min':''):m?m+' min':'menos de 1 min';
+    const copy='Tiempo para responder · '+label;
+    if(until.textContent!==copy)until.textContent=copy;
+    return Math.min(60,left);
+  }
   function tick(){
+    clearTimeout(alarm);
+    if(document.hidden)return;
     const now=base+Math.floor((performance.now()-start)/1000);
     let pending=false;
     for(const timer of timers){
@@ -19,7 +38,12 @@
         timer.textContent=timer.dataset.iaMode==='next'?'Plazo cumplido · Requiere un mensaje nuevo':'Plazo cumplido · Actualiza para verificar';
       }
     }
-    if(pending)window.setTimeout(tick,1000);
+    const next=until?replyWindow(now):0;
+    if(pending||next)alarm=setTimeout(tick,pending?1000:next*1000);
   }
-  tick();
+  if(timers.length||until) {
+    document.addEventListener('visibilitychange',tick);
+    window.addEventListener('pageshow',tick);
+    tick();
+  }
 })();

@@ -106,6 +106,7 @@ export function navigationSearch(placeholder='Equipo, pagos…') {
 // Load an enhancement only when its matching controls are on the page.
 const enhancements = [
   ['requests', /data-request-composer/],
+  ['answer-tools', /class="(?:ia-answer|web-answer)"/],
   ['inbox-conversation', /class="inbox-composer"/],
   ['packages', /catalog-layout/],
   ['offers', /data-offer-editor/],

@@ -211,3 +211,10 @@ html:root body dialog.gp-panel button.gp-price-submit {background:var(--ui-actio
   #content .ai-workspace .ai-line-status .ai-line {font-size:1.04rem}
   #content .ai-approved .ai-actions a {padding:.58rem .6rem;font-size:.86rem}
 }
+
+#content :is(.ia-answer,.web-answer) textarea {field-sizing:content;--control-min-height:5.5rem;max-height:15rem}
+#content :is(.ia-answer,.web-answer,.web-resume,.ia-resume) button {min-height:44px;border-radius:1.55rem}
+#content :is(.ia-resume,.web-resume) [hidden] {display:none!important}
+#content :is(.ia-resume,.web-resume)[data-discard] {display:flex;flex-wrap:wrap;gap:.7rem;align-items:center}
+#content :is(.ia-resume,.web-resume)[data-discard] p {flex:1 0 100%;color:var(--ui-ink);font-size:.92rem}
+#content :is(.ia-resume,.web-resume)[data-discard] button[type=submit] {color:var(--ui-bad);border-color:var(--ui-bad)}

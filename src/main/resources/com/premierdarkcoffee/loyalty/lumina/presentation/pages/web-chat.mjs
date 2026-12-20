@@ -78,7 +78,7 @@ function conversation({actor,inbox,canReply,draft,error,open}){
   const reply=reason?message(reason)+(draft?textarea('draft','Tu respuesta sin enviar','rows="3" readonly',draft):''):
     form(action,actor,fields+hidden('action','reply')+textarea('body','Responder en la web','maxlength="2000" required rows="3"',draft)+button('Enviar respuesta'),'web-answer')+
     '<p class="muted">Al responder, tu equipo toma el chat. El visitante verá la respuesta si mantiene abierta la página.</p>'+
-    (chat.human?form(action,actor,fields+hidden('action','resume')+button('Devolver a la IA','secondary')):'');
+    (chat.human?form(action,actor,fields+hidden('action','resume')+button('Devolver a la IA','secondary'),'web-resume'):'');
   return card('Visitante · '+chat.id.slice(0,6),'<div class="actions">'+badge(state[chat.mode])+
     localLink(open(chat.id)+'#mensajes','Actualizar chat')+'</div>'+
     '<ol class="web-transcript" tabindex="0" aria-label="Historial de mensajes">'+messages.map(m=>

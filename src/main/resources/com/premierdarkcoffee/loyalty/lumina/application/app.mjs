@@ -221,6 +221,7 @@ const assets = {
   '/assets/management-frame.js': ['management-frame.js','text/javascript; charset=utf-8'],
   '/assets/experience.css': ['experience.css','text/css; charset=utf-8'],
   '/assets/message-search.css':['message-search.css','text/css; charset=utf-8'],
+  '/assets/answer-tools.js':['answer-tools.js','text/javascript; charset=utf-8'],
   '/assets/message-search.js':['message-search.js','text/javascript; charset=utf-8'],
   '/assets/inbox-conversation.js':['inbox-conversation.js','text/javascript; charset=utf-8'],
   '/assets/inbox.css':['inbox.css','text/css; charset=utf-8'],

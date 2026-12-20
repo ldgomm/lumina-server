@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { badge, button, esc, form, hidden, input, localLink, message, textarea, timestamp } from './components.mjs';
+import { badge, button, esc, form, hidden, input, localLink, localValue, message, textarea, timestamp } from './components.mjs';
 
 const at=seconds=>seconds?esc(timestamp(seconds*1000)):'Sin actividad';
+function compactTime(seconds) {
+  if(!seconds)return at(seconds);
+  const local=localValue(seconds*1000),day=local.slice(0,10),today=localValue(Date.now()).slice(0,10);
+  const label=day===today?'Hoy · '+local.slice(11):day.split('-').reverse().join('/')+' · '+local.slice(11);
+  return '<time datetime="'+new Date(seconds*1000).toISOString()+'" title="'+at(seconds)+'">'+esc(label)+'</time>';
+}
 const contact=peer=>/^\d+$/.test(peer)?'+'+peer:peer;
 function timer(t,p) {
   if(!p.active)return '<span class="ia-hint">Respuestas inactivas</span>';
@@ -18,7 +24,7 @@ function bubble(name,body,info,kind) {
   return `<div class="ia-bubble ia-${kind}"><b>${esc(name)}</b><p dir="auto">${esc(body)}</p><small>${info}</small></div>`;
 }
 function turn(m) {
-  const sent=delivery[m.state]||'Sin estado',date=at(m.received);
+  const sent=delivery[m.state]||'Sin estado',date=compactTime(m.received);
   if(m.source==='TEAM')return bubble(m.reminder?'Agenda':'Equipo',m.body,date+' · '+sent,'out');
   const incoming=bubble(m.source==='MEDIA'?'Cliente · Archivo':'Cliente',m.body,
     date+(m.response?'':' · '+sent),'in');
@@ -42,7 +48,7 @@ function people({f,counts,items,more,profile}){
   const links=[['all','Todas'],['team','Equipo'],['ai','IA']].map(([key,label])=>
     `<a href="${esc(threadUrl({...f,status:key,page:0}))}"${f.status===key?' aria-current="page"':''}>${label} <b>${counts[key]}</b></a>`).join('');
   const results=items.map(t=>`<a class="ia-peer" href="${esc(threadUrl(f,t.id))}#mensajes"${t.id===f.thread?' aria-current="true"':''}>
-    <span class="ia-row"><strong>${esc(contact(t.peer))}</strong><small>${at(t.activity)}</small></span>
+    <span class="ia-row"><strong>${esc(contact(t.peer))}</strong><small>${compactTime(t.activity)}</small></span>
     <span>${handler(t,profile)} ${t.human?esc(t.reasonLabel):''}</span>
     <span class="ia-preview" dir="auto">${esc(t.preview||'Sin texto registrado')}</span>
     ${t.human&&t.due?timer(t,profile):''}
@@ -76,7 +82,8 @@ function composer({actor,profile:p,selected:t,f,canReply,stamp,windowOpen,busy,e
     (draft?textarea('draft','Tu respuesta sin enviar','readonly rows="3"',draft):'')+resume;
   return feedback+form(action,actor,context+hidden('action','reply')+hidden('key',randomUUID())+
     textarea('answer','Respuesta del equipo','required rows="3" maxlength="3500"',draft)+
-    '<div class="ia-row"><small>Responde hasta el '+at(t.last_in+86400)+'.</small>'+button('Enviar por WhatsApp')+'</div>','ia-answer')+
+    '<div class="ia-row"><small class="ia-reply-limit">Plazo · '+compactTime(t.last_in+86400)+
+    '.<b data-ia-until="'+(t.last_in+86400)+'"></b></small><button type="submit" data-pending-label="Enviando…">Enviar por WhatsApp</button></div>','ia-answer')+
     resume+'<small>Al devolver el chat, la IA responderá al siguiente mensaje.</small>';
 }
 
@@ -84,6 +91,7 @@ function conversation(model){
   const {f,profile,selected:t,messages,older}=model;
   if(!t)return '<section class="card ia-history"><h2>Mensajes</h2>'+message('Elige una conversación para ver el historial y quién la atiende.')+'</section>';
   return `<section class="card ia-history" id="mensajes" tabindex="-1">
+    ${localLink(threadUrl(f)+'#conversaciones','← Ver conversaciones','ia-up')}
     <div class="ia-row"><h2>${esc(contact(t.peer))}</h2>${localLink(threadUrl(f,t.id)+'#mensajes','Actualizar chat')}</div>
     <div class="ia-person"><span>${handler(t,profile,true)} ${t.human?esc(t.reasonLabel):''}</span>
       ${t.human?timer(t,profile):''}</div>
@@ -91,8 +99,7 @@ function conversation(model){
     <div class="ia-transcript" role="region" aria-label="Historial de mensajes" tabindex="0">
       ${messages.map(turn).join('')||message('No hay texto registrado. Las respuestas desde el celular pueden pausar la IA sin guardar el mensaje.')}
     </div>
-    ${composer(model)}
-    <a class="ia-up" href="#conversaciones">↑ Volver a las conversaciones</a></section>`;
+    ${composer(model)}</section>`;
 }
 
 export function whatsappPage(model){

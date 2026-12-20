@@ -68,3 +68,31 @@
   .ia-desk .ia-history :is(.ia-answer,.ia-resume) button{width:100%}
   .ia-desk .ia-history .ia-row h2{font-size:1.15rem}
 }
+
+/* The active chat comes first on phones, with its filtered list still reachable. */
+#content .ia-desk .ia-history :is(.ia-row a,.ia-up),#content .ia-desk>.ia-row a {min-height:44px;align-items:center;align-content:center}
+#content .ia-desk .ia-peer {box-shadow:var(--field-edge);background:var(--field-lustre),var(--field-face);border-color:var(--ui-glass-edge);border-radius:1.14rem}
+#content .ia-desk .ia-peer:is([aria-current],:hover) {background:var(--field-accent);border-color:var(--ui-link)}
+#content .ia-desk .ia-modes a {background:var(--field-lustre),var(--field-face);border-radius:1.5rem;min-height:44px;box-shadow:var(--field-edge)}
+#content .ia-desk .ia-modes a[aria-current] {background:var(--ui-action);color:var(--ui-action-text);border-color:var(--ui-action)}
+#content .ia-desk .ia-peer .ia-preview {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal}
+#content .ia-desk .ia-peer .badge {font-size:.82rem}
+#content .ia-desk .ia-bubble {padding:.68rem .82rem;background:var(--field-face)}
+#content .ia-desk .ia-bubble.ia-out {background:var(--field-accent)}
+#content .ia-desk :is(.ia-bubble,.ia-peer) small {color:var(--ui-secondary);opacity:1;font-size:.81rem}
+#content .ia-reply-limit {flex:1 1 14rem;color:var(--ui-secondary)}
+#content .ia-reply-limit b {display:block;margin-top:.2rem;font-variant-numeric:tabular-nums;color:var(--ui-link)}
+#content .ia-reply-limit b[data-urgent=true] {color:var(--ui-bad)}
+#content .ia-admin .ia-person {padding-block:.55rem}
+#content .ia-desk .ia-peer .ia-row {gap:.18rem .64rem}
+@media(max-width:960px){
+  #content .ia-desk .ia-columns #mensajes {order:-1}
+  #content .ia-desk .ia-columns:has(#mensajes) #conversaciones {display:none}
+  #content .ia-desk .ia-columns:not(:has(#mensajes)) .ia-history {display:none}
+  #content .ia-desk .ia-up {display:inline-flex;justify-self:start}
+  #content .ia-desk>.ia-row {gap:.25rem .67rem}
+  #content .ia-desk .ia-history {padding:1rem}
+  #content .ia-desk .ia-modes a {font-size:.86rem}
+  #content .ia-desk .ia-list .ia-peers {max-height:none;overflow:visible;scrollbar-gutter:auto}
+  #content .ia-desk .ia-history .ia-transcript {scrollbar-gutter:auto}
+}

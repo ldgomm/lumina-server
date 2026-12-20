@@ -133,12 +133,35 @@ try{
   await page.locator('.ia-peer').click();
   await page.locator('.ia-answer').waitFor();
   await shot('whatsapp');
-  await page.locator('.ia-answer textarea').fill('Respuesta pendiente');
+  assert.ok(!await page.locator('.ia-list').isVisible());
+  assert.match(await page.locator('[data-ia-until]').innerText(),/Tiempo para responder/);
+  await page.locator('.ia-up').click();
+  assert.equal(new URL(page.url()).searchParams.get('q'),'593 00');
+  await page.locator('.ia-peer').click();
+  const keep=async(selector,body)=>{
+    const field=page.locator(selector+' textarea');
+    await field.fill('   ');
+    assert.ok(!await field.evaluate(el=>el.checkValidity()));
+    await field.fill(body);
+    await page.getByRole('button',{name:'Devolver a la IA'}).click();
+    const stay=page.getByRole('button',{name:'Seguir escribiendo'});
+    assert.ok(await stay.isVisible());
+    assert.ok(await stay.evaluate(el=>el===document.activeElement));
+    await stay.click();
+    assert.equal(await field.inputValue(),body);
+    assert.ok(await field.evaluate(el=>el===document.activeElement));
+  };
+  await keep('.ia-answer','Respuesta pendiente');
+  assert.equal(db.get('SELECT human FROM assistant_threads WHERE id=?',thread).human,1);
   incoming('q-2','¿También el jueves?');
   await page.getByRole('button',{name:'Enviar por WhatsApp'}).click();
   await page.getByText(/El chat cambió/).waitFor();
   assert.equal(await page.locator('.ia-answer textarea').inputValue(),'Respuesta pendiente');
   assert.equal(db.get("SELECT count(*) n FROM assistant_messages WHERE source='TEAM'").n,0);
+  await page.locator('.mf-toggle').click();
+  await page.locator('.mf-query').fill('TAMBIEN');
+  assert.equal(await page.locator('.mf-match').innerText(),'También');
+  await shot('whatsapp-search');
   await open('/assistant/web');
   await page.locator('.web-add summary').first().click();
   embed=await page.locator('#widget-whatsapp').inputValue();
@@ -161,7 +184,7 @@ try{
   await page.locator('.web-row').click();
   await page.locator('.web-transcript').waitFor();
   await shot('web');
-  await page.locator('.web-answer textarea').fill('Aquí estamos para ayudarte.');
+  await keep('.web-answer','Aquí estamos para ayudarte.');
   await page.getByRole('button',{name:'Enviar respuesta'}).click();
   await widget.getByText('Aquí estamos para ayudarte.',{exact:false}).waitFor({timeout:21000});
   assert.equal(db.get('SELECT count(*) n FROM agenda_exports').n,0);
@@ -172,6 +195,16 @@ try{
       await open(path);await shot(label+'-'+width);
     }
   }
+  await page.bringToFront();
+  await page.clock.install();
+  db.run('UPDATE assistant_threads SET last_in=? WHERE id=?',Math.floor(Date.now()/1000)-86300,thread);
+  await open('/assistant/threads/'+thread);
+  await page.locator('.ia-answer textarea').fill('No borrar');
+  assert.equal(await page.locator('[data-ia-until]').getAttribute('data-urgent'),'true');
+  await page.clock.fastForward(110000);
+  assert.ok(await page.locator('.ia-answer button').isDisabled());
+  assert.equal(await page.locator('.ia-answer textarea').inputValue(),'No borrar');
+  assert.equal(db.get("SELECT count(*) n FROM assistant_messages WHERE source='TEAM'").n,0);
   assert.deepEqual(errors,[]);
   console.log('RESULTADO=ATTENTION_CHANNELS_BROWSER_PASS');
 }finally{
