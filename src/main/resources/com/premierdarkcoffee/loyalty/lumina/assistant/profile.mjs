@@ -1,3 +1,4 @@
+import { stopPending,pauseEnded } from './channels.mjs';
 import { activateAssistantTrial,assistantPlan } from '../memberships/assistant-plan.mjs';
 import { randomUUID } from 'node:crypto';
 import { seal, unseal } from '../access/security.mjs';
@@ -15,13 +16,6 @@ export function profileFor(db, company) {
 
 export function checkRevision(profile, revision) {
   requireThat(profile && String(profile.revision) === String(revision),'La configuración cambió. Abre Lúmina IA de nuevo.',409);
-}
-
-function stopPending(db, company) {
-  db.run('DELETE FROM assistant_team_turns WHERE thread_id IN (SELECT id FROM assistant_threads WHERE company_id=?)',company);
-  db.run('DELETE FROM agenda_drafts WHERE thread_id IN (SELECT id FROM assistant_threads WHERE company_id=?)',company);
-  db.run(`UPDATE assistant_messages SET state='SKIPPED',claim=NULL WHERE state IN ('PENDING','WORKING')
-    AND thread_id IN (SELECT id FROM assistant_threads WHERE company_id=?)`,company);
 }
 
 export function setReplies(db, actor, data, platform) {
@@ -42,18 +36,13 @@ export function setReplies(db, actor, data, platform) {
 
 // Actual sends recheck the plan too, including before the next sweep after midnight.
 export function pauseExpiredChannels(db,day){
-  const ended=db.all(`SELECT p.company_id,p.enabled_since,w.enabled AS web FROM assistant_profiles p
+  const ended=db.all(`SELECT p.company_id FROM assistant_profiles p
     LEFT JOIN assistant_web_sites w USING(company_id) LEFT JOIN business_controls b USING(company_id)
     WHERE coalesce(b.state,'ACTIVE')='ACTIVE' AND b.pending_id IS NULL AND b.archived_at IS NULL AND (p.enabled_since IS NOT NULL OR w.enabled=1) AND p.company_id IN (
       SELECT company_id FROM assistant_trials WHERE ends_before<=?
       UNION SELECT company_id FROM assistant_agreements WHERE stops_before<=?)`,day,day);
   for(const line of ended){
-    const id=line.company_id,plan=assistantPlan(db,id,day);
-    if(!plan.whatsapp&&line.enabled_since!==null){
-      stopPending(db,id);
-      db.run('UPDATE assistant_profiles SET enabled_since=NULL,revision=revision+1 WHERE company_id=?',id);
-    }
-    if(!plan.web&&line.web)db.run('UPDATE assistant_web_sites SET enabled=0,version=version+1 WHERE company_id=?',id);
+    pauseEnded(db,line.company_id,assistantPlan(db,line.company_id,day));
   }
 }
 

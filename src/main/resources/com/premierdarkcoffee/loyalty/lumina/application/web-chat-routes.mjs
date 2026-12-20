@@ -31,21 +31,29 @@ export function webChatRoutes({db,key,actor,path,method,query,data,origin,platfo
   const company=agency?query.get('business'):actor.company_id;
   requireThat(isId(company)&&(agency||!query.has('business')),'Elige el negocio desde Lúmina IA.',403);
   const profile=webBusiness(db,company);
-  const site=webSite(db,company);
+  const access=assistantPlan(db,company);
+  const site=webSite(db,company,access);
   requireThat(actor.kind!=='COLLABORATOR'||site.enabled,'Chat web en pausa.',403);
   const filters=webFilters(query);
-  function view(chat,error=null){
+  function view(chat,error=null,setup=null){
     const inbox=db.readSnapshot(()=>webInbox(db,company,site,filters,chat));
     const whatsapp=actor.kind==='OWNER'?widgetWhatsApp(db,key,site,platform):null;
-    const plan=actor.kind==='OWNER'?assistantPlan(db,company):null;
+    const plan=actor.kind==='OWNER'?access:null;
     const quote=plan&&!plan.web&&!plan.agreement?assistantQuote(db,actor,'AI_WEB',plan.day):null;
-    return render(webChatPage({actor,company,name:profile.name,site,inbox,origin,agency,query,whatsapp,plan,quote,
+    return render(webChatPage({actor,company,name:profile.name,site,setup,inbox,origin,agency,query,whatsapp,plan,quote,
       error:error?.message,draft:error&&data.action==='reply'?data.body||'':'',
-      canReply:!agency && can(actor,'AI','EDIT')}),error?.status||200);
+      canReply:!agency && can(actor,'AI','EDIT')}),error?.status||setup?.status||200);
   }
   if(method==='POST'){
     if(['enable','pause'].includes(data.action)){
-      configureWeb(db,actor,data,origin,platform);
+      try{configureWeb(db,actor,data,origin,platform);}
+      catch(e){
+        if(actor.kind!=='OWNER'||!(e instanceof Problem&&[400,409].includes(e.status)))throw e;
+        // Reflect at most a hostname, never a pasted URL with auth, private paths or a query.
+        const keep=data.action==='enable'&&data.version===String(site.version)&&typeof data.origin==='string'&&
+          /^(?:https?:\/\/)?[a-z0-9.-]{1,250}\/?$/i.test(data.origin.trim());
+        return view(null,null,{status:e.status,message:e.message,origin:keep?data.origin.trim():site.origin});
+      }
       return redirect(path+'?saved=site');
     }
     try{webWrite(db,actor,data);}

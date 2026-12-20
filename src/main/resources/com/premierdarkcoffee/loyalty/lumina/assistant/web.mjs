@@ -9,8 +9,10 @@ import { seconds } from './profile.mjs';
 import { optionsFor } from './followup.mjs';
 import { proposeReply } from './messages.mjs';
 
-export function webSite(db,company) {
-  return db.get('SELECT * FROM assistant_web_sites WHERE company_id=?',company) || {enabled:0,version:0,origin:''};
+export function webSite(db,company,plan) {
+  const site=db.get('SELECT * FROM assistant_web_sites WHERE company_id=?',company) || {enabled:0,version:0,origin:''};
+  if(site.enabled&&!(plan||assistantPlan(db,company)).web)return {...site,enabled:0};
+  return site;
 }
 
 export function webBusiness(db,company) {

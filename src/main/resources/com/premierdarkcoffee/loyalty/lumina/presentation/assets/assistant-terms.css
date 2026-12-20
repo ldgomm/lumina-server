@@ -1,0 +1,18 @@
+/* Monthly consent is shared by WhatsApp and the website chat. */
+#content .ai-terms{display:grid;gap:.85rem;min-width:0;font-size:.94rem;line-height:1.45}
+#content .ai-terms p{margin:0;font-size:.94rem;line-height:1.45}
+#content .ai-terms .ai-transition{padding:.7rem .85rem;background:color-mix(in srgb,#b78c14 14%,transparent);border-radius:.9rem}
+#content .ai-terms dl{display:grid;grid-template-columns:minmax(0,1fr);gap:.6rem;padding:.9rem;border-radius:1rem;margin:0;background:color-mix(in srgb,#6896f8 11%,transparent)}
+#content .ai-terms dl div{display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:.15rem .6rem}
+#content .ai-terms :is(dt,dd){margin:0;font-size:.89rem}
+#content .ai-terms dd{white-space:nowrap;font-weight:680;font-variant-numeric:tabular-nums}
+#content .ai-terms dl div:last-child{border-top:1px solid color-mix(in srgb,currentColor 18%,transparent);padding-top:.6rem}
+#content .ai-terms .check{display:flex;align-items:flex-start;gap:.7rem;min-height:44px;font-size:.94rem;line-height:1.45;cursor:pointer}
+#content .ai-terms .check input[type="checkbox"]{width:21px;height:21px;min-width:21px;min-height:0;margin:.08rem 0 0;flex:none}
+#content .ai-terms .check span{font-size:inherit;line-height:inherit}
+#content .ai-membership .rate-card{min-width:0}
+#content .ai-membership .rate-inside{gap:1rem}
+#content .ai-membership .rate-inside p{margin:0}
+#content .ai-membership .rate-inside .rate-fig{margin-block:.2rem}
+#content .ai-membership .rate-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr))}
+#content .ai-membership .rate-inside h2{text-wrap:balance}

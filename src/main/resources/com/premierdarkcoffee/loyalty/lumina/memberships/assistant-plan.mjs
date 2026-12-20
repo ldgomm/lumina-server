@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {pauseEnded} from '../assistant/channels.mjs';
 import {requireOwner} from '../access/accounts.mjs';
 import {requireOperating} from '../businesses/control.mjs';
 import {dateOnly,event,isId,localDay,nextMonth,now,requireThat,uuid} from '../shared/domain.mjs';
@@ -72,13 +73,16 @@ export function assistantQuote(db,actor,code,day=localDay()){
   const start=!offer.web&&plan.free?plan.endsBefore:day;
   const cut=assistantCut(start);
   const amount=money(offer.rate);
-  const terms='Lúmina IA · '+offer.label+' por '+amount+' al mes'+(offer.web?' en total':'')+'. '+
-    (start>day?'Tu prueba sigue gratis hasta el '+readableDay(through(start))+'. ':offer.web?'El combo no incluye el mes gratis de WhatsApp. ':'')+
-    'El plan empieza el '+readableDay(start)+'. El primer cargo de '+amount+' se registra el '+readableDay(cut)+
-    ' al terminar el primer mes de pago. Se renueva cada mes hasta que detengas la renovación en Paquetes y servicios. '+
+  const trial=!offer.web&&plan.free?through(start):null;
+  const transition=offer.web?(plan.free?'Al activar el combo termina hoy tu prueba de WhatsApp. Los días restantes no se acumulan.':
+    'El combo no incluye el mes gratis de WhatsApp.'):'';
+  const renewal='El cargo se registra al terminar cada mes de pago. La renovación es mensual hasta que la detengas en Paquetes y servicios. '+
     'Pausar las respuestas no detiene el plan. No se debita dinero de tu banco.';
+  const terms=['Lúmina IA · '+offer.label+' por '+amount+' al mes'+(offer.web?' en total':'')+'.',
+    trial?'Tu prueba sigue gratis hasta el '+readableDay(trial)+'.':transition,
+    'El plan empieza el '+readableDay(start)+'. El primer cargo de '+amount+' se registra el '+readableDay(cut)+'.',renewal].filter(Boolean).join(' ');
   const fingerprint=createHash('sha256').update(JSON.stringify([id,actor.id,actor.revision,code,offer.rate,day,terms,plan.previous])).digest('hex');
-  return {key:uuid(),fingerprint,offer,start,cut,terms};
+  return {key:uuid(),fingerprint,offer,start,cut,trial,transition,renewal,terms};
 }
 
 // The caller owns the transaction. A website and its combined plan must commit together.
@@ -94,6 +98,7 @@ export function acceptAssistant(db,actor,code,data,day=localDay()){
   }
   const q=assistantQuote(db,actor,code,day);
   requireThat(q.fingerprint===data.fingerprint,'Cambiaron las condiciones o la fecha. Revisa de nuevo tu plan.',409);
+  pauseEnded(db,id,assistantPlan(db,id,day));
   db.run(`INSERT INTO assistant_agreements(id,company_id,owner_id,offer,rate_minor,accepted_at,terms,fingerprint,starts_on,next_start)
     VALUES(?,?,?,?,?,?,?,?,?,?)`,key,id,actor.id,code,q.offer.rate,now(),q.terms,q.fingerprint,q.start,q.start);
   event(db,actor,id,'SERVICE','AI','PLAN_IA_ACEPTADO',key,'AI');

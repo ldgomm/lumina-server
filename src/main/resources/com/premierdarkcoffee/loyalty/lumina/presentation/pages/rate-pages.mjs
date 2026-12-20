@@ -42,7 +42,7 @@ function assistantCard({publicPage,signedIn,admin,assistant}) {
   const path=review?'/plans/assistant':href(basic.code);
   const title=admin?'Administrar Lúmina IA':review?'Ver mi plan de IA':assistant?.prepared?'Continuar en Lúmina IA':publicPage&&signedIn?'Ver Lúmina IA':'Probar Lúmina IA';
   const note=review?assistant.label+' · '+assistant.summary:'La prueba empieza cuando activas las respuestas. Después, tú decides si continúas.';
-  return `<article class="rate-card rate-highlight rate-assistant" data-plan="AI" id="plan-assistant">
+  return `<article class="rate-card rate-highlight rate-assistant" data-plan="AI" id="plan-assistant" tabindex="-1">
     <div class="rate-ribbon">${review?'Primer mes gratis en la primera activación':'Primer mes gratis'}</div>
     <div class="rate-inside"><div class="rate-heading"><span class="rate-mark" aria-hidden="true" data-mark="AI">${icon('chat')}</span><h3>Lúmina IA</h3></div>
     <p>Responde por WhatsApp y toma reservas.</p>
@@ -83,7 +83,7 @@ export function priceDeck({publicPage=false,signedIn=true,admin=false,history=[]
       <span>Ahorra dos meses en Wallet, Web y Google Maps</span></div>
       <div data-cycle="1" class="rate-grid">${assistantCard(options)}${['WALLET','WEB','MAPS'].map(area=>recurring(area,1,options)).join('')}</div>
       <div data-cycle="12" class="rate-grid">${['WALLET','WEB','MAPS'].map(area=>recurring(area,12,options)).join('')}</div>
-      <p class="rate-help rate-month-only">${icon('chat')}<span>Lúmina IA solo tiene planes mensuales. ${esc(assistantPrice)}. ${localLink(admin?'/admin/assistant':publicPage?'#service-assistant':'/plans#plan-assistant','Ver Lúmina IA')}</span></p>
+      <p class="rate-help rate-month-only">${icon('chat')}<span>Lúmina IA solo tiene planes mensuales. ${esc(assistantPrice)}. ${localLink(admin?'/admin/assistant':publicPage?'#service-assistant':selection.months==='1'?'/plans#plan-assistant':'/plans?months=1#plan-assistant','Ver Lúmina IA')}</span></p>
       <p class="rate-help">${icon('calendar')}<span>Web y Google Maps se pagan el día 1 de cada mes o el 1 de enero. El primer pago cubre solo los días desde tu alta, incluido ese día.</span></p>
     </div>
     <div class="rate-singles"><div class="rate-grid">${['SOCIAL','BRAND'].map(area=>fixed(area,options)).join('')}</div>

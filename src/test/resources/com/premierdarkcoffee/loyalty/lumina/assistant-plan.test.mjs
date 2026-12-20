@@ -188,3 +188,70 @@ test('la extensión conserva líneas anteriores, uso pausado y sitios publicados
     assert.equal(db.prepare("SELECT enabled_since FROM assistant_profiles WHERE company_id='old'").get().enabled_since,1);
   }finally{db.close()}
 });
+
+test('planes IA · cambiar de prueba a combo exige revisar el fin de la prueba y no suma cuotas',async t=>{
+  const w=await ready(t);
+  const old=await planConsent(w.client,web);
+  assert.equal((await w.toggle('on')).status,303);
+  const basic=await planConsent(w.client);
+  const changed=await w.client.post(web,{...site,...old});
+  assert.equal(changed.status,409);
+  assert.match(changed.body,/role="alert"[^>]*>Cambiaron las condiciones/);
+  assert.match(changed.body,/Al activar el combo termina hoy tu prueba de WhatsApp/);
+  assert.match(changed.body,/name="origin"[^>]*value="https:\/\/taller.example.test"/);
+  assert.doesNotMatch(changed.body,/name="consent"[^>]*checked/);
+  assert.equal(w.state().web,false);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_web_sites').n,0);
+  const invalid=await w.client.post(web,{...site,...old,origin:'https://invalid.example/secret?token=private-url-token'});
+  assert.equal(invalid.status,400);
+  assert.doesNotMatch(invalid.body,/private-url-token/);
+  const reviewed=await planConsent(w.client,web);
+  assert.equal((await w.client.post(web,{...site,...reviewed})).status,303);
+  assert.equal((await w.client.post(path,basic)).status,409);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_agreements').n,1);
+  assert.equal(w.state().agreement.rate_minor,2500);
+  assert.ok(w.state().web&&!w.state().free);
+  assert.ok(w.db.get('SELECT enabled_since FROM assistant_profiles').enabled_since);
+  closeServicePeriods(w.db,'2027-02-15');
+  assert.deepEqual(w.db.all('SELECT amount_minor FROM assistant_charges').map(row=>row.amount_minor),[2500]);
+});
+
+test('planes IA · al cambiar la fecha vuelve a mostrar la oferta sin aceptar y conserva la pausa al contratar',async t=>{
+  const w=await ready(t);
+  await w.toggle('on');
+  const before=await planConsent(w.client);
+  w.time('2027-02-15');
+  assert.doesNotMatch((await w.client.get('/assistant')).body,/Pausar respuestas|Abrir chat de WhatsApp/);
+  const reply=await w.client.post(path,before);
+  assert.equal(reply.status,409);
+  assert.match(reply.body,/role="alert"[^>]*>Cambiaron las condiciones/);
+  assert.doesNotMatch(reply.body,/name="consent"[^>]*checked/);
+  assert.match(reply.body,/Primer cargo<\/dt>[^]*datetime="2027-03-15"/);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_agreements').n,0);
+  const form=await planConsent(w.client);
+  assert.equal((await w.client.post(path,form)).status,303);
+  assert.equal(w.state().whatsapp,true);
+  assert.equal(w.db.get('SELECT enabled_since FROM assistant_profiles').enabled_since,null);
+  assert.equal((await w.toggle('on')).status,303);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_trials').n,1);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_charges').n,0);
+});
+
+test('planes IA · recontratar el combo tras el corte cierra sesiones anteriores aunque no haya pasado el proceso de pausa',async t=>{
+  const w=await ready(t);
+  const first=await planConsent(w.client,web);
+  assert.equal((await w.client.post(web,{...site,...first})).status,303);
+  await w.toggle('on');
+  assert.equal((await w.client.post(path+'/stop',{plan_key:first.plan_key,confirm:'yes',end:'2027-02-15'})).status,303);
+  w.time('2027-02-15');
+  const page=await w.client.get(web);
+  assert.match(page.body,/Chat web en pausa/);
+  assert.doesNotMatch(page.body,/Copiar código/);
+  const renew=await planConsent(w.client,web);
+  assert.equal((await w.client.post(web,{...site,...renew,version:'1'})).status,303);
+  const active=w.db.get('SELECT enabled,version FROM assistant_web_sites');
+  assert.equal(active.enabled,1);
+  assert.ok(active.version>1);
+  assert.equal(w.db.get('SELECT enabled_since FROM assistant_profiles').enabled_since,null);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_agreements WHERE stops_before IS NULL').n,1);
+});

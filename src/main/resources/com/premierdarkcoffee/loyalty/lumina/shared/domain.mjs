@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 export const uuid = randomUUID;
-export const portalVersion = '5.7.0';
+export const portalVersion = '5.8.0';
 export const customerWalletUrl = 'https://wallet.premierdarkcoffee.com/app';
 export const searchText = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 export const now = () => new Date().toISOString();

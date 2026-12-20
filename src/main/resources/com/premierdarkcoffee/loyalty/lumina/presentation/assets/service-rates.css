@@ -387,7 +387,7 @@ body .rate-ui [data-cycle="1"] .rate-card ul{margin:6px 0;gap:6px}
   body .rate-ui [data-cycle="1"] .rate-fig span{max-width:5.5em}
 }
 
-body .rate-ui :is(#selection,#budget){scroll-margin-block-start:6.5rem}
+body .rate-ui :is(#selection,#budget,#plan-assistant){scroll-margin-block-start:6.5rem}
 body .rate-ui .mix-presets{border-bottom:1px solid var(--r-edge);padding-bottom:1rem;margin-bottom:.9rem}
 body .rate-ui .mix-presets h3{font-size:1.1rem;font-weight:640;letter-spacing:-.02em}
 body .rate-ui .mix-presets p{font-size:.87rem;line-height:1.4;color:var(--ui-secondary);margin:.3rem 0 .6rem}

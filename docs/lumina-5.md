@@ -1,4 +1,4 @@
-# Lúmina Digital 5.7.0
+# Lúmina Digital 5.8.0
 
 Si quieres consultar puntos o premios, sigue la [guía de Lúmina Wallet para clientes](lumina-wallet.md).
 

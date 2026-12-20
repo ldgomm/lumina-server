@@ -59,7 +59,9 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
   if (!p && method === 'GET' && path === '/assistant' && actor.kind === 'OWNER')
     return render({title:'Lúmina IA',body:inactiveServicePage(actor,'AI')},409);
   requireThat(p,'Activa Lúmina IA desde Mis servicios.',409);
-  const web=webSite(db,actor.company_id);
+  const plan=assistantPlan(db,actor.company_id);
+  if(plan.tracked&&!plan.whatsapp)p={...p,enabled_since:null};
+  const web=webSite(db,actor.company_id,plan);
   if (actor.kind==='COLLABORATOR'&&method==='GET'&&path==='/assistant'&&p.enabled_since===null&&web.enabled&&can(actor,'AI'))return redirect('/assistant/web');
   if (actor.kind !== 'OWNER') requireThat(p.enabled_since !== null && can(actor,'AI'),'No tienes acceso a las conversaciones de este negocio.',403);
   const current = () => ownerCheck(db,getActor,actor);
@@ -73,7 +75,7 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
       profile:p.review_state==='APPROVED'?'Tu ficha aprobada sigue vigente.':null,linked:'Número autorizado. Completa la conexión de WhatsApp.',connected:'Conexión confirmada. Ya puedes activar las respuestas.',replies:'Estado de las respuestas actualizado.',disconnected:'Número desvinculado.'};
     const saved = query.get('saved');
     const conversation=actor.kind==='OWNER'&&p.review_state!=='DRAFT'&&caseFolder(db,actor,p.company_id,'ai',p.company_id)!=='removed'?casePath('ai',p.company_id):null;
-    return render(assistantPage({actor,offer,profile:p,web,canReply,attention:attentionToday(db,actor),plan:actor.kind==='OWNER'?assistantPlan(db,p.company_id):null,
+    return render(assistantPage({actor,offer,profile:p,web,canReply,attention:attentionToday(db,actor),plan:actor.kind==='OWNER'?plan:null,
       ...(actor.kind==='OWNER'&&p.review_state==='APPROVED'?{bookings:resources(db,p.company_id),google:googleStatus(db,p.company_id)}:{}),
       teamTimer,teamSaved:query.get('saved'),prefs:optionsFor(db,p.company_id),platform,conversation,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,edit:query.get('edit')==='1',notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
   };
