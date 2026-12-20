@@ -14,11 +14,12 @@ function parse(value) {
   const [year,month=1,n=1]=value.split('-').map(Number);
   return day(year,month-1,n);
 }
-function localNow() {
-  const fmt=new Intl.DateTimeFormat('es-EC',{timeZone:'America/Guayaquil',hourCycle:'h23',
-    day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+function localNow(field) {
+  const timeZone=field.dataset.calendarZone||'America/Guayaquil';
+  const fmt=new Intl.DateTimeFormat('es-EC',{timeZone,hourCycle:'h23',
+    day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
   const t=Object.fromEntries(fmt.formatToParts(new Date()).map(({type,value})=>[type,value]));
-  return {date:t.year+'-'+t.month+'-'+t.day,time:t.hour+':'+t.minute};
+  return {date:t.year+'-'+t.month+'-'+t.day,time:t.hour+':'+t.minute+(field.step==='1'?':'+t.second:'')};
 }
 const months=Array.from({length:12},(_,i)=>new Intl.DateTimeFormat('es-EC',{timeZone:'UTC',month:'long'}).format(day(2000,i)));
 const cap=text=>text[0].toLocaleUpperCase('es')+text.slice(1);
@@ -179,9 +180,10 @@ function calendar(root,{monthOnly,initial,today,min,max,allowed,pick}) {
   };
 }
 
-function timeEditor(root,initial,change) {
+function timeEditor(root,initial,change,seconds) {
   const pair=part('div','digits'),shortcuts=part('div','quarters'),warning=part('div','time-hint');
-  const keys=['Hora','Minutos'];
+  const keys=['Hora','Minutos'],units=['una hora','un minuto','un segundo'];
+  if(seconds){keys.push('Segundos');pair.classList.add('gp-precise');}
   const parts=keys.map((title,index)=>{
     const col=part('div','digit'),label=part('label','unit',title),number=part('input','number');
     const max=index?59:23;
@@ -201,8 +203,8 @@ function timeEditor(root,initial,change) {
       update();
     };
     const more=action('plus','',()=>step(1)),less=action('minus','',()=>step(-1));
-    more.setAttribute('aria-label',index?'Subir un minuto':'Subir una hora');
-    less.setAttribute('aria-label',index?'Bajar un minuto':'Bajar una hora');
+    more.setAttribute('aria-label','Subir '+units[index]);
+    less.setAttribute('aria-label','Bajar '+units[index]);
     number.addEventListener('focus',()=>number.select());
     number.addEventListener('input',()=>{
       number.value=number.value.replace(/[^0-9]/g,'');
@@ -215,7 +217,7 @@ function timeEditor(root,initial,change) {
         number.select();
       } else if(event.key==='Enter') {
         event.preventDefault();
-        if (index===0) parts[1].focus();
+        if (parts[index+1]) parts[index+1].focus();
         else number.blur();
       }
     });
@@ -229,9 +231,11 @@ function timeEditor(root,initial,change) {
   const colon=part('span','colon',':');
   colon.setAttribute('aria-hidden','true');
   pair.append(parts[0].parentElement,colon,parts[1].parentElement);
+  if(seconds)pair.append(colon.cloneNode(true),parts[2].parentElement);
   for (const minute of ['00','15','30','45']) {
     const button=action('quarter',':'+minute,()=>{
       parts[1].value=minute;
+      if(seconds)parts[2].value='00';
       update();
     });
     button.dataset.minute=minute;
@@ -241,27 +245,26 @@ function timeEditor(root,initial,change) {
   warning.setAttribute('role','status');
   root.append(pair,shortcuts,warning);
   function update() {
-    const [hour,minute]=parts.map(el=>el.value);
+    const [hour,minute,second='']=parts.map(el=>el.value);
     const validHour=hour!==''&&Number(hour)<24;
-    const validMinute=Number(minute)<60;
+    const validMinute=Number(minute)<60,validSecond=Number(second)<60;
     for (const [i,input] of parts.entries()) {
-      const invalid=i===0?hour!==''&&!validHour:!validMinute;
+      const invalid=i===0?hour!==''&&!validHour:i===1?!validMinute:!validSecond;
       input.setAttribute('aria-invalid',String(invalid));
       if (invalid||!input.value) input.removeAttribute('aria-valuenow');
       else input.setAttribute('aria-valuenow',Number(input.value));
     }
     const chosen=pad(minute||'00');
     for (const button of shortcuts.children)
-      button.setAttribute('aria-pressed',String(button.dataset.minute===chosen));
-    const value=validHour&&validMinute?pad(hour)+':'+chosen:'';
+      button.setAttribute('aria-pressed',String(button.dataset.minute===chosen&&Number(second)===0));
+    const value=validHour&&validMinute&&validSecond?pad(hour)+':'+chosen+(seconds?':'+pad(second||'00'):''):'';
     const allowed=change(value);
     warning.textContent=hour&&!validHour?'Usa una hora de 00 a 23.':!validMinute?'Usa minutos de 00 a 59.':
-      value&&!allowed?'Esa hora queda fuera del horario permitido.':'Formato de 24 horas · 00:00 es medianoche';
+      !validSecond?'Usa segundos de 00 a 59.':value&&!allowed?'Esa hora queda fuera del horario permitido.':'Formato de 24 horas · 00:00 es medianoche';
   }
   function set(text) {
-    const [hh='',mm='']=text.split(':');
-    parts[0].value=hh;
-    parts[1].value=mm;
+    const time=text.split(':');
+    parts.forEach((input,index)=>{input.value=time[index]||'';});
     update();
   }
   set(initial);
@@ -271,10 +274,11 @@ function timeEditor(root,initial,change) {
 function openCalendar(field) {
   const type=field.type,monthOnly=type==='month',original=field.value;
   const combined=type==='datetime-local',timed=combined||type==='time',dated=type!=='time';
-  const today=localNow().date.slice(0,monthOnly?7:10);
+  const seconds=timed&&field.step==='1';
+  const today=localNow(field).date.slice(0,monthOnly?7:10);
   const fallback=monthOnly?'Elegir mes':combined?'Fecha y hora':timed?'Elegir hora':'Elegir fecha';
   return show(field,'calendar',fallback,({box,accept})=>{
-    let date=dated?original.split('T')[0]:'',time=timed?original.slice(combined?11:0,combined?16:5):'';
+    let date=dated?original.split('T')[0]:'',time=timed?original.slice(combined?11:0):'';
     let editingTime=!dated,cleared=false,calendarView,clock;
     const summary=part('div','selection'),switcher=part('div','switch'),main=part('div','calendar');
     const editor=part('div','clock'),footer=part('div','foot');
@@ -282,7 +286,7 @@ function openCalendar(field) {
     const byDate=action('by-date','Fecha',()=>display(false)),byTime=action('by-time','Hora',()=>display(true));
     if (combined) switcher.append(byDate,byTime);
     box.append(combined?switcher:summary,main,editor,footer);
-    const value=()=>combined?date&&time?date+'T'+time:'':timed?time:date;
+    const value=()=>combined?date&&time?date+'T'+(time.length===8&&time.endsWith(':00')?time.slice(0,5):time):'':timed?time:date;
     const valid=()=>Boolean((value()||cleared&&!field.required)&&accepts(field,value()));
     const apply=action('apply','Aplicar',()=>{
       if (combined&&!cleared&&!editingTime&&date&&!time) return display(true);
@@ -324,7 +328,7 @@ function openCalendar(field) {
     const allowed=key=>combined?(!min||key>=min)&&(!max||key<=max):accepts(field,key);
     const choose=key=>{date=key;cleared=false;draw();};
     const shortcut=action('now','',()=>{
-      if (editingTime) clock.set(localNow().time);
+      if (editingTime) clock.set(localNow(field).time);
       else {choose(today);calendarView.jump(today);}
     });
     footer.append(shortcut);
@@ -343,7 +347,7 @@ function openCalendar(field) {
       cleared=false;
       draw();
       return !chosen||!date&&combined||valid();
-    });
+    },seconds);
     draw();
     return ()=>display(!dated);
   });
@@ -357,10 +361,14 @@ function refresh(root) {
 function enhance(field) {
   const timed=['time','datetime-local'].includes(field.type);
   if (!['date','month'].includes(field.type)&&!timed||field.closest('.gp-field,[data-native-picker]')||field.readOnly||field.hidden) return;
-  // Keep second-level or nonstandard precision fields on the native control.
-  if (timed&&(field.step==='any'||Number(field.step)%60!==0||field.value.length>(field.type==='time'?5:16))) return;
+  // The advanced Wallet editor accepts seconds. Leave fractional precision
+  // and other unsupported step sizes to the native input.
+  const precise=field.step==='1';
+  if (timed&&(field.step==='any'||!precise&&Number(field.step)%60!==0||
+    field.value.length>(field.type==='time'?5:16)+(precise?3:0))) return;
   const wrap=part('span','field'),face=part('span','face'),value=part('span','value');
   wrap.dataset.type=field.type;
+  if(precise)wrap.dataset.seconds='true';
   const glyph=part('span','glyph');
   face.setAttribute('aria-hidden','true');
   face.append(value,glyph);
@@ -371,7 +379,7 @@ function enhance(field) {
     const key=field.value;
     face.classList.toggle('gp-blank',!key);
     if (!key) value.textContent=field.validity.badInput?'Incompleta':
-      field.type==='time'?'--:--':field.type==='month'?'Elegir mes':timed?'Elegir fecha y hora':'Elegir fecha';
+      field.type==='time'?(precise?'--:--:--':'--:--'):field.type==='month'?'Elegir mes':timed?'Elegir fecha y hora':'Elegir fecha';
     else if (field.type==='time') value.textContent=key;
     else if (timed) value.textContent=describe(key.slice(0,10))+' · '+key.slice(11);
     else value.textContent=describe(key,field.type==='month');
@@ -402,6 +410,16 @@ function enhance(field) {
 if (typeof document.createElement('dialog').showModal==='function'&&CSS.supports('selector(:has(*))')&&
     getComputedStyle(document.documentElement).getPropertyValue('--date-tools').trim()==='ready') {
   document.querySelectorAll(selector).forEach(enhance);
+  // Wallet replaces whole forms after its authenticated reads. Observe only
+  // the workspace and inspect new subtrees, never re-scan all installed cards.
+  const workspace=document.getElementById('app');
+  if(workspace)new MutationObserver(records=>{
+    for(const record of records)for(const node of record.addedNodes){
+      if(node.nodeType!==1||!node.isConnected||node.classList.contains('gp-field'))continue;
+      if(node.matches(selector))enhance(node);
+      else if(node.childElementCount)node.querySelectorAll(selector).forEach(enhance);
+    }
+  }).observe(workspace,{subtree:true,childList:true});
   // Availability groups are created on demand from the schedule template.
   const periods=document.querySelector('#booking-settings [data-periods]');
   if(periods) new MutationObserver(records=>{

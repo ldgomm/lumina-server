@@ -197,3 +197,28 @@
     }
   }
 }
+
+@media screen {
+  .gp-panel .gp-digits.gp-precise {
+    grid-template-columns:repeat(3,minmax(0,1fr));margin-inline:0;gap:.38rem
+  }
+  .gp-precise .gp-colon {display:none}
+  html:root body dialog#gp-dialog.gp-panel[open] .gp-precise .gp-number {font-size:clamp(1.5rem,7vw,1.94rem)}
+  html:root body dialog.gp-panel .gp-precise .gp-unit {font-size:clamp(.74rem,3.6vw,.82rem)}
+  html:root body dialog.gp-panel .gp-precise .gp-digit {padding-inline:.26rem;border-radius:1.15rem}
+  @media(max-height:470px) and (min-width:460px) and (max-width:599px) {
+    html:root body dialog.gp-panel .gp-precise .gp-digit {gap:2px}
+    html:root body dialog.gp-panel .gp-precise .gp-digit button {padding-inline:0}
+  }
+  html:root body #app .gp-field input:disabled+.gp-face {opacity:.69;cursor:default}
+}
+
+@media screen {
+  #app .gp-field[data-seconds=true] {container:precise-time / inline-size}
+  @container precise-time (max-width:137px) {
+    #app .gp-field[data-seconds=true] .gp-glyph {display:none}
+    html:root body #app .gp-field[data-seconds=true] .gp-face {justify-content:center;padding-inline:.3rem;font-variant-numeric:tabular-nums}
+    html:root body #app .gp-field[data-seconds=true] input:focus {padding-inline:.3rem}
+    html:root body #app .gp-field[data-seconds=true] input:focus::-webkit-calendar-picker-indicator {display:none}
+  }
+}
