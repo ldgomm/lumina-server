@@ -85,9 +85,10 @@ test('formulario conserva datos y formato ante error, escapa HTML y no crea regi
 test('precios y cupos del dueño se muestran en la solicitud sin revelar contratos a colaboradores',async t=>{
  const w=await setup(t);await offer(w);await w.admin.post('/agency/businesses/verify?company='+w.id);
  const pack=await offer(w,{name:'Videos mes',offer_kind:'BUNDLE',VIDEO:'4',term:'MONTHLY',price:'100'});await acceptedContract(w,w.admin,w.client,w.id,pack.id);
- const view=await w.client.get('/content?view=requests');assert.match(view.body,/10[,.]00/);assert.match(view.body,/4 cupo\(s\) disponibles/);assert.match(view.body,/no reserva cupos/);
+ const view=await w.client.get('/content?view=requests');assert.match(view.body,/10[,.]00/);
+ assert.match(view.body,/data-price-service="VIDEO" data-remaining="4"[^>]*>(?:(?!<\/section>)[\s\S])*?<p class="available-quota">4 cupos disponibles en tus acuerdos\.<\/p>/);assert.match(view.body,/no reserva cupos/);
  const member=await colleague(w,w.client,{name:'Contenido',document:'1704501871','SOCIAL.VIEW':'yes','SOCIAL.REQUEST':'yes'});
- assert.doesNotMatch((await member.session.get('/content?view=requests')).body,/PRECIOS Y CUPOS|10[,.]00|35[,.]25|Videos mes|100[,.]00/);
+ assert.doesNotMatch((await member.session.get('/content?view=requests')).body,/PRECIOS Y CUPOS|data-remaining="4"|4 cupos disponibles|10[,.]00|35[,.]25|Videos mes|100[,.]00/);
 });
 
 test('cupos usan reservas reales y conservan servicios heredados, períodos y negocio',()=>{

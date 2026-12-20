@@ -55,7 +55,7 @@ try{
       const data=path.endsWith('/dashboard')?{role:'OWNER',business:{id:'fictional',name:'Negocio de prueba',currency:'USD',timezone:'America/Guayaquil'},branches:[],programs:[],rewards:[],permissions:{purchases:false,rewards:false}}:{canOperate:true};
       return {ok:true,status:200,json:async()=>structuredClone(data)};
     };
-    load(native,'service-tabs.js');load(native,'loyalty-context.js');for(const name of ['app.js','commercial.js','promotion-editor.js','jsqr.js','scanner.js','wallet-ui.js','engagement.js','experience.js'])load(native,name,true);load(native,'loyalty-launch.js');await settle(()=>native.document.querySelector('#newPromotion'));return native;
+    load(native,'service-tabs.js');load(native,'loyalty-context.js');for(const name of [...page.body.matchAll(/<script defer src="\/loyalty-assets\/([a-z.-]+)"/g)].map(match=>match[1]))load(native,name,true);load(native,'loyalty-launch.js');await settle(()=>native.document.querySelector('#newPromotion'));return native;
   }
   const read=await wallet();assert.equal(read.document.querySelector('#newPromotion').hidden,true);assert.equal(read.document.querySelector('#createWalletBF'),null);assert.equal(read.document.querySelector('#emptyPromotionAction').hidden,true);assert.match(read.document.querySelector('[data-lumina-readonly]').textContent,/Solo consulta/);assert.equal(read.document.querySelector('[data-tab=team]'),null);
   read.document.querySelector('[data-tab=rewards]').click();await settle(()=>read.document.querySelector('#reward'));assert.equal(read.document.querySelector('#reward').closest('section').hidden,true);

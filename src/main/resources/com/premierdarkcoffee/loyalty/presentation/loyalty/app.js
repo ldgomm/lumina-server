@@ -301,7 +301,41 @@ async function merchant() {
     }
     state.data = dashboard; exit.hidden = false; renderMerchant();
 }
-function renderMerchant(){const d=state.data;app.innerHTML=`<div class="eyebrow">${esc(d.business.name)}</div><h1>Todo listo para recibirlos.</h1><nav><button data-tab="sales">Caja</button>${d.role==='OWNER'?'<button data-tab="programs">Promociones</button><button data-tab="rewards">Premios</button><button data-tab="branches">Sucursales y acceso</button>':''}<button data-tab="qr">QR de registro</button></nav><div id="content"></div>`;document.querySelectorAll('[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===state.tab);b.onclick=()=>{state.tab=b.dataset.tab;renderMerchant()}});({sales:renderSales,programs:renderPrograms,rewards:renderRewards,branches:()=>{},administration:()=>{},team:()=>{},activity:()=>{},operations:()=>{},walletHealth:()=>{},qr:renderJoinQR}[state.tab]||renderSales)()}
+// Present the current operational notice on every staff surface, including
+// the dedicated cashier page which has no administration tools.
+async function showStaffAccess(content) {
+    const session=state.token;
+    const valid=()=>content.isConnected && session===state.token;
+    try {
+        const access=await api('/api/staff/access');
+        if (!valid() || access.canOperate) return;
+        const alert=document.createElement('div');
+        alert.className='commercial-alert';
+        alert.setAttribute('role','alert');
+        alert.textContent='Las nuevas operaciones están pausadas. Los datos y saldos se conservan. El dueño puede consultar Mi cuenta.';
+        content.prepend(alert);
+        content.querySelectorAll('form button').forEach(button=>button.disabled=true);
+        if(state.tab==='sales') {
+            window.stopComebackScanner?.();
+            for(const control of content.querySelectorAll('#lookup input,#lookup select,#scanWallet,#confirm input,#confirm select'))control.disabled=true;
+            content.addEventListener('submit',event=>{
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                notice('Las nuevas operaciones están pausadas.');
+            },true);
+        }
+    } catch(error) { if(valid()) notice(error.message); }
+}
+function renderMerchant(){const d=state.data;app.innerHTML=`<div class="eyebrow">${esc(d.business.name)}</div><h1>Todo listo para recibirlos.</h1><nav><button data-tab="sales">Caja</button>${d.role==='OWNER'?'<button data-tab="programs">Promociones</button><button data-tab="rewards">Premios</button><button data-tab="branches">Sucursales y acceso</button>':''}<button data-tab="qr">QR de registro</button></nav><div id="content"></div>`;document.querySelectorAll('[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===state.tab);b.onclick=()=>{state.tab=b.dataset.tab;renderMerchant()}});
+    // The portal mounts these panels immediately after creating the shell.
+    // Avoid building a throwaway checkout form and binding its listeners.
+    if (document.querySelector('meta[name="lumina-csrf"]') &&
+        ['overview','design','events','customers','radar','account','reports','business'].includes(state.tab)) {
+        state.member=null;
+        return;
+    }
+    ({sales:renderSales,programs:renderPrograms,rewards:renderRewards,branches:()=>{},administration:()=>{},team:()=>{},activity:()=>{},operations:()=>{},walletHealth:()=>{},qr:renderJoinQR}[state.tab]||renderSales)();
+}
 function counterStep(step) {
     document.querySelectorAll('[data-counter-step]').forEach(node => {
         const current = Number(node.dataset.counterStep) === step;
@@ -615,6 +649,179 @@ function counterLookupReady(lookup) {
         default: return false;
     }
 }
+// A customer can be opened from search, a receipt or a refreshed quote.
+// Bind the fields once to that exact card instead of scanning the entire app
+// after every mutation, including those in unrelated editors.
+function mountCounterDetails(counter,member) {
+    const money = n => (Number(n) / 100).toFixed(2) + ' ' + state.data.business.currency;
+    const select = (name, label, choices, value = '') => `<label for="${name}">${label}</label><select name="${name}" id="${name}">${choices.map(([v, n]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+    function enhanceCounterRewards() {
+        if (!counter || !member || counter.dataset.rewardsReady || (state.data.walletAccess?.effectiveState && state.data.walletAccess.effectiveState !== 'ACTIVE')) return;
+        counter.dataset.rewardsReady = 'true';
+        const amount = (value, kind) => rewardUnits(value, kind, state.data.business.currency);
+        const rewards = counterRewards(member);
+        if (!rewards.length) return;
+        const ready = rewards.filter(r => r.ready).length;
+        const section = document.createElement('section'); section.className = 'counter-rewards'; section.setAttribute('aria-labelledby', 'counterRewardsTitle');
+        section.innerHTML = `<div class="counter-rewards-heading"><div><span class="eyebrow">Su próxima recompensa</span><h3 id="counterRewardsTitle">${ready ? ready + (ready === 1 ? ' opción con saldo suficiente' : ' opciones con saldo suficiente') : 'Cada visita lo acerca a un premio'}</h3></div><div class="counter-reward-filters" role="group" aria-label="Filtrar premios"><button type="button" data-reward-filter="all" aria-pressed="true">Todos (${rewards.length})</button><button type="button" data-reward-filter="ready" aria-pressed="false">Con saldo (${ready})</button></div></div><button type="button" class="quiet counter-jump" id="jumpToPurchase">Ir a la compra ↓</button><p class="small">El saldo de cada promoción se usa por separado. Sus premios son alternativas: elegir uno reduce el saldo para los demás. Caja verifica las condiciones al confirmar.</p><div class="counter-reward-grid"></div><button type="button" class="quiet" id="moreCounterRewards" hidden>Mostrar todos los premios</button><p id="counterRewardSelection" role="status" aria-live="polite"></p>`;
+        counter.querySelector('.counter-operation').after(section);
+        let filter = 'all', expanded = false;
+        function prepare(id) {
+            if (counter.querySelector('form[aria-busy="true"]')) return;
+            const model = rewards.find(r => r.reward.id === id);
+            if (!model?.ready || !canPrepareCounterReward(model.reward)) return;
+            const reward = model.reward;
+            counter.querySelector(`[data-counter-mode="${reward.benefit ? 'purchase' : 'redemption'}"]`).click();
+            if (reward.benefit && counter.querySelector('#purchase')) checkout(counter.querySelector('#purchase'), member);
+            const target = counter.querySelector(reward.benefit ? '#productPurchase' : '#counterChoose');
+            const choice = target?.elements[reward.benefit ? 'reward' : 'rewardId'];
+            if (!choice || ![...choice.options].some(o => o.value === reward.id && !o.disabled)) return;
+            choice.value = reward.id; choice.dispatchEvent(new Event('change', {bubbles: true}));
+            section.querySelector('#counterRewardSelection').textContent = `Seleccionado: ${reward.name}. ${reward.benefit ? 'Revisa los productos y el descuento antes de guardar.' : 'Revisa el canje y confirma con el titular.'} Aún no se ha descontado saldo.`;
+            target.scrollIntoView({behavior: 'smooth', block: 'start'}); choice.focus({preventScroll: true});
+        }
+        const priority = counter.querySelector('#counterPriorityAction');
+        if (priority) {
+            priority.hidden = false; priority.onclick = () => prepare(priority.dataset.reward);
+        }
+        const draw = () => {
+            const filtered = rewards.filter(r => filter === 'all' || r.ready), visible = expanded ? filtered : filtered.slice(0, 2);
+            section.querySelector('.counter-reward-grid').innerHTML = visible.map(model => {
+                const {reward: r, name, available, kind, ready, exact} = model;
+                const remaining = Math.max(0, r.cost - available);
+                const modelType = walletPromotionDisplay(kind,r.cost,model.mode).type;
+                const impact = ready ? sharedRewardImpact(model,rewards,state.data.business.currency) : '';
+                const status = !exact ? 'Consulta el saldo exacto en caja' : ready ? 'Saldo suficiente' : `Falta${remaining === 1 && kind !== 'CASHBACK' ? '' : 'n'} ${amount(remaining, kind)}`;
+                return `<article class="counter-reward-card ${ready ? 'is-ready' : ''}"><p class="counter-reward-program">${esc(name)}</p><h4>${esc(r.name)}</h4><span class="counter-reward-status">${esc(status)}</span>${exact ? `${walletProgressGraphic(modelType,available,r.cost,'Progreso para ' + r.name)}<p class="counter-reward-balance">Saldo: <strong>${esc(amount(available, kind))}</strong><br>Canje: ${esc(amount(r.cost, kind))}</p>` : ''}${r.protection ? '<p class="small">'+esc(protectedGoalLabel(r,value=>amount(value,kind)))+'</p>' : ''}<p class="counter-reward-conditions">${esc(r.benefitText || (r.benefit ? 'El descuento se calcula al revisar los productos de la compra.' : 'Se entrega tras confirmar el canje en caja.'))}</p>${ready ? `<p class="small">Si eliges este premio, el saldo queda en ${esc(amount(available - r.cost, kind))}.</p>${impact ? '<p class="counter-shared-balance">' + esc(impact) + '</p>' : ''}<button type="button" ${(!canPrepareCounterReward(r))?'disabled title="Necesita un usuario autorizado para esta operación"':''} data-select-counter-reward="${esc(r.id)}">${r.benefit ? 'Aplicar en una compra' : 'Preparar canje'}</button>` : ''}</article>`;
+            }).join('') || '<p class="empty-reward">Todavía no tiene saldo suficiente. En «Todos» puedes ver cuánto falta para cada premio.</p>';
+            const more = section.querySelector('#moreCounterRewards'); more.hidden = filtered.length <= 2; more.textContent = expanded ? 'Mostrar menos' : `Mostrar los ${filtered.length} premios`;
+            section.querySelectorAll('[data-reward-filter]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.rewardFilter === filter)));
+            section.querySelectorAll('[data-select-counter-reward]').forEach(button => button.onclick = () => prepare(button.dataset.selectCounterReward));
+        };
+        section.querySelectorAll('[data-reward-filter]').forEach(button => button.onclick = () => {
+            if (counter.querySelector('form[aria-busy="true"]')) return;
+            filter = button.dataset.rewardFilter; expanded = false; draw();
+        });
+        section.querySelector('#jumpToPurchase').hidden=state.data.role!=='OWNER'&&state.data.permissions?.purchases===false;
+        section.querySelector('#jumpToPurchase').onclick = () => {
+            if (counter.querySelector('form[aria-busy="true"]')) return;
+            counter.querySelector('[data-counter-mode="purchase"]').click();
+            const target = counter.querySelector('#counterPurchase'); target.scrollIntoView({behavior: 'smooth', block: 'start'});
+            target.querySelector('[name=receipt]')?.focus({preventScroll: true});
+        };
+        section.querySelector('#moreCounterRewards').onclick = () => { if (!counter.querySelector('form[aria-busy="true"]')) { expanded = !expanded; draw(); } };
+        draw();
+    }
+
+    function enhancePurchase() {
+        const f = counter.querySelector('#purchase'); if (!f || f.dataset.productsReady || state.data.role!=='OWNER' && state.data.permissions?.purchases===false) return;
+        f.dataset.productsReady = 'true';
+        const button = document.createElement('button'); button.type = 'button'; button.className = 'quiet'; button.textContent = 'Detallar productos'; f.prepend(button);
+        button.onclick = () => checkout(f, member);
+        if (state.data.programs.some(p => p.config.active && (p.config.productGroup || p.config.countUnits))) checkout(f, member);
+    }
+    function checkout(old, member, draft) {
+        const previousAmount = old.elements.amount?.value || '';
+        let rows = draft?.rows || [{name: '', group: '', quantity: 1, priceInput: previousAmount}];
+        const previousBranch = old.elements.branchId?.value, previousReceipt = old.elements.receipt?.value;
+        old.closest('#counterPurchase')?.querySelector('#purchaseReview')?.remove();
+        const panel = document.createElement('div'); old.replaceWith(panel);
+        const rewards = member.rewards.filter(r => (state.data.role==='OWNER'||state.data.permissions?.rewards!==false) && r.active && r.benefit && (member.balances.find(b => b.programId === r.programId)?.available || 0) >= r.cost);
+        const categories = [...new Set([...state.data.programs.map(p => p.config.productGroup),...member.rewards.map(r=>r.benefit?.group)].filter(Boolean))];
+        const groupControl = (row,index) => {
+            const choices=[...new Set([...(categories.length?categories:['Alimentos','Bebidas','Productos','Servicios']),'Sin categoría'])];
+            const value=row.group||'Sin categoría',custom=!choices.includes(value);
+            return `<label>Categoría del producto<select data-group-choice aria-controls="productGroup${index}">${choices.map(g=>`<option value="${esc(g)}" ${value===g?'selected':''}>${esc(g)}</option>`).join('')}<option value="__custom" ${custom?'selected':''}>Otra categoría…</option></select></label><label data-custom-group ${custom?'':'hidden'}>Nombre de la categoría<input id="productGroup${index}" data-group maxlength="60" value="${esc(value)}" ${custom?'required':''}></label>`;
+        };
+        let common = draft?.common || {branchId: previousBranch || state.data.branches[0]?.id || '', receipt: previousReceipt || '', description: old.elements.description?.value || '', reward: '', programs: selectedPurchasePrograms(old)};
+        const readRows = f => [...f.querySelectorAll('[data-line]')].map(line => ({name: line.querySelector('[data-name]').value.trim(), group: line.querySelector('[data-group]').value.trim(), quantity: Number(line.querySelector('[data-quantity]').value), unitMinor: line.querySelector('[data-price]').value ? purchaseMinor(line.querySelector('[data-price]').value) : 0}));
+        const gross = items => {
+            const units = items.reduce((n, item) => n + item.quantity, 0);
+            if (units > 500) throw new Error('El comprobante admite hasta 500 unidades. Hay ' + units + '.');
+            const total = items.reduce((n, item) => n + item.quantity * item.unitMinor, 0);
+            if (!Number.isSafeInteger(total) || total < 0 || total > 1000000000)
+                throw new Error('El subtotal máximo por comprobante es ' + money(1000000000) + '.');
+            return total;
+        };
+        const keep = f => { rows = [...f.querySelectorAll('[data-line]')].map(line => ({name: line.querySelector('[data-name]').value, group: line.querySelector('[data-group]').value, quantity: line.querySelector('[data-quantity]').value, priceInput: line.querySelector('[data-price]').value})); common = {branchId: f.elements.branchId.value, receipt: f.elements.receipt.value, description: f.elements.description.value, reward: f.elements.reward.value, programs: [...f.querySelectorAll('[name=program]:checked')].map(x => x.value)}; };
+        async function withUpdatedDiscount(request, node, allowEdit = false) {
+            try { return await request; }
+            catch (issue) {
+                if (node.elements.reward.value && ['CARD_CHANGED','REWARD_CHANGED','INSUFFICIENT_BALANCE','NOT_FOUND','SEPARATE_REDEMPTION'].includes(issue.code)) {
+                    issue.message = 'El saldo o el premio cambió. Actualiza la tarjeta para revisar el descuento. Tus productos siguen aquí.';
+                    issue.reviewAction = {label:'Actualizar saldo y descuento', allowEdit, run:() => old.refreshCustomer(node, (next, fresh) => {
+                        keep(node);
+                        checkout(next, fresh, {rows, common});
+                    })};
+                }
+                throw issue;
+            }
+        }
+        const draw = focusIndex => {
+            panel.innerHTML = `<form id="productPurchase" data-require-valid><label for="checkoutBranch">Sucursal</label><select id="checkoutBranch" name="branchId" required>${options(state.data.branches, common.branchId)}</select>${purchaseDescriptionField(common.description)}${field('receipt', 'N.º de comprobante', 'text', common.receipt, 'required maxlength="100"')}${previousAmount ? '<p class="small">El monto escrito pasó al primer producto. Puedes ajustar su precio antes de confirmar.</p>' : ''}<datalist id="productGroups">${categories.map(g => `<option value="${esc(g)}">`).join('')}</datalist>${rows.map((r, i) => `<fieldset data-line><legend>Producto ${i + 1}</legend><label>Producto o servicio<input data-name required maxlength="100" value="${esc(r.name)}"></label>${groupControl(r,i)}<div class="row"><label>Cantidad<input data-quantity type="number" min="1" max="100" required value="${r.quantity}"></label>${purchaseAmountField('linePrice' + i, 'Precio por unidad', r.priceInput ?? (r.unitMinor ? r.unitMinor / 100 : ''), 'data-price')}</div>${rows.length > 1 ? `<button type="button" class="quiet" data-remove="${i}">Quitar producto</button>` : ''}</fieldset>`).join('')}<button type="button" class="quiet" id="addProduct" ${rows.length >= 30 ? 'disabled' : ''}>Añadir producto</button>${purchasePromotionSelection(common.programs)}${select('reward', 'Premio para aplicar en esta compra', [['', 'Sin canje'], ...rewards.map(r => [r.id, r.name])], common.reward)}<p id="purchaseRewardDetails" class="counter-selected-benefit" hidden></p><div id="purchaseConsent"><label class="check"><input name="verified" type="checkbox">Verifiqué al titular.</label><label class="check"><input name="confirmed" type="checkbox">El cliente pidió este premio y acepta usar el saldo de esta promoción.</label></div><div class="checkout-subtotal"><span>Subtotal</span><strong id="checkoutSubtotal" role="status" aria-atomic="true"></strong><small>El descuento se calcula al revisar la compra.</small></div><button>Revisar total y descuento</button></form><div id="receiptReview"></div>`;
+            const f = panel.querySelector('form'); let revision = 0;
+            bindPurchasePromotionSelection(f);
+            f.querySelectorAll('[data-group-choice]').forEach(select=>select.onchange=()=>{
+                const line=select.closest('[data-line]'),input=line.querySelector('[data-group]'),custom=select.value==='__custom';
+                line.querySelector('[data-custom-group]').hidden=!custom;input.required=custom;
+                input.value=custom?'':select.value;if(custom)input.focus();
+                input.dispatchEvent(new Event('input',{bubbles:true}));
+            });
+            const consent = () => {
+                const reward = rewards.find(r => r.id === f.elements.reward.value), enabled = Boolean(reward);
+                panel.querySelector('#purchaseConsent').hidden = !enabled; f.elements.verified.required = f.elements.confirmed.required = enabled;
+                const detail = panel.querySelector('#purchaseRewardDetails'); detail.hidden = !enabled;
+                detail.textContent = reward?.benefitText || (enabled ? 'Revisa los productos elegibles antes de confirmar el descuento.' : '');
+            };
+            const output = panel.querySelector('#checkoutSubtotal');
+            const subtotal = () => {
+                let message, valid = true;
+                try { message = money(gross(readRows(f))); }
+                catch (issue) { message = issue.message; valid = false; }
+                if (output.textContent !== message) output.textContent = message;
+                return valid;
+            };
+            f.addEventListener('input', subtotal); f.addEventListener('change', subtotal); subtotal();
+            consent(); f.elements.reward.onchange = () => { f.elements.verified.checked = f.elements.confirmed.checked = false; consent(); };
+            f.addEventListener('input', () => { revision++; panel.querySelector('#receiptReview').replaceChildren(); });
+            f.addEventListener('change', () => { revision++; panel.querySelector('#receiptReview').replaceChildren(); });
+            panel.querySelector('#addProduct').onclick = () => { keep(f); rows.push({name: '', group: '', quantity: 1, unitMinor: 0}); draw(rows.length-1); };
+            panel.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => { keep(f); const index = Number(b.dataset.remove); rows.splice(index, 1); draw(Math.min(index, rows.length-1)); });
+            form('productPurchase', async (v, node) => {
+                const ticket = revision; const items = readRows(node); const reward = rewards.find(r => r.id === v.reward);
+                const payload = {memberId: member.member.id, branchId: v.branchId, receipt: v.receipt, description: v.description?.trim() || undefined, currency: state.data.business.currency, amountMinor: gross(items), items, programIds: selectedPurchasePrograms(node), rewardId: reward?.id || null, expectedRevision: member.member.revision, expectedRewardVersion: reward?.version || null, identityVerified: v.verified === 'on', customerConfirmed: v.confirmed === 'on'};
+                const quote = await withUpdatedDiscount(api('/api/staff/purchases/quote', payload), node, true);
+                if (ticket !== revision || !node.isConnected) return;
+                payload.amountMinor = quote.amountMinor;
+                if (quote.earningReview) payload.expectedEarningReview = quote.earningReview;
+                const review = panel.querySelector('#receiptReview');
+                review.innerHTML = `<section class="panel"><h3>Confirmar compra</h3><p>Productos: ${money(quote.grossMinor)}<br>Descuento: ${money(quote.discountMinor)}<br><strong>Total pagado: ${money(quote.amountMinor)}</strong></p>${purchaseReference(payload, undefined, quote.description)}${quote.rewardName ? `<p>Premio: ${esc(quote.rewardName)}</p>` : ''}${purchasePromotionReview(payload.programIds)}${purchaseEarningReview(quote)}<p>Confirma cuando el cobro o la entrega estén realizados en caja.</p><form id="finishPurchase" data-counter-commit="purchase"><button>${payload.rewardId ? 'Guardar compra y canje' : 'Guardar compra'}</button></form></section>`;
+                focusCounterReview(review);
+                form('finishPurchase', async (_, confirm) => {
+                    if (ticket !== revision) throw new Error('La compra cambió. Revisa el total otra vez.');
+                    const result = await withUpdatedDiscount(saveReviewedPurchase(node, payload), node);
+                    if (!node.isConnected || state.member !== member) return;
+                    showSavedPurchase(old, member.member.name, payload, result); notice('Comprobante guardado.');
+                });
+            }, subtotal);
+            if (focusIndex !== undefined) f.querySelectorAll('[data-name]')[focusIndex]?.focus();
+        };
+        draw();
+        if (draft) {
+            const status = document.createElement('p');
+            status.className = 'counter-selected-benefit'; status.tabIndex = -1; status.setAttribute('role','status');
+            status.textContent = rewards.some(r => r.id === draft.common.reward)
+                ? 'Saldo actualizado. Revisa el descuento y confirma de nuevo con el cliente.'
+                : 'El premio anterior ya no está disponible. Revisa el total o elige otro premio.';
+            panel.prepend(status);
+            panel.querySelector('[name=receipt]').dispatchEvent(new Event('input',{bubbles:true}));
+            status.focus();
+        }
+    }
+    enhancePurchase();
+    enhanceCounterRewards();
+}
+
 function renderSales() {
     const d = state.data; state.member = null;
     const content = document.querySelector('#content');
@@ -892,6 +1099,7 @@ function renderSales() {
             }
         });
         restorePurchase?.(purchaseForm, m);
+        mountCounterDetails(customerCard, m);
     }
     form('confirm', async (p, f) => {
         const payload = {token: p.token.trim(), branchId: p.branchId};

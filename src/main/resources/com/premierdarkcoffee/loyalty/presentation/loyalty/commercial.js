@@ -304,8 +304,7 @@
             if(['account','reports'].includes(state.tab)){pane=state.tab==='reports'?'metrics':'account';offset=0;document.querySelector('#content').innerHTML='<p role="status">Cargando cuenta…</p>';loadAccount().catch(e=>notice(e.message));return;}
         }
         if(state.data.role==='OWNER'&&['administration','branches','team','activity','operations','walletHealth'].includes(state.tab))return;
-        const content=document.querySelector('#content');
-        api('/api/staff/access').then(a=>{if(!content.isConnected||a.canOperate)return;const n=document.createElement('div');n.className='commercial-alert';n.textContent='Las nuevas operaciones están pausadas. Los datos y saldos se conservan. El dueño puede consultar Mi cuenta.';content.prepend(n);content.querySelectorAll('form button').forEach(b=>b.disabled=true)}).catch(e=>notice(e.message));
+        showStaffAccess(document.querySelector('#content'));
     };;
     const baseCustomer=customerCard;
     customerCard=async function(){await baseCustomer();const a=await api('/api/me/access');if(!a.canOperate&&state.token){const n=document.createElement('div');n.className='commercial-alert';n.textContent='Este negocio tiene pausadas las nuevas operaciones. Tu saldo e historial se conservan.';app.prepend(n);app.querySelectorAll('[data-reserve]').forEach(b=>b.disabled=true)}};

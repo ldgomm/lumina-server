@@ -32,13 +32,16 @@ try{
  checks.push('Owner operations use one selector and one Save; changing the draft never grants permissions');
  async function open(values){
   await assign(values);assert.equal((await person.session.get('/wallet')).location,'/cashier');
-  const w=dom((await person.session.get('/cashier')).body,world.origin+'/cashier');
+  const html=(await person.session.get('/cashier')).body;
+  const names=[...html.matchAll(/<script defer src="\/cashier-assets\/([a-z.-]+)"/g)].map(match=>match[1]);
+  assert.deepEqual(names,['app.js','scanner.js','experience.js']);
+  const w=dom(html,world.origin+'/cashier');
   w.fetch=async(resource,options={})=>{
    const url=new URL(String(resource),w.location.href);assert.equal(url.origin,world.origin);
    const h=new Headers(options.headers);assert.equal(h.has('Authorization'),false);assert.equal(h.get('X-Lumina-CSRF'),person.session.csrf);h.set('Cookie',person.session.cookie);h.set('Origin',world.origin);
    return fetch(url,{...options,headers:h});
   };
-  for(const name of ['app.js','commercial.js','promotion-editor.js','jsqr.js','scanner.js','wallet-ui.js','engagement.js','experience.js'])load(w,name,true);
+  for(const name of names)load(w,name,true);
   load(w,'service-tabs.js');load(w,'cashier.js');await settle(()=>w.document.querySelector('#lookup'));
   assert.equal(w.document.querySelector('[data-tab=qr]'),null);assert.equal(w.document.querySelector('[data-tab=design]'),null);assert.equal(w.document.querySelector('#staffLogin'),null);assert.equal(w.document.querySelector('.workspace-sidebar'),null);assert.ok(w.document.querySelector('.module-track [data-tab=sales]'));assert.doesNotMatch(w.document.body.textContent,/Volver a Lúmina/);return w;
  }

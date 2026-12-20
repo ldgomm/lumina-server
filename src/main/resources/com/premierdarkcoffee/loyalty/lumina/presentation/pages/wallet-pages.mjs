@@ -20,13 +20,23 @@ export function walletPage({actor,company,contact,companies=[],data,error,blocke
     ${actor.kind==='OWNER'?card('Accesos del equipo',blocked.length?blocked.map(row=>form('/wallet/repair',actor,`<h3>${esc(row.name)}</h3>${hidden('account',row.account_id)}${hidden('account_revision',row.revision)}${input('reason','Motivo de la reparación','text','required minlength="5" maxlength="500"')}${check('confirm','Confirmo que esta persona debe recuperar su acceso a Wallet.',false,true)}${button('Reparar acceso interno','secondary')}`)).join(''):`<p>No hay accesos bloqueados.</p>${localLink('/wallet','Abrir Wallet','btn')}`):''}
     ${actor.kind==='COLLABORATOR'&&!walletSections(actor).length?card('Falta asignarte compras o canjes',`<p>Tu cuenta puede consultar solicitudes de fidelización, pero aún no tiene acceso a Caja.</p><p>El dueño puede habilitarlo en <strong>Equipos y roles → tu nombre → Wallet → Atención en Caja</strong>, eligiendo tu sucursal y guardando las operaciones que podrás realizar.</p>${localLink('/requests?channel=WALLET','Ver solicitudes','btn secondary')}`):''}`;
 }
-function walletAssets(cashier,scan=cashier){
+// Scripts that implement another tab are needed only when that tab can
+// open inside the same document. A cashier's extra areas use a new URL.
+function walletAssets(surface,section,sections){
+  const cashier=surface==='cashier',management=surface==='management';
   const root=cashier?'/cashier-assets/':'/loyalty-assets/';
-  const names=Object.keys(cashierAssets).filter(name=>scan||name!=='jsqr.js');
+  const allows=(...tabs)=>!cashier&&!management&&(!sections||tabs.some(tab=>sections.includes(tab)));
+  const scriptsNeeded=new Set(['app.js','experience.js']);
+  if(!cashier)scriptsNeeded.add('commercial.js');
+  if(cashier||allows('sales'))scriptsNeeded.add('scanner.js');
+  if(section==='sales'&&allows('sales'))scriptsNeeded.add('jsqr.js');
+  if(allows('overview','programs','rewards'))scriptsNeeded.add('promotion-editor.js');
+  if(allows('overview','programs','design','customers','radar','walletHealth','events'))scriptsNeeded.add('engagement.js');
+  const names=Object.keys(cashierAssets).filter(name=>name.endsWith('.css')||scriptsNeeded.has(name));
   const css=names.filter(n=>n.endsWith('.css')).map(n=>`<link rel="stylesheet" href="${root+n}">`).join('');
   const scripts=names.filter(n=>n.endsWith('.js')).map(n=>`<script defer src="${root+n}"></script>`).join('');
   return css+'<link rel="stylesheet" href="/assets/loyalty-workspace.css">'+
-    (cashier?'':'<script defer src="/assets/loyalty-context.js"></script>')+scripts;
+    (cashier?'':'<script defer src="/assets/loyalty-context.js" fetchpriority="high"></script>')+scripts;
 }
 function walletSurface(actor,company,section,sectionAssets,loading,status,cash,extra=''){
   const cashier=section==='cashier';
@@ -46,7 +56,7 @@ function walletSurface(actor,company,section,sectionAssets,loading,status,cash,e
 }
 export function cashierHtml(actor,company,grant,status=null) {
   const assets=`<meta name="lumina-wallet-sections" content="${esc(JSON.stringify(walletSections(actor)))}">
-    ${walletAssets(true)}<script defer src="/assets/cashier.js"></script>`;
+    ${walletAssets('cashier')}<script defer src="/assets/cashier.js"></script>`;
   return walletSurface(actor,company,'cashier',assets,'Abriendo Caja…',status,true,
     `<p class="wallet-branch">Caja · ${esc(grant.branch_name)}</p>`);
 }
@@ -60,10 +70,10 @@ export function loyaltyWorkspaceHtml(actor,section='design',sections=null,compan
   const colors=editable?.includes('design')?'<link rel="stylesheet" href="/assets/color-tools.css"><script type="module" src="/assets/color-tools.mjs"></script>':'';
   if(embedded)return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="application-name" content="Lúmina ${portalVersion}"><meta name="lumina-csrf" content="${esc(actor.csrf)}"><meta name="lumina-management" content="yes">${metadata}
-    <title>Administración · Lúmina Digital</title>${appearanceStart}${walletAssets(false)}<link rel="stylesheet" href="/assets/central.css"><link rel="stylesheet" href="/assets/practical.css"><link rel="stylesheet" href="/assets/lumina-2.css">
+    <title>Administración · Lúmina Digital</title>${appearanceStart}${walletAssets('management',section,sections)}<link rel="stylesheet" href="/assets/central.css"><link rel="stylesheet" href="/assets/practical.css"><link rel="stylesheet" href="/assets/lumina-2.css">
     <script defer src="/assets/management-launch.js"></script>${pickerAssets()}${colors}${appearanceLinks}</head>
     <body class="lumina-loyalty lumina-embedded"><button type="button" id="exit" hidden>Administración</button><main id="app"></main><p id="notice" role="status"></p></body></html>`;
-  const assets=metadata+walletAssets(false,section==='sales')+colors+(owner&&!status?'<script defer src="/assets/wallet-subscription.js"></script>':'')+
+  const assets=metadata+walletAssets('wallet',section,sections)+colors+(owner&&!status?'<script defer src="/assets/wallet-subscription.js"></script>':'')+
     '<script defer src="/assets/loyalty-launch.js"></script>';
   const subscription=owner&&!status?`<a class="wallet-plan-link" href="/plans/wallet">Mi suscripción</a><aside class="wallet-subscription-note" data-wallet-reminder="overview" role="status" aria-label="Aviso de Wallet" hidden></aside>`:'';
   return walletSurface(actor,company,'wallet',assets,'Abriendo tu espacio de Wallet…',status,Boolean(cash),subscription);

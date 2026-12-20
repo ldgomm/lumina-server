@@ -1,16 +1,18 @@
 'use strict';
 (() => {
     let active = null;
-    // Caja and public registration already include the decoder. Other Wallet
-    // screens request it through the same authenticated asset route on demand.
-    const inPortal = document.currentScript?.getAttribute('src')?.split('?')[0] === '/loyalty-assets/scanner.js';
+    // Only the two authenticated surfaces can fetch a missing decoder. Keep
+    // the original role-specific route, including when a cashier retries.
+    const source = document.currentScript?.getAttribute('src')?.split('?')[0];
+    const decoder = source === '/loyalty-assets/scanner.js' ? '/loyalty-assets/jsqr.js' :
+        source === '/cashier-assets/scanner.js' ? '/cashier-assets/jsqr.js' : null;
     let reader = null;
     function loadReader() {
         if (typeof window.jsQR === 'function') return Promise.resolve(true);
-        if (!inPortal) return Promise.resolve(false);
+        if (!decoder) return Promise.resolve(false);
         if (!reader) reader = new Promise(resolve => {
             const script = document.createElement('script');
-            script.src = '/loyalty-assets/jsqr.js';
+            script.src = decoder;
             const timer = setTimeout(finish, 12000);
             function finish() {
                 clearTimeout(timer);

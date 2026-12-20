@@ -25,7 +25,7 @@ const member = {member: {id: 'member', name: 'Ana Ejemplo', revision: 9, cardCod
 async function run() {
     const browser = await chromium.launch({headless: true, ...(process.env.LOYALTY_UI_CHROMIUM ? {executablePath: process.env.LOYALTY_UI_CHROMIUM, args: ['--no-sandbox', '--disable-dev-shm-usage']} : {})});
     const checks = [], errors = [], calls = [];
-    let pendingPurchase, failPurchase = true, pendingRedemption;
+    let pendingPurchase, failPurchase = true, pendingRedemption, accessReads = 0;
     let conflictQuote = false, conflictSave = false, failRefresh = false, refreshedMember = null;
     const waitPending = async read => { const until = Date.now() + 5000; while (!read()) { if (Date.now() > until) throw new Error('Expected request was not sent'); await new Promise(r => setTimeout(r, 10)); } };
     try {
@@ -35,6 +35,12 @@ async function run() {
             const request = route.request(), url = new URL(request.url());
             assert.equal(url.origin, 'https://loyalty.test');
             if (url.pathname.startsWith('/api/')) {
+                if (url.pathname === '/api/staff/access') {
+                    assert.equal(request.method(),'GET');
+                    assert.equal(request.postData(),null);
+                    accessReads++;
+                    return route.fulfill({json:{canOperate:true}});
+                }
                 const payload = request.postDataJSON(); calls.push({path: url.pathname, payload, key: request.headers()['idempotency-key']});
                 if (url.pathname === '/api/staff/members/lookup') {
                     if (failRefresh) { failRefresh=false; return route.fulfill({status:503,json:{message:'Conexión interrumpida.'}}); }
@@ -58,15 +64,16 @@ async function run() {
             }
             const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
             if (!/^[a-zA-Z0-9.-]+$/.test(name) || !fs.existsSync(path.join(web, name))) return route.fulfill({status: 404});
-            let body = fs.readFileSync(path.join(web, name));
-            if (name === 'index.html') body = body.toString().replace('</head>', '<script src="/engagement.js" defer></script><script src="/experience.js" defer></script></head>');
+            const body = fs.readFileSync(path.join(web, name));
             return route.fulfill({body, contentType: name.endsWith('.js') ? 'application/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html'});
         });
         await page.goto('https://loyalty.test/');
         async function lookup() {
+            const before=accessReads;
             await page.evaluate(data => {state.data = data; state.token = 'fictitious'; state.tab = 'sales'; renderMerchant();}, fixture);
             await page.locator('#value').fill('FAKE-CARD'); await page.locator('#lookup button').first().click();
             await page.locator('.counter-rewards').waitFor();
+            assert.equal(accessReads,before+1);
         }
         const pick = id => page.locator(`[data-select-counter-reward="${id}"]`);
         const card = name => page.locator('.counter-reward-card').filter({has: page.getByRole('heading', {name, exact: true})});

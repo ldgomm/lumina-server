@@ -20,6 +20,7 @@
  const originalRender=renderMerchant;
  renderMerchant=function(){
   state.tab='sales';originalRender();
+  showStaffAccess(app.querySelector('#content'));
   // The native cashier remains a cashier. Additional areas use their own checked routes.
   for(const control of app.querySelectorAll('[data-tab]'))if(control.dataset.tab!=='sales')control.remove();
   for(const group of app.querySelectorAll('.nav-group'))if(!group.querySelector('[data-tab]'))group.remove();

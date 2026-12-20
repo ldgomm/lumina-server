@@ -47,7 +47,10 @@ try{
  const saleId='a1054484-a8b7-4afd-b30c-167bedee8b73';
  let corrected=false;
  async function native(section,central=false,branchResponse=null){
-  const win=dom(central?managementDocument(actor,company,section):loyaltyWorkspaceHtml(actor,section,walletSections(actor),company),central?'/management/view?section='+section+'&branchId=norte&days=7'+(section==='activity'?'&kind=PURCHASE&q=caja-1':''):'/wallet');
+  const html=central?managementDocument(actor,company,section):loyaltyWorkspaceHtml(actor,section,walletSections(actor),company);
+  const names=[...html.matchAll(/<script defer src="\/loyalty-assets\/([a-z.-]+)"/g)].map(match=>match[1]);
+  if(central)assert.deepEqual(names,['app.js','commercial.js','experience.js']);
+  const win=dom(html,central?'/management/view?section='+section+'&branchId=norte&days=7'+(section==='activity'?'&kind=PURCHASE&q=caja-1':''):'/wallet');
   win.fetch=async(url,opt={})=>{
    const u=new URL(String(url),win.location.href),headers=new Headers(opt.headers);calls.push({section,path:u.pathname,query:u.search,headers});assert.equal(headers.has('Authorization'),false);assert.equal(headers.get('X-Lumina-CSRF'),'fictional-csrf');assert.equal(headers.get('X-Lumina-Company'),'fictional');
    assert.ok(u.pathname.startsWith(central?'/management-api/':'/wallet-api/'));const path=u.pathname.replace(/^\/(management|wallet)-api/,'');let data;
@@ -67,7 +70,7 @@ try{
    else throw Error('Unexpected endpoint '+path);
    return{ok:true,status:200,json:async()=>structuredClone(data)};
   };
-  load(win,'service-tabs.js');load(win,'loyalty-context.js');for(const name of ['app.js','commercial.js','promotion-editor.js','jsqr.js','scanner.js','wallet-ui.js','engagement.js','experience.js'])load(win,name,true);load(win,central?'management-launch.js':'loyalty-launch.js');return win;
+  load(win,'service-tabs.js');load(win,'loyalty-context.js');for(const name of names)load(win,name,true);load(win,central?'management-launch.js':'loyalty-launch.js');return win;
  }
  const wallet=await native('programs');await settle(()=>wallet.document.querySelector('.workspace-nav'));
  for(const tab of ['account','reports','operations','team','business','branches','activity','administration'])assert.equal(wallet.document.querySelector('[data-tab='+tab+']'),null);

@@ -53,7 +53,12 @@
     }
     const busy = () => Boolean(document.querySelector('form[aria-busy="true"]'));
     const leaveDesign = action => { const proceed=()=>window.loyaltyDesignLeave ? window.loyaltyDesignLeave(action) : action(); return window.loyaltyOperationLeave ? window.loyaltyOperationLeave(proceed) : proceed(); };
-    const go = tab => { if (busy()) { notice('Espera a que termine la operación.'); return; } window.loyaltyAdminLeave(()=>leaveDesign(() => { state.tab = tab; renderMerchant(); document.querySelector('#sectionTitle')?.focus(); })); };
+    const go = tab => {
+        if (busy()) { notice('Espera a que termine la operación.'); return; }
+        const move=()=>leaveDesign(() => { state.tab = tab; renderMerchant(); document.querySelector('#sectionTitle')?.focus(); });
+        if(state.data.role==='CASHIER' && !window.loyaltyAdminLeave) return move();
+        window.loyaltyAdminLeave(move);
+    };
     window.loyaltyNavigate=go;
     const money = value => new Intl.NumberFormat('es-EC', {style: 'currency', currency: state.data.business.currency}).format(Number(value || 0) / 100);
     const date = value => value ? new Intl.DateTimeFormat('es-EC', {timeZone: state.data.business.timezone, dateStyle: 'medium'}).format(new Date(value)) : 'Sin compras';
