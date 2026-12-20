@@ -552,3 +552,160 @@
   .display-option { min-height:44px; }
 }
 @media print { .display-panel, .display-trigger, .service-index { display:none !important; } }
+
+/* The field itself stays native. Only an open picker needs a blur layer. */
+@media screen {
+  :root {
+    --field-face:color-mix(in srgb,var(--ui-surface) 67%,transparent);
+    --field-line:color-mix(in srgb,var(--ui-field-edge) 82%,var(--ui-secondary));
+    --field-lustre:linear-gradient(125deg,var(--crystal-glint) -35%,transparent 54%,var(--crystal-haze) 132%);
+    --field-edge:inset 0 1px 1px var(--crystal-rim),inset 0 -2px 4px var(--crystal-haze),0 3px 8px -6px var(--crystal-shadow);
+    --field-accent:color-mix(in srgb,var(--ui-active) 64%,var(--lens-control));
+    --choice-ink:var(--ui-action);
+    --choice-on:var(--ui-action-text);
+    --choice-surface:var(--lens-dense);
+  }
+  :root[data-material=tinted] {
+    --field-face:color-mix(in srgb,var(--ui-active) 50%,var(--ui-glass));
+    --field-line:var(--ui-field-edge);
+    --field-accent:var(--crystal-selection);
+    --choice-surface:color-mix(in srgb,var(--ui-active) 48%,var(--lens-dense));
+  }
+  :root[data-material=solid] {
+    --field-face:var(--ui-surface);--field-line:var(--ui-field-edge);--field-lustre:none;
+    --field-edge:none;--field-accent:var(--ui-active);--choice-surface:var(--ui-surface);
+  }
+
+  /* Use the same material inside mounted Wallet tools, filters and nested forms.
+     Leave the appearance switch, segmented controls, search bars and card swatches intact. */
+  html:root body :is(main,#app,form,dialog) :is(
+    select:not(.appearance-control select),
+    input:is([type=date],[type=time],[type=datetime-local],[type=month],[type=week]),
+    input[type=search][name=q],:where(#lookup) input:where(#value),
+    label>input:is([type=text],[type=url],[type=email],[type=tel],[type=password],[type=number]):not(:where(.quantity-stepper *, .rate-step *, .mix-counter *, .password-field *,[data-money])),
+    textarea
+  ) {
+    box-sizing:border-box;max-width:100%;min-width:0;min-height:44px;
+    color:var(--ui-ink);caret-color:var(--ui-focus);border:1px solid var(--field-line);border-radius:15px;
+    background:var(--field-lustre),var(--field-face);box-shadow:var(--field-edge);
+    scroll-margin-block:6.5rem;line-height:1.35;
+  }
+  html:root body :is(main,#app,form,dialog) textarea {min-height:5.5rem}
+  html:root body :is(main,#app,form,dialog) select:not(.appearance-control select) {
+    padding-inline:.9rem;cursor:pointer;text-overflow:ellipsis;font-weight:550;
+  }
+  html:root body :is(main,#app,form,dialog) select:disabled {cursor:default}
+  html:root body :is(main,#app,form,dialog) :is(input,select,textarea):disabled:not([type=hidden]) {
+    color:var(--ui-secondary);-webkit-text-fill-color:var(--ui-secondary);cursor:not-allowed;
+    border-color:var(--ui-rule);box-shadow:none;
+  }
+  html:root body :is(main,#app,form,dialog) :is(input,select,textarea):is([aria-invalid=true],:user-invalid) {
+    border-color:var(--ui-bad);outline-color:var(--ui-bad);
+  }
+  html:root body :is(main,#app,form,dialog) :is(input,select,textarea):focus-visible:not(:where(
+    .display-choice *, .bs-days *, .bs-kinds *, .rate-ui [type=radio],.mix-choice *,[type=hidden]
+  )) {outline:2.5px solid var(--ui-focus);outline-offset:2px}
+  html:root body :is(main,#app,dialog) :is(input[type=file],input[type=range],input[type=color]) {
+    min-height:44px;cursor:pointer;accent-color:var(--lens-blue);max-width:100%;
+  }
+  html:root body :is(main,#app,dialog) input[type=file] {
+    padding:4px;border:1px dashed var(--ui-field-edge);border-radius:18px;
+    background:var(--field-face);color:var(--ui-secondary);text-overflow:ellipsis;
+  }
+  html:root body :is(main,#app,dialog) input::file-selector-button {
+    color:var(--ui-link);background:var(--field-lustre),var(--field-accent);border:1px solid var(--crystal-stroke);
+    border-radius:14px;padding:.65rem .8rem;min-height:42px;box-shadow:var(--field-edge);
+    margin-inline-end:.6rem;font:600 .88rem/1.2 var(--ui-font);cursor:pointer;
+  }
+  html:root body .check {min-height:44px;cursor:pointer;gap:.68rem}
+}
+@media screen and (max-width:760px) {
+  html:root body :is(main,#app,form,dialog) :is(select:not(.appearance-control select),textarea,
+    input:is([type=date],[type=datetime-local],[type=time],[type=month],[type=tel],[type=email],[type=password],[type=text],[type=search],[type=number])) {
+    font-size:max(16px,1rem);
+  }
+}
+@media screen and (forced-colors:none) {
+  html:root body :is(.check,.team-permission,.registration-consent,.wallet-opt-in,.business-state-option) input:is([type=checkbox],[type=radio]) {
+    -webkit-appearance:none;appearance:none;display:inline-grid;place-content:center;
+    width:1.35rem;min-width:1.35rem;min-height:1.35rem;height:1.35rem;padding:0;margin:0;flex:none;
+    border:1.5px solid var(--ui-field-edge);border-radius:7px;cursor:pointer;
+    background:var(--field-lustre),var(--field-face);box-shadow:var(--field-edge);
+  }
+  html:root body .business-state-option input[type=radio] {border-radius:50%}
+  html:root body :is(.check,.team-permission,.registration-consent,.wallet-opt-in,.business-state-option)
+    input:is([type=checkbox],[type=radio]):is(:checked,[type=checkbox]:indeterminate) {
+    background:var(--choice-ink);border-color:var(--choice-ink);box-shadow:inset 0 1px 2px var(--lens-spark);
+  }
+  :is(.check,.team-permission,.registration-consent,.wallet-opt-in,.business-state-option) input[type=checkbox]:checked::after {
+    content:"";width:.33rem;height:.64rem;transform:translateY(-.06rem) rotate(45deg);
+    border:solid var(--choice-on);border-width:0 .15rem .15rem 0;
+  }
+  :is(.check,.team-permission,.registration-consent,.wallet-opt-in,.business-state-option) input[type=checkbox]:indeterminate::after {
+    content:"";width:.62rem;height:.13rem;background:var(--choice-on);transform:none;border:0;
+  }
+  .business-state-option input[type=radio]:checked::after {content:"";width:.55rem;height:.55rem;border-radius:50%;background:var(--choice-on)}
+  html:root body :is(.check,.team-permission,.registration-consent,.wallet-opt-in,.business-state-option) input:disabled {opacity:.68;cursor:not-allowed}
+  html:root body input[type=range] {background:none;box-shadow:none;border:none;padding-inline:0}
+  html:root body input[type=range]::-webkit-slider-thumb {
+    border-radius:100%;outline:2px solid var(--ui-surface);box-shadow:0 1px 5px var(--crystal-shadow);
+  }
+  html:root body input[type=range]::-moz-range-thumb {
+    background:var(--lens-blue);border-radius:100%;border:2px solid var(--ui-surface);box-shadow:0 1px 5px var(--crystal-shadow);
+  }
+  html:root body input[type=color] {padding:4px;border-radius:14px;border:1px solid var(--field-line);background:var(--field-face);box-shadow:var(--field-edge)}
+  input[type=color]::-webkit-color-swatch-wrapper {padding:0}
+  input[type=color]::-webkit-color-swatch {border:1px solid var(--crystal-stroke);border-radius:10px}
+  input[type=color]::-moz-color-swatch {border:1px solid var(--crystal-stroke);border-radius:10px}
+
+  /* Browsers with customizable selects also get a themed popup without JavaScript. */
+  @supports (appearance:base-select) and selector(::picker(select)) {
+    html:root body select:not([multiple],[size],.appearance-control select),
+    html:root body select:not([multiple],[size],.appearance-control select)::picker(select) {appearance:base-select}
+    html:root body :is(.access-form,.workspace-filter) label select:not([multiple],[size],[hidden]) {display:flex}
+    html:root body select:not([multiple],[size],.appearance-control select) {
+      align-items:center;justify-content:space-between;gap:.55rem;
+    }
+    html:root body select:not([multiple],[size],.appearance-control select)::picker-icon {
+      content:"";flex:none;width:1.45rem;height:1.45rem;align-self:center;border-radius:100%;
+      color:var(--ui-link);
+      background:linear-gradient(45deg,transparent 37%,currentColor 40% 62%,transparent 65%) calc(50% - 2.2px) center / 5.5px 6px no-repeat,
+        linear-gradient(-45deg,transparent 37%,currentColor 40% 62%,transparent 65%) calc(50% + 2.2px) center / 5.5px 6px no-repeat,var(--field-accent);
+    }
+    html:root body select:open::picker-icon {transform:rotate(180deg)}
+    html:root body select:not([multiple],[size],.appearance-control select)::picker(select) {
+      box-sizing:border-box;min-width:min(anchor-size(width),calc(100vw - 20px));width:max-content;
+      max-width:min(28rem,calc(100vw - 20px));max-height:min(23rem,60dvh);margin-block:.4rem;
+      padding:.4rem;overflow:auto;overscroll-behavior:contain;border-radius:22px;
+      color:var(--ui-ink);font:500 1rem/1.35 var(--ui-font);
+      border:1px solid var(--crystal-stroke);box-shadow:var(--lens-bevel),var(--lens-depth);background:var(--choice-surface);
+      -webkit-backdrop-filter:blur(24px) saturate(155%);backdrop-filter:blur(24px) saturate(155%);
+    }
+    html:root body select:not([multiple],[size],.appearance-control select) option {
+      align-items:center;gap:.65rem;padding:.7rem .85rem;min-height:44px;
+      border:1px solid transparent;border-radius:16px;white-space:normal;overflow-wrap:anywhere;
+      background:transparent;color:var(--ui-ink);line-height:1.32;
+    }
+    html:root body select:not([multiple],[size],.appearance-control select) option::checkmark {
+      order:1;margin-inline-start:auto;flex:none;color:var(--lens-blue);font-weight:800;
+    }
+    html:root body select:not([multiple],[size],.appearance-control select) option:checked {
+      background:var(--field-lustre),var(--field-accent);color:var(--ui-link);box-shadow:var(--field-edge);font-weight:700;
+    }
+    html:root body select:not([multiple],[size],.appearance-control select) option:disabled {opacity:.6}
+    html:root body select:not([multiple],[size],.appearance-control select) option:enabled:is(:hover,:focus-visible) {
+      background-color:var(--ui-active);border-color:var(--ui-focus);outline:none;
+    }
+  }
+}
+@media screen and (prefers-reduced-transparency:reduce),screen and (prefers-contrast:more),screen and (forced-colors:active) {
+  :root:root {
+    --field-face:var(--ui-surface);--field-accent:var(--ui-active);--field-line:var(--ui-field-edge);
+    --choice-surface:var(--ui-surface);--field-lustre:none;--field-edge:none;
+  }
+}
+@media screen {
+  html:root[data-material=solid] body select:not([multiple],[size],.appearance-control select)::picker(select) {
+    background:var(--ui-surface);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+  }
+}

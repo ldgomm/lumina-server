@@ -60,7 +60,7 @@
 .bs-shortcuts,.bs-state{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem}
 .bs-state{font-size:.88rem;margin:.5rem 0}
 .bs-state svg{width:1.14rem;height:1.14rem}
-.ag-space .bs-shortcuts button,.ag-space button.bs-plain{min-height:2.25rem;color:inherit;background:transparent;padding:.42rem .66rem;box-shadow:none;letter-spacing:0;font-size:.82rem;border:1px solid var(--edge);border-radius:.7rem}
+.ag-space .bs-shortcuts button,.ag-space button.bs-plain{min-height:44px;color:var(--ui-link);background:var(--field-lustre),var(--field-face);padding:.42rem .66rem;box-shadow:none;letter-spacing:0;font-size:.82rem;border:1px solid var(--edge);border-radius:.7rem}
 .ag-space button.bs-plain{font-weight:650;margin:.3rem 0}
 .ag-space .bs-shortcuts button:hover,.ag-space button.bs-plain:hover,.bs-kinds label:hover>span,.bs-days label:hover>span{background:#3285dd18}
 .bs-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.32rem;margin-top:.74rem}
@@ -72,6 +72,7 @@
 @media(max-width:540px){.bs-form .bs-two:not(.bs-period .bs-two){grid-template-columns:1fr}.bs-days{gap:.18rem}.bs-days label>span{font-size:.75rem}.ag-space .bs-shortcuts button{padding:.36rem .45rem}.bs-stage h2{font-size:1.1rem}}
 .bs-form .bs-kinds label>span{display:grid;place-items:center;text-align:center;font-size:.94rem;font-weight:630;min-height:2.75rem;padding:.5rem .24rem;border-radius:.78rem}
 .bs-form details>label{margin-top:.75rem}
+.bs-form details>summary{min-height:44px;padding-block:.72rem;line-height:1.35;cursor:pointer}
 .bs-sr{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
 .bs-form select option{background:var(--crystal-panel,Canvas);color:var(--ui-ink,CanvasText)}
 @container(max-width:38rem){.bs-form .bs-kinds{gap:.3rem}.bs-form .bs-kinds label>span{font-size:.82rem}}
