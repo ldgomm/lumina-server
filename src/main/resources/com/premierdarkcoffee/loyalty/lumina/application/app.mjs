@@ -135,6 +135,8 @@ const assets = {
   '/assets/crystal-night.webp':['crystal-night.webp','image/webp'],
   '/assets/workspace-surfaces.css':['workspace-surfaces.css','text/css; charset=utf-8'],
   '/assets/appearance.js':['appearance.js','text/javascript; charset=utf-8'],
+  '/assets/glass-pickers.css':['glass-pickers.css','text/css; charset=utf-8'],
+  '/assets/glass-pickers.mjs':['glass-pickers.mjs','text/javascript; charset=utf-8'],
   '/assets/assistant-draft.js':['assistant-draft.js','text/javascript; charset=utf-8'],
   '/assets/assistant-signup.js':['assistant-signup.js','text/javascript; charset=utf-8'],
   '/assets/chat-widget.js':['chat-widget.js','text/javascript; charset=utf-8'],

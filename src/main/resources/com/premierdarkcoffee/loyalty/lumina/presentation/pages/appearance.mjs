@@ -1,3 +1,9 @@
+// Wallet builds its controls after loading the authenticated workspace.
+export function pickerAssets(body=null) {
+  if (body!==null&&!/<select\b|id="app"|data-team-editor/.test(body)) return '';
+  return '<link rel="stylesheet" href="/assets/glass-pickers.css"><script type="module" src="/assets/glass-pickers.mjs"></script>';
+}
+
 // The media query also selects the palette when scripting is unavailable.
 export const appearanceAssets = `
   <link rel="manifest" href="/manifest.webmanifest">

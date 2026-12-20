@@ -1,0 +1,110 @@
+/* Keep the menu on the top layer. It also works inside an open Wallet dialog. */
+@media screen {
+  :root {--glass-pickers:ready}
+  html:root:has(dialog.gp-panel[open]) {overflow:hidden}
+  html:root body dialog.gp-panel:not([open]) {display:none}
+  html:root body dialog.gp-panel[open] {
+    --gp-space:clamp(10px,3.5vw,16px);
+    position:fixed;inset:var(--gp-y,8px) auto auto var(--gp-x,8px);transform:none;
+    display:flex;flex-direction:column;gap:10px;box-sizing:border-box;isolation:isolate;
+    width:min(25rem,var(--gp-w,95vw));min-width:0;max-width:var(--gp-w,95vw);
+    min-height:0;height:auto;max-height:var(--gp-h,95vh);margin:0;
+    padding:var(--gp-space);overflow:auto;overscroll-behavior:contain;
+    border-radius:28px;border:1px solid var(--crystal-stroke);
+    background:var(--field-lustre),var(--choice-surface);color:var(--ui-ink);
+    box-shadow:var(--lens-bevel),var(--lens-depth),0 25px 85px -32px #06172e73;
+    -webkit-backdrop-filter:saturate(150%) blur(24px);backdrop-filter:saturate(150%) blur(24px);
+    color-scheme:inherit;text-align:left;font:500 1rem/1.4 var(--ui-font);letter-spacing:normal;
+  }
+  html:root body dialog.gp-panel[open]::backdrop {background:rgb(5 18 36 / 27%)}
+  html:root body dialog.gp-panel[open] * {box-sizing:border-box}
+  html:root body dialog.gp-panel[open] [hidden] {display:none!important}
+  html:root body .gp-panel .gp-head {display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex:none}
+  html:root body dialog.gp-panel h2.gp-title {
+    margin:0;padding:0 0 0 .36rem;font:700 1.18rem/1.2 var(--ui-font);letter-spacing:-.024em;
+    color:var(--ui-ink);text-wrap:balance;overflow-wrap:anywhere;
+  }
+  html:root body dialog.gp-panel button {
+    display:inline-grid;place-items:center;min-width:44px;min-height:44px;width:auto;height:auto;
+    padding:8px 12px;margin:0;border:1px solid var(--crystal-stroke);border-radius:16px;
+    background:var(--field-lustre),var(--field-face);color:var(--ui-link);box-shadow:var(--field-edge);
+    font:650 .97rem/1.25 var(--ui-font);text-align:center;letter-spacing:normal;cursor:pointer;
+    touch-action:manipulation;
+  }
+  html:root body dialog.gp-panel button:disabled {cursor:default;color:var(--ui-secondary);opacity:.64}
+  html:root body dialog.gp-panel button.gp-close {
+    width:44px;height:44px;border-radius:50%;flex:none;background:var(--field-lustre),var(--field-accent);
+  }
+  .gp-panel .gp-close::before,.gp-panel .gp-close::after {
+    content:"";display:block;grid-area:1/1;width:17px;height:2px;background:currentColor;border-radius:3px;transform:rotate(45deg);
+  }
+  .gp-panel .gp-close::after {transform:rotate(-45deg)}
+  html:root body dialog.gp-panel :is(input,button):focus-visible {
+    outline:2.5px solid var(--ui-focus);outline-offset:2px;
+  }
+  html:root body dialog.gp-panel input.gp-search {
+    margin:0;width:100%;height:46px;padding:.62rem .95rem;flex:none;
+    background:var(--field-lustre),var(--field-face);box-shadow:var(--field-edge);
+    color:var(--ui-ink);border-radius:17px;border:1px solid var(--field-line);
+    font:500 max(16px,1rem)/1.25 var(--ui-font);
+  }
+  .gp-panel .gp-search::placeholder {color:var(--ui-secondary);opacity:1}
+  .gp-panel .gp-list {
+    display:block;position:relative;min-height:44px;max-height:min(26rem,55vh);overflow:auto;
+    margin:0 -.24rem;padding:2px .24rem;overscroll-behavior:contain;scrollbar-width:thin;
+    scroll-padding-block:3px;outline:none;
+  }
+  .gp-panel .gp-search+.gp-list {height:26rem}
+  .gp-panel .gp-group-label {
+    padding:1.1rem .7rem .42rem;font-weight:700;color:var(--ui-secondary);font-size:.85rem;
+  }
+  .gp-panel .gp-group:first-child .gp-group-label {padding-top:.4rem}
+  .gp-panel .gp-item {
+    display:flex;align-items:center;justify-content:space-between;gap:.65rem;min-height:46px;
+    color:var(--ui-ink);border:2px solid transparent;border-radius:16px;cursor:pointer;
+    font-weight:500;line-height:1.32;overflow-wrap:anywhere;padding:10px 12px;
+  }
+  .gp-panel .gp-item[aria-selected=true] {
+    color:var(--ui-link);font-weight:700;background:var(--field-lustre),var(--field-accent);box-shadow:var(--field-edge);
+  }
+  .gp-panel .gp-item[aria-selected=true]::after {
+    content:"";flex:none;width:7px;height:13px;border:solid currentColor;border-width:0 2.5px 2.5px 0;
+    transform:translateY(-2px) rotate(45deg);margin-inline-end:4px;
+  }
+  .gp-panel .gp-item[aria-disabled=true] {opacity:.64;cursor:default}
+  .gp-panel .gp-item.gp-current:not([aria-selected=true]) {background:var(--field-accent)}
+  .gp-panel .gp-list:focus-visible .gp-current,.gp-panel .gp-search:focus-visible+.gp-list .gp-current {
+    border-color:var(--ui-focus)
+  }
+  .gp-panel .gp-status {
+    flex:none;color:var(--ui-secondary);font-size:.86rem;text-align:center;overflow-wrap:anywhere;
+  }
+  .gp-panel .gp-empty {
+    display:grid;place-items:center;height:100%;color:var(--ui-secondary);text-align:center;
+    padding:1rem;text-wrap:balance;overflow-wrap:anywhere;
+  }
+  @media (hover:hover) {
+    html:root body dialog.gp-panel button:enabled:hover,.gp-panel .gp-item:not([aria-disabled=true]):hover {
+      border-color:var(--ui-focus);background-color:var(--ui-active)
+    }
+  }
+  @media (max-width:580px) {
+    html:root body dialog.gp-panel[open] {width:var(--gp-w,95vw);padding-bottom:max(var(--gp-space),env(safe-area-inset-bottom))}
+    html:root body dialog.gp-panel[open]::backdrop {background:rgb(5 18 36 / 40%)}
+  }
+  @media (max-height:420px) {
+    html:root body dialog.gp-panel[open] {gap:5px;--gp-space:8px}
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    html:root body dialog.gp-panel[open] {animation:gp-in .16s ease-out}
+    @keyframes gp-in {from {opacity:.5;translate:0 5px}}
+  }
+  html:root[data-material=solid] body dialog.gp-panel[open] {
+    background:var(--ui-surface);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;
+  }
+  @media (prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
+    html:root body dialog.gp-panel[open] {
+      background:var(--ui-surface);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;
+    }
+  }
+}
