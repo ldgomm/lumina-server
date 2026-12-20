@@ -1,6 +1,6 @@
 import { assistantConsent,planLink } from './assistant-plan.mjs';
 import { assistantPrice,assistantOffer } from '../../memberships/rates.mjs';
-import { badge, button, card, esc, form, hidden, input, localLink, message, textarea, timestamp } from './components.mjs';
+import { badge, button, card, esc, form, hidden, input, localLink, message, textarea, conversationHead, conversationTime as time } from './components.mjs';
 
 export function widget(model){
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
@@ -51,7 +51,6 @@ function widgetPreview(name,linked) {
   </template>`;
 }
 const path='/assistant/web';
-const time=value=>timestamp(new Date(value*1000).toISOString());
 export function webUrl({business,page,status,chat,saved}){
   const query=new URLSearchParams();
   if(business)query.set('business',business);
@@ -122,14 +121,14 @@ function conversation({actor,inbox,canReply,draft,error,open}){
   else if(chat.mode==='closed')reason='El visitante tendrá que iniciar un chat nuevo.';
   else if(chat.lease_until>now)reason='Hay una respuesta en curso. Actualiza el chat antes de responder.';
   const reply=reason?message(reason)+(draft?textarea('draft','Tu respuesta sin enviar','rows="3" readonly',draft):''):
-    form(action,actor,fields+hidden('action','reply')+textarea('body','Responder en la web','maxlength="2000" required rows="3"',draft)+button('Enviar respuesta'),'web-answer')+
+    form(action,actor,fields+hidden('action','reply')+textarea('body','Responder en la web','id="chat-reply" maxlength="2000" required rows="3"',draft)+button('Enviar respuesta'),'web-answer')+
     '<p class="muted">Al responder, tu equipo toma el chat. El visitante verá la respuesta si mantiene abierta la página.</p>'+
     (chat.human?form(action,actor,fields+hidden('action','resume')+button('Devolver a la IA','secondary'),'web-resume'):'');
-  return card('Visitante · '+chat.id.slice(0,6),'<div class="actions">'+localLink(open(null)+'#conversaciones','← Conversaciones','web-back')+badge(state[chat.mode])+
-    localLink(open(chat.id)+'#mensajes','Actualizar chat','conversation-refresh')+'</div>'+
+  return '<section class="card">'+conversationHead('Visitante · '+chat.id.slice(0,6),badge(state[chat.mode]),
+    open(null)+'#conversaciones',open(chat.id)+'#mensajes',true)+
     '<ol class="web-transcript" tabindex="0" aria-label="Historial de mensajes">'+messages.map(m=>
       `<li data-from="${m.author}"><small>${authors[m.author]} · ${time(m.sent)}</small><p dir="auto">${esc(m.body)}</p></li>`).join('')+'</ol>'+
-    (error?'<p class="notice" role="alert">'+esc(error)+'</p>':'')+reply);
+    (error?'<p class="notice" role="alert">'+esc(error)+'</p>':'')+reply+'</section>';
 }
 
 export function webPanels({actor,company,inbox,agency,canReply,error,draft}) {

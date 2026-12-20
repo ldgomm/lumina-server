@@ -56,6 +56,48 @@ await workspaceBrowser(async({world,business,agencyUser,actor,page,ctx,resize,th
   const list=page.locator('#conversaciones'),chat=page.locator('#mensajes');
   const news=chat.locator('.conversation-news');
   const turns=chat.locator('.ia-transcript,.web-transcript');
+  // The last turn should be readable above the dock, even on a small display.
+  for(const [label,send,url] of [
+    ['wa',incoming,'/assistant/threads/'+thread+'#mensajes'],
+    ['web',visitorMsg,'/assistant/web?status=team&chat='+webId+'#mensajes']
+  ]){
+    for(let i=0;i<19;i++)send('turn-'+i,'¿Tienen opciones sin azúcar para el evento de mañana? Me gustaría confirmar el horario. Consulta '+i);
+    await resize(320,690);
+    await visit(url);
+    await page.locator('.mf-write').waitFor();
+    const bounds=await page.evaluate(()=>{
+      const last=document.querySelector('.ia-transcript,.web-transcript').lastElementChild.getBoundingClientRect();
+      const dock=document.querySelector('.mobile-shortcuts').getBoundingClientRect();
+      const header=document.querySelector('.workspace-chrome').getBoundingClientRect();
+      const root=document.querySelector('#mensajes').getBoundingClientRect();
+      return {start:root.top,header:header.bottom,bottom:last.bottom,limit:dock.top};
+    });
+    assert.ok(bounds.start>=bounds.header-1&&bounds.bottom<=bounds.limit,label+' '+JSON.stringify(bounds));
+    await chat.locator('.mf-write').click();
+    assert.ok(await chat.locator('#chat-reply').evaluate(el=>el===document.activeElement&&el.getBoundingClientRect().bottom<innerHeight));
+    await turns.evaluate(el=>el.scrollTop=0);
+    await chat.getByRole('button',{name:'Ir al último mensaje'}).click();
+    assert.ok(await turns.evaluate(el=>el===document.activeElement&&el.scrollHeight-el.clientHeight-el.scrollTop<2));
+    await chat.locator('.mf-toggle').click();
+    await chat.locator('.mf-query').fill('azucar');
+    assert.equal(await chat.locator('.mf-count').innerText(),'19 de 19');
+    send('extra','También evitar azúcar en el postre.');
+    await chat.locator('.conversation-refresh').click();
+    await turns.getByText('También evitar',{exact:false}).waitFor();
+    assert.equal(await chat.locator('.mf-query').inputValue(),'azucar');
+    assert.equal(await chat.locator('.mf-count').innerText(),'20 de 20');
+    await chat.locator('.mf-toggle').click();
+    send('long','Mensaje largo. '+'Hay varias fechas disponibles, según el grupo que quieras reservar. '.repeat(18));
+    await chat.locator('.conversation-refresh').click();
+    await turns.getByText('Mensaje largo.',{exact:false}).waitFor();
+    assert.ok(await turns.evaluate(el=>{
+      const top=el.lastElementChild.getBoundingClientRect().top-el.getBoundingClientRect().top;
+      return top>=0&&top<=10;
+    }),'Inicio de un mensaje extenso · '+label);
+    await fit();
+  }
+  assert.equal(reads,4); // Two explicit chat refreshes on each channel.
+  reads=0;
   const listURL='/assistant/threads?status=team&q=59300';
   await visit(listURL);
   const q=list.locator('input[name=q]');

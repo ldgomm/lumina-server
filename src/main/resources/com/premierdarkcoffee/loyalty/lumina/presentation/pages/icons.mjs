@@ -19,6 +19,7 @@ const paths={
   receipt:'M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21Z M9 8h6 M9 12h6',
   exit:'M10 4H4v16h6 M9 12h12 M16 7l5 5-5 5',
   chevron:'m9 6 6 6-6 6',
+  refresh:'M20 10a8.2 8.2 0 1 0 0 5 M20 4v6h-6',
   chat:'M3 4h18v12H9l-6 4V4Z M7 8h10 M7 12h6',
   shield:'M12 3 3 7v5c0 5 9 10 9 10s9-5 9-10V7Z M8 12l3 3 5-6',
   clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l3 2',

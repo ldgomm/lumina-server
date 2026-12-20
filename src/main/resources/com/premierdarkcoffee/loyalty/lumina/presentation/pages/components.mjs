@@ -18,6 +18,19 @@ const localDateInput = new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'nume
   hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 export const timestamp = value => value ? shortDate.format(new Date(value)) : '—';
 export const localValue = value => value ? localDateInput.format(new Date(value)).replace(' ','T') : '';
+export function conversationTime(seconds) {
+  if(!seconds)return 'Sin actividad';
+  const local=localValue(seconds*1000),day=local.slice(0,10),today=localValue(Date.now()).slice(0,10);
+  const label=day===today?'Hoy\u00a0'+local.slice(11):day.split('-').reverse().join('/')+' '+local.slice(11);
+  return '<time datetime="'+new Date(seconds*1000).toISOString()+'" title="'+esc(timestamp(seconds*1000))+'">'+esc(label)+'</time>';
+}
+export function conversationHead(title,status,back,current,web=false){
+  return `<div class="conversation-head">
+    <a class="${web?'web-back':'ia-up'}" href="${esc(back)}" aria-label="Volver a las conversaciones" title="Volver a las conversaciones">${icon('chevron')}</a>
+    <div class="conversation-contact"><h2>${esc(title)}</h2>${status}</div>
+    <a class="conversation-refresh" href="${esc(current)}" aria-label="Actualizar chat" title="Actualizar chat">${icon('refresh')}<span>Actualizar</span></a>
+  </div>`;
+}
 export const badge = (value, variant = '') => `<span class="badge ${variant}">${esc(label(value))}</span>`;
 export const message = (copy) => `<div class="empty">${esc(copy)}</div>`;
 export const hidden = (name,value) => `<input type="hidden" name="${esc(name)}" value="${esc(value)}">`;

@@ -4,12 +4,21 @@
   window.addEventListener('pagehide',()=>onHide?.());
   document.addEventListener('lumina:chat',bindSearch);
   bindSearch();
-  function bindSearch(){
+  function bindSearch(event){
     onHide=null;
     const view=document.querySelector('.ia-transcript,.web-transcript,.inbox-messages');
     if(!view)return;
     const entries=[...view.querySelectorAll('.ia-bubble > p,.inbox-message > p,li[data-from] > p')];
-    if(entries.length<2)return;
+    const desk=view.closest('.ia-desk,.web-desk');
+    const reply=desk?.querySelector('#chat-reply');
+    if(desk){
+      // A long message opens at its first line. Short messages stay pinned to the end.
+      const last=view.lastElementChild;
+      if(last&&last.offsetHeight>view.clientHeight){
+        view.scrollTop+=last.getBoundingClientRect().top-view.getBoundingClientRect().top-5;
+      }else view.scrollTop=view.scrollHeight;
+    }
+    if(entries.length<2&&(!desk||!entries.length))return;
     const part=(tag,cls,text)=>{
       const el=document.createElement(tag);
       el.className='mf-'+cls;
@@ -41,7 +50,37 @@
     };
     const earlier=step('earlier','Coincidencia anterior',-1),later=step('later','Siguiente coincidencia',1);
     box.append(field,earlier,later,counter);
-    area.append(toggle,box);
+    function caption(open){
+      const title=open?'Cerrar búsqueda':'Buscar en estos mensajes';
+      toggle.textContent=!open&&desk?'Buscar':title;
+      toggle.setAttribute('aria-label',title);
+    }
+    caption(false);
+    area.append(toggle);
+    if(desk){
+      const end=part('button','end','Último');
+      end.type='button';
+      end.setAttribute('aria-label','Ir al último mensaje');
+      end.title='Ir al último mensaje';
+      end.addEventListener('click',()=>{
+        view.focus({preventScroll:true});
+        view.scrollTop=view.scrollHeight;
+        view.scrollIntoView({block:'center',behavior:'instant'});
+      });
+      area.append(end);
+      if(reply){
+        const write=part('a','write','Responder');
+        write.href='#chat-reply';
+        write.addEventListener('click',e=>{
+          if(e.button||e.altKey||e.shiftKey||e.ctrlKey||e.metaKey)return;
+          e.preventDefault();
+          reply.focus({preventScroll:true});
+          reply.scrollIntoView({block:'center',behavior:'instant'});
+        });
+        area.append(write);
+      }
+    }
+    area.append(box);
     view.before(area);
     let index=-1,total=0,current;
     const fold=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
@@ -104,15 +143,15 @@
       counter.textContent=query?'Sin coincidencias en esta página':'Solo en esta página';
       focus(total-1);
     }
-    function open(value) {
+    function open(value,restore=null) {
       box.hidden=!value;
       toggle.setAttribute('aria-expanded',String(value));
-      toggle.textContent=value?'Cerrar búsqueda':'Buscar en estos mensajes';
-      field.value='';
+      caption(value);
+      field.value=restore?.query||'';
       if(value){
         rows=indexText();
-        field.focus({preventScroll:true});
-        area.scrollIntoView({block:'start',behavior:'instant'});
+        if(!restore||restore.focus)field.focus({preventScroll:true});
+        if(!restore)area.scrollIntoView({block:'start',behavior:'instant'});
         find();
       }
       else{clear();rows=null;toggle.focus();}
@@ -128,6 +167,7 @@
       }
     });
     onHide=()=>{clear();rows=null;field.value='';box.hidden=true;total=0;
-      toggle.setAttribute('aria-expanded','false');toggle.textContent='Buscar en estos mensajes';};
+      toggle.setAttribute('aria-expanded','false');caption(false);};
+    if(event?.detail?.search)open(true,event.detail.search);
   }
 })();

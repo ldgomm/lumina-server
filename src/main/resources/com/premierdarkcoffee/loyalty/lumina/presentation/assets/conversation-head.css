@@ -1,0 +1,99 @@
+@media screen {
+  #content :is(.web-desk,.ia-desk) :is(#conversaciones,#mensajes) {scroll-margin-top:1.2rem}
+  #content :is(.web-desk,.ia-desk) :is(#conversaciones,#mensajes):focus-visible {
+    outline:2px solid var(--ui-focus);outline-offset:3px;border-radius:var(--ui-radius,1.5rem);
+  }
+  #content .web-desk :is(.actions,.web-connect)>a:not(.btn),#content .ia-desk .ia-filters>a {
+    display:inline-flex;align-items:center;min-height:44px;
+    color:var(--ui-link);text-underline-offset:.2em;white-space:normal;overflow-wrap:anywhere;
+  }
+  #content .web-desk .web-row {gap:.35rem}
+  #content .web-desk .web-row>span {
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+    white-space:normal;overflow-wrap:anywhere;line-height:1.44;font-weight:480;font-size:.94rem
+  }
+  #content .web-desk .web-row small {color:var(--ui-secondary);font-weight:580;line-height:1.45}
+  #content .web-desk .web-modes {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #content .web-desk .web-modes a {flex-wrap:wrap;min-height:44px}
+  #content :is(.web-desk,.ia-desk) time {font-variant-numeric:tabular-nums}
+  #content .ia-desk #mensajes.ia-history,
+  #content .web-desk #mensajes>.card:has(.web-transcript) {
+    display:grid;grid-template-columns:minmax(0,1fr);align-content:start;
+    gap:.52rem;container:conversation / inline-size;
+  }
+  #content .web-desk #mensajes :is(.web-transcript,.web-answer) {margin:0}
+  #content .web-desk #mensajes .web-transcript {padding:4px}
+  #content .web-desk #mensajes .web-transcript li {min-width:0;overflow-wrap:anywhere}
+  #content :is(.web-desk,.ia-desk) .conversation-head {
+    display:flex;align-items:center;gap:8px;min-width:0;
+  }
+  #content :is(.web-desk,.ia-desk) .conversation-head>a:is(.web-back,.ia-up,.conversation-refresh) {
+    flex:none;width:44px;height:44px;align-items:center;justify-content:center;margin:0;padding:0;
+    color:var(--ui-link);border-radius:50%;text-decoration:none;border:1px solid var(--field-line);
+    box-shadow:var(--field-edge);background:var(--field-lustre),var(--field-face);
+  }
+  #content .conversation-head .conversation-refresh>span {display:none}
+  #content .conversation-head .icon {flex:none;width:21px;height:21px}
+  #content .conversation-head :is(.web-back,.ia-up) .icon {transform:rotate(180deg)}
+  #content .conversation-head>a:is(:hover,:focus-visible) {outline:2px solid var(--ui-focus);outline-offset:2px}
+  #content .conversation-head .conversation-contact {flex:auto;display:grid;justify-items:start;min-width:0;gap:.25rem}
+  #content .conversation-head .conversation-contact h2 {
+    color:var(--ui-ink);font-size:1.12rem;letter-spacing:-.025em;line-height:1.22;
+    min-width:0;max-width:100%;overflow-wrap:anywhere;margin:0;
+  }
+  #content .ia-desk .ia-history .ia-person {
+    display:flex;align-items:center;flex-wrap:wrap;gap:.25rem .55rem;justify-content:space-between;
+    padding:.48rem 0;color:var(--ui-secondary);font-size:.83rem;line-height:1.36;
+  }
+  #content .ia-desk .ia-history .ia-person :is(.ia-hint,.ia-clock) {font:inherit;color:inherit;opacity:1}
+  #content :is(.ia-desk,.web-desk) .mf-root {
+    display:flex;align-items:center;justify-content:space-between;gap:.35rem;flex-wrap:wrap;
+    border-block-end:1px solid var(--ui-rule);margin:0;
+  }
+  #content :is(.ia-desk,.web-desk) .mf-root:has([aria-expanded=true]) :is(.mf-end,.mf-write) {display:none}
+  #content :is(.ia-desk,.web-desk) .mf-root :is(button.mf-toggle,button.mf-end,.mf-write) {
+    display:inline-flex;align-items:center;min-height:44px;min-width:44px;justify-content:center;
+    color:var(--ui-link);font-size:.88rem;font-weight:620;line-height:1.24;
+    background:none;border:0;box-shadow:none;padding:.24rem .12rem;text-decoration:none;
+  }
+  #content :is(.ia-desk,.web-desk) .mf-root :is(.mf-end,.mf-write):hover {text-decoration:underline;text-underline-offset:.18rem}
+  #content :is(.ia-desk,.web-desk) .mf-end::after {
+    content:'';display:inline-block;width:.55em;height:.55em;flex:none;border:solid currentColor;
+    border-width:0 2px 2px 0;transform:translateY(-.14em) rotate(45deg);
+  }
+  @container conversation (min-width:24rem) {
+    #content :is(.web-desk,.ia-desk) .conversation-head>a.conversation-refresh {
+      width:auto;gap:.45rem;padding-inline:1rem;border-radius:2rem;font-size:.88rem;
+    }
+    #content .conversation-head .conversation-refresh>span {display:inline}
+  }
+  @container conversation (max-width:21rem) {
+    #content .conversation-head .conversation-contact {justify-items:center;text-align:center}
+    #content .conversation-head .conversation-contact h2 {font-size:1rem}
+    #content :is(.ia-desk,.web-desk) .mf-root :is(button.mf-toggle,button.mf-end,.mf-write) {
+      gap:.3rem;padding-inline:0;font-size:.82rem;
+    }
+  }
+  @container conversation (max-width:16rem) {
+    #content .conversation-head .conversation-contact h2 {font-size:max(14px,.81rem)}
+    #content .conversation-head {gap:5px}
+    #content :is(.ia-desk,.web-desk) .mf-root button.mf-end {font-size:0;gap:0}
+    #content :is(.ia-desk,.web-desk) .mf-end::after {width:10px;height:10px}
+  }
+  @media(max-width:960px){
+    #content .ia-desk .ia-history,#content .web-desk #mensajes>.card:has(.web-transcript){
+      padding:.95rem;gap:.36rem;
+    }
+    #content :is(.ia-desk,.web-desk) :is(.ia-transcript,.web-transcript){
+      max-height:clamp(9rem,40vh,27rem);max-height:clamp(9rem,40svh,27rem);
+    }
+    #content .ia-desk .ia-answer {margin:0}
+  }
+  @media(max-width:760px){
+    #content :is(.web-desk,.ia-desk) :is(#conversaciones,#mensajes) {scroll-margin-top:.55rem}
+    #content :is(.web-desk,.ia-desk) .mf-root {scroll-margin-top:.6rem}
+  }
+  @media(max-width:360px){
+    #content .ia-desk #mensajes.ia-history,#content .web-desk #mensajes>.card:has(.web-transcript){padding:.72rem}
+  }
+}

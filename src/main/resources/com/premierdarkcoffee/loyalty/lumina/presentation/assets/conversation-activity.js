@@ -71,7 +71,12 @@
     const root=template.content.firstElementChild;
     if(template.content.childElementCount!==1||!root.matches(selector))throw Error();
     const allowed=new Set('section h2 div nav form label span input small strong b button textarea p time ol li a'.split(' '));
+    const graphic=new Set('class viewBox width height fill stroke stroke-width stroke-linecap stroke-linejoin aria-hidden d'.split(' '));
     for(const el of template.content.querySelectorAll('*')){
+      if(el.localName==='svg'||el.localName==='path'){
+        if(!el.closest('.conversation-head>a')||[...el.attributes].some(a=>!graphic.has(a.name)))throw Error();
+        continue;
+      }
       if(!allowed.has(el.localName)||[...el.attributes].some(a=>/^(on|style$|formaction$|autofocus$|form$|target$)/i.test(a.name)))throw Error();
       if(el.matches('a,form')){
         const target=new URL(el.getAttribute(el.matches('a')?'href':'action'),location.href);
@@ -122,15 +127,17 @@
       const history=fragment.querySelector(log);
       if(!history)throw Error();
       const previous=panel.querySelector(field);
+      const searchField=panel.querySelector('.mf-panel:not([hidden]) .mf-query');
+      const search=searchField?{query:searchField.value,focus:active===searchField}:null;
       if(web)panel.replaceChildren(fragment);
       else panel.replaceWith(fragment);
       const current=chat();
-      current.dispatchEvent(new CustomEvent('lumina:chat',{bubbles:true}));
+      current.dispatchEvent(new CustomEvent('lumina:chat',{bubbles:true,detail:{search}}));
       const input=restore(current,previous);
-      history.scrollTop=history.scrollHeight;
+      if(!current.querySelector('.mf-root'))history.scrollTop=history.scrollHeight;
       updated(current,previous?.value?(input?.readOnly?'Puedes copiar tu borrador.':'Tu texto sigue aquí. Revisa el chat.'):'Conversación actualizada.');
       if(active===previous&&input)input.focus({preventScroll:true});
-      else if(!active?.isConnected||active===document.body){
+      else if(!search?.focus&&(!active?.isConnected||active===document.body)){
         history.focus({preventScroll:true});
         history.scrollIntoView({block:'center',behavior:'instant'});
       }
@@ -176,6 +183,9 @@
     for(const button of desk.querySelectorAll('#mensajes form[method="post"] button[type=submit]'))button.disabled=true;
     for(const link of desk.querySelectorAll('.conversation-refresh')){
       link.href='/assistant';
+      link.removeAttribute('aria-label');
+      link.removeAttribute('title');
+      link.classList.remove('conversation-refresh');
       link.textContent='Volver a Lúmina IA';
     }
   }
