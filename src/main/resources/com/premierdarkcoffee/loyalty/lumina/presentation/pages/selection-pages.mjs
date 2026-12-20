@@ -22,6 +22,7 @@ function bill({first=0,full=0,once=0,saving=0,months=1,day=localDay(),actions=''
       <span class="mix-extra" data-mix-extra${first&&once?'':' hidden'}>Además, ${money(once)} al entregar</span>
     </div>
     <div class="mix-account">
+      ${locked?'':'<p class="mix-items" data-mix-items hidden></p>'}
       <p data-mix-empty${first||once?' hidden':''}>Aquí verás el primer pago, las renovaciones y las entregas por separado.</p>
       <div class="mix-event" data-mix-active${first?'':' hidden'}>${icon('clock')}<div><b>Primer período</b><span data-mix-days>${period.days} de ${period.total} días</span></div><strong data-mix-first>${money(first)}</strong></div>
       <div class="mix-event" data-mix-active${first?'':' hidden'}>${icon('calendar')}<div><b data-mix-label>${months===12?'Cada 1 de enero':'El día 1 de cada mes'}</b><span data-mix-repeat>Desde el ${dates(months)[3]}</span></div><strong data-mix-full>${money(full)}</strong></div>
@@ -79,8 +80,8 @@ function presets(active){
   ].filter(([, ,required])=>required.every(area=>!active.has(area)));
   return `<div class="mix-presets" data-mix-presets hidden>
     <h3>Combos rápidos</h3>
-    <p>Cada combo reemplaza tu selección. Puedes ajustarlo.</p>
-    <div>${items.map(([id,label])=>`<button type="button" data-mix-preset="${id}" aria-pressed="false">${label}</button>`).join('')}</div>
+    <p>Elige un combo y ajústalo. Reemplaza tu selección actual.</p>
+    <div>${items.map(([id,label])=>`<button type="button" data-mix-preset="${id}" aria-pressed="false" aria-label="${label}" aria-describedby="cost-${id}"><span>${label}</span><small id="cost-${id}"></small></button>`).join('')}</div>
     </div>`;
 }
 export function combination({day,publicPage,signedIn,admin,history,selection,term,radio}) {
@@ -98,16 +99,20 @@ export function combination({day,publicPage,signedIn,admin,history,selection,ter
   const comboHref=admin?'/admin/assistant':publicPage?(signedIn?'#service-assistant':'/register?service=AI_WEB'):'/assistant?offer=AI_WEB';
   const separate=publicPage?'#loyalty':admin?'':'/plans/wallet';
   return `<div class="mix-wrap">${open}
-    <div class="mix-select" id="selection">
+    <div class="mix-select" id="selection" tabindex="-1">
       ${presets(active)}
       <div class="mix-channel">${icon('chat')}<div><b>Lúmina IA · ${esc(combo.label)}</b>
         <span>${esc(combo.price)} al mes en total para tu sitio actual. Se gestiona aparte.</span></div>${localLink(comboHref,'Ver combo')}</div>
       <a href="#budget" class="mix-jump" data-mix-jump hidden><span data-mix-short></span><b>Ver presupuesto ↓</b></a>
       ${pick&&[...active].some(area=>pick[area.toLowerCase()])?'<p class="mix-saving" role="status">Excluimos las suscripciones que ya tienes.</p>':''}
+      <div class="mix-options" hidden data-mix-options>
+        <button class="mix-clear" type="button" data-mix-clear hidden>Limpiar selección</button>
+        <button class="mix-clear" type="button" data-mix-undo hidden>Deshacer</button>
+      </div>
       <div class="mix-head"><h3>Suscripciones</h3>
        ${radio('cycle','Frecuencia de la selección',[['1','Mensual'],['12','Anual']],choices.months)}</div>
       ${box('WEB')}${box('MAPS')}
-      <div class="mix-head"><h3>Pagos únicos</h3><button class="mix-clear" type="button" data-mix-clear hidden>Limpiar selección</button></div>
+      <div class="mix-head"><h3>Pagos únicos</h3></div>
       ${box('BRAND')}${box('SOCIAL')}
       <p class="mix-wallet">${icon('wallet')}<span>Wallet se gestiona por sucursal. ${separate?localLink(separate,'Ver Wallet'):'Su prueba y sus fechas son independientes.'}</span></p>
     </div>

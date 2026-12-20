@@ -81,7 +81,7 @@ function connectSelection(deck,checked){
   const get=selector=>panel.querySelector(selector);
   const bill=get('.mix-bill'),count=get('[name=videos]'),cta=get('.rate-cta');
   const clear=get('[data-mix-clear]'),guest=cta?.getAttribute('href')==='/register';
-  const steps=panel.querySelectorAll('[data-mix-step]');
+  const steps=panel.querySelectorAll('[data-mix-step]'),undo=get('[data-mix-undo]');
   const presets=panel.querySelectorAll('[data-mix-preset]');
   const rates=['WEB','MAPS','BRAND'].map(area=>get('[data-mix="'+area+'"]'));
   const usd=cents=>'$'+(cents/100).toFixed(cents%100?2:0);
@@ -89,15 +89,49 @@ function connectSelection(deck,checked){
   const show=(key,yes)=>{
     for(const node of panel.querySelectorAll('[data-mix-'+key+']'))node.hidden=!yes;
   };
+  const video=Number(get('[data-mix=SOCIAL]').dataset.unit);
+  const choices=rates.map(row=>row.querySelector('input'));
+  const configuration=()=>choices.map(el=>el.checked&&!el.disabled?'1':'0').join('')+'-'+count.valueAsNumber;
+  let previous=null,lastTerm,restoredFocus;
+  function setChoice(pick){
+    const [flags,units]=pick.split('-');
+    choices.forEach((choice,i)=>{if(!choice.disabled)choice.checked=flags[i]==='1';});
+    count.value=units;
+  }
+  function replace(pick,source){
+    if(count.validity.valid&&pick===configuration())return;
+    previous=count.validity.valid?configuration():null;
+    restoredFocus=source;
+    setChoice(pick);
+    refresh();
+  }
+  function presetPrices(term){
+    if(lastTerm===term)return;
+    lastTerm=term;
+    for(const preset of presets){
+      const [flags,units]=preset.dataset.mixPreset.split('-');
+      let regular=0,delivery=Number(units)*video;
+      rates.forEach((row,i)=>{
+        if(flags[i]!=='1')return;
+        if(row.dataset.unit)delivery+=Number(row.dataset.unit);
+        else regular+=Number(row.getAttribute('data-price-'+term));
+      });
+      preset.querySelector('small').textContent=[regular?usd(regular)+(term==='12'?'/año':'/mes'):'',
+        delivery?usd(delivery)+' al entregar':''].filter(Boolean).join(' + ');
+    }
+  }
   function refresh(){
     const term=checked('cycle'),yearly=term==='12',valid=count.validity.valid;
+    presetPrices(term);
+    const names=[];
     const units=valid?count.valueAsNumber:0;
-    let first=0,full=0,saving=0,once=units*Number(get('[data-mix=SOCIAL]').dataset.unit),flags='';
+    let first=0,full=0,saving=0,once=units*video,flags='';
     put('videos',valid?usd(once):'—');
     get('[data-mix=SOCIAL]').toggleAttribute('data-selected',units>0);
     for(const row of rates){
       const choice=row.querySelector('input'),selected=choice.checked&&!choice.disabled;
       flags+=selected?'1':'0';
+      if(selected)names.push(row.querySelector('.mix-info b').textContent);
       if(row.dataset.unit){
         if(selected)once+=Number(row.dataset.unit);
         continue;
@@ -109,7 +143,10 @@ function connectSelection(deck,checked){
       full+=price;
       if(yearly)saving+=Number(row.getAttribute('data-price-1'))*12-price;
     }
+    if(units)names.push(units+(units===1?' video':' videos'));
     const any=Boolean(full||once),ready=any&&valid;
+    put('items',ready?names.join(' · '):'');
+    show('items',ready);
     const due=first?'Primer pago el '+bill.getAttribute('data-cut-'+term):once?'Al entregar el trabajo':'Elige los servicios que necesitas';
     put('amount',valid?usd(first||once):'—');
     put('due',valid?due:'Ingresa de 0 a 100 videos');
@@ -130,6 +167,8 @@ function connectSelection(deck,checked){
     show('work',once&&valid);
     show('active',first&&valid);
     clear.hidden=!any&&valid;
+    undo.hidden=previous===null;
+    get('[data-mix-options]').hidden=clear.hidden&&undo.hidden;
     for(const step of steps){
       step.hidden=false;
       step.disabled=valid&&(Number(step.dataset.mixStep)>0?units>=Number(count.max):units<=0);
@@ -145,28 +184,42 @@ function connectSelection(deck,checked){
       once?usd(once)+' al entregar.':'',
     ].join(' '):valid?'Sin servicios seleccionados.':'Ingresa de 0 a 100 videos.');
   }
-  for(const preset of presets)preset.addEventListener('click',()=>{
-    const [flags,quantity]=preset.dataset.mixPreset.split('-');
-    rates.forEach((row,i)=>{
-      const choice=row.querySelector('input');
-      if(!choice.disabled)choice.checked=flags[i]==='1';
-    });
-    count.value=quantity;
-    refresh();
-  });
+  for(const preset of presets)preset.addEventListener('click',()=>replace(preset.dataset.mixPreset,preset));
   show('presets',true);
-  panel.addEventListener('input',refresh);
+  function edit(field){
+    // Showing the estimate above a mobile row must not move it under the
+    // next tap. Measure only the active choice, never during initial render.
+    const row=field.closest('.mix-choice');
+    const y=row?.getBoundingClientRect().top;
+    previous=null;
+    refresh();
+    if(y>=0&&y<innerHeight){
+      const delta=row.getBoundingClientRect().top-y;
+      if(Math.abs(delta)>=1)window.scrollBy({top:delta,behavior:'instant'});
+    }
+  }
+  panel.addEventListener('input',event=>{
+    if(event.target!==count&&!choices.includes(event.target))return;
+    edit(event.target);
+  });
   deck.addEventListener('change',refresh);
   clear.addEventListener('click',()=>{
-    for(const row of rates)row.querySelector('input').checked=false;
-    count.value='0';
-    (get('input[type=checkbox]:enabled')||count).focus();
+    replace('000-0',clear);
+    if(!undo.hidden)undo.focus({preventScroll:true});
+    else (get('input[type=checkbox]:enabled')||count).focus();
+  });
+  undo.addEventListener('click',()=>{
+    if(previous===null)return;
+    setChoice(previous);
+    previous=null;
     refresh();
+    (restoredFocus?.hidden?get('input[type=checkbox]:enabled')||count:restoredFocus).focus();
+    put('live','Recuperaste tu selección anterior. '+get('[data-mix-live]').textContent);
   });
   for(const step of steps)step.addEventListener('click',()=>{
     if(!count.validity.valid)count.value='0';
     if(step.dataset.mixStep==='1')count.stepUp();else count.stepDown();
-    refresh();
+    edit(step);
   });
   window.addEventListener('pageshow',refresh);
   panel.classList.add('mix-ready');
