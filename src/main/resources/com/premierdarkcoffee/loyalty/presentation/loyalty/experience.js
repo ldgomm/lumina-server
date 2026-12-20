@@ -12,7 +12,7 @@
         design: ['Mi tarjeta', 'Diseño de mi tarjeta', 'Personaliza el diseño y comprueba los colores antes de guardar.', 'card'],
         events: ['Eventos y cumpleaños', 'Mantén la conversación.', 'Organiza mensajes y eventos para tus clientes.', 'calendar'],
         qr: ['QR de registro', 'QR de registro', 'Un registro, una tarjeta y todas tus sucursales.', 'scan'],
-        walletHealth: ['Estado de tarjetas', 'Tus tarjetas, bajo control.', 'Apple y Google: pendientes, conexión y reintentos con historial.', 'card'],
+        walletHealth: ['Estado de tarjetas', 'Estado de tarjetas', 'Consulta las actualizaciones de Apple Wallet y Google Wallet.', 'card'],
         team: ['Equipo y accesos', 'Tu equipo, bien organizado.', 'Personas, permisos y credenciales de cada sucursal.', 'people'],
         operations: ['Operación y equipo', 'Decide con datos de cada sucursal.', 'Compras, horarios y premios por responsable, con filtros y comprobantes.', 'chart'],
         activity: ['Actividad', 'Cada movimiento tiene un responsable.', 'Consulta compras, premios entregados y cambios del negocio.', 'receipt'],

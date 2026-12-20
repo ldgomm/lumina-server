@@ -34,7 +34,11 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
   const ownerToken = createOwner(business);
   const foreignToken = createOwner(other);
   const platformToken=configuration.platformToken||randomCode();
-  const health={offset:0,recentRequests:[],configuration:{apple:true,google:true},summary:{total:2,attention:1,pending:1,accepted:1,unissued:0},items:[{name:'Cliente de prueba',provider:'APPLE',state:'PENDING',lastAcceptedAt:null}],hasMore:false};
+  const health=({id,name,timezone})=>({
+    business:{id,name,timezone},asOf:'2026-09-02T18:00:00Z',offset:0,recentRequests:[],configuration:{apple:true,google:true},
+    summary:{total:1,attention:0,pending:1,accepted:0,unissued:0},
+    items:[{name:'Cliente de prueba',provider:'APPLE',state:'PENDING',lastAcceptedAt:null}],hasMore:false
+  });
   const json = (res,status,data) => {
     res.writeHead(status,{'Content-Type':'application/json'});
     res.end(JSON.stringify(data));
@@ -130,7 +134,7 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
       const read=path.match(/^\/api\/platform\/tenants\/([^/]+)\/(profile|wallet-health|metrics)$/);
       if(read&&req.method==='GET') {
         const company=businesses.get(read[1]);if(!company)return fail(res,404,'NOT_FOUND');
-        return json(res,200,read[2]==='wallet-health'?health:read[2]==='profile'?{business:company}:{businessId:company.id,totalClients:0});
+        return json(res,200,read[2]==='wallet-health'?health(company):read[2]==='profile'?{business:company}:{businessId:company.id,totalClients:0});
       }
       const match=path.match(/^\/api\/platform\/tenants\/([^/]+)\/(branches|credentials|team)(?:\/([^/]+)(?:\/actions)?)?$/);
       if(match) {
@@ -213,7 +217,7 @@ export async function fakeLoyalty(t,webFolder = null,configuration = {}) {
     if (req.method==='GET' && path==='/api/staff/promotion-absences' && p.role==='OWNER')return json(res,200,{items:[],total:0,offset:0,hasMore:false});
     if (req.method==='GET' && path==='/api/staff/promotion-performance' && p.role==='OWNER')return json(res,200,{settings:{revision:0},programs:[]});
     if (req.method==='GET' && path==='/api/staff/metrics' && p.role==='OWNER')return json(res,200,{days:30,fromDate:'2026-10-13',throughDate:'2026-11-11',totalClients:5,newClients:2,activeClients:3,repeatClients:1,purchases:7,redemptions:1,salesMinor:10500,branches:[],daily:[],topRewards:[]});
-    if (req.method==='GET' && path==='/api/staff/wallet-health' && p.role==='OWNER')return json(res,200,health);
+    if (req.method==='GET' && path==='/api/staff/wallet-health' && p.role==='OWNER')return json(res,200,health(p.company));
     if (req.method==='GET' && path==='/api/staff/wallet-design' && p.role==='OWNER')return json(res,200,{version:1,company:p.company.id,design:configuration.design});
     if (req.method==='GET' && path==='/api/staff/team' && p.role==='OWNER') return json(res,200,{
       users:[...staff.values()].filter(u=>u.company.id===p.company.id).map(({token,company,requestId,...row})=>row),

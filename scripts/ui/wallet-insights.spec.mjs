@@ -15,6 +15,10 @@ await workspaceBrowser(async({page,world,business,visit,resize,actor,fit})=>{
     const path=new URL(request.url()).pathname;
     if(path===script||path.startsWith('/wallet-api/'))calls.push({path,method:request.method()});
   });
+  const openFilters=async()=>{
+    await page.locator('.wh-search>summary').click();
+    await page.locator('#walletHealthFilters').waitFor();
+  };
   const tab=key=>page.locator('.module-track [data-tab="'+key+'"]');
   for(const [key,field] of [['sales','#lookup'],['overview','#overviewDays']]){
     await visit('/wallet?section='+key);
@@ -44,7 +48,7 @@ await workspaceBrowser(async({page,world,business,visit,resize,actor,fit})=>{
     await page.locator('#content [role="status"]').filter({hasText:'Abriendo el informe'}).waitFor();
     assert.equal(count(script),2);
   }finally{unlock();}
-  await page.locator('#walletHealthFilters').waitFor();
+  await openFilters();
   assert.equal(count('/wallet-api/api/staff/return-radar'),0);
   assert.equal(count('/wallet-api/api/staff/wallet-health'),1);
   assert.equal(count(access),3);
@@ -68,11 +72,11 @@ await workspaceBrowser(async({page,world,business,visit,resize,actor,fit})=>{
     'WALLET.VIEW':'yes','WALLET_REPORTS.VIEW':'yes'});
   await actor(colleagueView.session);
   await visit('/wallet?section=walletHealth');
-  await page.locator('#walletHealthFilters').waitFor();
+  await openFilters();
   assert.equal(count(script),3);
   assert.equal(await page.locator('[data-wallet-customer],[data-wallet-retry],.module-track [data-tab=radar]').count(),0);
   await page.locator('[data-wallet-reload]').click();
-  await page.locator('#walletHealthFilters').waitFor();
+  await openFilters();
   assert.equal(count('/wallet-api/api/staff/wallet-health'),3);
   assert.ok(calls.every(row=>row.method==='GET'));
   await fit();

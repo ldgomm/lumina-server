@@ -18,6 +18,14 @@
     min-width:0;overflow-wrap:anywhere;
   }
   .lumina-loyalty .wallet-health .wh-card {border-top-color:var(--crystal-stroke)}
+  .lumina-loyalty #content .wallet-health button.wh-metric {
+    color:var(--ui-ink);background:var(--field-lustre),var(--field-face);box-shadow:var(--field-edge);
+    border-radius:1.05rem;min-height:48px;gap:4px;white-space:normal;
+  }
+  .lumina-loyalty #content .wallet-health button.wh-metric:active {background:var(--field-accent)}
+  .lumina-loyalty #content .wh-results :is(.wh-refresh,.wh-active,.wh-empty) button,
+  .lumina-loyalty #content .wallet-health>[data-wallet-state] {border-radius:1.5rem;min-height:44px}
+  .lumina-loyalty #content .wh-active strong {color:var(--ui-ink);overflow-wrap:anywhere}
   .lumina-loyalty .wallet-health :is(.wh-card h3,.wh-dates dd,.wh-metric strong,.wh-history summary) {color:var(--ui-ink)}
   .lumina-loyalty .wallet-health :is(.wh-dates dt,.wh-card>p,.wh-metric small,.wh-diagnostic,.wh-history small) {color:var(--ui-secondary)}
   .lumina-loyalty .wallet-health :is(.wh-provider,.wh-connection .eyebrow,.wh-diagnostic summary) {color:var(--ui-link)}

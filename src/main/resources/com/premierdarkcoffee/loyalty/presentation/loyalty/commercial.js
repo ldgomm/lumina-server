@@ -636,34 +636,116 @@
         if(row.state==='PENDING')return 'Hay contenido por preparar o enviar. El servidor lo procesa en segundo plano mientras esté funcionando.';
         return row.provider==='APPLE'?'Se procesó el aviso a Apple. El iPhone debe consultar el servidor para descargar el contenido; su recepción no está confirmada.':'Google aceptó la actualización del objeto. Eso no confirma que el cliente la haya guardado o visto en su teléfono.';
     };
+    const emptyQuery=()=>({provider:'ALL',state:'ALL',q:'',offset:0});
+    const providers=[['ALL','Ambas'],['APPLE','Apple'],['GOOGLE','Google']];
+    const states=[['ALL','Todos'],['ATTENTION','Por revisar','attention'],['PENDING','Pendientes','pending'],
+        ['PROVIDER_ACCEPTED','Procesadas','accepted'],['NOT_ISSUED','Sin preparar','unissued']];
+    const select=(name,label,items,value)=>`<label>${label}<select name="${name}">${items.map(([id,title])=>
+        `<option value="${id}" ${id===value?'selected':''}>${title}</option>`).join('')}</select></label>`;
+    function reveal(root,target) {
+        const el=root.querySelector(target);
+        if (!el || !el.isConnected) return;
+        el.focus({preventScroll:true});
+        el.scrollIntoView({block:'start',behavior:'instant'});
+    }
     let sequence=0;
-    async function walletHealth(root,opt,f={provider:'ALL',state:'ALL',q:'',offset:0}) {
+    async function walletHealth(root,opt,f=emptyQuery(),requested=false) {
         const session=state.token,ticket=String(++sequence);root.dataset.walletRequest=ticket;
         const valid=()=>root.isConnected&&state.token===session&&root.dataset.walletRequest===ticket;
+        const refresh=next=>valid()&&walletHealth(root,opt,next,true);
+        const active=[f.q,providers.find(([key])=>key===f.provider&&key!=='ALL')?.[1],
+            states.find(([key])=>key===f.state&&key!=='ALL')?.[1]].filter(Boolean).join(' · ');
+        const clear=active?'<button type="button" class="quiet" data-wallet-clear>Limpiar filtros</button>':'';
         root.innerHTML='<section class="panel" role="status">Consultando las tarjetas y sus actualizaciones…</section>';
         let d;
         try{d=await api(opt.path+'/wallet-health?'+new URLSearchParams(f));}
-        catch(e){if(valid()){root.innerHTML=`<section class="panel"><h2>No pudimos consultar las tarjetas</h2><p role="alert">${esc(e.message)}</p><button type="button" data-wallet-reload>Reintentar consulta</button></section>`;root.querySelector('[data-wallet-reload]').onclick=()=>walletHealth(root,opt,f);}return;}
+        catch(e){
+            if(!valid())return;
+            root.innerHTML=`<section class="panel wh-failed"><h2>No pudimos consultar las tarjetas</h2>
+                <p role="alert">${esc(e.message)}</p>${active?`<p>Filtros: ${esc(active)}</p>`:''}
+                <button type="button" data-wallet-reload>Reintentar consulta</button>${clear}</section>`;
+            root.querySelector('[data-wallet-reload]').onclick=()=>refresh(f);
+            if(clear)root.querySelector('[data-wallet-clear]').onclick=()=>refresh(emptyQuery());
+            if(requested)reveal(root,'[data-wallet-reload]');
+            return;
+        }
         if(!valid())return;
-        const fmt=value=>value?new Intl.DateTimeFormat('es-EC',{dateStyle:'medium',timeStyle:'short',timeZone:d.business.timezone}).format(new Date(value)):'Sin registro de fecha';
-        const total=d.summary.total, attention=d.summary.attention, owner=opt.path==='/api/staff';
-        const options=(name,label,items,value)=>`<label>${label}<select name="${name}">${items.map(([id,title])=>`<option value="${id}" ${id===value?'selected':''}>${title}</option>`).join('')}</select></label>`;
+        const total=d.summary.total,owner=opt.path==='/api/staff';
+        // A retry can move the last matching card off its previous page.
+        if(f.offset>0 && !d.items.length && total<=f.offset)return refresh({...f,offset:0});
+        // Reuse the business formatter across the entire page. Never infer a
+        // business time zone from the phone, even on incomplete responses.
+        let clock;
+        if(d.business?.timezone){
+            try{clock=new Intl.DateTimeFormat('es-EC',{dateStyle:'medium',timeStyle:'short',timeZone:d.business.timezone});}
+            catch(error){if(!(error instanceof RangeError))throw error;}
+        }
+        const fmt=value=>!value?'Sin registro de fecha':!clock?'Hora local no disponible':
+            Number.isFinite(Date.parse(value))?clock.format(new Date(value)):'Fecha no disponible';
+        const range=total===d.items.length&&!f.offset?String(total):total>0?`${f.offset+1}–${f.offset+d.items.length} de ${total}`:'0';
+        // Counts are calculated *after* the state filter. Keep the other states
+        // available through the select instead of advertising misleading zeros.
+        const metrics=f.state==='ALL'?`<p class="wh-label" id="whLabel">Filtrar por estado</p><div class="wh-summary" role="group" aria-labelledby="whLabel">
+            ${states.slice(1).map(([key,title,name])=>`<button type="button" class="wh-metric ${name}" data-wallet-state="${key}">
+                <span>${title}</span><strong>${d.summary[name]}</strong></button>`).join('')}
+        </div>`:'<button type="button" class="quiet" data-wallet-state="ALL">Ver todos los estados</button>';
         root.innerHTML=`<div class="wallet-health">
-            <section class="wh-intro"><div><span class="eyebrow">Centro de tarjetas</span><h2>El siguiente paso,<br>siempre claro.</h2><p>Comprueba qué necesita cada tarjeta sin alterar los saldos de tus clientes.</p></div><div class="wh-platforms">${['APPLE','GOOGLE'].map(p=>`<div><strong>${platformName(p)}</strong><span>${d.configuration[p.toLowerCase()]?'Configuración disponible':'Requiere configuración'}</span></div>`).join('')}</div></section>
-            <div class="wh-summary" aria-label="Resumen de los filtros actuales">${[['Por revisar',attention,'attention'],['Pendientes',d.summary.pending,'pending'],['Procesadas',d.summary.accepted,'accepted'],['Sin preparar',d.summary.unissued,'unissued']].map(([name,value,kind])=>`<article class="wh-metric ${kind}"><span>${name}</span><strong>${value}</strong><small>registros por proveedor</small></article>`).join('')}</div>
-            <section class="panel"><form id="walletHealthFilters" class="wh-filters"><label>Buscar cliente<input name="q" type="search" maxlength="100" value="${esc(f.q)}" placeholder="Nombre del cliente" autocomplete="off"></label>${options('provider','Wallet',[['ALL','Ambas'],['APPLE','Apple'],['GOOGLE','Google']],f.provider)}${options('state','Estado',[['ALL','Todos'],['ATTENTION','Necesitan atención'],['PENDING','Pendientes'],['PROVIDER_ACCEPTED','Procesadas'],['NOT_ISSUED','Sin preparar']],f.state)}<button type="submit">Consultar</button></form><p class="small">${total} registros con estos filtros. Cada cliente puede aparecer una vez por proveedor; no es un conteo de personas ni de instalaciones.</p><div class="wh-list">${d.items.map((r,i)=>`<article class="wh-card"><div class="wh-card-head"><div><span class="wh-provider">${platformName(r.provider)}</span><h3>${esc(r.name)}</h3></div><span class="wh-state ${r.state==='PROVIDER_ACCEPTED'?'processed':r.state==='NOT_ISSUED'?'neutral':'pending'}">${labels[r.state]||'Estado desconocido'}</span></div><p>${esc(help(r))}</p><dl class="wh-dates"><div><dt>Contenido preparado</dt><dd>${esc(fmt(r.snapshotAt))}</dd></div><div><dt>Último envío procesado</dt><dd>${esc(fmt(r.lastAcceptedAt))}</dd></div>${r.state==='RETRYING'||r.state==='PENDING'?`<div><dt>Próximo intento programado</dt><dd>${esc(fmt(r.nextAttemptAt))}</dd></div>`:''}</dl>${r.lastRequestedAt?`<p class="small">Reintento solicitado: ${esc(fmt(r.lastRequestedAt))}.</p>`:''}${r.errorCode?`<details class="wh-diagnostic"><summary>Detalle para soporte</summary><p>Código: <code>${esc(r.errorCode)}</code> · ${Number(r.attempts)} intentos consecutivos con error.</p></details>`:''}<div class="wh-actions">${opt.allowRetry!==false&&r.state!=='NOT_ISSUED'?`<button type="button" data-wallet-retry="${i}" ${r.canRetry?'':'disabled'}>Solicitar reintento</button>`:''}${owner&&opt.allowCustomer!==false?`<button type="button" class="quiet" data-wallet-customer="${i}">${opt.allowRetry===false?'Ficha del cliente':'Ficha y recuperación'}</button>`:''}</div>${!r.canRetry&&r.retryAfter&&Date.parse(r.retryAfter)>Date.parse(d.asOf)?'<p class="small">Ya se solicitó un reintento. Espera un minuto y vuelve a consultar.</p>':''}</article>`).join('')||'<div class="wh-empty"><h3>No hay tarjetas con estos filtros.</h3><p>Prueba otro nombre o selecciona Todos.</p></div>'}</div><div class="commercial-pager"><button type="button" class="quiet" data-wallet-prev ${f.offset===0?'disabled':''}>Anterior</button><span>${total?f.offset+1:0}–${f.offset+d.items.length} de ${total}</span><button type="button" class="quiet" data-wallet-next ${d.hasMore?'':'disabled'}>Siguiente</button></div><div class="wh-refresh"><p class="small">Consulta del ${esc(fmt(d.asOf))}. Las fechas usan la zona horaria del negocio.</p><button type="button" class="quiet" data-wallet-reload>Actualizar estado</button></div></section>
+            ${metrics}
+            <div class="wh-platforms" role="group" aria-label="Configuración del negocio">${['APPLE','GOOGLE'].map(p=>
+                `<div><strong>${platformName(p)}</strong> <span>${d.configuration[p.toLowerCase()]?'Configurada':'Falta configurar'}</span></div>`).join('')}</div>
+            <section class="panel wh-results">
+                <details class="wh-search"><summary>Buscar y filtrar</summary>
+                    <form id="walletHealthFilters" class="wh-filters">
+                        <label>Buscar cliente<input name="q" type="search" maxlength="100" value="${esc(f.q)}" placeholder="Nombre" autocomplete="off"></label>
+                        ${select('provider','Wallet',providers,f.provider)}${select('state','Estado',states,f.state)}
+                        <button type="submit">Consultar</button>
+                    </form>
+                </details>
+                <div class="wh-result-head" tabindex="-1" role="region" aria-label="Resultados de tarjetas">
+                    ${active?`<div class="wh-active"><strong>${esc(active)}</strong>${clear}</div>`:''}
+                    <div class="wh-refresh"><h2 aria-live="polite">${range} ${total===1?'registro':'registros'}</h2>
+                        <button type="button" class="quiet" data-wallet-reload>Actualizar</button></div>
+                    <p class="small">Cada cliente puede tener un registro por proveedor. La recepción en el teléfono se comprueba con el cliente.</p>
+                </div>
+                <div class="wh-list">${d.items.map((r,i)=>`<article class="wh-card">
+                    <div class="wh-card-head"><div><span class="wh-provider">${platformName(r.provider)}</span>
+                        <h3>${esc(r.name)}</h3></div><span class="wh-state ${r.state==='PROVIDER_ACCEPTED'?'processed':r.state==='NOT_ISSUED'?'neutral':'pending'}">${labels[r.state]||'Estado desconocido'}</span></div>
+                    <p>${esc(help(r))}</p>
+                    ${r.lastRequestedAt?`<p class="small">Reintento solicitado: ${esc(fmt(r.lastRequestedAt))}.</p>`:''}${r.errorCode?`<details class="wh-diagnostic"><summary>Detalle para soporte</summary><p>Código: <code>${esc(r.errorCode)}</code> · ${Number(r.attempts)} intentos consecutivos con error.</p></details>`:''}
+                    <div class="wh-actions">${opt.allowRetry!==false&&r.state!=='NOT_ISSUED'?`<button type="button" data-wallet-retry="${i}" ${r.canRetry?'':'disabled'}>Solicitar reintento</button>`:''}${owner&&opt.allowCustomer!==false?`<button type="button" class="quiet" data-wallet-customer="${i}">${opt.allowRetry===false?'Ficha del cliente':'Ficha y recuperación'}</button>`:''}</div>${!r.canRetry&&r.retryAfter&&Date.parse(r.retryAfter)>Date.parse(d.asOf)?'<p class="small">Ya se solicitó un reintento. Espera un minuto y vuelve a consultar.</p>':''}
+                    <dl class="wh-dates"><div><dt>Contenido preparado</dt><dd>${esc(fmt(r.snapshotAt))}</dd></div><div><dt>Último envío procesado</dt><dd>${esc(fmt(r.lastAcceptedAt))}</dd></div>${r.state==='RETRYING'||r.state==='PENDING'?`<div><dt>Próximo intento programado</dt><dd>${esc(fmt(r.nextAttemptAt))}</dd></div>`:''}</dl>
+                </article>`).join('')||`<div class="wh-empty"><h3>${active?'No hay tarjetas con estos filtros.':'Aún no hay tarjetas.'}</h3>
+                    ${active?'<button type="button" class="quiet" data-wallet-change>Modificar búsqueda</button>':''}</div>`}</div>
+                ${f.offset||d.hasMore?`<div class="commercial-pager"><button type="button" class="quiet" data-wallet-prev ${f.offset===0?'disabled':''}>Anterior</button>
+                    <span>${range}</span><button type="button" class="quiet" data-wallet-next ${d.hasMore?'':'disabled'}>Siguiente</button></div>`:''}
+                <p class="small">${clock?'Consulta del '+esc(fmt(d.asOf))+'. Las fechas usan la zona horaria del negocio.':'No se pudo consultar la zona horaria del negocio.'}</p>
+            </section>
             <section class="panel wh-connection"><span class="eyebrow">Si la tarjeta sigue sin cambiar</span><h3>Revisa la conexión antes de repetir.</h3><ol><li>Consulta el estado y resuelve el error que indique el proveedor.</li><li>Si cambió la dirección HTTPS del servidor, el dueño debe actualizar la conexión de la misma tarjeta desde la ficha del cliente.</li><li>Comprueba el resultado abriendo la tarjeta en el teléfono. La recepción no se confirma desde este panel.</li></ol><p class="small">No elimines la tarjeta ni registres al cliente de nuevo. Este panel no comprueba la disponibilidad pública de HTTPS y no renueva túneles. Las fechas de envío anteriores a esta versión pueden aparecer sin registro.</p></section>
             <details class="panel wh-history"><summary>Últimos reintentos solicitados en este negocio</summary><p class="small">Hasta 8 solicitudes manuales, independientemente de los filtros. El historial de Actividad conserva el registro completo.</p>${d.recentRequests.map(r=>`<article><strong>${esc(r.customer)} · ${platformName(r.provider)}</strong><p>${esc(r.reason)}</p><small>${esc(r.actor||'Responsable no registrado')} · ${esc(fmt(r.at))}</small></article>`).join('')||'<p>Todavía no hay solicitudes manuales.</p>'}</details>
         </div>`;
-        root.querySelector('#walletHealthFilters').onsubmit=e=>{e.preventDefault();if(valid())walletHealth(root,opt,{...Object.fromEntries(new FormData(e.currentTarget)),offset:0});};
-        root.querySelector('[data-wallet-reload]').onclick=()=>{if(valid())walletHealth(root,opt,f);};
-        root.querySelector('[data-wallet-prev]').onclick=()=>{if(valid())walletHealth(root,opt,{...f,offset:Math.max(0,Number(f.offset)-25)});};
-        root.querySelector('[data-wallet-next]').onclick=()=>{if(valid())walletHealth(root,opt,{...f,offset:Number(f.offset)+25});};
+        const formNode=root.querySelector('#walletHealthFilters');
+        formNode.onsubmit=e=>{
+            e.preventDefault();
+            const next=Object.fromEntries(new FormData(formNode));
+            refresh({...next,q:next.q.trim(),offset:0});
+        };
+        root.querySelectorAll('[data-wallet-state]').forEach(b=>b.onclick=()=>refresh({...f,state:b.dataset.walletState,offset:0}));
+        if(clear)root.querySelector('[data-wallet-clear]').onclick=()=>refresh(emptyQuery());
+        const change=root.querySelector('[data-wallet-change]');
+        if(change)change.onclick=()=>{
+            root.querySelector('.wh-search').open=true;
+            reveal(formNode,'input[name=q]');
+        };
+        root.querySelector('[data-wallet-reload]').onclick=()=>refresh(f);
+        const prev=root.querySelector('[data-wallet-prev]'),next=root.querySelector('[data-wallet-next]');
+        if(prev)prev.onclick=()=>refresh({...f,offset:Math.max(0,Number(f.offset)-25)});
+        if(next)next.onclick=()=>refresh({...f,offset:Number(f.offset)+25});
+        if(requested)reveal(root,'.wh-result-head');
         root.querySelectorAll('[data-wallet-customer]').forEach(b=>b.onclick=()=>{if(valid())window.openCustomerWorkspace(d.items[Number(b.dataset.walletCustomer)].memberId,b);});
         root.querySelectorAll('[data-wallet-retry]').forEach(b=>b.onclick=()=>{
             if(!valid()||document.querySelector('#walletRetryDialog'))return;
-            const row=d.items[Number(b.dataset.walletRetry)],dialog=document.createElement('dialog');dialog.id='walletRetryDialog';dialog.className='commercial-dialog';
-            dialog.innerHTML=`<h2>Reintentar ${platformName(row.provider)}</h2><p><strong>${esc(row.name)}</strong></p><p>Se solicitará un nuevo envío de la misma tarjeta. Conserva su saldo e identidad. El servidor debe estar funcionando para procesarlo.</p><form id="walletRetryForm"><label>Motivo<input name="reason" minlength="5" maxlength="500" required value="El cliente no ve la actualización" autocomplete="off"></label><p class="small">Quedará registrado quién lo solicitó, cuándo y por qué. No confirma la recepción en el teléfono.</p><div class="row"><button type="button" class="quiet" data-close>Cancelar</button><button type="submit">Solicitar reintento</button></div></form>`;
+            const row=d.items[Number(b.dataset.walletRetry)],dialog=document.createElement('dialog');dialog.id='walletRetryDialog';dialog.className='commercial-dialog';dialog.setAttribute('aria-labelledby','walletRetryTitle');
+            dialog.innerHTML=`<h2 id="walletRetryTitle">Reintentar ${platformName(row.provider)}</h2><p><strong>${esc(row.name)}</strong></p><p>Se solicitará un nuevo envío de la misma tarjeta. Conserva su saldo e identidad. El servidor debe estar funcionando para procesarlo.</p><form id="walletRetryForm"><label>Motivo<input name="reason" minlength="5" maxlength="500" required value="El cliente no ve la actualización" autocomplete="off"></label><p class="small">Quedará registrado quién lo solicitó, cuándo y por qué. No confirma la recepción en el teléfono.</p><div class="row"><button type="button" class="quiet" data-close>Cancelar</button><button type="submit">Solicitar reintento</button></div></form>`;
             document.body.append(dialog);dialog.showModal();
             const observer=new MutationObserver(()=>{if(!valid()){observer.disconnect();dialog.close();dialog.remove();}});observer.observe(app,{childList:true,subtree:true});
             dialog.addEventListener('close',()=>observer.disconnect());
@@ -674,7 +756,7 @@
                 const payload={expectedTag:row.tag,reason:v.reason.trim()};
                 await api(`${opt.path}/wallet-health/${encodeURIComponent(row.memberId)}/${row.provider}/retry`,payload,'POST',operationKey(formNode,payload));
                 if(!valid()){dialog.close();return;}
-                dialog.close();await walletHealth(root,opt,f);if(state.token===session)notice('Reintento programado. Consulta el estado y comprueba la tarjeta en el teléfono.');
+                dialog.close();await refresh(f);if(state.token===session)notice('Reintento programado. Consulta el estado y comprueba la tarjeta en el teléfono.');
             });
         });
     }
