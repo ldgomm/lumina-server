@@ -52,8 +52,19 @@ test('administración central usa la misma sesión, tiene navegación común y p
  for(const slug of ['business','branches','activity','operations','history','reports']){const r=await w.client.get('/management/'+slug);assert.equal(r.status,200);assert.match(r.body,/lumina-sidebar-nav/);assert.match(r.body,/data-management-frame/);assert.equal((await w.admin.get('/management/'+slug+'?company='+w.id)).status,403);}
  const doc=await w.client.get('/management/view?section=branches');assert.equal(doc.status,200);assert.match(doc.body,/lumina-management/);assert.equal(doc.headers.get('x-frame-options'),'SAMEORIGIN');assert.match(doc.headers.get('content-security-policy'),/frame-ancestors 'self'/);assert.match(doc.body,/management-launch.js/);
  const styles=[...doc.body.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(match=>match[1]);
- assert.equal(styles.filter(path=>path==='/assets/central.css').length,1);
- assert.deepEqual(styles.slice(-4),['/assets/appearance.css','/assets/appearance-dark.css','/assets/liquid-glass.css','/assets/workspace-surfaces.css']);
+ const themes=['/assets/appearance.css','/assets/appearance-dark.css','/assets/liquid-glass.css','/assets/workspace-surfaces.css'];
+ const paths=styles.map(href=>href.split('?')[0]);
+ assert.deepEqual(paths.slice(-4),themes);
+ for(const path of ['/assets/central.css',...themes]){
+  const links=styles.filter((_,index)=>paths[index]===path);
+  assert.equal(links.length,1,path);
+  const file=await w.client.get(links[0],{headers:{'Accept-Encoding':'identity'}});
+  assert.equal(file.status,200,path);
+  assert.match(file.headers.get('content-type'),/^text\/css/);
+  assert.match(file.headers.get('cache-control'),/immutable/);
+  const version=createHash('sha256').update(file.body).digest('hex').slice(0,20);
+  assert.equal(links[0],path+'?v='+version);
+ }
  assert.equal((await w.client.get('/management/view?section=team')).status,404);assert.deepEqual(w.db.all('SELECT * FROM wallet_access'),before);
 });
 
