@@ -47,6 +47,23 @@ await workspaceBrowser(async ({page,world,business,visit,resize,fit,theme})=>{
   assert.equal(await week.count(),7);
   assert.match(await week.first().innerText(),/11:00[\s\S]+14:30/);
   assert.match(await week.last().innerText(),/Cerrado/);
+  // Editing the service details should leave the visible rules and the
+  // live region alone. Changing a real scheduling input must refresh both.
+  const before=await week.first().elementHandle();
+  const summary=form.locator('[data-preview]');
+  const originalSummary=await summary.innerText();
+  await form.locator('[name=name]').fill('Mesas del patio');
+  await form.locator('[name=mode]').selectOption('manual');
+  assert.ok(await before.evaluate(row=>row.isConnected));
+  assert.notEqual(await summary.innerText(),originalSummary);
+  await form.locator('[name=mode]').selectOption('review');
+  assert.equal(await summary.innerText(),originalSummary);
+  assert.ok(await before.evaluate(row=>row.isConnected));
+  await form.locator('[name=duration]').fill('90');
+  assert.match(await week.first().innerText(),/10:30[\s\S]+13:30/);
+  await form.locator('[name=duration]').fill('45');
+  assert.match(await week.first().innerText(),/11:00[\s\S]+14:30/);
+  await before.dispose();
   assert.ok(!saved());
   await fit();
   await form.locator('.bs-save').click();

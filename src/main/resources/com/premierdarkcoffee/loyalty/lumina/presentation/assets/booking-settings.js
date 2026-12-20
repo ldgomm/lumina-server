@@ -28,12 +28,19 @@
     else periods.append(clone);
     return clone;
   }
+  const write=(element,value)=>{if(element.textContent!==value)element.textContent=value;};
+  let weekKey;
   // This is a model of the working hours only. Actual stock also depends on
   // active reservations, blocks, minimum notice, date limits and Google sync.
   function showWeek(week,warning,night,step,duration,capacity,type){
     const box=get('[data-week]'),rows=get('[data-slots]'),hint=get('[data-rule]');
     const valid=key=>field(key).value!==''&&field(key).validity.valid;
     const ready=!warning&&valid('capacity')&&(night?valid('arrival')&&valid('departure'):valid('duration')&&valid('step'));
+    // Confirmation, name and notice do not change the weekly timetable.
+    const key=!ready?'':JSON.stringify(night?[type,capacity,field('arrival').value,field('departure').value]:
+      [type,capacity,duration,step,week]);
+    if(key===weekKey)return;
+    weekKey=key;
     box.hidden=!ready;
     rows.replaceChildren();
     if(!ready)return;
@@ -62,34 +69,41 @@
     const [name,capacity,hint]=labels[type];
     if(type!==last&&field('name').value===labels[last][0]&&!field('id').value)field('name').value=name;
     last=type;
-    field('capacity').parentElement.querySelector('span').textContent=capacity;
-    field('duration').required=!night;
+    write(field('capacity').parentElement.querySelector('span'),capacity);
+    if(field('duration').required===night)field('duration').required=!night;
     const cap=Number(field('capacity').value),step=Number(field('step').value),duration=Number(field('duration').value);
     const count=Math.min(4,cap);
-    get('[data-interval]').textContent=duration>=5&&step>=5?
+    write(get('[data-interval]'),duration>=5&&step>=5?
       'Se ofrecen inicios cada '+step+' min. Cada reserva ocupa su cupo durante '+duration+' min.'+
       (step<duration?' Si dos reservas se cruzan, deben caber juntas.':''):
-      'El intervalo separa las horas de inicio. La duración indica cuánto tiempo se ocupa cada cupo.';
-    get('[data-capacity]').textContent=type==='party'&&cap>0&&cap<=100000?
-      'Con '+cap+(cap===1?' cupo':' cupos')+', una reserva para '+count+' deja '+(cap-count)+(cap-count===1?' libre':' libres')+' durante ese horario.':hint;
+      'El intervalo separa las horas de inicio. La duración indica cuánto tiempo se ocupa cada cupo.');
+    write(get('[data-capacity]'),type==='party'&&cap>0&&cap<=100000?
+      'Con '+cap+(cap===1?' cupo':' cupos')+', una reserva para '+count+' deja '+(cap-count)+(cap-count===1?' libre':' libres')+' durante ese horario.':hint);
     form.querySelectorAll('[data-night],[data-timed]').forEach(section=>{
-      section.hidden=section.hasAttribute('data-night')!==night;
-      section.querySelectorAll('input').forEach(el=>{el.disabled=section.hidden;});
+      const hidden=section.hasAttribute('data-night')!==night;
+      if(section.hidden!==hidden)section.hidden=hidden;
+      section.querySelectorAll('input').forEach(el=>{if(el.disabled!==hidden)el.disabled=hidden;});
     });
     const week=Array.from({length:7},()=>[]);
     let warning='',first='';
     const assigned=Array.from({length:7},()=>[]);
     groups().forEach((group,index)=>{
-      group.querySelector('legend').hidden=periods.childElementCount===1;
-      group.querySelector('legend').textContent='Horario '+(index+1);
-      group.querySelector('[data-remove]').hidden=periods.childElementCount===1;
+      const single=periods.childElementCount===1;
+      const legend=group.querySelector('legend'),remove=group.querySelector('[data-remove]');
+      if(legend.hidden!==single)legend.hidden=single;
+      write(legend,'Horario '+(index+1));
+      if(remove.hidden!==single)remove.hidden=single;
       const days=Array.from(chosen(group),Number);
       const shortcut=group.querySelectorAll('[data-days]');
-      for(const button of shortcut)button.setAttribute('aria-pressed',String(button.dataset.days===days.join('')));
+      for(const button of shortcut){
+        const pressed=String(button.dataset.days===days.join(''));
+        if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
+      }
       for(const item of group.querySelectorAll('[data-conflict]'))item.removeAttribute('data-conflict');
       const from=group.querySelector('[data-from]').value,until=group.querySelector('[data-to]').value;
       const guidance=group.querySelector('[data-guidance]');
-      group.querySelector('[data-split]').hidden=!days.length||!from||!until;
+      const split=group.querySelector('[data-split]'),hide=!days.length||!from||!until;
+      if(split.hidden!==hide)split.hidden=hide;
       group.removeAttribute('data-issue');
       const explain=message=>{if(guidance.textContent!==message)guidance.textContent=message;};
       const issue=(msg,kind='error')=>{
@@ -126,7 +140,7 @@
       }
     });
     for(let i=0;i<7;i++)field('day'+i).value=week[i].sort(([a],[b])=>a-b).map(([a,b])=>time(a)+'-'+time(b)).join(', ');
-    get('[data-add]').textContent=week.some(day=>day.length)?'+ Horario para otros días':'+ Añadir otro horario';
+    write(get('[data-add]'),week.some(day=>day.length)?'+ Horario para otros días':'+ Añadir otro horario');
     if(night)warning=field('departure').value>field('arrival').value?'La hora de salida debe ser anterior o igual a la hora de ingreso.':'';
     showWeek(week,warning,night,step,duration,cap,type);
     const linked=get('.bs-summary').dataset.line==='active';
@@ -141,10 +155,10 @@
       ' Para recibir solicitudes por WhatsApp, activa las respuestas en Lúmina IA.':'';
     const example=night?'Ingreso a las '+field('arrival').value+' y salida a las '+field('departure').value+'.':
       warning?'':first+(groups().length>1?' Hay '+groups().length+' horarios configurados.':'');
-    preview.textContent=(warning?warning+' ':example?example+' ':'')+result+connection;
-    get('.bs-summary').hidden=false;
-    if(!warning)error.hidden=true;
-    else if(!error.hidden)error.textContent=warning;
+    write(preview,(warning?warning+' ':example?example+' ':'')+result+connection);
+    if(get('.bs-summary').hidden)get('.bs-summary').hidden=false;
+    if(!warning){if(!error.hidden)error.hidden=true;}
+    else if(!error.hidden)write(error,warning);
     return warning;
   }
   const saved=new Map();
@@ -198,8 +212,11 @@
     const details=event.target.closest('details');
     if(details)details.open=true;
   },true);
-  form.addEventListener('input',refresh);
-  form.addEventListener('change',refresh);
+  function update(event){
+    if(!['name','notice','horizon'].includes(event.target.name))refresh();
+  }
+  form.addEventListener('input',update);
+  form.addEventListener('change',update);
   form.addEventListener('submit',event=>{
     const issue=refresh();
     if(!issue)return;
