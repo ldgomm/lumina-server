@@ -1,4 +1,4 @@
-# Lúmina 5.9.0
+# Lúmina 6.0.0
 
 En **Paquetes y servicios** puedes [probar Lúmina IA en WhatsApp](docs/lumina-ia.md#canales-y-tarifas) un mes gratis desde que activas las respuestas y continuar por USD 5 al mes. El combo de WhatsApp y chat web cuesta USD 25 al mes en total.
 
@@ -16,11 +16,11 @@ En la versión 5.1.4, una misma tarjeta muestra [sellos, puntos y cashback](docs
 
 ## Publicar Lúmina
 
-Ejecuta `bash build/entrega/lumina_5_1_7_nube.sh` para desplegar esta revisión. Confirma la revisión de GitHub, respeta los cambios locales, comprueba el respaldo con PostgreSQL y verifica el portal y Wallet por HTTPS. La primera ejecución correcta instala el seguimiento automático de `ldgomm/lumina-server:main` en el VPS. Después, un avance de esa rama dispara el mismo despliegue sin abrir Terminal.
+El VPS de Lúmina sigue los avances de `ldgomm/lumina-server:main` desde la revisión verificada. Para publicar, envía la revisión comprobada a GitHub por avance directo. El servidor exige un árbol limpio y verifica la revisión exacta, las pruebas del portal y de Wallet, PostgreSQL, el respaldo restaurado y el candidato antes del cambio. La publicación se comprueba por HTTPS en el portal y en Wallet.
 
 El VPS consulta GitHub cada cinco minutos. Solo acepta avances de historial y conserva los trabajos divergentes. Si faltan bytes para los 7 GiB del preflight, recupera espacio automáticamente del mismo disco. Empieza con la caché Docker de más de 24 horas y continúa, si hace falta, con paquetes APT descargados, cachés de compilación Docker y Gradle, y etiquetas de imágenes retiradas de pruebas aisladas. Para las pruebas del archivo histórico de Lúmina exige el comprobante HTTPS, el resultado verificado y la huella exacta de la imagen. Conserva las dos últimas pruebas históricas por ubicación, las bases de datos, los volúmenes y los respaldos. Cuando necesita más espacio, comprueba que las bibliotecas generadas tengan copias idénticas y que tanto la distribución de Gradle como las dos herramientas de Kotlin coincidan con sus huellas y sigan disponibles antes de retirarlas. Mide los bytes libres después de cada etapa. Si un despliegue automático falla, registra la causa y espera un commit nuevo o un reintento manual.
 
-Consulta el estado de esta versión con `bash build/entrega/lumina_5_1_7_nube.sh --estado`. Para las siguientes, usa `systemctl status lumina-seguir-main.timer` o `journalctl -u lumina-seguir-main.service` en el VPS. El temporizador puede pausarse con `systemctl disable --now lumina-seguir-main.timer`. La vista de ejemplo está en `--vista` y la instalación local en `--local`.
+En el VPS, consulta el seguimiento con `systemctl status lumina-seguir-main.timer` y los últimos resultados con `journalctl -u lumina-seguir-main.service`. La confirmación de GitHub por sí sola no certifica qué revisión atiende el portal.
 
 Para preparar el siguiente instalador, desde una rama de lanzamiento limpia y validada, ejecuta `python3 scripts/release/package_update.py ~/Downloads/lumina_VERSION.sh`. La plantilla, la política de limpieza y la tarea del VPS quedan versionadas con el proyecto.
 

@@ -1,4 +1,4 @@
-# Lúmina Digital 5.9.0
+# Lúmina Digital 6.0.0
 
 Si quieres consultar puntos o premios, sigue la [guía de Lúmina Wallet para clientes](lumina-wallet.md).
 
@@ -7,6 +7,10 @@ Si quieres consultar puntos o premios, sigue la [guía de Lúmina Wallet para cl
 En **Paquetes y servicios → Suscripciones → Mensual** elige **Probar Lúmina IA**. Tu primer mes gratis comienza cuando activas las respuestas en WhatsApp. En [Mi plan de Lúmina IA](https://lumina.premierdarkcoffee.com/plans/assistant) puedes elegir si continúas por USD 5 al mes. El [combo de WhatsApp y chat web](lumina-ia.md#canales-y-tarifas) cuesta USD 25 al mes en total.
 
 ## Atención del negocio
+
+Si ves **Google Calendar vinculado** y te faltan horarios, abre ese aviso. Elige el servicio, sus horarios, la capacidad y cómo quieres confirmar. Comprueba **Revisar mi semana** antes de guardar. Para consultar las horas que aún tienen cupo, abre **Disponibilidad**.
+
+En el modo automático, WhatsApp puede confirmar cuando tiene los datos completos y quedan cupos. Si prefieres revisar cada petición, elige el modo con aprobación. Una reserva confirmada se envía al calendario vinculado. **Envío pendiente** cambia a **Sincronizada** cuando Google confirma el envío de esa versión. Consulta [las reglas de la agenda](lumina-ia.md) para ajustar los horarios y revisar posibles coincidencias.
 
 Al entrar a **Mi negocio** o **Lúmina IA** puedes abrir las conversaciones que atiende tu equipo por WhatsApp o chat web. Los contadores reflejan quién atiende cada chat. Una conversación con el equipo puede tener respuesta y seguir aquí hasta que vuelva a la IA.
 

@@ -330,3 +330,29 @@ test('agenda · el acuse de Google es de solo lectura y pertenece a la misma emp
   disconnect(db,a.id);
   assert.equal((await status()).items[0].synced,false);
 });
+
+test('atención del negocio · Google conectado orienta al dueño sin suponer horarios ni revelar la cuenta',async t=>{
+  const w=await portal(t);
+  await agency(w);
+  const a=await owner(w,'Mi hostal',518),b=await owner(w,'Mi restaurante',519);
+  const now=clock();
+  w.db.run("INSERT INTO agenda_google(company_id,calendar,token,generation,last_sync,lease) VALUES(?,'calendario-interno','token-privado','fixture',?,?)",a.id,now,now+300);
+  const current=async()=>await a.client.get('/home');
+  const start=await current();
+  assert.equal(start.status,200);
+  assert.match(start.body,/class="today-calendar" href="\/bookings\?tab=settings"[^]*Google Calendar vinculado[^]*Define horarios y cupos/);
+  assert.doesNotMatch(start.body,/token-privado|calendario-interno/);
+  assert.doesNotMatch((await b.client.get('/home')).body,/class="today-calendar"/);
+  assert.equal(w.db.get('SELECT count(*) n FROM agenda_resources').n,0);
+  const resource=saveResource(w.db,a.id,{...config,mode:'review'});
+  assert.doesNotMatch((await current()).body,/class="today-calendar"/);
+  w.db.transaction(()=>change(w.db,a.id,{actor:'test'},'create',row(resource)));
+  assert.match((await current()).body,/Hay cambios pendientes de envío/);
+  w.db.run('UPDATE agenda_google SET conflict=1 WHERE company_id=?',a.id);
+  assert.match((await current()).body,/Horarios que coinciden/);
+  w.db.run("UPDATE agenda_google SET failure='Detalle de proveedor privado' WHERE company_id=?",a.id);
+  const failed=await current();
+  assert.match(failed.body,/class="today-calendar" href="\/bookings\?tab=google"[^]*Revisa Google Calendar/);
+  assert.doesNotMatch(failed.body,/Detalle de proveedor privado|token-privado|calendario-interno|Cliente privado/);
+  assert.equal(w.db.get('SELECT count(*) n FROM agenda_exports WHERE dirty=1').n,1);
+});

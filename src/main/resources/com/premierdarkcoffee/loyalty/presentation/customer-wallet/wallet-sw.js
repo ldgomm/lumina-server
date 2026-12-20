@@ -1,7 +1,7 @@
 'use strict';
 // The service worker never stores cards, sign-in requests, codes or images from a business.
 const prefix='lumina-customer-offline-';
-const version=prefix+'5.9.0-1';
+const version=prefix+'6.0.0-1';
 const fallback='/app/offline';
 const files=[fallback,'/app/offline.css','/app/offline.js','/app/icon-192.png'];
 self.addEventListener('install',event=>{
