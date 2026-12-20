@@ -208,6 +208,17 @@ test('Solicitudes y Agenda no esperan el saldo de Wallet, pero la consulta del d
     assert.ok(overview.includes('"'+match[1]+'"')&&home.includes('"'+match[1]+'"'));
   }
   assert.deepEqual(await navigation('/home'),hints);
+  for(const path of ['/services/web','/services/brand','/services/maps','/wallet/benefits','/actions']){
+    const before=reads.length;
+    const current=await client.get(path);
+    assert.equal(current.status,200,path);
+    assert.equal(reads.length,before+1,path);
+    if(path==='/actions')assert.match(current.body,/value="counter"/,path);
+    else assert.match(current.body,/data-wallet-status=/,path);
+    assert.doesNotMatch(current.body,/data-wallet-status="DEFERRED"/,path);
+    assert.deepEqual(await navigation(path),hints);
+    for(const entry of files)assert.ok(current.body.includes('"'+entry.slice(1,entry.indexOf('>'))+'"'),path);
+  }
   assert.deepEqual(await navigation('/wallet',''),[]);
   assert.deepEqual(await navigation('/wallet',client.cookie,'cors'),[]);
   assert.deepEqual(await navigation('/plans/wallet/status'),[]);

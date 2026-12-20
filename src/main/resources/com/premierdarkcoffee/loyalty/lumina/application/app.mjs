@@ -250,7 +250,10 @@ const assets = {
 };
 const sourceAssets = loadAssets(assets);
 const workspaceLinks = workspaceHints(sourceAssets);
-const hintPages = new Set(['/home','/wallet','/wallet/management','/account','/content','/services','/attention','/plans','/plans/wallet']);
+const hintPages = new Set([
+  '/home','/wallet','/wallet/management','/account','/content','/services','/attention','/plans','/plans/wallet',
+  '/services/web','/services/brand','/services/maps','/wallet/benefits','/actions'
+]);
 const operations = {
   '/state':updateRequest, '/quote':offerQuote,
   '/accept':(db,actor,company,request,data)=>acceptQuote(db,actor,company,request,data.quote),
@@ -450,7 +453,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const own=companyFor(db,actor);
         walletRead={account:null,unavailable:false};
         if(own.loyalty_tenant && operationState(db,own.id)==='ACTIVE'){
-          if(hintPages.has(path)&&method==='GET'&&req.headers['sec-fetch-dest']==='document'&&
+          if(hintPages.has(path)&&!(path==='/actions'&&quickRequest)&&method==='GET'&&req.headers['sec-fetch-dest']==='document'&&
             req.headers['sec-fetch-mode']==='navigate'&&!res.headersSent&&!res.destroyed){
             res.writeEarlyHints?.(workspaceLinks);
           }
