@@ -44,6 +44,20 @@ export function loadAssets(files) {
   return loaded;
 }
 
+// Keep the same startup files for every workspace. While an owner is
+// waiting for an account check the browser can fetch their immutable copies.
+// Only these public files go in 103, never a document, a private asset or a
+// value derived from the request. The normal HTML still links all of them.
+export function workspaceHints(assets) {
+  const files=['appearance.js','portal-base.css','practical.css','portal-workspace.css',
+    'appearance.css','appearance-dark.css','liquid-glass.css','workspace-surfaces.css','liquid-workspace.css'];
+  const link=files.map(name=>{
+    const path='/assets/'+name;
+    return '<'+path+'?v='+assets[path].version+'>; rel=preload; as='+(name.endsWith('.js')?'script':'style');
+  });
+  return {link};
+}
+
 // A new release only invalidates the files that actually changed. Keep the
 // canonical, unversioned URLs available to old tabs and deployment checks.
 export function versionedPage(html,assets) {

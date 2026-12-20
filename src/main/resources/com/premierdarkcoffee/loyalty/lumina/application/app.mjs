@@ -85,7 +85,7 @@ import { businessOverview, attentionData } from '../production/overview.mjs';
 import { requestAccessSql } from '../access/content-policy.mjs';
 import { walletSections } from '../wallet/access-policy.mjs';
 import { createServer } from 'node:http';
-import { loadAssets, serveAsset, versionedPage, walletAssetResponder } from './public-assets.mjs';
+import { loadAssets, serveAsset, versionedPage, walletAssetResponder, workspaceHints } from './public-assets.mjs';
 import { activate, approveCompany, authenticate, authenticateLegacy, claimIdentity, can, changePassword, companyFor, createAgency, createSession, createTeamMember,
   getSession, limit, logout, manageAccount, register, requireAccess, requireAgency, requireOwner, teamMember, updateGrants, updateMember, updateContact } from '../access/accounts.mjs';
 import { teamDirectory, teamHistory } from '../access/team-directory.mjs';
@@ -244,6 +244,8 @@ const assets = {
   '/assets/loyalty-launch.js': ['loyalty-launch.js','text/javascript; charset=utf-8'],
 };
 const sourceAssets = loadAssets(assets);
+const workspaceLinks = workspaceHints(sourceAssets);
+const hintPages = new Set(['/home','/wallet','/wallet/management','/account','/content','/services','/attention','/plans','/plans/wallet']);
 const operations = {
   '/state':updateRequest, '/quote':offerQuote,
   '/accept':(db,actor,company,request,data)=>acceptQuote(db,actor,company,request,data.quote),
@@ -439,6 +441,10 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const own=companyFor(db,actor);
         walletRead={account:null,unavailable:false};
         if(own.loyalty_tenant && operationState(db,own.id)==='ACTIVE'){
+          if(hintPages.has(path)&&method==='GET'&&req.headers['sec-fetch-dest']==='document'&&
+            req.headers['sec-fetch-mode']==='navigate'&&!res.headersSent&&!res.destroyed){
+            res.writeEarlyHints?.(workspaceLinks);
+          }
           try {walletRead.account=await wallets.statusAccount(actor,{transferUpdates:path==='/home'||path==='/attention'||path==='/account'});}
           catch(error){if(!(error instanceof Problem))throw error;walletRead.unavailable=true;}
           const fresh=getSession(db,cookie);

@@ -182,6 +182,36 @@ test('Solicitudes y Agenda no esperan el saldo de Wallet, pero la consulta del d
     assert.match(report.body,/rel="preload" as="script" href="\/loyalty-assets\/commercial\.js"/);
     assert.doesNotMatch(report.body,/<script[^>]+src="\/loyalty-assets\/commercial\.js"/);
   }
+  // Exercise actual informational HTTP responses. Ordinary clients, API
+  // requests and deferred screens still receive just the final response.
+  async function navigation(path,cookie=client.cookie,mode='navigate'){
+    const hints=[];
+    await new Promise((done,reject)=>{
+      const req=httpRequest(w.origin+path,{headers:{Cookie:cookie,'Sec-Fetch-Dest':'document','Sec-Fetch-Mode':mode}});
+      req.on('information',info=>hints.push([info.statusCode,info.headers.link]));
+      req.on('response',res=>{res.on('end',done);res.on('error',reject);res.resume();});
+      req.on('error',reject);
+      req.end();
+    });
+    return hints;
+  }
+  const hints=await navigation('/wallet');
+  assert.equal(hints.length,1);
+  assert.equal(hints[0][0],103);
+  const files=hints[0][1].split(/,\s*/);
+  assert.equal(new Set(files).size,9);
+  const home=(await client.get('/home')).body;
+  for(const entry of files){
+    const match=/^<(\/assets\/[\w-]+\.(css|js)\?v=[a-f0-9]{20})>; rel=preload; as=(style|script)$/.exec(entry);
+    assert.ok(match);
+    assert.equal(match[3],match[2]==='js'?'script':'style');
+    assert.ok(overview.includes('"'+match[1]+'"')&&home.includes('"'+match[1]+'"'));
+  }
+  assert.deepEqual(await navigation('/home'),hints);
+  assert.deepEqual(await navigation('/wallet',''),[]);
+  assert.deepEqual(await navigation('/wallet',client.cookie,'cors'),[]);
+  assert.deepEqual(await navigation('/plans/wallet/status'),[]);
+  assert.deepEqual(await navigation('/requests'),[]);
   const decoder=await client.get('/loyalty-assets/jsqr.js');
   assert.equal(decoder.status,200);
   assert.match(decoder.headers.get('cache-control'),/private/);
