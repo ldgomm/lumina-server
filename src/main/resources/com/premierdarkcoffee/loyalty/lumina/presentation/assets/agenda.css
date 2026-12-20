@@ -352,3 +352,11 @@
     #content .ag-dates a[data-pending]::after,#content .ag-pending-key::before{border:2px solid ButtonText}
   }
 }
+
+#content .ag-recovery{margin-inline:auto}
+#content .ag-recovery .ag-error{
+  color:var(--ui-ink);font-weight:650;border-inline-start:4px solid currentColor;
+  padding:.85rem 1rem;overflow-wrap:anywhere
+}
+#content .ag-recovery .ag-form{margin-block:1rem}
+#content .ag-recovery .ag-bar{margin-top:.75rem}

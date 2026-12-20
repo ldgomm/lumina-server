@@ -95,10 +95,47 @@ function googleSettings(v) {
   return '<div class="ag-columns ag-google">'+
     (configured?sync+'<div class="ag-group">'+config+receiptPanel+'</div>':config+sync)+'</div>';
 }
-function fields(r,date,b,choice={}){
-  return when('date',r.kind==='night'?'Llegada':'Fecha',date)+(r.kind==='night'?num('nights','Noches',b?.nights||choice.nights||1,1,90):
-    time('time','Hora de inicio',b?timeAt(b.start_at):choice.time||''))+
-    (r.kind==='party'?num('units','Personas',b?.units||choice.units||1,1,r.capacity):'');
+function entryForm(action,actor,r,date,b=null,choice={}){
+  const ids=b?hidden('booking',b.id)+hidden('revision',b.revision):hidden('resource',r.id);
+  if(action==='cancel')return form(base+'/cancel',actor,ids+
+    check('confirm','Confirmo que quiero liberar este horario',false,true)+
+    button('Liberar horario','secondary'),'ag-form');
+  if(action==='approve')return form(base+'/approve',actor,ids+button('Aprobar reserva'));
+  if(action==='block')return form(base+'/block',actor,ids+
+    input('name','Motivo interno','text','required maxlength="100"',choice.name)+
+    when('date','Desde',date)+time('time','Hora inicial',choice.time??'00:00')+
+    when('until','Hasta',choice.until??plus(date,1))+time('end','Hora final',choice.end??'00:00')+
+    button('Bloquear horario','secondary'),'ag-form');
+  if(r.mode==='closed')return note('El recurso está cerrado.');
+  const party=r.kind==='party'?num('units','Personas',choice.units??b?.units??1,1,r.capacity):'';
+  const whenToBook=when('date',r.kind==='night'?'Llegada':'Fecha',date)+
+    (r.kind==='night'?num('nights','Noches',choice.nights??b?.nights??1,1,90):
+      time('time','Hora de inicio',choice.time??(b?timeAt(b.start_at):'')))+party;
+  const customer=b?'':input('name','Cliente','text','required maxlength="100"',choice.name)+
+    input('contact','Contacto opcional','text','maxlength="80"',choice.contact);
+  return form(base+'/'+action,actor,ids+whenToBook+customer+
+    button(b?'Guardar y confirmar':'Confirmar reserva'),b?'ag-form ag-pair':'ag-form');
+}
+
+// This is a response to an unsuccessful POST. Never put contact data in a
+// link and never lend a newer revision to a stale edit or confirmation.
+export function bookingIssue({actor,action,resource:r,booking:b,draft,issue,stale}){
+  const title={create:'No se registró la reserva',block:'No se aplicó el bloqueo',
+    move:'No se cambió el horario',cancel:'No se liberó el horario',approve:'No se aprobó la reserva'}[action];
+  const date=b?dateAt(b.start_at):draft.date||dateAt();
+  const back=localLink(path('day',date,r.id)+'#agenda-day','Volver al día en la Agenda','ag-link');
+  const alert='<p class="ag-note ag-error" role="alert">'+esc(issue)+'</p>';
+  if(stale)return page('Agenda',panel('La reserva cambió',alert+
+    help('Consulta su estado actual antes de hacer otro cambio.')+bar(back),'ag-small'));
+  const original=b?help((b.source==='block'?'Bloqueo':'Reserva')+' · '+b.name+' · '+human(b.start_at)):'';
+  // Approval can fail after the schedule changes. Offer a deliberate move
+  // using the same revision, with an explicit confirmation of the new time.
+  const movePending=action==='approve'&&b.status==='pending';
+  const caption=movePending?help('La solicitud sigue pendiente. Al guardar un nuevo horario también confirmarás la reserva.'):'';
+  const change=entryForm(movePending?'move':action,actor,r,draft.date??date,b,draft);
+  const hint=action==='create'||action==='move'||movePending?help('El cupo se vuelve a comprobar al guardar.'):'';
+  return page('Agenda',panel(title,alert+'<h3>'+esc(r.name)+'</h3>'+original+caption+
+    change+hint+bar(back),'ag-small ag-recovery'));
 }
 function openings(v) {
   const {r,units,nights,date,availability:{slots,reason,alternatives=[]}}=v;
@@ -152,17 +189,14 @@ function create(v){
   const {actor,date,r,list}=v;
   const tabs=list.map(x=>localLink(path('new',date,x.id),x.name,'ag-link'+(r===x?' is-current':''))).join('');
   if(!r)return note('Configura un recurso antes de registrar una reserva.');
-  const resource=hidden('resource',r.id);
   const hints=help(types.find(x=>x[0]===r.kind)[1]+' · capacidad '+r.capacity+' · '+modes.find(x=>x[0]===r.mode)[1]);
   const hours=JSON.parse(r.hours);
   return bar(tabs)+'<div class="ag-columns">'+panel('Reservar · '+r.name,hints+help(r.kind==='night'?
     'Ingreso '+minute(hours.arrival)+' · salida '+minute(hours.departure):humanDate(date)+' · '+
     (hours[dow(date)].map(([a,b])=>minute(a)+'–'+minute(b)).join(' / ')||'Cerrado')+' · '+r.duration+' min, cada '+r.step+' min')+
-    (r.mode==='closed'?note('El recurso está cerrado.'):form(base+'/create',actor,resource+fields(r,date,null,v)+input('name','Cliente','text','required maxlength="100"')+
-     input('contact','Contacto opcional','text','maxlength="80"')+button('Confirmar reserva'),'ag-form')))+
+    entryForm('create',actor,r,date,null,v))+
     panel('Bloquear un período',help('Impide nuevas reservas en '+r.name+' por vacaciones, feriados o mantenimiento. No reemplaza reservas existentes.')+
-     form(base+'/block',actor,resource+input('name','Motivo interno','text','required maxlength="100"')+when('date','Desde',date)+time('time','Hora inicial','00:00')+
-       when('until','Hasta',plus(date,1))+time('end','Hora final','00:00')+button('Bloquear horario','secondary'),'ag-form'))+'</div>';
+      entryForm('block',actor,r,date))+'</div>';
 }
 const awaitingGoogle=b=>b.status==='confirmed'&&b.exported!==null&&(b.exported!==b.revision||b.waiting);
 function googleReceipt(v,b){
@@ -176,13 +210,12 @@ function item(v,b){
   const r=v.list.find(a=>a.id===b.resource_id),block=b.source==='block';
   const status=b.status==='cancelled'?'Cancelada':b.status==='pending'?'Por confirmar':block?'Bloqueado':'Confirmada';
   const mark=b.status==='cancelled'?'':icon(b.status==='pending'?'clock':block?'lock':'check');
-  const ids=hidden('booking',b.id)+hidden('revision',b.revision);
   let actions='';
   if(v.edit&&b.end_at>v.now&&b.status!=='cancelled'){
-    if(b.status==='pending'&&b.start_at>v.now)actions+=form(base+'/approve',v.actor,ids+button('Aprobar reserva'));
-    if(!block)actions+='<details><summary>Cambiar horario</summary>'+form(base+'/move',v.actor,ids+fields(r,dateAt(b.start_at),b)+button('Guardar y confirmar'),'ag-form ag-pair')+'</details>';
-    actions+='<details><summary>'+(block?'Retirar bloqueo':'Cancelar reserva')+'</summary>'+
-      form(base+'/cancel',v.actor,ids+check('confirm','Confirmo que quiero liberar este horario',false,true)+button('Liberar horario','secondary'),'ag-form')+'</details>';
+    const edit=action=>entryForm(action,v.actor,r,dateAt(b.start_at),b);
+    if(b.status==='pending'&&b.start_at>v.now)actions+=edit('approve');
+    if(!block)actions+='<details><summary>Cambiar horario</summary>'+edit('move')+'</details>';
+    actions+='<details><summary>'+(block?'Retirar bloqueo':'Cancelar reserva')+'</summary>'+edit('cancel')+'</details>';
   }
   const diff=dateAt(b.start_at)!==dateAt(b.end_at);
   const text=(v.tab!=='day'||diff?human(b.start_at):timeAt(b.start_at))+' – '+(diff?human(b.end_at):timeAt(b.end_at));

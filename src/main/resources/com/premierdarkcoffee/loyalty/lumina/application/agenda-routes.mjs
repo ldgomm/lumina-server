@@ -4,9 +4,9 @@ import {ownerCheck} from '../assistant/profile.mjs';
 import {requireThat as need,integer,Problem} from '../shared/domain.mjs';
 import {assistantPlan} from '../memberships/assistant-plan.mjs';
 import {send,json} from '../presentation/pages/http.mjs';
-import {agendaPage,adminPage,consentPage} from '../presentation/pages/agenda-page.mjs';
+import {agendaPage,adminPage,consentPage,bookingIssue} from '../presentation/pages/agenda-page.mjs';
 import {notify} from '../agenda/chat.mjs';
-import {clock,pendingReservations,resources,day,dateAt,midnight,dow,saveResource,change,availabilityForDay,minutes} from '../agenda/bookings.mjs';
+import {clock,pendingReservations,resources,resource,byId,day,dateAt,midnight,dow,saveResource,change,availabilityForDay,minutes} from '../agenda/bookings.mjs';
 import {authorize,callback,clientInfo,disconnect,finish,googleStatus,receive,saveClient,sessionFor} from '../agenda/google.mjs';
 
 export function googleReturn(db,key,query,res){
@@ -104,6 +104,39 @@ function view(db,actor,query,edit,platform,recovery={}){
   const busy=tab==='day'?db.all('SELECT * FROM agenda_busy WHERE company_id=? AND start_at<? AND end_at>? ORDER BY start_at LIMIT 100',c,begin+day,begin):[];
   return agendaPage({...frame,dates,rows,busy,confirmed,monthly});
 }
+// Recover only the expected fields of the failed form. Do not reflect
+// arbitrary POST fields, confirmation, scope or revision into a retry.
+function recoverBooking(db,actor,action,data,issue) {
+  const company=actor.company_id;
+  const booking=['move','cancel','approve'].includes(action)?byId(db,company,data.booking):null;
+  const r=resource(db,company,booking?.resource_id||data.resource);
+  const stale=Boolean(booking&&(String(booking.revision)!==data.revision ||
+    booking.status==='cancelled'||booking.end_at<=clock()||
+    action==='approve'&&(booking.status!=='pending'||booking.start_at<=clock())||
+    action==='move'&&booking.source==='block'));
+  const draft={};
+  const clean=(name,max)=>typeof data[name]==='string'&&data[name].length<=max?data[name]:'';
+  function safeDay(key){
+    const value=clean(key,10);
+    if(value<'2001-01-01'||value>'2098-12-31')return '';
+    try{midnight(value);return value;}catch(error){if(!(error instanceof Problem))throw error;return '';}
+  }
+  if(!stale&&['create','block','move'].includes(action)){
+    draft.date=safeDay('date');
+    draft.time=clean('time',5);
+    if(action!=='move')draft.name=clean('name',100);
+    if(action==='create')draft.contact=clean('contact',80);
+    if(action==='block'){
+      draft.until=safeDay('until');
+      draft.end=clean('end',5);
+    }else{
+      if(r.kind==='party')draft.units=clean('units',6);
+      if(r.kind==='night')draft.nights=clean('nights',2);
+    }
+  }
+  return bookingIssue({actor,action,resource:r,booking,draft,issue,stale});
+}
+
 export async function agendaRoutes({db,key,res,actor,getActor,method,path,query,data,render,redirect,origin,google,queue,transport,platform}){
   if(path==='/admin/agenda-google'){
     requireAgency(actor);
@@ -157,11 +190,19 @@ export async function agendaRoutes({db,key,res,actor,getActor,method,path,query,
     return redirect(root+'?tab=settings&saved=resource&resource='+r);
   }
   const action=path.slice(root.length+1);
-  if(action==='cancel')need(data.confirm==='yes','Confirma la cancelación.');
-  const {b,alert}=db.transaction(()=>{
-    const b=change(db,c,{actor:actor.id},action,data);
-    return {b,alert:notify(db,b,action)};
-  });
+  let saved;
+  try{
+    if(action==='cancel')need(data.confirm==='yes','Confirma la cancelación.');
+    saved=db.transaction(()=>{
+      const b=change(db,c,{actor:actor.id},action,data);
+      return {b,alert:notify(db,b,action)};
+    });
+  }catch(error){
+    if(!(error instanceof Problem)||![400,409].includes(error.status)||
+      !['create','block','approve','move','cancel'].includes(action))throw error;
+    return render(db.readSnapshot(()=>recoverBooking(db,actor,action,data,error.message)),error.status);
+  }
+  const {b,alert}=saved;
   if(alert)queue.wake();
   google.wake();
   return redirect(root+'?date='+dateAt(b.start_at)+'&saved='+(alert?'queued':b.thread_id?'manual':action));
