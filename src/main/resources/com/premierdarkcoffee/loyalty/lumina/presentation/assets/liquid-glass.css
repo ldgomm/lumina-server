@@ -1,4 +1,12 @@
+/* Wait for the saved palette before fetching wallpaper. With scripts off,
+   the system media queries still choose the artwork. A slow dark sheet must
+   never cause the light image to download after an explicit dark choice. */
+@media screen and (scripting: enabled) {
+  :root:not([data-appearance]) { --crystal-art: none; }
+}
 @media screen {
+  :root[data-appearance="dark"] { --crystal-art: url("/assets/crystal-night.webp"); }
+  :root[data-appearance="light"] { --crystal-art: url("/assets/crystal-pearl.webp"); }
   :root {
     --glass-bevel: inset 0 1px 0 var(--crystal-rim), inset 0 -1px 1px var(--crystal-tint);
     --glass-shadow: 0 12px 33px -14px var(--crystal-shadow), 0 2px 6px -3px var(--crystal-shadow);

@@ -9,7 +9,11 @@ export function pickerAssets(body=null,walletDates=body===null) {
 }
 
 // The media query also selects the palette when scripting is unavailable.
-export const appearanceAssets = `
+// This must be the first deferred script in a workspace. A slow optional
+// module (for example, the camera reader) must not hold up the first paint.
+export const appearanceStart = `<script defer blocking="render" fetchpriority="high" src="/assets/appearance.js"></script>
+  <link rel="preload" as="style" href="/assets/appearance-dark.css" media="(prefers-color-scheme: light)">`;
+export const appearanceLinks = `
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/lumina-180.png">
   <meta name="apple-mobile-web-app-title" content="Lúmina">
@@ -21,8 +25,8 @@ export const appearanceAssets = `
   <link rel="stylesheet" href="/assets/appearance.css">
   <link rel="stylesheet" href="/assets/appearance-dark.css" media="(prefers-color-scheme: dark)" data-dark-palette>
   <link rel="stylesheet" href="/assets/liquid-glass.css">
-  <link rel="stylesheet" href="/assets/workspace-surfaces.css">
-  <script defer blocking="render" src="/assets/appearance.js"></script>`;
+  <link rel="stylesheet" href="/assets/workspace-surfaces.css">`;
+export const appearanceAssets = appearanceStart + appearanceLinks;
 
 export const appearanceControl = `<label class="appearance-control" title="Apariencia" hidden>
   <span class="appearance-symbol" aria-hidden="true"></span>
