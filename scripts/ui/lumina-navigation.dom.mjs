@@ -116,6 +116,7 @@ try{
    const page=await a.client.get(url);
    assert.equal(page.status,200);
    const w=render(page.body);
+   w.HTMLElement.prototype.scrollIntoView=function(){this.dataset.scrolled='yes';};
    w.eval(readFileSync(new URL('../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/assets/booking-settings.js',import.meta.url),'utf8'));
    const f=w.document.getElementById('booking-settings');
    const set=(selector,value)=>{
@@ -146,7 +147,10 @@ try{
  initial.f.querySelectorAll('[data-days="60"]')[1].click();
  initial.set('.bs-period:last-child [data-from]','16:00');initial.set('.bs-period:last-child [data-to]','20:00');
  assert.equal(initial.submit(),false);
- assert.match(initial.f.querySelector('[data-error]').textContent,/superpuestos/);
+ const guidance=initial.f.querySelector('[data-issue] [data-guidance]');
+ assert.equal(initial.f.ownerDocument.activeElement,guidance);
+ assert.equal(guidance.dataset.scrolled,'yes');
+ assert.match(initial.f.querySelector('[data-error]').textContent,/Horario 2 · El sábado se cruza con el horario 1 \(11:00 – 17:00\)/);
  initial.set('.bs-period:last-child [data-from]','18:00');
  initial.set('.bs-period:last-child [data-to]','00:00');
  assert.equal(initial.f.querySelector('[data-error]').hidden,true);

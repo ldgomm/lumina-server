@@ -151,20 +151,51 @@ for(const box of document.querySelectorAll('.navigation-find')) {
   const links=[...nav.children].filter(e=>e.matches('a[href]'));
   const headings=[...nav.children].filter(e=>e.matches('.nav-label'));
   const fold=value=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es').trim();
+  const aliases={
+    '/assistant':'whatsapp chat web conversaciones ficha asistente',
+    '/admin/assistant':'whatsapp chat web conversaciones asistente',
+    '/admin/agenda-google':'disponibilidad agenda calendario reservas',
+    '/bookings':'disponibilidad reservas turnos citas horarios cupos google calendar calendario',
+    '/requests':'bandeja solicitudes mensajes pendientes',
+    '/wallet':'caja ventas clientes premios promociones registro qr tarjeta puntos',
+    '/content':'redes videos publicaciones entregas correcciones',
+    '/billing':'transferencias comprobantes saldo facturas',
+    '/plans':'combos paquetes precios contratar'
+  };
+  const path=link=>link.pathname.replace(/^\/agency(?=\/)/,'');
+  const plans=links.find(link=>path(link)==='/plans');
+  const offer=plans&&!links.some(link=>['/assistant','/admin/assistant'].includes(path(link)));
+  if(offer)aliases['/plans']+=' lumina ia whatsapp chat web asistente';
+  const menu=links.map(link=>[link,fold(link.textContent+' '+(aliases[path(link)]||''))]);
   const filter=()=>{
     const words=fold(input.value).split(/\s+/).filter(Boolean);
-    for(const link of links)link.hidden=!words.every(word=>fold(link.textContent).includes(word));
+    for(const [link,terms] of menu)link.hidden=!words.every(word=>terms.includes(word));
     for(const heading of headings){let next=heading.nextElementSibling,visible=false;while(next&&!next.matches('.nav-label')){if(links.includes(next)&&!next.hidden)visible=true;next=next.nextElementSibling;}heading.hidden=!!words.length&&!visible;}
     const count=links.filter(e=>!e.hidden).length;
     result.textContent=words.length?(count?count+' sección'+(count===1?'':'es'):'No encontramos esa sección.'):'';
+    if(words.length&&count===1&&offer&&!plans.hidden&&words.some(word=>['whatsapp','chat','lumina','ia','asistente'].includes(word)))
+      result.textContent='Consulta los planes de Lúmina IA.';
     clear.hidden=!words.length;
   };
   box.hidden=false;input.addEventListener('input',filter);
   clear.addEventListener('click',()=>{input.value='';filter();input.focus();});
   input.addEventListener('keydown',event=>{
+    if(event.isComposing||event.keyCode===229||event.metaKey||event.ctrlKey||event.altKey)return;
     if(event.key==='Escape'&&input.value){event.preventDefault();event.stopPropagation();input.value='';filter();}
-    else if(event.key==='ArrowDown'){event.preventDefault();links.find(link=>!link.hidden)?.focus();}
+    else if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+      event.preventDefault();links.filter(link=>!link.hidden).at(event.key==='ArrowUp'?-1:0)?.focus();
+    }
     else if(event.key==='Enter'&&input.value.trim()){event.preventDefault();links.find(link=>!link.hidden)?.click();}
+  });
+  nav.addEventListener('keydown',event=>{
+    if(event.defaultPrevented||event.isComposing||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey||
+      !input.value||!['ArrowUp','ArrowDown','Home','End','Escape'].includes(event.key))return;
+    const shown=links.filter(link=>!link.hidden),index=shown.indexOf(event.target);
+    if(index<0)return;
+    event.preventDefault();event.stopPropagation();
+    const next=event.key==='End'?shown.at(-1):event.key==='Home'?shown[0]:
+      event.key==='Escape'?null:shown[index+(event.key==='ArrowUp'?-1:1)];
+    (next||input).focus();
   });
   window.addEventListener('pageshow',filter);
 }

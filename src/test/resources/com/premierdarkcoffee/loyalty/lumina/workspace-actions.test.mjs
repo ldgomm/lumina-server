@@ -65,7 +65,7 @@ test('personal pins and search permissions stay with the person and business',as
   assert.equal((await pin(b.client,'team')).status,303);
   assert.deepEqual(results((await other.client.get('/actions?group=pinned')).body),[]);
   let body=(await m.session.get('/actions')).body;
-  assert.doesNotMatch(body,/data-task="(?:payments|counter|team|subscription|new-content)"/);assert.match(body,/data-task="review"/);
+  assert.doesNotMatch(body,/data-task="(?:payments|counter|team|subscription|new-content|hours|bookings|calendar-sync|assistant-plan|assistant-web|combos)"/);assert.match(body,/data-task="review"/);
   assert.equal((await pin(m.session,'team')).status,403);
   assert.equal((await pin(m.session,'review')).status,303);
   w.db.run("DELETE FROM grants WHERE account_id=? AND scope='SOCIAL'",m.id);
@@ -97,7 +97,8 @@ test('a held business can still find billing and cannot enter operations through
 test('agency actions open real agency pages and are separate from business preferences',async t=>{
   const w=await portal(t),admin=await agency(w),b=await owner(w,'Taller Prueba','tasks-agency');
   const page=await admin.get('/actions');assert.equal(page.status,200);
-  assert.ok(results(page.body).includes('cut'));assert.doesNotMatch(page.body,/data-task="(?:subscription|counter|review)"/);
+  assert.ok(results(page.body).includes('cut'));assert.ok(results(page.body).includes('google-settings'));
+  assert.doesNotMatch(page.body,/data-task="(?:subscription|counter|review|hours|bookings|calendar-sync|assistant-plan|assistant-web|combos)"/);
   for(const match of page.body.matchAll(/<a class="task-destination" href="([^"]+)"/g))assert.equal((await admin.get(match[1])).status,200,match[1]);
   assert.equal((await pin(admin,'cut')).status,303);
   assert.match(homePins((await admin.get('/dashboard')).body),/wallet-outlook/);
@@ -176,6 +177,12 @@ test('quick search uses fresh account permissions, isolated pins and same-sessio
   assert.equal(first.canPin,true);
   assert.ok(first.tasks.every(t=>t.icon && t.groupLabel && t.href.startsWith('/') && !t.href.startsWith('//')));
   assert.ok(!first.tasks.some(t=>t.key==='assistant'||t.group==='agency'));
+  for(const key of ['bookings','hours','calendar-sync','assistant-plan','assistant-web','combos']){
+    const task=first.tasks.find(t=>t.key===key);
+    assert.ok(task,key);
+    assert.equal((await b.client.get(task.href.split('#')[0])).status,200,key);
+  }
+  assert.equal(w.db.get('SELECT count(*) AS n FROM assistant_profiles WHERE company_id=?',b.id).n,0);
   assert.ok((await show(admin)).tasks.some(t=>t.key==='inbox'));
   assert.equal((await b.client.get(path,{headers:{...opt.headers,'X-Lumina-CSRF':admin.csrf}})).status,403);
   assert.equal((await admin.get(path+'&company='+b.id,opt)).status,403);
@@ -190,4 +197,10 @@ test('quick search uses fresh account permissions, isolated pins and same-sessio
   await b.client.post('/services/activate',{service:'AI'});
   assert.ok((await show(b.client)).tasks.some(t=>t.href==='/assistant'));
   assert.equal((await b.client.get('/assistant')).status,200);
+  const colleagueView={...session(w,b.client),kind:'COLLABORATOR',services:['AI'],grants:[{scope:'AI',action:'VIEW'}]};
+  const available=()=>workspaceTasks(w.db,colleagueView).tasks.map(x=>x.key);
+  assert.ok(available().includes('bookings'));
+  assert.ok(!available().some(key=>['assistant','assistant-web','hours','calendar-sync','assistant-plan','combos'].includes(key)));
+  colleagueView.grants=[];
+  assert.ok(!available().includes('bookings'));
 });

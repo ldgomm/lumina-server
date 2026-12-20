@@ -13,18 +13,21 @@ export function initQuickTasks(window) {
   sheet.setAttribute('aria-label','Buscar tareas');
   sheet.innerHTML=`<div class="qt-bar">
     <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
-    <input type="search" autofocus aria-label="Buscar tareas" aria-controls="qt-items" placeholder="¿Qué quieres hacer?" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <input type="search" maxlength="100" enterkeyhint="go" autofocus aria-label="Buscar tareas" aria-controls="qt-items" placeholder="¿Qué quieres hacer?" autocomplete="off" autocapitalize="off" spellcheck="false">
     <button type="button" class="qt-close" aria-label="Cerrar buscador"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
   </div>
   <div class="qt-body">
     <div class="qt-status" role="status" aria-live="polite" aria-atomic="true"></div>
     <button type="button" class="qt-retry" hidden>Volver a intentar</button>
+    <button type="button" class="qt-reset" hidden>Limpiar búsqueda</button>
     <ul id="qt-items" aria-label="Resultados"></ul>
   </div>
-  <div class="qt-foot"><span>↑ ↓ Elegir · ↵ Abrir</span><a href="/actions#task-query" data-task-route>Todas las tareas <span aria-hidden="true">→</span></a></div>`;
+  <div class="qt-foot"><span>↑ ↓ Elegir · ↵ Abrir</span><button class="qt-saved" type="button" aria-pressed="false" hidden>Mis atajos</button><a href="/actions#task-query" data-task-route>Todas las tareas <span aria-hidden="true">→</span></a></div>`;
   const input=sheet.querySelector('input'), list=sheet.querySelector('ul');
   const body=sheet.querySelector('.qt-body'),status=sheet.querySelector('.qt-status');
   const retry=sheet.querySelector('.qt-retry');
+  const clear=sheet.querySelector('.qt-reset'),myPins=sheet.querySelector('.qt-saved');
+  let pinnedOnly=false,round=0;
   const nodes=(tag,cls,text)=>{
     const el=document.createElement(tag);
     if(cls)el.className=cls;
@@ -51,7 +54,7 @@ export function initQuickTasks(window) {
   let tasks=[],pins=new Set(),icons={},canPin=false,active=-1,loading=null,saving=false;
   const plain=event=>!event.button && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
   const count=()=>list.children.length;
-  function row(task,home=false) {
+  function row(task,home=false,explain=false) {
     const item=nodes('li'),link=nodes('a'),label=nodes('span','',home?task.title:'');
     const mark=nodes('span',home?'task-mark':'qt-mark');
     link.href=task.href;
@@ -66,6 +69,7 @@ export function initQuickTasks(window) {
     item.dataset.key=task.key;
     link.dataset.taskRoute='';
     label.append(nodes('strong','',task.title),nodes('small','',task.groupLabel));
+    if(explain)label.append(nodes('span','qt-explanation',task.detail));
     if(canPin) {
       const saved=pins.has(task.key);
       const button=nodes('button','qt-pin');
@@ -106,12 +110,19 @@ export function initQuickTasks(window) {
   }
   function render() {
     if(!tasks.length)return;
-    const found=rankTasks(tasks,input.value,'',pins);
+    if(!pins.size)pinnedOnly=false;
+    myPins.hidden=!pins.size;
+    myPins.textContent='Mis atajos ('+pins.size+')';
+    myPins.setAttribute('aria-pressed',String(pinnedOnly));
+    const found=rankTasks(tasks,input.value,pinnedOnly?'pinned':'',pins);
     if(!input.value.trim())found.sort((a,b)=>Number(pins.has(b.key))-Number(pins.has(a.key)));
-    list.replaceChildren(...found.map(t=>row(t)));
+    const explain=!!input.value.trim()&&found.length<=3;
+    list.replaceChildren(...found.map(t=>row(t,false,explain)));
+    clear.hidden=found.length>0;
     body.scrollTop=0;
     select(found.length?0:-1);
-    status.textContent=!found.length?'Sin resultados. Prueba con otra palabra.':
+    status.textContent=!found.length?(pinnedOnly?'No hay coincidencias en tus atajos.':'Sin resultados. Prueba con otra palabra.'):
+      pinnedOnly?found.length+(found.length===1?' atajo':' atajos'):
       input.value.trim()?found.length+(found.length===1?' resultado':' resultados'):
       pins.size?'Tus atajos aparecen primero':'Tareas de tu espacio';
   }
@@ -139,6 +150,8 @@ export function initQuickTasks(window) {
     const controller=new window.AbortController();
     loading=controller;
     retry.hidden=true;
+    clear.hidden=true;
+    retry.textContent='Volver a intentar';
     input.focus({preventScroll:true});
     status.textContent='Buscando tus tareas…';
     try {
@@ -153,14 +166,20 @@ export function initQuickTasks(window) {
   async function pin(task,saved) {
     if(saving)return;
     saving=true;
-    const top=body.scrollTop;
+    const top=body.scrollTop,requested=round,query=input.value;
     const keepFocus=document.activeElement?.classList.contains('qt-pin');
     list.setAttribute('aria-busy','true');
     try {
       const model=await request({method:'POST',body:new URLSearchParams({_csrf:csrf,key:task.key,intent:saved?'unpin':'pin'})});
+      // A reopened sheet must use a new read, even when an earlier save finishes last.
+      if(requested!==round){
+        if(sheet.open)load();
+        return;
+      }
       loading?.abort();
+      retry.hidden=true;
       update(model);
-      if(!sheet.open)return;
+      if(!sheet.open||query!==input.value)return;
       body.scrollTop=top;
       status.textContent=task.title+(saved?' · Se quitó de tu inicio':' · Se fijó en tu inicio');
       const target=Array.from(list.children).find(li=>li.dataset.key===task.key);
@@ -170,7 +189,12 @@ export function initQuickTasks(window) {
         button?.scrollIntoView({block:'nearest'});
       }
     } catch {
-      if(sheet.open)status.textContent='No se pudo confirmar el cambio. Vuelve a abrir el buscador.';
+      if(sheet.open&&requested===round){
+        status.textContent='No se pudo confirmar el cambio. Consulta tus atajos antes de volver a intentarlo.';
+        retry.textContent='Consultar mis atajos';
+        retry.hidden=false;
+        body.scrollTop=0;
+      }
     } finally {
       saving=false;
       list.removeAttribute('aria-busy');
@@ -183,6 +207,9 @@ export function initQuickTasks(window) {
   }
   function show() {
     if(!sheet.isConnected)document.body.append(sheet);
+    round++;
+    pinnedOnly=false;
+    myPins.hidden=true;
     input.value='';
     tasks=[];
     list.replaceChildren();
@@ -207,7 +234,16 @@ export function initQuickTasks(window) {
     if(e.clientX<box.left || e.clientX>box.right || e.clientY<box.top || e.clientY>box.bottom)sheet.close();
   });
   retry.addEventListener('click',load);
-  input.addEventListener('input',render);
+  clear.addEventListener('click',()=>{
+    input.value='';render();input.focus();
+  });
+  myPins.addEventListener('click',()=>{
+    pinnedOnly=!pinnedOnly;
+    render();
+    input.focus({preventScroll:true});
+  });
+  input.addEventListener('input',e=>{if(!e.isComposing)render();});
+  input.addEventListener('compositionend',render);
   input.addEventListener('keydown',event=>{
     if(event.isComposing || event.altKey || event.metaKey || event.ctrlKey)return;
     if(event.key==='Escape') {

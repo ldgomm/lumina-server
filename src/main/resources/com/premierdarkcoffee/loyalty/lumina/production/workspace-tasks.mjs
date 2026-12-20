@@ -1,5 +1,7 @@
 import { can } from '../access/accounts.mjs';
 import { areas, requireThat } from '../shared/domain.mjs';
+import { assistantPlan } from '../memberships/assistant-plan.mjs';
+import { webSite } from '../assistant/web.mjs';
 import { walletSections } from '../wallet/access-policy.mjs';
 
 export const taskGroups = {
@@ -11,6 +13,9 @@ const walletTools = [
   ['programs','Gestionar promociones','Configura cómo acumulan puntos, sellos o saldo.','social','crear editar promoción promociones sellos cafés cashback visitas'],
   ['rewards','Ver premios','Consulta las metas y recompensas de tus promociones.','check','premios recompensas canjes metas'],
   ['design','Diseñar la tarjeta','Elige el diseño que verán tus clientes en Wallet.','wallet','modelo barra sellos personalizar colores apple google'],
+  ['radar','Ver quién puede volver','Encuentra a clientes cerca de un premio o sin visitas recientes.','clients','radar regreso inactivos recuperar clientes'],
+  ['events','Gestionar eventos y cumpleaños','Prepara los mensajes para las tarjetas de tus clientes.','calendar','cumpleaños fechas felicitar aniversario'],
+  ['walletHealth','Consultar el estado de las tarjetas','Revisa el estado de las actualizaciones de Wallet.','wallet','estado apple google instaladas actualizaciones salud'],
   ['qr','Ver el QR de registro','Abre el código con el que se registran tus clientes.','qr','escanear registrar inscripción afiliar tarjeta imprimir']
 ];
 
@@ -25,6 +30,7 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
     add('assistant','agency','Abrir Lúmina IA','Consulta líneas, mensajes y temporizadores por negocio.','conversation','/admin/assistant','whatsapp chat conversaciones números equipo asistente inteligencia artificial');
     add('work','agency','Revisar producción','Sigue los trabajos por negocio y etapa.','social','/production','videos piezas contenido proyectos solicitudes');
     add('agenda','agency','Ver la agenda de grabaciones','Consulta las visitas programadas de la agencia.','calendar','/agency-calendar','calendario rodajes fechas');
+    add('google-settings','agency','Configurar Google Calendar','Revisa la configuración de la conexión para los negocios.','googleCalendar','/admin/agenda-google','reservas calendario sincronizar agenda');
     add('finance','agency','Finanzas','Compara ingresos, saldos y vencimientos.','metrics','/finance','cobros mes ingresos pagos csv exportar margen');
     add('collect','agency','Revisar cobros de Wallet','Consulta saldos y pagos pendientes por negocio.','plans','/businesses/wallet-collections','cobranza cobrar pago deuda transferencias');
     add('cut','agency','Prever el corte de Wallet','Revisa el próximo cobro por negocio y sucursal.','metrics','/businesses/wallet-outlook','facturar proyección sucursales cargos');
@@ -33,11 +39,30 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
   } else {
     const owner=actor.kind==='OWNER';
     if(!actor.businessBlocked) {
-      if(owner || can(actor,'AI')) {
-        const profile=db.get('SELECT enabled_since FROM assistant_profiles WHERE company_id=?',actor.company_id);
-        if(profile && (owner || can(actor,'AI')))
+      if(owner || can(actor,'AI')){
+        const profile=db.get("SELECT enabled_since,review_state,coalesce(offering,'')<>'' AS has_offering FROM assistant_profiles WHERE company_id=?",actor.company_id);
+        const approved=profile?.review_state==='APPROVED'&&!!profile.has_offering;
+        const plan=!owner&&profile?assistantPlan(db,actor.company_id):null;
+        const hasWeb=approved&&(owner||webSite(db,actor.company_id,plan).enabled);
+        const hasLine=profile&&profile.enabled_since!==null&&(!plan?.tracked||plan.whatsapp);
+        if(profile&&(owner||hasLine||hasWeb)){
           add('assistant','services','Abrir Lúmina IA',owner?'Revisa la ficha, WhatsApp y el chat web.':'Consulta las conversaciones del negocio.',
-            'conversation','/assistant','whatsapp mensajes chat conversaciones asistente inteligencia artificial');
+            'conversation','/assistant','whatsapp mensajes chat conversaciones asistente inteligencia artificial'+(owner?' configurar editar ficha precios':''));
+        }
+        if(owner||hasWeb)add('assistant-web','services',hasWeb?'Abrir el chat web':'Preparar el chat web',
+          owner?'Consulta el canal de tu página y los pasos para instalarlo.':'Consulta los mensajes de tu página.',
+          'web',hasWeb?'/assistant/web':'/assistant?offer=AI_WEB',
+          'lumina ia conversaciones mensajes sitio pagina web'+(owner?' combo whatsapp widget instalar codigo dominio integrar':''));
+        add('bookings','services','Ver reservas y citas','Abre la agenda del negocio y revisa los turnos del día.',
+          'calendar','/bookings','agendamiento reservar mesas noches calendario citas');
+        if(owner){
+          add('hours','services','Configurar disponibilidad','Elige qué reservas aceptas, los horarios y cuántas personas puedes atender.',
+            'calendar','/bookings?tab=settings','agenda turnos horarios dias cupos capacidad servicios duracion automaticas mesas habitaciones');
+          add('calendar-sync','services','Vincular Google Calendar','Revisa la conexión y el envío de las reservas de tu agenda.',
+            'googleCalendar','/bookings?tab=google','sincronizar calendario eventos enviar automaticos');
+          add('assistant-plan','services','Ver mi plan de Lúmina IA','Consulta la prueba y las opciones para WhatsApp y chat web.',
+            'plans','/plans/assistant','precio mensual gratis activar cancelar renovar suscripcion tarifa asistente inteligencia artificial');
+        }
       }
       const walletService=actor.services?.includes('WALLET');
       const walletAccess=walletService && (owner?wallet?.canOpen:true);
@@ -47,7 +72,7 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
         const sells=owner || cash.purchases, redeems=owner || cash.rewards;
         const detail=sells && redeems?'Registra una venta o canjea un premio.':sells?'Registra la compra de un cliente.':'Canjea el premio de un cliente.';
         add('counter','wallet','Abrir Caja',detail,'qr',owner?'/wallet?section=sales':'/cashier',
-          [sells?'registrar compra venta cobrar folio factura escanear tarjeta':'',redeems?'canjear premio canje recompensa escanear tarjeta':''].join(' '));
+          [sells?'registrar compras ventas cobrar folio factura escanear tarjeta':'',redeems?'canjear premio canje recompensa escanear tarjeta':''].join(' '));
       }
       if(canManageWallet) {
         const sections=walletSections(actor);
@@ -69,10 +94,12 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
         ['MAPS','maps','Ver mis ubicaciones y reseñas','Consulta la presencia de tu negocio en Google Maps.','google mapas ubicación opiniones'],
         ['BRAND','content','Ver diseño de marca','Abre los trabajos de identidad visual de tu negocio.','logo branding diseño']
       ])if(can(actor,scope))add(scope.toLowerCase(),'services',title,detail,mark,scope==='MAPS'?'/maps':'/services/'+scope.toLowerCase(),terms);
-      if(Object.keys(areas).some(scope=>can(actor,scope)))add('requests','services','Seguir solicitudes abiertas','Revisa los trabajos que siguen en curso.','content','/requests?view=open','estado proyectos pedidos trabajos');
+      if(Object.keys(areas).some(scope=>can(actor,scope)))add('requests','services','Seguir solicitudes abiertas','Revisa los trabajos que siguen en curso.','content','/requests?view=open','bandeja estado proyectos pedidos trabajos conversaciones');
       if(owner || Object.keys(areas).some(scope=>can(actor,scope,'APPROVE')))add('attention','services','Revisar pendientes','Abre las entregas, propuestas y avisos que requieren atención.','check','/attention','aprobar aceptar cotización notificaciones avisos');
       if(owner) {
-        add('plans','services','Elegir un paquete','Compara servicios y planes para tu negocio.','plans','/plans','contratar agregar combinar lealtad mensual anual');
+        add('plans','services','Elegir un paquete','Compara servicios y planes para tu negocio.','plans','/plans','paquetes contratar agregar combinar lealtad mensual anual precios');
+        add('combos','services','Armar un combo','Combina servicios y revisa el precio mensual o anual.','plans','/plans?kind=mix#prices',
+          'combos paquetes cotizar calcular combinar presupuesto videos mapas wallet web');
         add('team','services','Gestionar mi equipo','Administra colaboradores, roles y accesos.','clients','/team','personal personas permisos cajeros empleados');
       }
     }
