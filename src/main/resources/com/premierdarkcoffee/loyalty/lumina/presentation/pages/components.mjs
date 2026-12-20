@@ -115,6 +115,22 @@ const enhancements = [
   ['billing-workspace', /data-(?:print-receipt|ledger)|transfer-(?:form|review)/],
   ['team', /data-(?:team-editor|team-form|copy-activation)/],
 ];
+
+// Match the server-rendered components, including mixed dashboards, never a URL
+// from the request. Optional modules keep their order before the appearance layer.
+const workspaceStyles = [
+  ['deliveries', /(?:^| )(?:request-detail|detail-|delivery-|video-(?:time-link|review-nav)|correction-timing)/],
+  ['team', /(?:^| )(?:team-|(?:permissions|details|history)(?: |$))/],
+  ['billing-workspace', /(?:^| )(?:directory-|business-(?:directory|monogram|control|state|contact|work)|billing-|account-(?:tabs|pagination)|control-(?:state|history|pending)|payment-receipt|receipt-|first-wallet-charge|contract-account|owner-(?:account|invoice|payments)|wallet-(?:cut|collection)|transfer-|notification-card|plan-(?:compare|rates)|cut-summary|follow-up-row|outlook-|collection-|closing-totals|mis-cargos)/],
+  ['welcome', /(?:^| )(?:services-intro|activation-services|service-(?:choice|state|manage|center|group|roster|price-note|impact|sync)|welcome-|legacy-access|business-status-|assistant-notice)/],
+  ['portal-workspace', null],
+  ['inbox', /(?:^| )(?:inbox-|case-inbox|conversation|case-reply|reply-error)/]
+];
+function pageStyles(body) {
+  const names=Array.from(body.matchAll(/\s(?:class|id)="([^"]+)"/g),m=>m[1]).join(' ').replace(/\s+/g,' ');
+  return workspaceStyles.filter(([,uses])=>!uses || uses.test(names))
+    .map(([name])=>'<link rel="stylesheet" href="/assets/'+name+'.css">').join('');
+}
 function pageScripts(body) {
   const scripts=enhancements.filter(([,uses])=>uses.test(body))
     .map(([name])=>'<script defer src="/assets/'+name+'.js"></script>');
@@ -161,7 +177,7 @@ export function page({actor,company,path='/',title,description='',body,cash=fals
     <title>${esc(title)}${social?' · Contenido':''} · Lúmina Digital</title>${appearanceStart}${section==='wallet'?'<script defer src="/assets/loyalty-context.js" fetchpriority="high"></script>':''}${section?'<script defer src="/assets/service-tabs.js"></script>':''}${sectionAssets}${path==='/assistant'||path.startsWith('/assistant/')||path==='/admin/assistant'||/^\/admin\/businesses\/[^/]+\/assistant$/.test(path)?'<link rel="stylesheet" href="/assets/assistant.css">':''}
     <link rel="stylesheet" href="/assets/portal-base.css">
     <link rel="stylesheet" href="/assets/practical.css">
-    <link rel="stylesheet" href="/assets/portal-tools.css">
+    ${pageStyles(body+' '+sectionNav+' '+titleAction)}
     <script defer src="/assets/lumina.js"></script>${pageScripts(body)}${pickerAssets(body,section==='wallet')}
     ${actor?taskAssets:''}<link rel="icon" href="/assets/lumina-symbol-small.webp">${appearanceLinks}${actor?'<link rel="stylesheet" href="/assets/liquid-workspace.css"><script defer src="/assets/liquid-workspace.js"></script>':''}${actor&&(social||path.startsWith('/requests/'))?'<link rel="stylesheet" href="/assets/studio.css">'+(path.startsWith('/requests/')?'<script defer src="/assets/studio.js"></script>':''):''}${salutation?'<link rel="stylesheet" href="/assets/business-home.css">':''}${path.startsWith('/account')||path.startsWith('/billing')?'<link rel="stylesheet" href="/assets/account-center.css"><link rel="stylesheet" href="/assets/payments.css">':body.includes('data-ledger')||body.includes('data-payment-proof')?'<link rel="stylesheet" href="/assets/payments.css">':''}${path==='/services'?'<link rel="stylesheet" href="/assets/service-center.css">':''}${path==='/plans'||path==='/plans/combine'||path.startsWith('/plans/service')||path==='/plans/assistant'||path==='/billing'?'<link rel="stylesheet" href="/assets/service-rates.css"><script defer src="/assets/service-rates.js"></script>':''}${path==='/finance'?'<link rel="stylesheet" href="/assets/finance.css"><script defer src="/assets/finance.js"></script>':''}${section?'<link rel="stylesheet" href="/assets/service-tabs.css">':''}${path.startsWith('/bookings')||path==='/admin/agenda-google'?'<link rel="stylesheet" href="/assets/agenda.css">':''}</head>
     <body class="${actor?'signed-in':'signed-out'}${wallet?' lumina-loyalty'+(section==='cashier'?' lumina-cashier':''):social?' module-content':''}"><a class="skip" href="#${mainId}">Saltar al contenido</a>

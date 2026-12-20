@@ -195,8 +195,23 @@ test('la aplicación anticipa solo módulos públicos versionados y conserva el 
   const parts=['deliveries','team','account','billing-workspace','welcome','lumina-2','alerts','workspace-4','inbox'];
   const css=await client.get('/assets/portal-tools.css');
   assert.equal(css.body,(await Promise.all(parts.map(async key=>(await client.get('/assets/'+key+'.css')).body))).join('\n'));
-  assert.doesNotMatch(page.body,/rel="stylesheet" href="\/assets\/(?:alerts|workspace-4|inbox)\.css/);
-  assert.ok(page.body.indexOf('/assets/portal-tools.css')<page.body.indexOf('/assets/appearance.css'));
+  const common=await client.get('/assets/portal-workspace.css');
+  const shared=['account','lumina-2','alerts','workspace-4'];
+  assert.equal(common.body,(await Promise.all(shared.map(async key=>(await client.get('/assets/'+key+'.css')).body))).join('\n'));
+  assert.ok(common.body.length < css.body.length*.6);
+  assert.match(common.body, /@media print\s*\{\s*\.signed-in \.site-header/);
+  for (const [path,expected] of [
+    ['/home',[]], ['/requests',['inbox']], ['/team',['team']], ['/billing',['billing-workspace']],
+    ['/plans',[]], ['/account',[]], ['/services',['welcome']]
+  ]) {
+    const {status,body}=path==='/home'?page:await client.get(path);
+    assert.equal(status,200,path);
+    assert.doesNotMatch(body,/rel="stylesheet" href="\/assets\/(?:portal-tools|alerts|workspace-4)\.css/);
+    const links=[...body.matchAll(/rel="stylesheet" href="\/assets\/([\w-]+)\.css\?v=[a-f0-9]+"/g)].map(m=>m[1]);
+    const group=links.filter(name=>parts.includes(name)||name==='portal-workspace');
+    assert.deepEqual(group,expected.filter(key=>key!=='inbox').concat('portal-workspace',expected.filter(key=>key==='inbox')),path);
+    assert.ok(links.indexOf('appearance')>links.indexOf(group.at(-1)),path);
+  }
 });
 
 test('avisos · una lectura opcional de Wallet queda limitada al dueño y a la sesión vigente',async t=>{

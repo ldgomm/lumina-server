@@ -2,7 +2,16 @@
 
 .account-contact{grid-column:1/-1}.account-phone{font-size:1.25rem;font-weight:600;font-variant-numeric:tabular-nums}.account-contact form{max-width:36rem;margin-top:18px}.account-contact summary{cursor:pointer;font-weight:600}.account-contact input{min-height:48px}
 
+/* Every portal page can be printed, even when billing tools are absent. */
+@media print {
+  .signed-in .site-header,.signed-in .workspace-topbar,.signed-in footer,.signed-in .page-title,
+  .signed-in .skip,.signed-in .navigation-backdrop,.signed-in .consultation-notice {display:none!important}
+  .signed-in main {margin:0!important;padding:0!important;max-width:none!important}
+  body {background:#fff!important}
+}
+
 /* Shared access controls: functional without JavaScript. */
+.identity-feedback{display:block;font-size:13px;line-height:1.5;color:#49647d;margin-top:5px}.identity-feedback[data-error=true]{color:#a12f35}
 .password-field{display:grid;gap:6px;min-width:0;margin-bottom:12px}.password-field>label{margin:0}.password-control{display:flex;align-items:stretch;gap:8px;min-width:0}.password-control input{flex:1;min-width:0;margin:0}.password-control button{flex:0 0 auto;width:auto;min-width:82px;min-height:44px;margin:0;font-size:.875rem}.password-control [hidden]{display:none}.auth-grid{align-items:start}.auth-grid .card{height:100%}.access-choices{display:grid;gap:12px}.access-choice{display:grid;gap:6px;border:1px solid var(--line);border-radius:12px;padding:20px;text-decoration:none;color:var(--navy);background:#f7f9fc}.access-choice strong{display:flex;justify-content:space-between;gap:12px}.access-choice>span{color:#546478;font-size:.9rem;line-height:1.5}.access-choice:hover{background:#edf3fb;border-color:#7797bd}.agency-setup-link{border-top:1px solid var(--line);padding-top:16px;margin-top:20px;font-size:.875rem}.signed-out .legacy-access{display:inline-block;margin-top:18px;font-size:.875rem}.auth-grid form>button[type=submit]{width:100%;margin-top:8px;min-height:48px}
 @media(max-width:760px){.signed-out main{padding-top:28px}.signed-out .page-title h1{font-size:clamp(1.8rem,7.2vw,2.5rem)}.access-choice{padding:16px}.auth-grid .card{height:auto}}
 

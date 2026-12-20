@@ -122,6 +122,8 @@ import { ordersFor, getOrder, submitOrder, offerOrder, acceptOrder, activateOrde
 const assets = {
   // Preserve cascade order. Individual styles are still available to independent documents.
   '/assets/portal-base.css':[['lumina.css','workspace.css','modules.css','experience.css','central.css'],'text/css; charset=utf-8'],
+  '/assets/portal-workspace.css':[['account.css','lumina-2.css','alerts.css','workspace-4.css'],'text/css; charset=utf-8'],
+  // Older documents can still request the original full bundle.
   '/assets/portal-tools.css':[['deliveries.css','team.css','account.css','billing-workspace.css','welcome.css','lumina-2.css','alerts.css','workspace-4.css','inbox.css'],'text/css; charset=utf-8'],
   '/assets/booking-sync.js':['booking-sync.js','text/javascript; charset=utf-8'],
   '/assets/booking-settings.js':['booking-settings.js','text/javascript; charset=utf-8'],
