@@ -531,8 +531,10 @@
       </form>
       <div class="box">${row('trash','Quitar de mi Wallet','Conserva tus saldos en el negocio.','data-action="forget"')}</div>`;
   }
-  function activity(){
+  function activity(card){
+    const zone=({'America/Guayaquil':'Ecuador continental','Pacific/Galapagos':'Galápagos'})[card.timezone]||card.timezone;
     return `<h2>Movimientos</h2>${filters('movimientos',[['ALL','Todos'],['PURCHASE','Compras'],['REWARD','Canjes']])}
+      ${zone?'<p class="history-zone">Hora de '+esc(zone)+'</p>':''}
       <div class="box history"><div id="events"></div><button data-action="more" class="button secondary" hidden>Ver más movimientos</button>
       <p data-message role="status"></p></div>`;
   }
@@ -544,38 +546,63 @@
       ${installCallout()}</aside>
       <section class="card-details"><nav class="sections" aria-label="Secciones de la tarjeta">${tabs.map(([name,title])=>
         `<a data-go="card/${card.id}/${name}" href="/app#card/${card.id}/${name}" ${name===tab?'aria-current="page"':''}>${title}</a>`).join('')}</nav>
-        ${tab==='history'?activity():tab==='more'?cardSettings(card):programs(card)}</section></div>`;
+        ${tab==='history'?activity(card):tab==='more'?cardSettings(card):programs(card)}</section></div>`;
   }
-  function historyItem(entry,card){
+  function historyItem(entry,card,hour){
     const purchase=entry.kind==='PURCHASE';
     const amount=purchase?money(entry.paid,card.currency):'−'+units(entry.cost,entry.unit,card);
-    return `<article class="history-item"><span class="badge-icon">${icon(purchase?'history':'gift')}</span>
+    return `<article class="history-item" tabindex="-1"><span class="badge-icon">${icon(purchase?'history':'gift')}</span>
       <div><div class="flex"><strong>${purchase?'Compra':esc(entry.name)}</strong><b>${esc(amount)}</b></div>
-        <small>${esc(date(entry.at,card))}${entry.branch?' · '+esc(entry.branch):''}</small>
+        <small><time datetime="${esc(entry.at)}">${esc(hour)}</time>${entry.branch?' · '+esc(entry.branch):''}</small>
         ${entry.saved&&BigInt(entry.saved)>0n?'<p>Descuento · '+esc(money(entry.saved,card.currency))+'</p>':''}
         ${entry.earned.map(b=>`<p>+${esc(units(b.amount,b.kind,card))} · ${esc(b.program)}</p>`).join('')}</div></article>`;
   }
-  let activitySeq=0,passSeq=0;
+  let activityRequest,passSeq=0;
   async function loadActivity(before){
     const list=$('#events'),button=$('[data-action="more"]');
     if(!list||!current)return;
     const group=$('[data-movimientos][aria-pressed="true"]').dataset.movimientos;
-    const seq=++activitySeq;
+    activityRequest?.abort();
+    activityRequest=new AbortController();
+    const {signal}=activityRequest;
+    const returnFocus=document.activeElement===button;
+    list.setAttribute('aria-busy','true');
     button.disabled=true;
     if(!before){list.replaceChildren();button.hidden=true;delete button.dataset.next;}
     message('Buscando movimientos…');
     try{
       const query=new URLSearchParams({kind:group});if(before)query.set('before',before);
-      const data=await api(cardPath(current.id)+'/activity?'+query);
-      if(seq!==activitySeq||!list.isConnected)return;
-      list.insertAdjacentHTML('beforeend',data.items.map(item=>historyItem(item,current)).join(''));
-      message(list.children.length?'':'Todavía no tienes movimientos de este tipo.');
+      const data=await api(cardPath(current.id)+'/activity?'+query,undefined,false,signal);
+      if(signal.aborted||!list.isConnected)return;
+      const timeZone=current.timezone;
+      const day=new Intl.DateTimeFormat('es-EC',{timeZone,weekday:'long',day:'numeric',month:'long',year:'numeric'});
+      const hour=new Intl.DateTimeFormat('es-EC',{timeZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+      // The next page can continue the same business day, even across UTC midnight.
+      let previous=list.querySelector('.history-day:last-of-type')?.textContent;
+      const count=list.querySelectorAll('.history-item').length;
+      const html=data.items.map(item=>{
+        const instant=new Date(item.at),date=day.format(instant);
+        const heading=previous===date?'':'<h3 class="history-day">'+esc(date)+'</h3>';
+        previous=date;
+        return heading+historyItem(item,current,hour.format(instant));
+      }).join('');
+      list.insertAdjacentHTML('beforeend',html);
+      const shown=count+data.items.length;
+      message(!shown?'Todavía no tienes movimientos de este tipo.':
+        (shown===1?'1 movimiento':'Mostrando '+shown+' movimientos')+(data.next?' · Hay más por consultar.':''));
       button.dataset.next=data.next||'';button.hidden=!data.next;
       button.textContent='Ver más movimientos';
+      if(before&&returnFocus&&(document.activeElement===document.body||document.activeElement===button)){
+        const first=list.querySelectorAll('.history-item')[count];
+        first?.focus({preventScroll:true});
+        first?.scrollIntoView({block:'nearest'});
+      }
     }catch(error){
-      if(seq!==activitySeq||!list.isConnected)return;
+      if(signal.aborted||!list.isConnected)return;
       button.hidden=false;button.textContent='Volver a intentar';message(error.message);
-    }finally{if(seq===activitySeq)button.disabled=false;}
+    }finally{
+      if(!signal.aborted){button.disabled=false;list.removeAttribute('aria-busy');}
+    }
   }
   function add(){
     return back()+heading('Agregar tarjeta','Usa el QR de registro o de recuperación que te entrega el negocio.')+
@@ -1078,7 +1105,8 @@
   function reset(){
     clearTimeout(reconnectTimer);
     iteration++;controller.abort();controller=new AbortController();
-    dismiss();current=null;devices=[];passSeq++;activitySeq++;
+    activityRequest?.abort();activityRequest=null;
+    dismiss();current=null;devices=[];passSeq++;
   }
   function focus(){
     window.scrollTo(0,0);
@@ -1097,6 +1125,7 @@
     }else if(name==='card'&&returnView?.id!==id)returnView=null;
     const returning=screen==='card'&&returnView?.name===name?returnView:null;
     if(name!=='card')returnView=null;
+    const movement=quiet&&switchingTab?$('[data-movimientos][aria-pressed=true]')?.dataset.movimientos:null;
     const choicesOpen=quiet&&$('#notify')?.open;
     const openRules=quiet&&switchingTab?new Set([...main.querySelectorAll('.rule[open]')].map(el=>el.dataset.program)):null;
     const y=window.scrollY;
@@ -1143,7 +1172,13 @@
       online();
       main.inert=false;
       navigation();theme();appearance();
-      if($('#events'))loadActivity();
+      if($('#events')){
+        if(movement){
+          const button=[...main.querySelectorAll('[data-movimientos]')].find(el=>el.dataset.movimientos===movement);
+          if(button)select(button,'data-movimientos');
+        }
+        loadActivity();
+      }
       if($('#notify-state'))notificationSettings();
       if(quiet){
         if(choicesOpen&&$('#notify'))$('#notify').open=true;

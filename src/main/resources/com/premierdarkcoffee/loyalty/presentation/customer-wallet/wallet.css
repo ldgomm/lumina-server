@@ -699,3 +699,14 @@ dialog p b {color:var(--text)}
   .filter-block .filters button:has(.quantity) {gap:4px;font-size:.77rem;padding-inline:2px}
   .quantity {font-size:.72rem;min-width:1.55em;padding-inline:4px}
 }
+
+.history-zone {font-size:.84rem;margin:10px 3px 0}
+.history-zone+.history {margin-top:10px}
+.history-day {font-size:.94rem;font-weight:700;color:var(--action);letter-spacing:-.015em;background:var(--control);padding:12px 14px;
+  line-height:1.35;margin:8px -6px 0;border-radius:15px}
+.history-day::first-letter {text-transform:uppercase}
+.history-item {border-radius:8px;scroll-margin-block-start:64px}
+.history-item time {font-variant-numeric:tabular-nums;color:var(--text)}
+.history-item .flex b {font-size:1rem}
+.history [data-message] {font-size:.89rem;text-align:center}
+.history .button+[data-message]:not(:empty) {margin:8px 0 12px}

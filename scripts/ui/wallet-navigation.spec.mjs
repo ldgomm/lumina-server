@@ -224,6 +224,45 @@ try{
   assert.equal(await day.inputValue(),'07');
   assert.equal(writes.length,1);
   await capture('cumpleanos');
+  const purchase={kind:'PURCHASE',at:'2026-12-20T05:50:00Z',branch:'Plaza Mayor',paid:'2000',saved:'399',
+    earned:[{kind:'POINTS',amount:'110',program:'Puntos de regalo'}]};
+  const redemption={kind:'REWARD',at:'2026-12-20T05:20:00Z',branch:'Plaza Mayor',name:'Un té',cost:'150',unit:'POINTS',earned:[]};
+  const older={...purchase,at:'2026-12-20T04:45:00Z'};
+  const cursor='0'.repeat(84),calls=[];
+  const sampleHistory=async route=>{
+    const request=route.request();
+    if(request.method()!=='GET')return route.abort();
+    const params=new URL(request.url()).searchParams,kind=params.get('kind'),before=params.get('before');
+    calls.push([kind,before]);
+    if(before&&calls.length===2)return route.fulfill({status:503,json:{message:'Conexión interrumpida.'}});
+    const items=kind==='REWARD'?[redemption]:kind==='PURCHASE'?[purchase,older]:before?[redemption,older]:[purchase];
+    return route.fulfill({json:{items,next:kind==='ALL'&&!before?cursor:null}});
+  };
+  await page.route(origin+'/api/pocket/cards/'+ready.id+'/activity?*',sampleHistory);
+  await page.locator('.sections a').nth(1).click();
+  const events=page.locator('.history-item'),more=page.locator('[data-action=more]');
+  await events.first().waitFor();
+  assert.match(await events.first().innerText(),/Descuento · \$3,99/);
+  await more.click();
+  await page.getByText('Conexión interrumpida.').waitFor();
+  assert.equal(await events.count(),1);
+  await more.press('Enter');
+  await events.nth(2).waitFor();
+  assert.equal(await page.locator('.history-day').count(),2);
+  assert.ok(await events.nth(1).evaluate(el=>document.activeElement===el));
+  assert.deepEqual(calls.slice(0,3),[['ALL',null],['ALL',cursor],['ALL',cursor]]);
+  assert.deepEqual(await page.locator('.history-item time').allTextContents(),['00:50','00:20','23:45']);
+  await page.click('[data-movimientos=REWARD]');
+  await events.first().waitFor();
+  ready.timezone='Pacific/Galapagos';ready.snapshot=randomUUID();
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await page.locator('.history-zone').filter({hasText:'Galápagos'}).waitFor();
+  await events.first().waitFor();
+  assert.equal(await events.count(),1);
+  assert.equal(await page.locator('[data-movimientos=REWARD]').getAttribute('aria-pressed'),'true');
+  assert.equal(await events.locator('time').innerText(),'23:20');
+  assert.match(await page.locator('.history-day').innerText(),/19 de diciembre/);
+  await capture('movimientos');
   // Many benefits of varying heights, including repeated businesses. The
   // return link must land on the original entry even with deferred layout.
   const long=Array.from({length:36},(_,i)=>{
