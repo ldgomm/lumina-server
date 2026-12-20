@@ -57,8 +57,9 @@ await workspaceBrowser(async ({page,visit,fit,resize,theme})=>{
   await theme('dark','tinted');
   await resize(320,620);
   await visit('/requests/new?area=SOCIAL');
-  await page.locator('.request-options summary').click();
-  await page.locator('.request-options select[name=type]').selectOption('VISIT');
+  assert.ok(await page.getByLabel('Tipo de solicitud').isVisible());
+  await page.getByLabel('Tipo de solicitud').selectOption('VISIT');
+  assert.ok(await page.locator('.request-options').evaluate(x=>x.open));
   const suggestion=page.locator('input[name=preferred]');
   await suggestion.click();
   assert.ok(await panel.locator('.gp-by-time').isDisabled());
