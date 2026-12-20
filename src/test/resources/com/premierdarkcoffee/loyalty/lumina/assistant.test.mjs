@@ -1336,7 +1336,11 @@ test('agenda · no confirmar preguntas, alternativas, horarios incompatibles ni 
 
 test('agenda · un negocio con revisión mantiene la aprobación y un chat personal no se reactiva',async t=>{
   saturday(t);
-  const {w,send,rows}=await automated(t,'party','review');
+  const {w,b,send,rows}=await automated(t,'party','review');
+  const board=(await b.client.get('/assistant')).body;
+  assert.match(board,/Con tu aprobación · 1 de 1/);
+  assert.match(board,/apartan el cupo hasta que tu equipo las revise/);
+  assert.doesNotMatch(board,/Elige «Automática por WhatsApp»/);
   assert.match(await send(explicitTable),/Requiere aprobación/);
   assert.equal(rows().length,0);assert.match(await send('CONFIRMO'),/Solicitud registrada/);
   assert.equal(rows()[0].status,'pending');

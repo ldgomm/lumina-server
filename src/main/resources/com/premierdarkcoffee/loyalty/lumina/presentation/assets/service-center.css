@@ -96,9 +96,9 @@
     display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 13px;border-radius:23px;
     font:620 .85rem/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:center;
     border:1px solid var(--sc-stroke);background:var(--ui-active);color:var(--ui-ink);
-    box-shadow:var(--ui-edge-shadow);min-height:41px;white-space:normal;text-wrap:balance
+    box-shadow:var(--ui-edge-shadow);min-height:44px;white-space:normal;text-wrap:balance
   }
-  #content .sc-buttons .sc-detail {display:block;padding:5px 0;text-align:center;font-size:.815rem;line-height:1.25;color:var(--ui-link);font-weight:580}
+  #content .sc-buttons .sc-detail {display:flex;align-items:center;justify-content:center;min-height:44px;padding:5px 0;text-align:center;font-size:.815rem;line-height:1.25;color:var(--ui-link);font-weight:580}
   #content .sc-note,#content .sc-scope {font-size:.82rem;line-height:1.5;color:var(--ui-secondary);padding:0 10px}
   #content .sc-note {display:flex;gap:8px;align-items:flex-start}
   #content .sc-note .icon {width:17px;height:17px}
@@ -140,7 +140,7 @@
   #content .sc-math time {font-size:inherit;font-weight:inherit;color:inherit}
   #content .sc-links {padding:4px var(--sc-pad);display:grid}
   #content .sc-links a {
-    color:var(--ui-ink);display:grid;grid-template-columns:22px 1fr 18px;gap:11px;align-items:center;
+    color:var(--ui-ink);display:grid;grid-template-columns:22px minmax(0,1fr) 18px;gap:11px;align-items:center;white-space:normal;text-wrap:balance;line-height:1.38;
     min-height:55px;padding:12px 0;border-bottom:1px solid var(--sc-stroke);font-size:.9rem;font-weight:570
   }
   #content .sc-links a:last-child {border-bottom:none}
@@ -169,7 +169,7 @@
     #content .sc-buttons {flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 14px;margin-top:9px}
     #content .sc-buttons :is(.sc-action,form) {width:auto;flex:1 1 135px}
     #content .sc-buttons form .sc-action {width:100%}
-    #content .sc-buttons .sc-detail {flex:1 0 94px;min-height:40px;display:flex;align-items:center;justify-content:center}
+    #content .sc-buttons .sc-detail {flex:1 0 94px}
     #content .sc-symbol {width:44px;height:44px;border-radius:14px;align-self:start}
     #content .sc-symbol .icon {width:23px;height:23px}
     #content .sc-name {gap:4px 7px}

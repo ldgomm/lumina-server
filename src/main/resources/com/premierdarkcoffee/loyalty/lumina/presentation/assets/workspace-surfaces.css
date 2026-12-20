@@ -771,3 +771,26 @@
     html body dialog.discard-sheet button[type=button]{border:1px solid ButtonText}
   }
 }
+
+/* Reserve room for the longest step without changing the customer card. */
+@media screen {
+  .lumina-loyalty :is(#studioDetailsPreview,.promotion-guide,.panel)>summary {
+    min-height:44px;align-content:center;line-height:1.36;white-space:normal;overflow-wrap:anywhere;
+  }
+  .lumina-loyalty .wallet-design-panel {container:studio-panel / inline-size}
+  .lumina-loyalty .wallet-design-layout #walletDesign {container:studio-editor / inline-size}
+  @container studio-panel (max-width:710px) {
+    .lumina-loyalty .wallet-design-panel .wallet-design-layout {grid-template-columns:minmax(0,1fr);gap:18px}
+    .lumina-loyalty .wallet-design-layout:not(.studio-comparing) #studioPreview {
+      width:100%;max-width:440px;margin:1rem auto;grid-row:auto;
+    }
+  }
+  @container studio-editor (max-width:425px) {
+    .lumina-loyalty #walletDesign .studio-steps {grid-template-columns:1fr 1fr 1.46fr;gap:6px}
+    .lumina-loyalty #walletDesign .studio-steps button {
+      min-width:0;padding-inline:5px;align-items:center;text-align:center;justify-content:flex-start;
+      flex-direction:column;gap:6px;line-height:1.28;border-radius:17px;
+    }
+    .lumina-loyalty #walletDesign .studio-steps strong {max-width:100%;white-space:normal;text-wrap:balance;overflow-wrap:anywhere}
+  }
+}

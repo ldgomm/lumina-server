@@ -175,14 +175,20 @@ function teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,te
 
 function reservationPanel(profile,platform,bookings,google) {
   const automatic=bookings.filter(r=>r.mode==='auto').length;
+  const review=bookings.filter(r=>r.mode==='review').length;
+  const paused=bookings.length&&bookings.every(r=>r.mode==='closed');
   const ready=profile.connected&&profile.enabled_since!==null&&platform.aiReady&&platform.metaReady;
   const stale=google.connected&&(!google.last||seconds()-google.last>300);
-  const status=!bookings.length?'Sin configurar':!automatic?'Sin confirmación automática':
-    !ready?'WhatsApp en pausa':stale?'Falta sincronizar':'Automáticas · '+automatic+' de '+bookings.length;
+  const status=!bookings.length?'Sin configurar':paused?'Reservas en pausa':
+    !automatic&&!review?'Solo el equipo':!ready?'WhatsApp en pausa':stale?'Falta sincronizar':
+    (automatic?'Automáticas · '+automatic:'Con tu aprobación · '+review)+' de '+bookings.length;
   const intro=!bookings.length?'Faltan los horarios y los cupos. Elige cómo se cuenta cada reserva.':
-    !automatic?'Elige «Automática por WhatsApp» en los servicios que puedan confirmar sin tu aprobación.':
+    paused?'Los servicios están en pausa. Puedes volver a abrirlos desde sus horarios.':
+    !automatic&&!review?'Tu equipo registra las reservas en Agenda. Cada servicio puede aceptar solicitudes por WhatsApp si lo configuras.':
     !ready?'Activa las respuestas por WhatsApp para recibir reservas.':
     stale?'Actualiza los bloqueos de Google antes de aceptar nuevos horarios.':
+    !automatic?'Las solicitudes de WhatsApp apartan el cupo hasta que tu equipo las revise en Agenda.':
+    review?'Algunos servicios se confirman automáticamente con cupo disponible. Los que requieren tu aprobación quedan pendientes en Agenda.':
     'Solo se confirman reservas con los datos completos y cupo disponible en tu horario.';
   const modes={auto:'Automática',review:'Con tu aprobación',manual:'Solo el equipo',closed:'En pausa'};
   const units={slot:'citas',party:'personas',night:'unidades'};
@@ -191,16 +197,17 @@ function reservationPanel(profile,platform,bookings,google) {
   const shortcuts=!bookings.length?'<nav class="ai-book-types" aria-label="Configurar según el tipo de reserva">'+
     [['slot','clock','Citas'],['party','clients','Personas'],['night','home','Noches']].map(([type,symbol,label])=>
       '<a href="/bookings?tab=settings&amp;new=1&amp;preset='+type+'">'+icon(symbol)+'<span>'+label+'</span></a>').join('')+'</nav>':'';
-  const sync=!google.connected?'Vincula Google Calendar si quieres recibir una copia de las reservas confirmadas.':
+  const sync=!google.connected?'Vincular Google Calendar':
     google.error||google.busy||stale?'Revisa la sincronización con Google Calendar.':
     google.pending?'Cambios pendientes en Google Calendar · '+google.pending:
     !bookings.length?'Google Calendar vinculado · Falta definir la disponibilidad':
     'Google Calendar al día · '+shortTime(google.last);
-  return '<div class="ai-booking" id="reservas">'+card('Reservas por WhatsApp',badge(status,automatic&&ready&&!stale?'success':'')+
+  return '<div class="ai-booking" id="reservas">'+card('Reservas por WhatsApp',badge(status,(automatic||review)&&ready&&!stale?'success':'')+
     '<p>'+intro+'</p>'+(list?'<ul class="ai-booking-list">'+list+'</ul>':shortcuts)+
     '<div class="ai-book-links">'+localLink('/bookings?tab=settings',bookings.length?'Editar horarios y cupos':'Configurar reservas',bookings.length?'btn secondary':'')+
     (bookings.length?localLink('/bookings?tab=availability','Consultar disponibilidad'):'')+'</div>'+
-    '<p class="ai-sync">'+icon('googleCalendar')+localLink('/bookings?tab=google',sync)+'</p>')+'</div>';
+    '<p class="ai-sync">'+icon('googleCalendar')+'<span>'+localLink('/bookings?tab=google',sync)+
+    (google.connected?'':'<small>Recibe un evento por cada reserva confirmada.</small>')+'</span></p>')+'</div>';
 }
 
 function channelLinks(profile,web,conversation) {

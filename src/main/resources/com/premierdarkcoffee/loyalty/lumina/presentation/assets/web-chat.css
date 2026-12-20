@@ -127,3 +127,8 @@
 @media(forced-colors:active){
   #content .web-demo .web-size button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-4px}
 }
+
+#content .web-desk :is(.card>.actions,#conversaciones .actions)>a:not(.btn),#content .web-desk p>a[href="/plans/assistant"] {
+  min-height:44px;max-width:100%;display:flex;width:fit-content;align-items:center;white-space:normal;
+  line-height:1.35;overflow-wrap:anywhere;
+}

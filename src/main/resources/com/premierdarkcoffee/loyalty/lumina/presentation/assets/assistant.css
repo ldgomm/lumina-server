@@ -54,6 +54,8 @@
 
 .ai-workspace .ai-top,.ai-workspace .ai-destinations { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; }
 .ai-workspace .ai-top { margin-block:.3rem 1.15rem; justify-content:space-between; }
+.ai-workspace .ai-destinations {min-width:0;max-width:100%}
+.ai-workspace .ai-destinations a,.ai-workspace .ai-destinations span {min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-wrap:balance}
 .ai-workspace .ai-destinations a,.ai-workspace .ai-sync { display:flex; align-items:center; gap:.45rem; }
 .ai-workspace .ai-destinations a {
   border:1px solid color-mix(in srgb,currentColor 17%,transparent); border-radius:1rem; min-height:2.75rem;
@@ -69,7 +71,7 @@
 .ai-workspace #consulta { scroll-margin-top:6rem; }
 @media (max-width:600px) {
   .ai-workspace .ai-destinations { width:100%; gap:.4rem; }
-  .ai-workspace .ai-destinations a { flex:1 0 auto; justify-content:center; padding-inline:.55rem; font-size:.89rem; }
+  .ai-workspace .ai-destinations a { flex:1 1 auto; justify-content:center; padding-inline:.55rem; font-size:.89rem; }
 }
 @media(max-width:800px) {
   .ai-grid.ai-approved>div { display:contents; }
@@ -184,7 +186,7 @@ html:root body dialog.gp-panel button.gp-price-submit {background:var(--ui-actio
 }
 #content .ai-approved .ai-actions a {text-decoration:none;font-weight:660}
 #content .ai-approved .ai-actions a:first-child {background:var(--field-lustre),var(--field-accent)}
-#content .ai-book-types {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.48rem}
+#content .ai-book-types {display:grid;grid-template-columns:1fr 1.25fr 1.1fr;gap:.42rem}
 #content .ai-book-types a {
   padding:.7rem .2rem;gap:.38rem;flex-direction:column;font-size:.88rem;font-weight:680;text-decoration:none;
   border-radius:1.08rem;min-width:0;overflow-wrap:anywhere
@@ -193,8 +195,9 @@ html:root body dialog.gp-panel button.gp-price-submit {background:var(--ui-actio
 #content .ai-workspace :is(.ai-book-types,.ai-actions,.ai-destinations) a:is(:hover,:focus-visible) {background:var(--field-accent);border-color:var(--ui-focus)}
 #content .ai-book-links a {min-height:44px;display:inline-flex;align-items:center}
 #content .ai-booking .ai-sync {border-top:1px solid var(--ui-rule);padding-top:.78rem;margin-top:.42rem;align-items:flex-start;line-height:1.44}
-#content .ai-booking .ai-sync a {font-size:.9rem;font-weight:550}
-#content .ai-booking .ai-sync svg {margin-top:.15rem}
+#content .ai-booking .ai-sync a {display:inline-flex;align-items:center;min-height:44px;font-size:.9rem;font-weight:610;line-height:1.33}
+#content .ai-booking .ai-sync svg {margin-top:calc(22px - .6rem)}
+#content .ai-booking .ai-sync small {display:block;color:var(--ui-secondary);font-size:.86rem}
 #content .ai-workspace #profile-sheet {scroll-margin-top:6rem}
 #content .ai-workspace .ai-inbox li {border-color:var(--ui-rule)}
 #content .ai-workspace .ai-inbox li a {min-height:44px;display:inline-flex;align-items:center}
@@ -218,3 +221,26 @@ html:root body dialog.gp-panel button.gp-price-submit {background:var(--ui-actio
 #content :is(.ia-resume,.web-resume)[data-discard] {display:flex;flex-wrap:wrap;gap:.7rem;align-items:center}
 #content :is(.ia-resume,.web-resume)[data-discard] p {flex:1 0 100%;color:var(--ui-ink);font-size:.92rem}
 #content :is(.ia-resume,.web-resume)[data-discard] button[type=submit] {color:var(--ui-bad);border-color:var(--ui-bad)}
+
+#content .ai-booking>.card {container-type:inline-size}
+#content .ai-booking .ai-book-types a {white-space:normal}
+#content .ai-workspace :is(.ai-back,.ai-edit-link),#content .ai-workspace>a,
+#content .ai-workspace p>a[href="/plans/assistant"] {
+  display:flex;width:fit-content;align-items:center;min-height:44px;max-width:100%;line-height:1.35;
+}
+#content .ai-workspace .ai-edit-link {
+  justify-content:center;padding:.52rem .94rem;border-radius:17px;text-decoration:none;line-height:1.28;
+  color:var(--ui-link);background:var(--field-lustre),var(--field-face);font-weight:640;
+  border:1px solid var(--crystal-stroke);box-shadow:var(--field-edge);
+}
+#content .ai-workspace .ai-edit-link:is(:hover,:focus-visible) {border-color:var(--ui-focus)}
+@container (max-width:17rem) {
+  #content .ai-booking .ai-book-types {grid-template-columns:minmax(0,1fr);gap:.36rem}
+  #content .ai-booking .ai-book-types a {
+    flex-direction:row;justify-content:flex-start;gap:.62rem;padding:.55rem .85rem;font-size:.91rem;
+  }
+  #content .ai-booking .ai-book-types a::after {
+    content:"";width:.45rem;height:.45rem;flex:none;margin-left:auto;transform:rotate(45deg);
+    border-style:solid;border-width:2px 2px 0 0;border-color:currentColor;
+  }
+}

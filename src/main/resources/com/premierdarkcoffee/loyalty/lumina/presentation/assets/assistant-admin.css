@@ -96,3 +96,8 @@
   #content .ia-desk .ia-list .ia-peers {max-height:none;overflow:visible;scrollbar-gutter:auto}
   #content .ia-desk .ia-history .ia-transcript {scrollbar-gutter:auto}
 }
+
+#content .ia-admin :is(.ia-row,.ia-business>div)>a:not(.ia-peer) {
+  min-height:44px;max-width:100%;display:inline-flex;align-items:center;white-space:normal;
+  overflow-wrap:anywhere;line-height:1.32;
+}
