@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {workspaceBrowser} from './workspace-browser.mjs';
 
 await workspaceBrowser(async({page,world,actor,browser,business,visit,resize,theme,fit})=>{
-  const posts=[];
+  const posts=[],photos=[];
+  page.on('request',r=>{if(new URL(r.url()).pathname==='/assets/studio-small.webp')photos.push(r.url());});
   page.on('request',request=>{if(request.method()!=='GET')posts.push(new URL(request.url()).pathname);});
   const form=page.locator('form.access-form');
   const company=form.locator('[name=company]'),doc=form.locator('[name=document]');
@@ -11,8 +12,23 @@ await workspaceBrowser(async({page,world,actor,browser,business,visit,resize,the
   await actor(null);
   for(const width of [320,390,1024]){
     await resize(width,720);
+    if(width===1024){
+      // The preceding mobile document is still open when the viewport grows.
+      await page.waitForFunction(()=>document.querySelector('.access-photo img')?.naturalWidth>0);
+      assert.equal(photos.length,1);
+    }
     await visit('/register?service=AI');
     await theme(width===320?'dark':'light',width===390?'solid':'tinted');
+    assert.ok(await page.evaluate(()=>{
+      const scripts=Array.from(document.scripts).filter(el=>el.src);
+      return new URL(scripts[0].src).pathname==='/assets/appearance.js';
+    }));
+    if(width<=760)assert.deepEqual(photos,[],'Sin foto decorativa en una pantalla pequeña');
+    else {
+      await page.waitForFunction(()=>document.querySelector('.access-photo img')?.naturalWidth>0);
+      assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource')
+        .filter(r=>new URL(r.name).pathname==='/assets/studio-small.webp').length),1);
+    }
     const offer=await form.locator('.access-help').innerText();
     assert.match(offer,/WhatsApp.*\$5 al mes.*Primer mes gratis/);
     const hint=form.locator('#password-hint'),password=form.locator('[name=password]');
