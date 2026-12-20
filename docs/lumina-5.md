@@ -1,4 +1,6 @@
-# Lúmina Digital 6.0.0
+# Lúmina Digital 10.0.0
+
+Consulta las [novedades de la versión 10](lumina-10.md) para buscar tareas, elegir fechas y horas y comprobar la disponibilidad de tu negocio.
 
 Si quieres consultar puntos o premios, sigue la [guía de Lúmina Wallet para clientes](lumina-wallet.md).
 
@@ -26,7 +28,7 @@ Puedes consultar **Hoy en caja** mientras se comprueba el diseño de la tarjeta.
 
 En el teléfono, la barra inferior te permite volver de una conversación, una reserva o un plan a los módulos principales. Puedes preparar un combo y abrir Solicitudes o Agenda mientras se consulta el estado de Wallet. Para ver las condiciones específicas de tu negocio, pulsa **Ver paquetes y servicios a medida** en la calculadora.
 
-Al abrir la cámara desde Wallet se descarga el lector QR. Si tu conexión se interrumpe, vuelve a abrir la cámara o pulsa **Buscar por cédula**. En Caja y Ventas el lector se carga al entrar.
+En Wallet, Caja y Ventas, el lector QR se descarga al abrir la cámara. Si tu conexión se interrumpe, vuelve a abrir la cámara o pulsa **Buscar por cédula**.
 
 ## Instala la aplicación
 
@@ -67,8 +69,8 @@ Puedes pulsar **Desactivar** en cualquier momento. Los avisos de Lúmina Digital
 
 ## Si se interrumpe la conexión
 
-Una vez preparada la aplicación, se guardan localmente la pantalla de reconexión, sus estilos y el icono. Necesitas internet para consultar cuentas, mensajes y comprobantes o guardar cambios. Pulsa **Volver a intentar** al recuperar la señal. La aplicación no reenvía formularios automáticamente.
+Una vez preparada la aplicación, se guardan localmente la pantalla de reconexión, sus estilos, el código que comprueba la señal y el icono. Necesitas internet para consultar cuentas, mensajes y comprobantes o guardar cambios. Pulsa **Volver a intentar** al recuperar la señal. La aplicación no reenvía formularios automáticamente.
 
 ## Validación de la versión
 
-Antes de publicar, el servidor ejecuta las pruebas de las herramientas de despliegue, las [813 pruebas del portal en 52 archivos](../scripts/test_lumina.py) y las [pruebas de fidelización y de PostgreSQL](../scripts/checkpoint.py). El portal se prueba en serie, con un límite de 1.050 segundos y otros 60 segundos para la limpieza y el informe. Los fallos, las omisiones, las cancelaciones o los recuentos inesperados detienen la publicación. El servidor también comprueba el entorno aislado, la restauración del respaldo, el candidato y el acceso por HTTPS.
+Antes de publicar, el servidor ejecuta las pruebas de las herramientas de despliegue, las [815 pruebas del portal en 52 archivos](../scripts/test_lumina.py) y las [pruebas de fidelización y de PostgreSQL](../scripts/checkpoint.py). El portal se prueba en serie, con un límite de 1.050 segundos y otros 60 segundos para la limpieza y el informe. Los fallos, las omisiones, las cancelaciones o los recuentos inesperados detienen la publicación. El servidor también comprueba el entorno aislado, la restauración del respaldo, el candidato y el acceso por HTTPS.

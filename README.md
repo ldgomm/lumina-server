@@ -1,4 +1,6 @@
-# Lúmina 6.0.0
+# Lúmina 10.0.0
+
+La [guía de Lúmina 10](docs/lumina-10.md) explica cómo usar los controles Liquid Glass, encontrar tareas, configurar cupos y seguir una reserva desde WhatsApp hasta Google Calendar. También incluye los cambios de Solicitudes, la atención por chat web, los combos y Wallet.
 
 En **Paquetes y servicios** puedes [probar Lúmina IA en WhatsApp](docs/lumina-ia.md#canales-y-tarifas) un mes gratis desde que activas las respuestas y continuar por USD 5 al mes. El combo de WhatsApp y chat web cuesta USD 25 al mes en total.
 
