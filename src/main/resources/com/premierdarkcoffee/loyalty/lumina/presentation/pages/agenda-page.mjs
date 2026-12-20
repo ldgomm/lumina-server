@@ -175,6 +175,7 @@ function googleReceipt(v,b){
 function item(v,b){
   const r=v.list.find(a=>a.id===b.resource_id),block=b.source==='block';
   const status=b.status==='cancelled'?'Cancelada':b.status==='pending'?'Por confirmar':block?'Bloqueado':'Confirmada';
+  const mark=b.status==='cancelled'?'':icon(b.status==='pending'?'clock':block?'lock':'check');
   const ids=hidden('booking',b.id)+hidden('revision',b.revision);
   let actions='';
   if(v.edit&&b.end_at>v.now&&b.status!=='cancelled'){
@@ -186,14 +187,67 @@ function item(v,b){
   const diff=dateAt(b.start_at)!==dateAt(b.end_at);
   const text=(v.tab!=='day'||diff?human(b.start_at):timeAt(b.start_at))+' – '+(diff?human(b.end_at):timeAt(b.end_at));
   const peer=b.peer?localLink('/assistant/threads/'+b.thread_id,'WhatsApp · '+b.peer):esc(b.contact);
-  return '<article class="ag-item '+b.status+'"><div class="ag-head"><strong>'+esc(text)+'</strong><span>'+status+'</span></div>'+
+  return '<article class="ag-item '+b.status+'"'+(block?' data-block':'')+'><div class="ag-head"><strong>'+esc(text)+'</strong><span>'+mark+status+'</span></div>'+
     '<h3>'+esc(b.name)+'</h3>'+help(r.name+' · #'+b.code+(r.kind==='party'?' · '+b.units+' personas':''))+
     googleReceipt(v,b)+
     (peer?'<p>'+peer+'</p>':'')+(actions?'<div class="ag-actions">'+actions+'</div>':'')+'</article>';
 }
+const monthNames=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const shortDay=['Lu','Ma','Mi','Ju','Vi','Sá','Do'];
+const validDay=value=>value>='2001-01-01'&&value<='2098-12-31';
+const dayPath=(date,filter,monthly,index=0)=>path('day',date,filter,index)+(monthly?'&span=month':'');
+function stepMonth(date,direction){
+  const [y,m,d]=date.split('-').map(Number);
+  const dateInMonth=new Date(Date.UTC(y,m-1+direction,1));
+  const last=new Date(Date.UTC(y,m+direction,0)).getUTCDate();
+  dateInMonth.setUTCDate(Math.min(d,last));
+  return dateInMonth.toISOString().slice(0,10);
+}
+function planner({date,filter,list,monthly,dates,now}){
+  const today=dateAt(now),first=dates[0].date,last=dates.at(-1).date;
+  const month=d=>monthNames[Number(d.slice(5,7))-1],year=d=>d.slice(0,4);
+  const title=first.slice(0,7)===last.slice(0,7)?month(date)+' de '+year(date):
+    month(first).slice(0,3)+(year(first)!==year(last)?' '+year(first):'')+' – '+month(last).slice(0,3)+' '+year(last);
+  const dateLink=d=>esc(dayPath(d,filter,monthly));
+  const modes='<nav class="ag-span" aria-label="Vista de calendario">'+
+    tabLink(dayPath(date,filter,false)+'#agenda-calendar','Semana',!monthly)+
+    tabLink(dayPath(date,filter,true)+'#agenda-calendar','Mes',monthly)+'</nav>';
+  const arrow=direction=>{
+    const target=monthly?stepMonth(date,direction):plus(date,7*direction);
+    const label=monthly?(direction<0?'Mes anterior':'Mes siguiente'):(direction<0?'Semana anterior':'Semana siguiente');
+    if(!validDay(target))return '<span aria-hidden="true"></span>';
+    return '<a class="ag-arrow" href="'+dateLink(target)+'#agenda-calendar" aria-label="'+label+'" title="'+label+'">'+icon('chevron')+'</a>';
+  };
+  const weekDays=shortDay.map(label=>'<span aria-hidden="true">'+label+'</span>').join('');
+  const cells=dates.map(x=>{
+    const label=(x.date===today?'Hoy · ':'')+humanDate(x.date)+' · '+x.n+(x.n===1?' registro':' registros')+
+      (x.pending?' · '+x.pending+' por confirmar':'');
+    // Keep the count within narrow cells. The accessible name gives the exact total.
+    const count=x.n>99?'99+':x.n||'';
+    const content='<b>'+Number(x.date.slice(-2))+'</b><small>'+count+'</small>';
+    if(!validDay(x.date))return '<span class="ag-day" aria-hidden="true"></span>';
+    return '<a class="ag-day" href="'+dateLink(x.date)+'#agenda-day" aria-label="'+esc(label)+'" title="'+esc(label)+'"'+
+      (x.date===date?' aria-current="date"':'')+(x.date===today?' data-today':'')+
+      (x.pending?' data-pending':'')+(x.n?' data-occupied':'')+'>'+content+'</a>';
+  }).join('');
+  const offset=(dow(dates[0].date)+6)%7;
+  const grid='<nav class="ag-dates" data-calendar-days aria-label="Días del calendario" aria-describedby="agenda-counts">'+
+    weekDays+'<span aria-hidden="true"></span>'.repeat(offset)+cells+'</nav>';
+  const tools='<div class="ag-month-bar">'+arrow(-1)+'<h2 id="agenda-heading">'+esc(title)+'</h2>'+arrow(1)+'</div>';
+  const scoped=filter?list.find(r=>r.id===filter)?.name:null;
+  const summary='<p class="ag-detail" id="agenda-counts">'+
+    (scoped?'<strong>'+esc(scoped)+'</strong><br>':'')+'Reservas y bloqueos de Lúmina por día.'+
+    (dates.some(x=>x.pending)?'<span class="ag-pending-key">Por confirmar</span>':'')+'</p>';
+  const fields='<form method="get" action="/bookings#agenda-calendar" class="ag-form ag-calendar-filter">'+hidden('tab','day')+
+    (monthly?hidden('span','month'):'')+input('date','Fecha','date','required min="2001-01-01" max="2098-12-31"',date)+
+    select('resource','Recurso',[['','Todos'],...list.map(a=>[a.id,a.name])],filter)+button('Aplicar filtro','secondary')+'</form>';
+  return '<section class="ag-panel ag-planner" id="agenda-calendar" aria-labelledby="agenda-heading" tabindex="-1">'+
+    '<div class="ag-calendar-tools">'+modes+'<a class="ag-today" href="'+dateLink(today)+'#agenda-calendar">Hoy</a></div>'+
+    tools+grid+summary+fields+'</section>';
+}
 function calendar(v){
   const {date,filter,tab,list,offset,rows}=v;
-  const pagePath=i=>path(tab,date,filter,i)+(v.confirmed?'&only=confirmed':'');
+  const pagePath=i=>tab==='day'?dayPath(date,filter,v.monthly,i)+'#agenda-day':path(tab,date,filter,i)+(v.confirmed?'&only=confirmed':'');
   const nav=bar((offset?localLink(pagePath(offset/25-1),'← Anterior'):'')+(rows.length>25?localLink(pagePath(offset/25+1),'Siguiente →'):''));
   const entries=rows.length?rows.slice(0,25).map(b=>item(v,b)).join('')+nav:
     help(tab==='pending'?'No hay solicitudes por confirmar.':v.confirmed?'No hay reservas confirmadas por iniciar.':'Sin reservas para esta selección.');
@@ -207,16 +261,16 @@ function calendar(v){
       select('resource','Recurso',[['','Todos'],...list.map(a=>[a.id,a.name])],filter)+button('Filtrar','secondary')+'</form>':'';
     return '<section class="ag-panel ag-timeline" id="upcoming" tabindex="-1"><h2>'+title+'</h2>'+toggle+fields+entries+add+'</section>';
   }
-  const jumpDay=(d,title)=>d<'2001-01-01'||d>'2098-12-31'?'':localLink(path('day',d,filter),title,'ag-link');
-  const week=bar(jumpDay(plus(date,-7),'← 7 días')+jumpDay(dateAt(),'Hoy')+jumpDay(plus(date,7),'7 días →'))+
-    '<nav class="ag-week" aria-label="Semana">'+v.dates.map(x=>'<a href="'+esc(path('day',x.date,filter))+'" '+
-    'aria-label="'+esc(humanDate(x.date)+' · '+x.n+(x.n===1?' registro':' registros'))+'" '+
-    (x.date===date&&tab==='day'?'aria-current="date"':'')+'><span>'+days[dow(x.date)].slice(0,3)+'</span><b>'+x.date.slice(-2)+'</b><small>'+ (x.n||'·')+'</small></a>').join('')+'</nav>'+
-    '<form method="get" action="/bookings" class="ag-form">'+hidden('tab',tab)+input('date','Fecha','date','required min="2001-01-01" max="2098-12-31"',date)+
-    select('resource','Recurso',[['','Todos'],...list.map(a=>[a.id,a.name])],filter)+button('Aplicar filtro','secondary')+'</form>';
-  const title=humanDate(date);
+  const weekday=days[dow(date)];
+  const title=weekday[0].toUpperCase()+weekday.slice(1)+' '+Number(date.slice(-2))+' de '+
+    monthNames[Number(date.slice(5,7))-1].toLowerCase()+' de '+date.slice(0,4);
   const busy=tab==='day'?v.busy.map(a=>note('Google Calendar · ocupado desde '+human(a.start_at)+' hasta '+human(a.end_at))).join(''):'';
-  return '<div class="ag-layout">'+panel('Semana',week)+panel(title,busy+entries+add)+'</div>';
+  const available=jump('availability','Ver disponibilidad',v);
+  const back='<a class="ag-back-calendar" href="#agenda-calendar">'+icon('calendar')+'Ver calendario</a>';
+  const body='<section class="ag-panel ag-daily" id="agenda-day" tabindex="-1">'+
+    '<div class="ag-day-heading"><h2>'+esc(title)+'</h2>'+back+'</div>'+
+    bar(add+available)+busy+entries+'</section>';
+  return '<div class="ag-layout">'+planner(v)+body+'</div>';
 }
 export function agendaPage(v){
   const owner=v.actor.kind==='OWNER';

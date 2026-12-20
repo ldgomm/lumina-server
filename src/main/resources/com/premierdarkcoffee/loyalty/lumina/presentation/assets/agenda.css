@@ -4,7 +4,7 @@
 .ag-tabs,.ag-bar{display:flex;gap:.55rem;flex-wrap:wrap;align-items:center;margin:0 0 1.1rem}
 .ag-tabs{border-bottom:1px solid var(--edge);padding-bottom:1rem}
 .ag-space .ag-link,.ag-space .ag-main,.ag-return a{display:inline-flex;align-items:center;text-decoration:none;font-weight:640;font-size:.93rem;min-height:2.6rem;border-radius:.85rem;border:1px solid var(--edge);padding:.52rem .92rem;color:inherit}
-.ag-space .ag-main,.ag-space .ag-link.is-current,.ag-space .ag-week a[aria-current],.ag-return a{background:#18589f;color:#fff;border-color:transparent;box-shadow:0 4px 12px #0f44711a}
+.ag-space .ag-main,.ag-space .ag-link.is-current,.ag-return a{background:#18589f;color:#fff;border-color:transparent;box-shadow:0 4px 12px #0f44711a}
 .ag-space a:hover,.ag-space summary:hover{outline:2px solid currentColor;outline-offset:2px}
 .ag-space .ag-note{padding:.9rem 1rem;background:color-mix(in srgb,#4295de 11%,transparent);border-radius:.7rem;border-inline-start:.23rem solid #5193d4}
 .ag-layout,.ag-columns,.ag-stack,.ag-form,.ag-actions{display:grid;gap:1rem;align-items:start}
@@ -20,10 +20,7 @@
 .ag-space .ag-form label:not(.check){display:grid;gap:.38rem;font-weight:550;font-size:.92rem}
 .ag-space .ag-form :is(input:not([type=checkbox]),select){width:100%;min-width:0;padding:.72rem;min-height:2.8rem;border-radius:.75rem;border:1px solid var(--edge);font-family:inherit;font-size:1rem;line-height:1.25}
 .ag-form button,.ag-full{grid-column:1/-1;justify-self:start}
-.ag-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.2rem}
-.ag-space .ag-week a{display:grid;justify-items:center;border-radius:.75rem;text-decoration:none;line-height:1.4;color:inherit;padding:.55rem 0;background:color-mix(in srgb,currentColor 5%,transparent)}
-.ag-week b,.ag-head strong{font-size:1.15rem;font-variant-numeric:tabular-nums}
-.ag-week span,.ag-week small{font-size:.78rem}
+.ag-head strong{font-size:1.15rem;font-variant-numeric:tabular-nums}
 .ag-head{display:flex;gap:.5rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .ag-head span{font-weight:660;font-size:.8rem;padding:.25rem .65rem;border-radius:3rem;background:#2aaf8929}
 .ag-item.pending .ag-head span{background:#e9a21c36}
@@ -36,7 +33,7 @@
 .ag-return{font:1rem/1.6 system-ui;background:#0d1b31;color:white}
 .ag-return main{max-width:32rem;margin:12vh auto;padding:1.8rem}
 @media(max-width:1080px){.ag-layout,.ag-columns{grid-template-columns:1fr}}
-@media(max-width:580px){.ag-form.ag-pair{grid-template-columns:1fr}.ag-space .ag-link{font-size:.86rem;padding:.4rem .6rem}.ag-tabs{gap:.4rem}.ag-space .ag-panel{padding:.9rem}.ag-week span{font-size:.72rem}}
+@media(max-width:580px){.ag-form.ag-pair{grid-template-columns:1fr}.ag-space .ag-link{font-size:.86rem;padding:.4rem .6rem}.ag-tabs{gap:.4rem}.ag-space .ag-panel{padding:.9rem}}
 
 /* Configuración de reservas por negocio */
 .ag-space .bs-form{display:grid;align-items:start;grid-template-columns:minmax(0,1.6fr) minmax(18rem,1fr);gap:1.1rem;container-type:inline-size}
@@ -227,17 +224,15 @@
 }
 
 @media screen {
-  #content .ag-space .ag-tabs .ag-link,#content .ag-week a,#content .ag-times a,#content .ag-switch-day a,
+  #content .ag-space .ag-tabs .ag-link,#content .ag-times a,#content .ag-switch-day a,
   #content .ag-alternatives a,#content .ag-space .ag-openings>* {
     border:1px solid var(--crystal-stroke);border-radius:16px;min-height:44px;background:var(--field-lustre),var(--field-face);
     color:var(--ui-link);box-shadow:var(--field-edge);line-height:1.25;justify-content:center;text-align:center;
   }
   #content .ag-space .ag-tabs .ag-link {padding:.64rem .78rem}
-  #content .ag-space .ag-tabs .ag-link.is-current,#content .ag-week a[aria-current] {
+  #content .ag-space .ag-tabs .ag-link.is-current {
     color:var(--choice-on);background:var(--choice-ink);font-weight:700;
   }
-  #content .ag-week a {padding:.6rem .14rem;gap:.4rem;min-height:76px;border-radius:14px}
-  #content .ag-week a b {line-height:1.06}
   #content .ag-space .ag-openings>* {border-radius:18px;min-height:70px;align-content:center;gap:.34rem}
   #content .ag-space .ag-openings b {font-size:1.08rem;color:var(--ui-ink);font-variant-numeric:tabular-nums}
   #content .ag-space .ag-openings small {font-size:.87rem;color:var(--ui-link)}
@@ -267,5 +262,93 @@
   }
   @media (max-width:380px) {
     #content .ag-space .ag-query.ag-quantity {grid-template-columns:1fr}
+  }
+}
+
+/* The calendar counts Lúmina entries independently from free capacity. */
+@media screen {
+  #content :is(.ag-planner,.ag-daily) {min-width:0;scroll-margin-block-start:6.5rem}
+  #content :is(.ag-calendar-tools,.ag-span,.ag-day-heading,.ag-back-calendar,.ag-today,.ag-arrow) {
+    display:flex;align-items:center;justify-content:center;gap:.4rem;
+  }
+  #content .ag-calendar-tools,#content .ag-day-heading {justify-content:space-between;flex-wrap:wrap}
+  #content .ag-day-heading {gap:.2rem 1rem;margin-bottom:.88rem}
+  #content .ag-daily .ag-day-heading h2,#content .ag-month-bar h2 {margin:0}
+  #content .ag-span {gap:3px;padding:3px;background:var(--field-face);border:1px solid var(--crystal-stroke);border-radius:19px;box-shadow:var(--field-edge)}
+  #content .ag-span .ag-link,#content .ag-today,#content .ag-arrow,#content .ag-back-calendar,#content .ag-daily>.ag-bar>.ag-link {
+    min-height:44px;padding:.6rem .76rem;line-height:1.28;font-size:.92rem;font-weight:640;text-decoration:none;
+    border:1px solid var(--crystal-stroke);border-radius:15px;color:var(--ui-link);
+    box-shadow:var(--field-edge);background:var(--field-lustre),var(--field-face);
+  }
+  #content .ag-span .ag-link:not(.is-current),#content .ag-back-calendar {border-color:transparent;box-shadow:none;background:transparent}
+  #content .ag-item .ag-head span {display:inline-flex;align-items:center;gap:.32rem}
+  #content .ag-item .ag-head .icon {width:15px;height:15px;flex:none}
+  #content .ag-item[data-block]:not(.cancelled) .ag-head span {
+    border:1px solid var(--crystal-stroke);background:var(--field-face);color:var(--ui-ink);
+  }
+  #content .ag-item .ag-actions>details {padding-block:.2rem}
+  #content .ag-item .ag-actions>details[open] {padding-bottom:1rem}
+  #content .ag-item .ag-actions>form>button {font-size:1rem;min-height:46px}
+  #content .ag-daily .ag-item:last-child {padding-bottom:.1rem}
+  #content .ag-calendar-tools .ag-span a.is-current {background:var(--choice-ink);color:var(--choice-on)}
+  #content .ag-month-bar {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:6px;margin:.85rem 0 .6rem}
+  #content .ag-month-bar h2 {font-size:1.12rem;line-height:1.28;text-align:center;text-wrap:balance}
+  #content .ag-month-bar a {padding:0;border-radius:50%}
+  #content .ag-month-bar a:first-child svg {transform:rotate(180deg)}
+  #content .ag-dates {
+    display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;
+    font-variant-numeric:tabular-nums;text-align:center;line-height:1.12;
+  }
+  #content .ag-dates>span {align-self:center;color:var(--ui-ink);font-size:.77rem;font-weight:630;padding:.4rem 0}
+  #content .ag-dates a {
+    position:relative;display:flex;flex-direction:column;justify-content:center;gap:3px;align-items:center;min-height:53px;
+    text-decoration:none;white-space:nowrap;padding:5px 0 4px;border-radius:13px;border:1px solid transparent;
+    font-size:.96rem;background:transparent;color:var(--ui-ink);scroll-margin-block:7.2rem;
+  }
+  #content .ag-dates a b {font-weight:590}
+  #content .ag-dates a small {min-height:1.12em;font-weight:660;font-size:.75rem}
+  #content .ag-dates a[data-occupied] {
+    background:var(--field-lustre),var(--field-accent);border-color:var(--crystal-stroke);
+    box-shadow:var(--field-edge);color:var(--ui-link);
+  }
+  #content .ag-dates a[data-today] {border:2px solid var(--ui-link)}
+  #content .ag-dates a[aria-current] {color:var(--choice-on);background:var(--choice-ink);font-weight:710}
+  #content .ag-dates a[aria-current] b {font-weight:780}
+  #content .ag-pending-key {display:inline-flex;gap:.4rem;align-items:center;margin-inline-start:.6rem;color:var(--ui-ink);font-weight:620}
+  #content .ag-dates a[data-pending]::after,#content .ag-pending-key::before {
+    content:"";width:7px;height:7px;border-radius:50%;background:#f5ae45;box-shadow:0 0 0 1px #714709;
+  }
+  #content .ag-dates a[data-pending]::after {position:absolute;top:1px;right:1px}
+  #content .ag-planner .ag-detail {font-size:.83rem;line-height:1.55;margin:.7rem 0}
+  #content .ag-calendar-filter {margin:.8rem 0 0;padding-top:.9rem;border-top:1px solid var(--crystal-stroke)}
+  #content .ag-calendar-filter button {min-height:46px;width:100%;justify-content:center}
+  #content .ag-daily>.ag-bar a {flex:auto;justify-content:center;text-align:center}
+  #content .ag-daily>.ag-bar .ag-link:first-child:not(:only-child) {background:var(--ui-action);color:var(--ui-action-text)}
+  #content .ag-planner a:hover,#content .ag-daily>.ag-bar a:hover {outline:2px solid var(--ui-link);outline-offset:0}
+  #content .ag-planner a:focus-visible,#content .ag-daily a:focus-visible {
+    outline:3px solid var(--work-focus);outline-offset:1px;z-index:1;
+  }
+  @media(min-width:1081px){#content .ag-back-calendar{display:none}}
+  @media(max-width:760px){
+    #content :is(.ag-planner,.ag-daily) {scroll-margin-block-start:.5rem}
+    #content .ag-dates a {scroll-margin-block:.5rem}
+    #content .ag-daily .ag-day-heading h2 {font-size:1.12rem}
+  }
+  @media(min-width:650px) and (max-width:1080px){
+    #content .ag-calendar-filter{grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:end}
+    #content .ag-calendar-filter button{grid-column:3}
+  }
+  @media(max-width:400px) {
+    #content .ag-planner.ag-panel{padding:.74rem}
+    #content .ag-dates{gap:3px}
+    #content .ag-dates a{border-radius:11px}
+    #content .ag-dates a small{font-size:.7rem}
+    #content .ag-calendar-tools .ag-link,#content .ag-calendar-tools .ag-today{padding:.5rem .6rem;font-size:.88rem}
+    #content .ag-month-bar h2{font-size:1rem}
+  }
+  @media(forced-colors:active){
+    #content .ag-dates a[data-occupied]{border:1px solid LinkText}
+    #content .ag-dates a[aria-current],#content .ag-calendar-tools .ag-span a.is-current {border:3px double Highlight}
+    #content .ag-dates a[data-pending]::after,#content .ag-pending-key::before{border:2px solid ButtonText}
   }
 }

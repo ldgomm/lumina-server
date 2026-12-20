@@ -49,6 +49,30 @@ test('agenda · negocio aislado, rutas protegidas, horario y datos escapados',as
     const result=await a.client.get('/bookings?tab='+tab+'&resource='+r);
     assert.equal(result.status,200,tab);
   }
+  const extra=saveResource(db,a.id,{...config,name:'Consultorio B'});
+  const start=midnight('2024-02-28'),end=midnight('2024-03-01');
+  const calendarItem=(resource,code,status,source,begin,until)=>db.run(
+    "INSERT INTO agenda_bookings(id,company_id,resource_id,code,name,contact,start_at,end_at,units,status,source,created_at,updated_at) VALUES(?,?,?,?,?,'',?,?,1,?,?,?,?)",
+    randomBytes(16).toString('hex'),a.id,resource,code,code,begin,until,status,source,clock(),clock());
+  calendarItem(r,'NOCHE','confirmed','portal',start+82800,end);
+  calendarItem(r,'RETIRADA','cancelled','portal',start+3600,end);
+  calendarItem(extra,'BLOQUEO','confirmed','block',start+day+3600,end);
+  const read=async(date,resource='')=>{
+    const page=await a.client.get('/bookings?date='+date+'&span=month&resource='+resource);
+    assert.equal(page.status,200);
+    return page.body;
+  };
+  const all=await read('2024-02-02');
+  assert.equal(all.match(/class="ag-day"/g)?.length,29);
+  assert.match(all,/28\/02\/2024 · 1 registro"/);
+  assert.match(all,/29\/02\/2024 · 2 registros"/);
+  assert.doesNotMatch(all,/NOCHE|BLOQUEO|RETIRADA/);
+  assert.match(await read('2024-02-02',r),/29\/02\/2024 · 1 registro"/);
+  assert.match(await read('2024-03-01'),/01\/03\/2024 · 0 registros"/);
+  assert.doesNotMatch(await read('2001-01-01'),/Mes anterior|date=2000-/);
+  assert.doesNotMatch(await read('2098-12-31'),/Mes siguiente|date=2099-/);
+  assert.equal((await b.client.get('/bookings?span=month&resource='+r)).status,404);
+  assert.equal(db.get('SELECT count(*) n FROM agenda_log').n,1);
   assert.equal((await a.client.get('/assets/agenda.css')).status,200);
   assert.equal((await a.client.post('/bookings/resource',{...config,id:r,revision:1,capacity:2})).status,303);
   assert.equal((await a.client.post('/bookings/resource',{...config,id:r,revision:2})).status,409);
@@ -266,13 +290,19 @@ test('atención del negocio · el acceso a la próxima reserva omite bloqueos y 
   const page=await a.client.get(address);
   assert.equal(page.status,200);
   assert.match(page.body,/Turno número 3<\/h3>/);
-  assert.doesNotMatch(page.body,/Turno número (0|1|2|28)<\/h3>|class="ag-week"/);
+  assert.doesNotMatch(page.body,/Turno número (0|1|2|28)<\/h3>|data-calendar-days/);
   assert.match(page.body,/page=1&amp;only=confirmed/);
   assert.match((await a.client.get(address+'&page=1')).body,/Turno número 28<\/h3>/);
   const pending=(await a.client.get('/bookings?tab=pending')).body;
-  assert.doesNotMatch(pending,/class="ag-week"|Turno número 1<\/h3>/);
+  assert.doesNotMatch(pending,/data-calendar-days|Turno número 1<\/h3>/);
   assert.match(pending,/Turno número 0<\/h3>/);
   assert.match(pending,/Aprobar reserva/);
+  const month='/bookings?tab=day&span=month&date='+tomorrow+'&resource='+r;
+  const planner=await a.client.get(month);
+  assert.equal(planner.status,200);
+  assert.match(planner.body,/29 registros · 1 por confirmar/);
+  assert.match(planner.body,/page=1&amp;span=month#agenda-day/);
+  assert.match((await a.client.get(month+'&page=1')).body,/Turno número 28<\/h3>/);
 });
 
 test('horarios · conserva el intento rechazado sin aplicar cambios ni reciclar una revisión vencida',async t=>{

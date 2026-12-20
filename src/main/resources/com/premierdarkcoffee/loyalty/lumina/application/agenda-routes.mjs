@@ -31,11 +31,27 @@ function syncStatus(db,c,query){
     items:rows.map(b=>({id:b.id,revision:b.revision,
       synced:g.connected&&b.status==='confirmed'&&b.dirty===0&&b.synced===b.revision}))};
 }
+// Count a stay on each day it overlaps. The right endpoint is exclusive,
+// so a reservation ending at midnight never occupies the following day.
+function calendarDates(db,date,monthly,filterExpr,values,now){
+  const [year,month]=date.split('-').map(Number);
+  const length=monthly?new Date(Date.UTC(year,month,0)).getUTCDate():7;
+  const start=monthly?midnight(date.slice(0,8)+'01'):midnight(date)-day*((dow(date)+6)%7);
+  const slots=Array.from({length},(_,i)=>start+i*day);
+  // One indexed read per week or month. No customer details are loaded
+  // until the user opens a particular day.
+  const columns=slots.map((_,i)=>
+    'count(*) FILTER (WHERE start_at<? AND end_at>?) AS d'+i+
+    ",count(*) FILTER (WHERE status='pending' AND start_at<? AND end_at>?) AS p"+i);
+  const totals=db.get('SELECT '+columns.join(',')+" FROM agenda_bookings b WHERE "+filterExpr+
+    " AND status!='cancelled' AND start_at<? AND end_at>?",
+    ...slots.flatMap(at=>[at+day,at,at+day,Math.max(at,now)]),...values,start+length*day,start);
+  return slots.map((at,i)=>({date:dateAt(at),n:totals['d'+i],pending:totals['p'+i]}));
+}
 function view(db,actor,query,edit,platform,recovery={}){
   const c=actor.company_id,now=clock();
   const date=query.get('date')||dateAt(),begin=midnight(date);
   need(date>='2001-01-01'&&date<='2098-12-31','Fecha fuera de rango.');
-  const start=begin-day*((dow(date)+6)%7);
   const tab=query.get('tab')||'day',offset=integer(query.get('page')||'0','página',{min:0,max:100000})*25;
   if(['settings','google'].includes(tab))need(actor.kind==='OWNER','Esta sección es para el dueño.',403);
   const list=resources(db,c),newItem=tab==='settings'&&query.get('new')==='1';
@@ -76,11 +92,8 @@ function view(db,actor,query,edit,platform,recovery={}){
 
   const timeline=tab==='next'||tab==='pending';
   const confirmed=tab==='next'&&query.get('only')==='confirmed';
-  const days=timeline?[]:Array.from({length:7},(_,i)=>start+i*day);
-  const totals=timeline?null:db.get('SELECT '+days.map((_,i)=>'count(*) FILTER (WHERE start_at<? AND end_at>?) AS d'+i).join(',')+
-    " FROM agenda_bookings b WHERE "+filterExpr+" AND status!='cancelled' AND start_at<? AND end_at>?",
-    ...days.flatMap(at=>[at+day,at]),...values,start+7*day,start);
-  const dates=days.map((at,i)=>({date:dateAt(at),n:totals['d'+i]}));
+  const monthly=tab==='day'&&query.get('span')==='month';
+  const dates=timeline?[]:calendarDates(db,date,monthly,filterExpr,values,now);
   const condition=tab==='pending'?["AND b.status='pending' AND b.end_at>?",now]:
     confirmed?["AND b.status='confirmed' AND b.source!='block' AND b.start_at>=?",now]:
     tab==='next'?["AND b.status!='cancelled' AND b.end_at>?",now]:['AND b.start_at<? AND b.end_at>?',begin+day,begin];
@@ -89,7 +102,7 @@ function view(db,actor,query,edit,platform,recovery={}){
     LEFT JOIN assistant_threads t ON t.id=b.thread_id AND t.company_id=b.company_id
     WHERE `+filterExpr+condition[0]+' ORDER BY b.start_at,b.created_at,b.id LIMIT 26 OFFSET ?',...values,...condition.slice(1),offset);
   const busy=tab==='day'?db.all('SELECT * FROM agenda_busy WHERE company_id=? AND start_at<? AND end_at>? ORDER BY start_at LIMIT 100',c,begin+day,begin):[];
-  return agendaPage({...frame,dates,rows,busy,confirmed});
+  return agendaPage({...frame,dates,rows,busy,confirmed,monthly});
 }
 export async function agendaRoutes({db,key,res,actor,getActor,method,path,query,data,render,redirect,origin,google,queue,transport,platform}){
   if(path==='/admin/agenda-google'){

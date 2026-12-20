@@ -443,3 +443,24 @@ if (typeof document.createElement('dialog').showModal==='function'&&CSS.supports
   document.addEventListener('reset',event=>requestAnimationFrame(()=>refresh(event.target)));
   window.addEventListener('pageshow',()=>refresh(document));
 }
+
+/* All booking days remain ordinary links without script. With a keyboard,
+   enter the grid at the selected day and move a day or a week at a time. */
+for(const calendar of document.querySelectorAll('[data-calendar-days]')){
+  const links=[...calendar.querySelectorAll('a[href]')],current=calendar.querySelector('[aria-current="date"]');
+  if(!current)continue;
+  const stop=active=>{for(const day of links)day.tabIndex=day===active?0:-1;};
+  stop(current);
+  calendar.addEventListener('focusin',event=>{
+    const day=event.target.closest('a');
+    if(day)stop(day);
+  });
+  calendar.addEventListener('keydown',event=>{
+    if(event.defaultPrevented||event.ctrlKey||event.altKey||event.metaKey||event.shiftKey)return;
+    const index=links.indexOf(event.target.closest('a'));
+    const steps={ArrowUp:-7,ArrowDown:7,ArrowLeft:-1,ArrowRight:1,Home:-index,End:links.length-1-index};
+    if(index<0||!Object.hasOwn(steps,event.key))return;
+    event.preventDefault();
+    links[index+steps[event.key]]?.focus();
+  });
+}
