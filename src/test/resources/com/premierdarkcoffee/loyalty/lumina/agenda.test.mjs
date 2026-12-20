@@ -266,3 +266,28 @@ test('atención del negocio · el acceso a la próxima reserva omite bloqueos y 
   assert.match(pending,/Turno número 0<\/h3>/);
   assert.match(pending,/Aprobar reserva/);
 });
+
+test('horarios · conserva el intento rechazado sin aplicar cambios ni reciclar una revisión vencida',async t=>{
+  const {a,r,db}=await sample(t);
+  const invalid={...config,id:r,revision:1,name:'Consulta <tarde>',capacity:7,day3:'09:00-12:00, 10:00-13:00'};
+  const failed=await a.client.post('/bookings/resource',invalid);
+  assert.equal(failed.status,400);
+  assert.match(failed.body,/No se guardaron los cambios/);
+  assert.match(failed.body,/value="Consulta &lt;tarde&gt;"/);
+  assert.match(failed.body,/value="09:00-12:00, 10:00-13:00"/);
+  assert.doesNotMatch(failed.body,/<tarde>/);
+  assert.equal(resource(db,a.id,r).revision,1);
+  const saved=await a.client.post('/bookings/resource',{...config,id:r,revision:1,name:'Turno guardado'});
+  assert.equal(saved.status,303);
+  const stale=await a.client.post('/bookings/resource',{...invalid,day3:''});
+  assert.equal(stale.status,409);
+  assert.match(stale.body,/horario guardado más reciente/);
+  assert.match(stale.body,/value="Turno guardado"/);
+  assert.doesNotMatch(stale.body,/Consulta &lt;tarde&gt;/);
+  assert.equal(resource(db,a.id,r).capacity,1);
+  assert.equal(db.get('SELECT count(*) n FROM agenda_bookings').n,0);
+  assert.equal(db.get('SELECT count(*) n FROM agenda_exports').n,0);
+  const form=await a.client.get('/bookings?tab=settings&new=1');
+  assert.match(form.body,/Revisar mi semana/);
+  assert.match(form.body,/name="capacity"[^>]+value=""/);
+});

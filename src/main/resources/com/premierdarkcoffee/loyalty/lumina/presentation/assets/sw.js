@@ -1,6 +1,6 @@
 // Cache only the public connection screen. Never store a visited URL or replay a submission.
 const prefix='lumina-offline-';
-const cacheName=prefix+'5.5.0-1';
+const cacheName=prefix+'5.6.0-1';
 const fallback='/offline';
 const resources=[fallback,'/assets/offline.css','/assets/lumina-192.png'];
 self.addEventListener('install',event=>{

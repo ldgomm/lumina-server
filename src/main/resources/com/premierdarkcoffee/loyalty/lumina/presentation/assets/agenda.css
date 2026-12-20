@@ -105,3 +105,30 @@
   .ag-space .ag-timeline .ag-item.pending {padding-inline-start:.65rem}
   #content:has(.ag-timeline) .ag-tabs{padding-bottom:.6rem;margin-bottom:.6rem}
 }
+
+/* The owner chooses the rules. The preview never reserves or advertises stock. */
+#content .ag-space .bs-failed {margin-bottom:1rem;background:var(--ui-surface);border-inline-color:#b66208}
+#content .ag-space .bs-failed p {margin:.22rem 0}
+#content .bs-form .bs-stage {min-width:0}
+#content .bs-stage .bs-spacing {display:grid;align-items:center;grid-template-columns:minmax(8rem,.66fr) minmax(0,1.3fr);gap:1rem;padding-block:.5rem 1rem}
+#content .bs-spacing p,#content .bs-week small {color:var(--ui-secondary);opacity:1}
+#content .bs-form .bs-week {margin-block:.85rem;border:1px solid var(--ui-rule);border-radius:16px;background:var(--ui-surface);padding:.18rem .9rem}
+#content .bs-week summary {padding:.6rem 0;min-height:44px;cursor:pointer;color:var(--ui-link)}
+#content .bs-week>strong {display:block;color:var(--ui-ink);font-size:.92rem;margin-bottom:.4rem}
+#content .bs-week ul {list-style:none;padding:0;margin:.3rem 0 .8rem}
+#content .bs-week li {display:grid;grid-template-columns:minmax(4.8rem,1fr) 1.5fr;gap:.4rem;padding:.6rem 0;border-top:1px solid var(--ui-rule);font-size:.88rem;line-height:1.32}
+#content .bs-week li b {text-transform:capitalize;font-weight:610}
+#content .bs-week li>span {display:grid;gap:.62rem;font-variant-numeric:tabular-nums}
+#content .bs-week li small {font-size:.78rem;margin:.1rem 0 0}
+#content .bs-week li[data-closed] {color:var(--ui-secondary)}
+#content .bs-week>small {font-size:.81rem;margin:.4rem 0 .8rem}
+#content .bs-stage .bs-summary {background:color-mix(in srgb,var(--ui-active) 55%,var(--ui-surface));line-height:1.4}
+#content .bs-form .bs-days input:focus-visible+span {outline:2px solid var(--ui-focus)}
+#content .bs-stage .bs-days label>span {min-height:44px}
+@media (max-width:540px){
+  #content .bs-form .bs-kinds label>span {font-size:.85rem;padding:.7rem .26rem;text-align:center}
+  #content .bs-stage .bs-spacing {grid-template-columns:minmax(0,1fr);gap:.32rem}
+  #content .bs-week li {grid-template-columns:minmax(4.7rem,1fr) minmax(0,1.65fr)}
+  #content .bs-stage :is(input,select) {font-size:1rem}
+  #content .bs-stage .bs-shortcuts button {min-height:44px}
+}

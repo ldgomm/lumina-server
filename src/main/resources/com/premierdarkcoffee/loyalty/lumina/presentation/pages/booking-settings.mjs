@@ -10,7 +10,7 @@ const modes=[
   ['closed','En pausa']
 ];
 const dayOrder=[1,2,3,4,5,6,0];
-const number=(field,label,value,min,max)=>input(field,label,'number',`required inputmode="numeric" min="${min}" max="${max}"`,value);
+const number=(field,label,value,min,max)=>input(field,label,'number',`${field==='duration'?'':'required '}inputmode="numeric" min="${min}" max="${max}"`,value);
 const radio=(key,value,current)=>`<input type="radio" name="${key}" value="${value}" ${current===value?'checked':''} required>`;
 const stage=(title,html)=>`<section class="ag-panel bs-stage"><h2>${title}</h2>${html}</section>`;
 const names={party:'Reservas',slot:'Citas',night:'Estancias'};
@@ -29,18 +29,25 @@ function hoursTemplate(){
 export function settings(v){
   const {actor,list,filter,google:g}=v;
   const r=list.find(x=>x.id===filter),h=r?JSON.parse(r.hours):null;
-  const kind=r?.kind||v.kind,mode=r?.mode||(v.wa?'auto':'manual');
+  const draft=v.draft||{},stale=r&&v.issue&&String(r.revision)!==draft.revision;
+  const read=(key,fallback)=>!stale&&typeof draft[key]==='string'?draft[key].slice(0,96):fallback;
+  const kind=kinds.find(([id])=>id===read('kind'))?.[0]||r?.kind||v.kind;
+  const mode=modes.find(([id])=>id===read('mode'))?.[0]||r?.mode||(v.wa?'auto':'manual');
+  const error=v.issue?'<div class="ag-note bs-failed" role="alert"><strong>No se guardaron los cambios</strong><p>'+esc(v.issue)+'</p>'+
+    (stale?'<p>Se muestra el horario guardado más reciente. Revísalo antes de editar.</p>':'')+'</div>':'';
   const tabs=list.length?`<nav class="ag-bar" aria-label="Servicios de este negocio">${list.map(a=>localLink('/bookings?tab=settings&resource='+a.id,a.name,'ag-link'+(a===r?' is-current':''))).join('')}
     ${localLink('/bookings?tab=settings&new=1','+ Otro servicio','ag-link'+(!r?' is-current':''))}</nav>`:'';
   const first=stage('¿Cómo recibes reservas?',`
+    ${input('name','Nombre del servicio','text','required maxlength="64" minlength="2" autocomplete="off"',read('name',r?.name??names[kind]))}
     <div class="bs-kinds" role="radiogroup" aria-label="Tipo de reserva">${kinds.map(([k,title])=>`
       <label>${radio('kind',k,kind)}<span>${title}</span></label>`).join('')}</div>
-    <div class="bs-two">${number('capacity',capacity[kind],r?.capacity??'',1,100000)}
-      <div data-timed>${number('duration','Duración (min)',Array.isArray(h)?r.duration:'',5,1440)}</div></div>
+    <div class="bs-two">${number('capacity',capacity[kind],read('capacity',r?.capacity??''),1,100000)}
+      <div data-timed>${number('duration','Duración (min)',read('duration',Array.isArray(h)?r.duration:''),5,1440)}</div></div>
     <p class="ag-detail" data-capacity>Indica cuántas reservas puedes atender al mismo tiempo.</p>
-    <div class="bs-two" data-night>${input('arrival','Ingreso','time','required',minute(h?.arrival??900))}${input('departure','Salida','time','required',minute(h?.departure??660))}</div>`);
+    <noscript>Completa la duración y los horarios para citas o personas. Para estancias basta con la capacidad y las horas de ingreso y salida.</noscript>
+    <div class="bs-two" data-night>${input('arrival','Ingreso','time','required',read('arrival',minute(h?.arrival??900)))}${input('departure','Salida','time','required',read('departure',minute(h?.departure??660)))}</div>`);
   const daily=dayOrder.map(i=>input('day'+i,days[i],'text','placeholder="Cerrado" maxlength="90"',
-    Array.isArray(h)?h[i].map(([a,b])=>minute(a)+'-'+minute(b)).join(', '):'')).join('');
+    read('day'+i,Array.isArray(h)?h[i].map(([a,b])=>minute(a)+'-'+minute(b)).join(', '):''))).join('');
   const second=stage('Horario',`
     <div data-timed><div data-simple hidden>
       <div data-periods></div>
@@ -49,15 +56,20 @@ export function settings(v){
       ${hoursTemplate()}</div>
       <div data-raw><p>Deja los días cerrados en blanco. Puedes escribir dos franjas, por ejemplo 09:00-12:00, 14:00-18:00.</p>${daily}</div>
     </div><p data-night>Las estancias admiten llegadas todos los días. Bloquea fechas desde Agenda.</p>
-    <details${list.length&&!r?' open':''}><summary>Más ajustes</summary>
-    ${input('name','Nombre del servicio','text','required maxlength="64" minlength="2"',r?.name??names[kind])}
+    <div class="bs-spacing" data-timed>${number('step','Iniciar cada (min)',read('step',Array.isArray(h)?r.step:30),5,1440)}
+      <p data-interval>El intervalo separa las horas de inicio. La duración indica cuánto tiempo se ocupa cada cupo.</p></div>
+    <details${v.issue?' open':''}><summary>Anticipación y aviso mínimo</summary>
     <div class="bs-two">
-      <div data-timed>${number('step','Iniciar cada (min)',Array.isArray(h)?r.step:30,5,1440)}</div>
-      ${number('notice','Aviso mínimo (min)',r?.notice??0,0,525600)}${number('horizon','Anticipación máxima (días)',r?.horizon??60,1,365)}
+      ${number('notice','Aviso mínimo (min)',read('notice',r?.notice??0),0,525600)}${number('horizon','Anticipación máxima (días)',read('horizon',r?.horizon??60),1,365)}
     </div></details>`);
   const third=stage('Confirmación',`
       <label><span class="bs-sr">Modo de confirmación</span><select name="mode">${options(modes,mode)}</select></label>
-      <div class="bs-summary" aria-live="polite" hidden><strong>Así quedará tu agenda</strong><p data-preview></p></div>
+      <div class="bs-summary" data-line="${v.wa?'active':'paused'}" aria-live="polite" hidden><strong>Así quedará tu agenda</strong><p data-preview></p></div>
+      <details class="bs-week" data-week hidden>
+        <summary>Revisar mi semana</summary>
+        <strong data-rule></strong><ul data-slots></ul>
+        <small>Esta vista muestra las reglas que vas a guardar. Consulta la disponibilidad guardada para ver los cupos libres después de descontar reservas y bloqueos.</small>
+      </details>
       <div class="bs-state">${icon('chat')}${v.wa?'WhatsApp activo':localLink('/assistant','Activar respuestas en Lúmina IA')}</div>
       <div class="bs-state">${icon('googleCalendar')}${!g.connected?localLink('/bookings?tab=google','Vincular Google Calendar (opcional)'):g.error||g.busy||!g.last||v.now-g.last>300?
         localLink('/bookings?tab=google','Revisar sincronización de Google'):g.pending?localLink('/bookings?tab=google','Envíos pendientes · '+g.pending):'Google Calendar al día'}</div>
@@ -67,5 +79,5 @@ export function settings(v){
       ${r?localLink('/bookings?tab=availability&resource='+r.id,'Ver disponibilidad guardada'):''}`);
   const body=hidden('id',r?.id||'')+hidden('revision',r?.revision||'')+
     `<div class="bs-main">${first}${second}</div><div class="bs-side">${third}</div>`;
-  return tabs+form('/bookings/resource',actor,body,'bs-form','booking-settings')+'<script defer src="/assets/booking-settings.js"></script>';
+  return tabs+error+form('/bookings/resource',actor,body,'bs-form','booking-settings')+'<script defer src="/assets/booking-settings.js"></script>';
 }

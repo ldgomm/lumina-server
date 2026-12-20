@@ -152,6 +152,7 @@ export function agendaPage(v){
     (v.edit&&v.list.length?jump('new','+ Nueva reserva',v):'')+(owner?jump('settings','Configurar reservas',v,'')+jump('google','Google Calendar',v):'');
   const g=v.google;
   const alerts=(Object.hasOwn(dictionary,v.saved)?note(dictionary[v.saved]):'')+
+    (owner&&v.tab==='settings'&&!v.list.length&&g.connected?note('Google Calendar está vinculado. Define los horarios y la capacidad para empezar a recibir reservas.'):'')+
     (g.connected&&g.error?note(g.error):'')+(g.connected&&g.busy?note(g.busy+' reservas o bloqueos coinciden con eventos de Google. Revisa los horarios.'):'');
   const info='Ecuador continental · '+(v.wa?'Lúmina IA activa':'Respuestas de WhatsApp inactivas')+(g.connected?(g.error||!g.last||v.now-g.last>300?' · Google pendiente':g.pending?' · Envíos pendientes en Google':' · Google al día'):'');
   const content=v.tab==='settings'?settings(v):v.tab==='google'?googleSettings(v):!v.list.length?

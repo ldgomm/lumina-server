@@ -16,7 +16,7 @@ export function googleReturn(db,key,query,res){
   return send(res,state?200:400,'<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lúmina · Google Calendar</title><link rel="stylesheet" href="/assets/agenda.css"></head><body class="ag-return"><main><h1>Google Calendar</h1><p>'+message+'</p><a href="'+path+'">Continuar en Lúmina</a></main></body></html>');
 }
 const root='/bookings';
-function view(db,actor,query,edit,platform){
+function view(db,actor,query,edit,platform,recovery={}){
   const c=actor.company_id,now=clock();
   const date=query.get('date')||dateAt(),begin=midnight(date);
   need(date>='2001-01-01'&&date<='2098-12-31','Fecha fuera de rango.');
@@ -34,7 +34,7 @@ function view(db,actor,query,edit,platform){
   const filterExpr=" b.company_id=? AND (?='' OR b.resource_id=?) ";
   const count=pendingReservations(db,c,now,filter);
   const wa=db.get('SELECT connected,enabled_since,review_state FROM assistant_profiles WHERE company_id=?',c);
-  const frame={actor,edit,date,tab,list,filter,kind,count,offset,now,saved:query.get('saved'),google:googleStatus(db,c),
+  const frame={actor,edit,date,tab,list,filter,kind,count,offset,now,...recovery,saved:query.get('saved'),google:googleStatus(db,c),
     wa:Boolean(wa?.connected&&wa.enabled_since!==null&&wa.review_state==='APPROVED'&&platform.metaReady&&platform.aiReady)};
   if(!list.length||tab==='settings'||tab==='google')return agendaPage(frame);
   if(tab==='availability'||tab==='new'&&edit){
@@ -100,7 +100,16 @@ export async function agendaRoutes({db,key,actor,getActor,method,path,query,data
   need(method==='POST'&&edit,'Necesitas permiso para editar la Agenda.',403);
   if(path===root+'/resource'){
     need(owner,'Solo el dueño configura los horarios.',403);
-    const r=saveResource(db,c,data);
+    let r;
+    try{
+      r=saveResource(db,c,data);
+    }catch(error){
+      if(!(error instanceof Problem)||![400,409].includes(error.status))throw error;
+      // A rejected edit cannot borrow a newer revision, create a different
+      // resource or reveal fields from another business.
+      const q=new URLSearchParams({tab:'settings',...(data.id?{resource:data.id}:{new:'1'})});
+      return render(db.readSnapshot(()=>view(db,actor,q,edit,platform,{draft:data,issue:error.message})),error.status);
+    }
     return redirect(root+'?tab=settings&saved=resource&resource='+r);
   }
   const action=path.slice(root.length+1);

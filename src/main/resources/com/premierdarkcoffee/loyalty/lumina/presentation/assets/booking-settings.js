@@ -27,14 +27,47 @@
     periods.append(clone);
     return clone;
   }
+  // This is a model of the working hours only. Actual stock also depends on
+  // active reservations, blocks, minimum notice, date limits and Google sync.
+  function showWeek(week,warning,night,step,duration,capacity,type){
+    const box=get('[data-week]'),rows=get('[data-slots]'),hint=get('[data-rule]');
+    const valid=key=>field(key).value!==''&&field(key).validity.valid;
+    const ready=!warning&&valid('capacity')&&(night?valid('arrival')&&valid('departure'):valid('duration')&&valid('step'));
+    box.hidden=!ready;
+    rows.replaceChildren();
+    if(!ready)return;
+    const unit=type==='party'?(capacity===1?'persona':'personas'):night?(capacity===1?'unidad':'unidades'):capacity===1?'cita':'citas';
+    hint.textContent=capacity+' '+unit+(night?' por noche':' a la vez · '+duration+' min');
+    const make=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;return node;};
+    for(const i of [1,2,3,4,5,6,0]){
+      const line=document.createElement('li');
+      line.append(make('b',field('day'+i).parentElement.querySelector('span').textContent));
+      const hours=document.createElement('span');
+      if(night)hours.append(make('span',field('arrival').value+' → '+field('departure').value+' del día de salida'));
+      else if(!week[i].length){line.dataset.closed='';hours.append(make('span','Cerrado'));}
+      else for(const [start,end] of week[i]){
+        const last=start+Math.floor((end-start-duration)/step)*step;
+        const slot=make('span',time(start)+' – '+time(end));
+        slot.append(make('small',last===start?'Un inicio · '+time(start):'Último inicio · '+time(last)));
+        hours.append(slot);
+      }
+      line.append(hours);
+      rows.append(line);
+    }
+  }
   function refresh(){
     const type=field('kind').value,night=type==='night';
     const [name,capacity,hint]=labels[type];
     if(type!==last&&field('name').value===labels[last][0]&&!field('id').value)field('name').value=name;
     last=type;
     field('capacity').parentElement.querySelector('span').textContent=capacity;
+    field('duration').required=!night;
     const cap=Number(field('capacity').value),step=Number(field('step').value),duration=Number(field('duration').value);
     const count=Math.min(4,cap);
+    get('[data-interval]').textContent=duration>=5&&step>=5?
+      'Se ofrecen inicios cada '+step+' min. Cada reserva ocupa su cupo durante '+duration+' min.'+
+      (step<duration?' Si dos reservas se cruzan, deben caber juntas.':''):
+      'El intervalo separa las horas de inicio. La duración indica cuánto tiempo se ocupa cada cupo.';
     get('[data-capacity]').textContent=type==='party'&&cap>0&&cap<=100000?
       'Con '+cap+(cap===1?' cupo':' cupos')+', una reserva para '+count+' deja '+(cap-count)+(cap-count===1?' libre':' libres')+' durante ese horario.':hint;
     form.querySelectorAll('[data-night],[data-timed]').forEach(section=>{
@@ -68,15 +101,20 @@
     });
     for(let i=0;i<7;i++)field('day'+i).value=week[i].sort(([a],[b])=>a-b).map(([a,b])=>time(a)+'-'+time(b)).join(', ');
     if(night)warning=field('departure').value>field('arrival').value?'La hora de salida debe ser anterior o igual a la hora de ingreso.':'';
+    showWeek(week,warning,night,step,duration,cap,type);
+    const linked=get('.bs-summary').dataset.line==='active';
+    const mode=field('mode').value;
     const result={
       auto:'Con cupo y datos completos, Lúmina confirma en el chat y guarda la reserva.',
       review:'Se apartará el cupo y podrás aprobar la solicitud en Por confirmar.',
       manual:'Tu equipo registrará las reservas desde Agenda.',
       closed:'La agenda quedará cerrada para nuevas reservas.'
-    }[field('mode').value];
+    }[mode];
+    const connection=!linked&&['review','auto'].includes(mode)?
+      ' Para recibir solicitudes por WhatsApp, activa las respuestas en Lúmina IA.':'';
     const example=night?'Ingreso a las '+field('arrival').value+' y salida a las '+field('departure').value+'.':
       warning?'':first+(groups().length>1?' Hay '+groups().length+' horarios configurados.':'');
-    preview.textContent=(example?example+' ':'')+result;
+    preview.textContent=(warning?warning+' ':example?example+' ':'')+result+connection;
     get('.bs-summary').hidden=false;
     if(!warning)error.hidden=true;
     else if(!error.hidden)error.textContent=warning;

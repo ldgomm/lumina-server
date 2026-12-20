@@ -89,6 +89,12 @@ try{
   await setup.locator('[data-from]').fill('09:00');
   await setup.locator('[data-to]').fill('12:00');
   await setup.locator('[name=mode]').selectOption('review');
+  await setup.getByText('Revisar mi semana',{exact:true}).click();
+  const week=setup.locator('[data-slots] li');
+  assert.equal(await week.count(),7);
+  assert.match(await week.first().innerText(),/Último inicio · 11:00/);
+  assert.match(await setup.locator('[data-rule]').innerText(),/5 personas a la vez/);
+  assert.equal(db.get('SELECT count(*) n FROM agenda_resources').n,0);
   await shot('horario');
   await setup.getByRole('button',{name:'Guardar configuración'}).click();
   await page.getByText('Ver disponibilidad guardada',{exact:true}).waitFor();

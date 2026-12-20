@@ -134,6 +134,9 @@ try{
  initial.set('[data-from]','11:00');initial.set('[data-to]','17:00');
  initial.set('[name=mode]','auto');
  assert.match(initial.f.querySelector('[data-preview]').textContent,/15:30/);
+ assert.equal(initial.f.querySelector('[data-week]').hidden,false);
+ assert.equal(initial.f.querySelectorAll('[data-slots] li[data-closed]').length,5);
+ assert.match(initial.f.querySelector('[data-rule]').textContent,/10 personas a la vez/);
  assert.match(initial.f.querySelector('[data-capacity]').textContent,/deja 6 libres/);
  assert.equal(initial.values().day0,'11:00-17:00');
  assert.equal(initial.values().day6,initial.values().day0);
@@ -149,6 +152,8 @@ try{
  assert.equal(initial.f.querySelector('[data-error]').hidden,true);
  const settings=initial.values();
  assert.equal(settings.day0,'11:00-17:00, 18:00-24:00');
+ const spans=initial.f.querySelector('[data-slots] li:last-child').textContent;
+ assert.match(spans,/15:30/);assert.match(spans,/22:30/);
  assert.equal(initial.f.checkValidity(),true);
  assert.equal((await a.client.post('/bookings/resource',settings)).status,303);
  const second=await editBooking('/bookings?tab=settings');
@@ -164,6 +169,8 @@ try{
  assert.equal(second.values().day6,undefined);
  assert.equal(second.values().duration,undefined);
  assert.equal(second.values().arrival,'15:00');
+ assert.match(second.f.querySelector('[data-rule]').textContent,/unidades por noche/);
+ assert.equal(second.f.querySelectorAll('[data-slots] li[data-closed]').length,0);
  second.f.querySelector('[name=kind][value=party]').click();
  assert.equal(second.values().day0,'11:00-17:00');
  const another=await editBooking('/bookings?tab=settings&new=1');
