@@ -921,3 +921,17 @@ input[data-money]{appearance:textfield;-moz-appearance:textfield}input[data-mone
 #studioPreview .studio-art-recovery button[aria-disabled=true] {cursor:progress}
 #studioPreview .studio-art-recovery button:focus-visible {outline:3px solid var(--ui-focus,#1764ad);outline-offset:3px}
 #studioPreview .stamp-artwork[data-art-failed] {visibility:hidden}
+
+@media screen {
+  .wallet-design-panel img[data-thumb-state]:not([data-thumb-state=ready]){visibility:hidden}
+  .wallet-design-panel :is(.studio-look,button[data-composition],.studio-stamp-card figure):has(>img[data-thumb-state=waiting]){
+    background-image:linear-gradient(125deg,transparent,rgba(157,188,224,.16),transparent)
+  }
+  .wallet-design-panel .studio-retry-gallery:not([hidden]){
+    display:inline-flex;align-items:center;white-space:normal;max-width:100%;
+    min-height:44px;gap:9px;margin:.66rem 0;padding:.65rem 1rem;border-radius:15px;
+    border:1px solid var(--ui-field-edge);font-size:.9rem;text-align:start;line-height:1.38
+  }
+  .wallet-design-panel .studio-retry-gallery[hidden]{display:none!important}
+  .wallet-design-panel .studio-retry-gallery::before{content:"↻";font-size:1.24em}
+}

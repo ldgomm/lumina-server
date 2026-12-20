@@ -22,7 +22,9 @@ const staff={role:'OWNER',business:{id:'fiction',name:'Café de barrio',currency
   design={...initial};await page.setViewportSize({width,height:1080});await page.goto('https://loyalty.test/');await page.evaluate(d=>{state.data=d;state.token='fiction';state.tab='design';exit.hidden=false;renderMerchant();},staff);await page.locator('#walletDesign').waitFor();
   assert.equal(await page.locator('#saveDesign').isEnabled(),false);assert.equal(await page.locator('[data-wallet-look]').count(),3);
   assert.equal(await page.locator('.studio-savebar').evaluate(e=>getComputedStyle(e).position),'static');
-  await page.locator('.studio-looks').scrollIntoViewIfNeeded();for(const image of await page.locator('[data-wallet-look] img').all())await image.evaluate(i=>i.decode());await fit();await shot(width+'-identity-choices','.studio-looks');
+  await page.locator('.studio-looks').scrollIntoViewIfNeeded();
+  await page.waitForFunction(()=>[...document.querySelectorAll('[data-wallet-look] img')].every(i=>i.currentSrc));
+  for(const image of await page.locator('[data-wallet-look] img').all())await image.evaluate(i=>i.decode());await fit();await shot(width+'-identity-choices','.studio-looks');
   for(const id of ['0','1','2']){
    await page.locator(`[data-wallet-look="${id}"]`).click();assert.equal(await page.locator('#displayName').inputValue(),initial.displayName);assert.equal(await page.locator('#featuredProgramId').inputValue(),'p');
    await page.locator('[data-preview-provider=both]').click();await page.locator('#appleStampArtwork').evaluate(i=>i.decode());await page.locator('#googleStampArtwork').evaluate(i=>i.decode());await fit();

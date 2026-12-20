@@ -606,12 +606,12 @@
                 <div><h4 id="stampCardTitle">Tarjeta de sellos</h4><p>Cada visita o producto puede llenar una casilla. Configura el diseño de cada promoción desde Promociones.</p>
                 <p class="design-help" id="stampCardHint"></p><button type="button" class="text-button" id="stampCardPromotions" hidden>Ir a Promociones</button></div>
             </section>
-            <section class="studio-looks" aria-labelledby="studioLooksTitle"><div class="studio-looks-intro"><span class="eyebrow">UN PUNTO DE PARTIDA</span><h4 id="studioLooksTitle">${categoryId==='GENERAL' ? 'Tres formas de empezar' : 'Ideas para '+esc(category.name)}</h4><p>Combinaciones de composición, colores, símbolo y acabado. Elige una y ajústala a tu marca.</p></div><div class="studio-look-grid">${looks.map(look => `<button type="button" class="studio-look" data-wallet-look="${look.id}" aria-pressed="false"><img loading="lazy" width="516" height="406" src="${lookPath(look)}" alt=""><span><strong>${look.name}</strong><small>${look.id==='0' ? 'Con carácter' : look.id==='1' ? 'Clara y ligera' : 'Contraste nocturno'}</small><span class="studio-look-colors" aria-hidden="true">${[look.background,look.artworkAccent,look.foreground].map(color=>`<i style="background:${color}"></i>`).join('')}</span></span></button>`).join('')}</div><p class="design-help">Solo cambia la apariencia del borrador. Tu logo, nombre, textos y promociones se conservan.</p><div class="studio-look-feedback"><p id="studioLookStatus" role="status"></p><button type="button" class="quiet" id="undoWalletLook" hidden>Deshacer combinación</button></div></section>
+            <section class="studio-looks" aria-labelledby="studioLooksTitle"><div class="studio-looks-intro"><span class="eyebrow">UN PUNTO DE PARTIDA</span><h4 id="studioLooksTitle">${categoryId==='GENERAL' ? 'Tres formas de empezar' : 'Ideas para '+esc(category.name)}</h4><p>Combinaciones de composición, colores, símbolo y acabado. Elige una y ajústala a tu marca.</p></div><div class="studio-look-grid">${looks.map(look => `<button type="button" class="studio-look" data-wallet-look="${look.id}" aria-pressed="false"><img loading="lazy" width="516" height="406" alt=""><span><strong>${look.name}</strong><small>${look.id==='0' ? 'Con carácter' : look.id==='1' ? 'Clara y ligera' : 'Contraste nocturno'}</small><span class="studio-look-colors" aria-hidden="true">${[look.background,look.artworkAccent,look.foreground].map(color=>`<i style="background:${color}"></i>`).join('')}</span></span></button>`).join('')}</div><p class="design-help">Solo cambia la apariencia del borrador. Tu logo, nombre, textos y promociones se conservan.</p><div class="studio-look-feedback"><p id="studioLookStatus" role="status"></p><button type="button" class="quiet" id="undoWalletLook" hidden>Deshacer combinación</button></div></section>
             <h4>O elige solo la composición</h4>
             <p class="design-help">Nueve composiciones y el medallón original. Empieza por Panorama, Precisión y Atelier o explora toda la colección.</p>
             <input type="hidden" id="composition" name="composition" value="${esc(d.composition || 'SIGNATURE')}">
             <div class="studio-gallery-toolbar"><button type="button" id="galleryBrand" class="quiet" aria-pressed="false">Comparar con mis colores y símbolo</button><p id="galleryHint" class="design-help">La libreta muestra sellos y las otras miniaturas muestran el avance hacia un premio.</p></div>
-            <div class="wallet-compositions" role="group" aria-label="Composición de la tarjeta">${compositions.map(([id,name,description],i) => `<button type="button" data-composition="${id}" aria-pressed="false"><img loading="lazy" width="516" height="406" src="${neutralCover(id)}" alt=""><span class="composition-caption"><small>${i < 3 ? 'NUEVO' : id === 'SIGNATURE' ? 'ORIGINAL' : 'DISEÑO '+String(i+1).padStart(2,'0')}</small><strong>${name}</strong><span>${description}</span></span><span class="composition-check" aria-hidden="true">✓</span></button>`).join('')}</div>
+            <div class="wallet-compositions" role="group" aria-label="Composición de la tarjeta">${compositions.map(([id,name,description],i) => `<button type="button" data-composition="${id}" aria-pressed="false"><img loading="lazy" width="516" height="406" alt=""><span class="composition-caption"><small>${i < 3 ? 'NUEVO' : id === 'SIGNATURE' ? 'ORIGINAL' : 'DISEÑO '+String(i+1).padStart(2,'0')}</small><strong>${name}</strong><span>${description}</span></span><span class="composition-check" aria-hidden="true">✓</span></button>`).join('')}</div>
             <button type="button" id="compositionMore" class="quiet" aria-expanded="false">Explorar todas las composiciones</button>
             <p id="compositionStatus" class="design-help" aria-live="polite"></p>
             </section><section class="studio-step-panel" id="studioStep1" aria-labelledby="studioStep1Title" hidden><h3 class="design-colors-heading" id="studioStep1Title" tabindex="-1">Hazla tuya</h3>${field('displayName', 'Nombre en la tarjeta', 'text', d.displayName, 'maxlength="80"')}<h4>Colores y símbolo de tu negocio</h4><p class="design-help">Estas 32 paletas cambian colores y símbolo. La composición que elegiste se conserva. Todo se guarda al pulsar Guardar diseño.</p><div class="wallet-style-search"><label for="walletStyleSearch">Busca tu tipo de negocio<input id="walletStyleSearch" type="search" placeholder="Ej. zapatos, mascotas, pasteles…" maxlength="60" autocomplete="off"></label><label for="walletStyleGroup">Categoría<select id="walletStyleGroup"><option value="">Todas las categorías</option>${[...new Set(presets.map(p => p.group))].map(group => `<option value="${group}">${group}</option>`).join('')}</select></label></div><p id="walletStyleResults" class="design-help" aria-live="polite"></p><div class="wallet-style-presets" role="group" aria-label="Paletas por tipo de negocio">${presets.map(p => `<button type="button" data-wallet-style="${p.id}" aria-pressed="false"><span class="wallet-style-swatch" style="--swatch:${p.background};--swatch-ink:${p.foreground}" aria-hidden="true"><span>${p.symbol}</span></span><strong>${p.name}</strong><small>${p.group}</small></button>`).join('')}</div><button type="button" class="quiet" id="walletStylesMore" aria-expanded="false">Ver todas las paletas</button><p id="presetStatus" class="design-help" aria-live="polite"></p><h3 class="design-colors-heading">Colores</h3>
@@ -735,12 +735,13 @@
         // Drafts remain in memory. Remove the guard as soon as this editor is disconnected.
         const session = state.token, tenant = state.data.business.id;
         const leaveDialog = root.querySelector('#studioLeaveDialog');
-        let pendingLeave = null, returnFocus = null, released = false;
+        let pendingLeave = null, returnFocus = null, released = false, artTimer;
         const editorActive = () => !released && f.isConnected && state.token === session && state.data?.business.id === tenant;
         const unload = event => { if (editorActive() && (hasChanges() || saving || loadingLogo)) { event.preventDefault(); event.returnValue = ''; } };
         const cleanup = () => {
             if (released) return;
             released = true; pendingLeave = null; clearTimeout(progressTimer); observer.disconnect();
+            clearTimeout(artTimer); thumbnailObserver?.disconnect(); nearby.clear();
             window.removeEventListener('beforeunload',unload);
             if (window.loyaltyDesignLeave === leaveEditor) delete window.loyaltyDesignLeave;
         };
@@ -818,6 +819,88 @@
         const comparison = setupWalletComparison(root.querySelector('#studioComparison'),availablePrograms(),rewardsFor,state.data.business.currency,update);
         // Keep the same resource while editing text, including after a failed
         // download. Retrying a preview never submits or rebuilds the draft.
+        // The native renderer makes a real illustration for each combination.
+        // Queue only nearby thumbnails, sharing two slots. The main preview is
+        // independent and can always load the selected design immediately.
+        const nearby=new Set(), activeThumbs=new Set(), targets=new Map();
+        const thumbnailObserver=typeof IntersectionObserver==='function' ? new IntersectionObserver(entries=>{
+            for(const entry of entries){
+                if(entry.isIntersecting)nearby.add(entry.target);
+                else nearby.delete(entry.target);
+            }
+            startThumbnails();
+        },{rootMargin:'160px 0px'}) : null;
+
+        function startThumbnails(){
+            if(!editorActive())return;
+            for(const image of nearby){
+                if(activeThumbs.size>=2)return;
+                const url=targets.get(image);
+                if(!url || activeThumbs.has(image) || image.getAttribute('src')===url)continue;
+                activeThumbs.add(image);
+                image.loading='eager';
+                image.src=url;
+            }
+        }
+
+        const thumbnailGroups=[
+            ['#stampCardCover','#studioStep0Title','la tarjeta de sellos'],
+            ['[data-wallet-look] img','#studioLooksTitle','las combinaciones'],
+            ['button[data-composition] img','#galleryHint','las composiciones']
+        ].map(([images,title,label])=>{
+            const items=[...root.querySelectorAll(images)],heading=root.querySelector(title);
+            const again=document.createElement('button');
+            again.type='button';
+            again.className='quiet studio-retry-gallery';
+            again.textContent='Reintentar imágenes de '+label;
+            again.hidden=true;
+            heading.after(again);
+            const sync=()=>{
+                const failed=items.some(i=>i.dataset.thumbState==='error');
+                if(!failed && document.activeElement===again){
+                    heading.tabIndex=-1;
+                    heading.focus({preventScroll:true});
+                }
+                again.hidden=!failed;
+            };
+            again.onclick=()=>{
+                for(const image of items){
+                    if(image.dataset.thumbState!=='error')continue;
+                    image.dataset.thumbState='waiting';
+                    image.removeAttribute('src');
+                    if(!thumbnailObserver)image.src=targets.get(image);
+                }
+                sync();
+                startThumbnails();
+            };
+            for(const image of items){
+                image.decoding='async';
+                image.setAttribute('fetchpriority','low');
+                image.onload=image.onerror=()=>{
+                    if(!editorActive() || !image.complete || !image.hasAttribute('src'))return;
+                    activeThumbs.delete(image);
+                    if(image.getAttribute('src')===targets.get(image)){
+                        image.dataset.thumbState=image.naturalWidth?'ready':'error';
+                        sync();
+                    }
+                    startThumbnails();
+                };
+                thumbnailObserver?.observe(image);
+            }
+            return {items,sync};
+        });
+        function thumbnail(image,url){
+            if(targets.get(image)===url)return;
+            targets.set(image,url);
+            const same=image.getAttribute('src')===url && image.complete;
+            image.dataset.thumbState=same?(image.naturalWidth?'ready':'error'):'waiting';
+            thumbnailGroups.find(group=>group.items.includes(image))?.sync();
+            if(!thumbnailObserver)image.src=url;
+        }
+        for(const button of root.querySelectorAll('[data-wallet-look]')){
+            thumbnail(button.querySelector('img'),lookPath(looks.find(look=>look.id===button.dataset.walletLook)));
+        }
+
         function previewArtwork(provider, panel) {
             const art=panel.querySelector('.stamp-artwork');
             const recovery=document.createElement('div'), description=document.createElement('span'), retry=document.createElement('button');
@@ -861,6 +944,8 @@
                 art.hidden=false;
                 art.alt=alt;
                 const loading=visible?'eager':'lazy';
+                const priority=visible?'high':'low';
+                if(art.getAttribute('fetchpriority')!==priority)art.setAttribute('fetchpriority',priority);
                 if(art.getAttribute('src')!==url){
                     clear();
                     art.loading=loading;
@@ -870,7 +955,7 @@
         }
         const appleArt=previewArtwork('Apple Wallet',preview);
         const googleArt=previewArtwork('Google Wallet',googlePreview);
-        function update() {
+        function update(movingColor=false) {
             syncRewardChoices();
             syncSteps();
             reviewChanges();
@@ -996,15 +1081,28 @@
             const miniGoal = individual ? artworkGoal : firstGoal?.cost || 7;
             const miniFilled = individual ? artworkFilled : Math.ceil(miniGoal / 2);
             const mini = root.querySelector('#stampCardCover'), miniUrl = artworkUrl('STAMPBOOK', miniFilled, miniGoal);
-            if (mini.getAttribute('src') !== miniUrl) mini.src = miniUrl;
             root.querySelector('#stampCardCaption').textContent = `Ejemplo · ${miniFilled} de ${miniGoal} ${miniGoal === 1 ? 'sello' : 'sellos'}`;
             root.querySelector('#stampCardHint').textContent = stampPrograms.length
                 ? 'Promociones con libreta: ' + stampPrograms.map(p=>p.config.name).join(', ') + '.'
                 : 'La libreta está disponible para premios de 1 a 20 sellos.';
             root.querySelector('#stampCardPromotions').hidden = !document.querySelector('[data-tab="programs"]');
             const description=artworkGoal ? `Ejemplo: ${unit(amount)} de ${unit(artworkGoal)}. Caja confirma el canje.` : 'Diseño sin meta activa.';
-            appleArt(artworkPath+(appleLayout==='poster'?'?layout=poster':'?layout=apple'),description,previewProvider!=='google');
-            googleArt(artworkPath,description,previewProvider!=='apple');
+            const drawArtwork=()=>{
+                if(!editorActive())return;
+                appleArt(artworkPath+(appleLayout==='poster'?'?layout=poster':'?layout=apple'),description,previewProvider!=='google');
+                googleArt(artworkPath,description,previewProvider!=='apple');
+                thumbnail(mini,miniUrl);
+                for(const button of root.querySelectorAll('button[data-composition]')){
+                    const layout=button.dataset.composition;
+                    thumbnail(button.querySelector('img'),galleryBrand?artworkUrl(layout,artworkFilled,artworkTotal):neutralCover(layout));
+                }
+                startThumbnails();
+            };
+            // Native color pickers can emit dozens of input events on a drag.
+            // Paint the fields and contrast now. Change or release flushes the art.
+            clearTimeout(artTimer);
+            if(movingColor===true)artTimer=setTimeout(drawArtwork,180);
+            else drawArtwork();
             preview.classList.toggle('with-stamp-artwork', !!artworkGoal);
             preview.dataset.composition = composition; googlePreview.dataset.composition = composition;
             const selection = compositions.find(c => c[0] === composition);
@@ -1013,9 +1111,6 @@
             root.querySelectorAll('button[data-composition]').forEach((button,index) => {
                 button.setAttribute('aria-pressed',String(button.dataset.composition === composition)); button.disabled = saving || loadingLogo;
                 button.hidden = !galleryExpanded && index >= 3 && button.dataset.composition !== composition;
-                const image = button.querySelector('img');
-                const url = galleryBrand ? artworkUrl(button.dataset.composition, artworkFilled, artworkTotal) : neutralCover(button.dataset.composition);
-                if(image.getAttribute('src') !== url) image.setAttribute('src',url);
             });
             root.querySelector('#compositionMore').textContent = galleryExpanded ? 'Ver solo novedades y mi selección' : `Explorar las ${compositions.length} composiciones`;
             root.querySelector('#compositionMore').setAttribute('aria-expanded',String(galleryExpanded));
@@ -1202,7 +1297,7 @@
                 }
             } else if (e.target === auto && auto.checked) correctColors();
             f.dataset.palette = [background.value, foreground.value, labels.value].join('/');
-            update();
+            update(e.type==='input' && (e.target===background || e.target===f.elements.artworkAccent));
         }
         root.querySelector('#stampCardPromotions').onclick = () => { if (!saving && !loadingLogo) document.querySelector('[data-tab="programs"]')?.click(); };
         root.querySelector('#sampleProgramId').onchange = () => {

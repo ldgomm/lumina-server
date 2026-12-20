@@ -29,8 +29,13 @@ const categories=JSON.parse(fs.readFileSync(path.join(web,'../../businesses/busi
  tick('autoArtworkAccent',false);input('artworkAccent','#0b1f3a');assert.match(q('#artworkAccentStatus').textContent,/se ajusta/);assert.notEqual(q('#artworkAccentApplied').textContent,'#0B1F3A');
  const applied=q('#artworkAccentApplied').textContent;
  const contrast=(a,b)=>{const lum=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);const x=lum(a),y=lum(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05);};assert.ok(contrast(initial.background,applied)>=3);
+ // During an input-only drag the contrast is immediate. The two renders
+ // must catch up with the last color even if no change event arrives.
+ await settle(()=>q('#appleStampArtwork').src.includes('/0b1f3a/0b1f3a/'));
  for(const id of ['appleStampArtwork','googleStampArtwork'])assert.match(q('#'+id).src,/\/0b1f3a\/0b1f3a\//);
  input('background','#ffffff');assert.equal(q('#artworkAccentApplied').textContent,'#0B1F3A');assert.match(q('#artworkAccentStatus').textContent,/sin ajustes/);assert.equal(q('#artworkAccent').value,'#0b1f3a');
+ q('#background').dispatchEvent(new w.Event('change',{bubbles:true}));
+ for(const id of ['appleStampArtwork','googleStampArtwork'])assert.match(q('#'+id).src,/\/ffffff\/0b1f3a\//);
  q('#restoreDesign').click();tick('autoArtworkAccent',false);input('artworkAccent','#77dddd');fail=true;submit();await settle(()=>!q('#designSaveError').hidden);assert.equal(q('#artworkAccent').value,'#77dddd');assert.equal(q('#designFields').disabled,false);fail=false;submit();await settle(()=>q('#designChangeStatus').textContent==='Diseño guardado');
  assert.equal(design.artworkAccent,'#77dddd');assert.equal(design.logoPng,'fictional-logo');assert.equal(design.birthdayMessage,initial.birthdayMessage);assert.equal(design.composition,initial.composition);assert.equal(design.featuredProgramId,'p');assert.equal(calls.filter(c=>c.method==='PUT')[0].payload.expectedVersion,4);assert.equal(calls.filter(c=>c.method==='PUT')[1].payload.expectedVersion,4);
  for(const key of ['autoArtworkAccent','previousLook','category','previewProvider','samplePercent'])assert.equal(Object.hasOwn(design,key),false);
