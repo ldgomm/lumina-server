@@ -204,9 +204,9 @@ function attachPredictiveSearch(input, {load, choose, label, description = () =>
     const popup = document.createElement('div'); popup.className = 'predictive-results'; popup.id = input.id + '-suggestions'; popup.setAttribute('role', 'listbox'); popup.hidden = true;
     const status = document.createElement('p'); status.className = 'predictive-status'; status.id = input.id + '-search-status'; status.setAttribute('role', 'status');
     wrap.append(popup, status); input.setAttribute('role', 'combobox'); input.setAttribute('aria-autocomplete', 'list'); input.setAttribute('aria-controls', popup.id); input.setAttribute('aria-expanded', 'false'); input.setAttribute('aria-describedby', [input.getAttribute('aria-describedby'), status.id].filter(Boolean).join(' ')); input.autocomplete = 'off';
-    let revision = 0, timer, rows = [], active = -1, composing = false, started = '';
+    let revision = 0, timer, controller, rows = [], active = -1, composing = false, started = '';
     const busy = () => Boolean(document.querySelector('form[aria-busy="true"]'));
-    const clear = () => { revision++; clearTimeout(timer); started = ''; rows = []; active = -1; popup.replaceChildren(); popup.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); status.textContent = ''; };
+    const clear = () => { revision++; clearTimeout(timer); controller?.abort(); controller = null; started = ''; rows = []; active = -1; popup.replaceChildren(); popup.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); status.textContent = ''; };
     const select = row => {
         if (busy() || !input.isConnected) return;
         clear(); Promise.resolve().then(() => choose(row)).catch(e => notice(e.message || 'No se pudo abrir el resultado.'));
@@ -222,16 +222,19 @@ function attachPredictiveSearch(input, {load, choose, label, description = () =>
         const run = async () => {
             started = q;
             try {
-                const data = await load(q);
+                const request = new AbortController();
+                controller = request;
+                const data = await load(q, request.signal);
+                if (controller === request) controller = null;
                 if (ticket !== revision || token !== state.token || !input.isConnected || !enabled() || busy()) return;
-                rows = data.slice(0, 8); popup.replaceChildren();
+                rows = data.slice(0, 8); popup.replaceChildren(); popup.scrollTop=0;
                 rows.forEach((row, index) => {
                     const button = document.createElement('button'); button.type = 'button'; button.id = popup.id + '-' + index; button.tabIndex = -1; button.setAttribute('role', 'option'); button.setAttribute('aria-selected', 'false');
                     const title = document.createElement('strong'); title.textContent = label(row); const detail = document.createElement('small'); detail.textContent = description(row); button.append(title, detail);
                     button.addEventListener('pointerdown', e => e.preventDefault()); button.onclick = () => select(row); popup.append(button);
                 });
                 popup.hidden = !rows.length; input.setAttribute('aria-expanded', String(Boolean(rows.length)));
-                status.textContent = rows.length ? (rows.length === 1 ? '1 coincidencia.' : rows.length + ' coincidencias.') + ' Elige una o usa las flechas y Enter.' : 'Sin coincidencias. Prueba con otro nombre.';
+                status.textContent = rows.length ? (rows.length === 1 ? '1 coincidencia.' : rows.length + ' coincidencias.') + ' Elige una opción.' : 'Sin coincidencias. Prueba con otro nombre.';
             } catch {
                 if (ticket === revision && token === state.token && input.isConnected) { started = ''; status.textContent = 'No se pudo buscar. Inténtalo otra vez.'; }
             }
@@ -241,7 +244,10 @@ function attachPredictiveSearch(input, {load, choose, label, description = () =>
     input.addEventListener('input', () => search()); input.addEventListener('compositionstart', () => { composing = true; clear(); }); input.addEventListener('compositionend', () => { composing = false; search(); });
     input.addEventListener('keydown', e => {
         if (e.isComposing) return;
-        if (e.key === 'Escape') { clear(); return; }
+        if (e.key === 'Escape') {
+            if (!popup.hidden || status.textContent) { e.preventDefault(); e.stopPropagation(); }
+            clear(); return;
+        }
         if (!rows.length || popup.hidden) return;
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const down = e.key === 'ArrowDown'; highlight(active < 0 ? (down ? 0 : rows.length - 1) : (active + (down ? 1 : -1) + rows.length) % rows.length); }
         if (e.key === 'Enter' && active >= 0) { e.preventDefault(); select(rows[active]); }
@@ -626,9 +632,12 @@ function renderSales() {
                 <form id="lookup"><div class="lookup-method"><label for="kind">Buscar por</label>
                     <select id="kind" name="kind"><option value="document">Cédula</option><option value="name">Nombre</option><option value="cardCode">Código de tarjeta</option></select></div>
                     <div class="lookup-entry"><label for="value">Cédula del cliente</label>
-                    <input id="value" name="value" type="text" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="lookupHint">
+                    <input id="value" name="value" type="text" enterkeyhint="search" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="lookupHint">
                     <small id="lookupHint"></small></div>
-                    <button id="findCustomer" disabled>Buscar cliente</button>
+                    <div class="lookup-actions">
+                      <button id="findCustomer" type="submit" disabled>Buscar cliente</button>
+                      <button id="clearLookup" type="button" class="quiet" aria-label="Limpiar búsqueda" hidden>Limpiar</button>
+                    </div>
                 </form>
             </section>
         </section><div id="found"></div>
@@ -642,16 +651,30 @@ function renderSales() {
     const lookup = content.querySelector('#lookup'), lookupInput = lookup.elements.value, lookupKind = lookup.elements.kind;
     const scanButton = content.querySelector('#scanWallet'), mount = content.querySelector('#scannerMount');
     const findButton = content.querySelector('#findCustomer');
+    const clearButton=content.querySelector('#clearLookup');
     const settings = {
         document: ['Cédula del cliente', 'Escribe el documento completo.', 'numeric', 128],
         name: ['Nombre del cliente', 'Escribe al menos dos letras y elige al cliente por la terminación de su tarjeta.', 'text', 100],
         cardCode: ['Código de la tarjeta', 'Pega el código completo o usa un lector USB.', 'text', 128],
         memberId: ['Cliente seleccionado', 'Puedes cambiar el método de búsqueda.', 'text', 128]
     };
+    function guide() {
+        const kind=lookupKind.value,value=lookupInput.value.trim();
+        const warning=value&&!counterLookupReady(lookup);
+        clearButton.hidden=!lookupInput.value;
+        let text=settings[kind][1];
+        if(warning){
+            if(kind==='name')text='Escribe al menos dos letras.';
+            if(kind==='document')text=/[^a-zA-Z0-9-]/.test(value)?'Revisa el documento o elige «Código de tarjeta».':'Falta parte del documento. Revisa los datos.';
+            if(kind==='cardCode')text='El código no puede contener espacios.';
+        }else if(value&&kind==='name')text='Comprueba la terminación de la tarjeta antes de elegir.';
+        else if(value&&kind==='document'&&value.length===43)text='Se buscará por código de tarjeta.';
+        lookup.querySelector('#lookupHint').textContent=text;
+    }
     function showMethod() {
-        const [label, hint, mode, limit] = settings[lookupKind.value];
+        const [label,, mode, limit] = settings[lookupKind.value];
         lookup.querySelector('label[for=value]').textContent = label;
-        lookup.querySelector('#lookupHint').textContent = hint;
+        guide();
         lookupInput.inputMode = mode; lookupInput.maxLength = limit;
         findButton.textContent = lookupKind.value === 'name' ? 'Ver coincidencias' : 'Buscar cliente';
     }
@@ -663,12 +686,28 @@ function renderSales() {
     }
     const suggestions = attachPredictiveSearch(lookupInput, {
         enabled: () => lookupKind.value === 'name',
-        load: async q => (await api('/api/staff/member-suggestions?q=' + encodeURIComponent(q))).items,
-        label: row => row.name, description: row => 'Tarjeta terminada en ' + row.cardCode.slice(-6),
+        load: async (q,signal) => (await api('/api/staff/member-suggestions?q=' + encodeURIComponent(q),undefined,'GET',null,signal)).items,
+        label: row => row.name, description: row => 'Tarjeta · ' + row.cardCode.slice(-6),
         choose: row => readCard(row.cardCode, false)
     });
     showMethod();
-    lookupInput.addEventListener('input', e => { if (e.isTrusted) delete lookup.dataset.fromCamera; });
+    lookupInput.addEventListener('input', e => {
+        if (e.isTrusted) delete lookup.dataset.fromCamera;
+        guide();
+    });
+    clearButton.onclick = () => {
+        if (lookup.getAttribute('aria-busy') === 'true') return;
+        delete lookup.dataset.fromCamera;
+        delete lookup.dataset.recovery;
+        if (lookupKind.value==='memberId') {
+            lookupKind.value='document';
+            lookupKind.dispatchEvent(new Event('change',{bubbles:true}));
+            return;
+        }
+        lookupInput.value='';
+        lookupInput.dispatchEvent(new Event('input',{bubbles:true}));
+        lookupInput.focus();
+    };
     lookupKind.addEventListener('change', () => {
         suggestions.clear(); delete lookup.dataset.fromCamera; lookupInput.value = ''; showMethod(); lookupInput.focus();
     });

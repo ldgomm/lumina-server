@@ -1424,7 +1424,7 @@
         root.querySelectorAll('[data-customer]').forEach(b => b.onclick = () => window.openCustomerWorkspace(b.dataset.customer, b));
         const search = root.querySelector('#q');
         attachPredictiveSearch(search, {
-            load: async q => (await api('/api/staff/customer-suggestions?q=' + encodeURIComponent(q))).items,
+            load: async (q,signal) => (await api('/api/staff/customer-suggestions?q=' + encodeURIComponent(q),undefined,'GET',null,signal)).items,
             label: row => row.name, description: row => 'Tarjeta · ' + row.cardSuffix,
             choose: row => window.openCustomerWorkspace(row.id, search)
         });
