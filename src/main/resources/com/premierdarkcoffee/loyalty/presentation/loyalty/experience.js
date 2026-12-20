@@ -56,7 +56,7 @@
     const go = tab => {
         if (busy()) { notice('Espera a que termine la operación.'); return; }
         const move=()=>leaveDesign(() => { state.tab = tab; renderMerchant(); document.querySelector('#sectionTitle')?.focus(); });
-        if(state.data.role==='CASHIER' && !window.loyaltyAdminLeave) return move();
+        if ((state.data.role==='CASHIER'||window.luminaWalletInsights) && !window.loyaltyAdminLeave) return move();
         window.loyaltyAdminLeave(move);
     };
     window.loyaltyNavigate=go;
@@ -133,6 +133,10 @@
         shell.querySelector('#quickCounter')?.addEventListener('click', () => go('sales'));
         if (state.tab === 'overview' && state.data.role === 'OWNER') overview(content);
         if(state.data.role==='OWNER'&&['administration','branches'].includes(state.tab))window.LoyaltyAdministration[state.tab==='administration'?'home':'branches'](content,{path:'/api/staff',business:state.data.business});
+        if (window.luminaWalletInsights && ['radar','walletHealth'].includes(state.tab) && state.data.role === 'OWNER') {
+            window.luminaWalletInsights(content,state.tab);
+            return;
+        }
         if (['team','activity','operations','walletHealth'].includes(state.tab) && state.data.role === 'OWNER') window.LoyaltyManagement[state.tab](content,{path:'/api/staff',business:state.data.business});
         if (state.tab === 'radar' && state.data.role === 'OWNER') window.renderReturnRadar(content,{path:'/api/staff/return-radar',valid:()=>state.tab==='radar'&&state.data?.role==='OWNER',owner:true});;
     };;

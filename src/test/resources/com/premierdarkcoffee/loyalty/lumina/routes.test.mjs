@@ -174,7 +174,14 @@ test('Solicitudes y Agenda no esperan el saldo de Wallet, pero la consulta del d
   assert.match(overview,/script defer src="\/assets\/loyalty-context\.js[^"]*"[\s\S]*script defer src="\/loyalty-assets\/scanner\.js/);
   const sales=(await client.get('/wallet?section=sales')).body;
   assert.match(sales,/\/loyalty-assets\/scanner\.js/);
-  assert.doesNotMatch(sales,/\/loyalty-assets\/jsqr\.js/);
+  assert.doesNotMatch(sales,/\/loyalty-assets\/(?:jsqr|commercial)\.js/);
+  assert.doesNotMatch(overview,/\/loyalty-assets\/commercial\.js/);
+  for(const tab of ['radar','walletHealth']){
+    const report=await client.get('/wallet?section='+tab);
+    assert.equal(report.status,200);
+    assert.match(report.body,/rel="preload" as="script" href="\/loyalty-assets\/commercial\.js"/);
+    assert.doesNotMatch(report.body,/<script[^>]+src="\/loyalty-assets\/commercial\.js"/);
+  }
   const decoder=await client.get('/loyalty-assets/jsqr.js');
   assert.equal(decoder.status,200);
   assert.match(decoder.headers.get('cache-control'),/private/);

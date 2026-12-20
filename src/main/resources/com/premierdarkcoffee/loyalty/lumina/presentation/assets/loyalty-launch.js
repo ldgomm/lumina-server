@@ -133,6 +133,60 @@
   if(!Array.isArray(allowed)||!allowed.length)throw new Error('No hay áreas de Wallet asignadas a tu cuenta.');
   const owner=document.querySelector('meta[name="lumina-wallet-owner"]')?.content==='yes';
   const editable=JSON.parse(document.querySelector('meta[name="lumina-wallet-editable"]')?.content||'[]');
+  // The native console still includes commercial.js. In this portal the only
+  // sections that use it are Radar and the card status report.
+  const deferred=document.querySelector('meta[name="lumina-wallet-insights"]')?.content==='deferred';
+  if(deferred){
+   let pending;
+   const ready=()=>typeof window.renderReturnRadar==='function'&&typeof window.LoyaltyManagement?.walletHealth==='function';
+   function loadReports(){
+    if(ready())return Promise.resolve();
+    if(pending)return pending;
+    pending=new Promise((resolve,reject)=>{
+     const script=document.createElement('script');
+     script.dataset.walletInsights='';
+     script.src='/loyalty-assets/commercial.js';
+     const timer=setTimeout(()=>finish(false),15000);
+     function finish(loaded){
+      clearTimeout(timer);
+      script.onload=script.onerror=null;
+      script.remove();
+      if(loaded&&ready())resolve();else reject(new Error('Informes no disponibles.'));
+     }
+     script.onload=()=>finish(true);
+     script.onerror=()=>finish(false);
+     document.head.append(script);
+    }).finally(()=>{pending=null;});
+    return pending;
+   }
+   window.luminaWalletInsights=(content,tab)=>{
+    if(!allowed.includes(tab)||!['radar','walletHealth'].includes(tab))return;
+    const session=state.token,company=state.data.business.id;
+    const panel=document.createElement('div');
+    content.replaceChildren(panel);
+    const current=()=>panel.isConnected&&state.token===session&&state.tab===tab&&
+     state.data?.business?.id===company&&state.data.role==='OWNER';
+    async function open(){
+     if(!current())return;
+     const retry=panel.querySelector('button');
+     const moveFocus=retry&&retry===document.activeElement;
+     panel.innerHTML='<section class="panel" role="status">Abriendo el informe…</section>';
+     if(moveFocus)document.querySelector('#sectionTitle')?.focus();
+     try{
+      await loadReports();
+      if(!current())return;
+      if(tab==='radar')window.renderReturnRadar(panel,{path:'/api/staff/return-radar',valid:current,owner:true});
+      else await window.LoyaltyManagement.walletHealth(panel,{path:'/api/staff',business:state.data.business,
+       allowRetry:owner,allowCustomer:allowed.includes('customers')});
+     }catch{
+      if(!current())return;
+      panel.innerHTML='<section class="panel"><p role="alert">No pudimos abrir el informe. Comprueba tu conexión.</p><button type="button" class="quiet" data-retry-insights>Volver a intentar</button></section>';
+      panel.querySelector('button').onclick=open;
+     }
+    }
+    open();
+   };
+  }
   const render=renderMerchant;
   const restrict=()=>{
    for(const control of app.querySelectorAll('[data-tab]'))if(!allowed.includes(control.dataset.tab))control.remove();
@@ -155,7 +209,15 @@
     }
    }
   };
-  renderMerchant=function(){if(central[state.tab]){leave(central[state.tab]);return;}if(!allowed.includes(state.tab))state.tab=allowed[0];render();restrict();window.luminaWalletTabs(app,state.tab);if(owner)document.dispatchEvent(new CustomEvent('lumina-wallet-section',{detail:state.tab}));};
+  renderMerchant=function(){
+   if(central[state.tab]){leave(central[state.tab]);return;}
+   if(!allowed.includes(state.tab))state.tab=allowed[0];
+   render();
+   if(deferred&&state.tab!=='walletHealth')showStaffAccess(app.querySelector('#content'));
+   restrict();
+   window.luminaWalletTabs(app,state.tab);
+   if(owner)document.dispatchEvent(new CustomEvent('lumina-wallet-section',{detail:state.tab}));
+  };
   document.addEventListener('click',event=>{const control=event.target.closest('[data-tab],[data-destination],[data-branch-team],#openTeam');if(!control)return;const tab=control.dataset.tab||control.dataset.destination||'team';if(central[tab]){event.preventDefault();event.stopImmediatePropagation();leave(central[tab]);}else if(control.dataset.tab&&!allowed.includes(tab)){event.preventDefault();event.stopImmediatePropagation();}},true);
   new MutationObserver(records=>{
    // Updating a preview label cannot insert new controls. Keep the full
