@@ -280,7 +280,9 @@
       `<div ${props}>${inner}</div>`;
   }
   const qrButton=card=>`<button class="button qr-btn" data-qr="${card.id}" aria-label="Mostrar QR de ${esc(card.business)}">${icon('qr')}Mostrar QR</button>`;
-  const filtered=()=>`<p class="none" hidden>Sin coincidencias. Prueba con otro nombre o filtro.</p>`;
+  const filtered=()=>`<div class="none" hidden>
+    <span class="badge-icon">${icon('search')}</span><strong>Sin coincidencias</strong>
+    <p></p><button class="link" data-action="clear-group" hidden>Ver en todos los filtros</button></div>`;
   const search=label=>`<label class="search">${icon('search')}<input id="search" type="search" maxlength="80" aria-label="${label}" placeholder="${label}" autocomplete="off"></label>`;
   function installCallout(){
     return `<div class="install-callout" data-install-link>${img}<div><strong>Ten tu Wallet a mano</strong><p>Agrégala a la pantalla de inicio.</p></div>
@@ -293,16 +295,19 @@
     if(cards.length<2)return '';
     const ready=cards.filter(c=>c.active&&c.ready>0).length;
     const liked=cards.filter(c=>c.favorite).length;
-    const choices=[['all','Todas']];
-    if(ready)choices.push(['ready','Con premio · '+ready]);
-    if(liked)choices.push(['favorite','Favoritas · '+liked]);
+    const choices=[['all','Todas',cards.length]];
+    if(ready)choices.push(['ready','Con premio',ready]);
+    if(liked)choices.push(['favorite','Favoritas',liked]);
     const groups=choices.length>1?filters('tarjetas',choices):'';
     return `<div class="filter-block">${groups}${search('Buscar un negocio')}</div>`+results;
   }
   function home(){
     if(!account.cards.length)return welcome();
     const total=account.cards.reduce((a,c)=>a+c.ready,0);
-    const summary=total===1?'Tienes un premio disponible.':total?`Tienes ${total} premios disponibles para elegir.`:'Elige una tarjeta para ver todos sus beneficios.';
+    const overlap=account.cards.some(card=>card.ready>1&&sharedBalances(card,true).size);
+    const summary=total===1?'Tienes un premio disponible.':total?
+      (overlap?`Hay ${total} opciones de canje. Algunas comparten saldo.`:`Tienes ${total} premios disponibles para elegir.`):
+      'Elige una tarjeta para ver todos sus beneficios.';
     return heading('Mis tarjetas',summary,`<button class="round" data-action="refresh" aria-label="Actualizar tarjetas" title="Actualizar">${icon('refresh')}</button>`)+
       cardTools()+`<div class="cards">${account.cards.map(card=>`<article class="card-box" data-filter="${card.active&&card.ready?'ready ':''}${card.favorite?'favorite':''}" data-search="${esc(card.business+' '+card.theme.name)}">
         ${face(card,true)}<div class="card-foot">
@@ -310,9 +315,10 @@
         ${qrButton(card)}</div></article>`).join('')}
       <a href="/app/add" data-go="add" class="add-card">${icon('plus')}Agregar otra tarjeta</a></div>${filtered()}${installCallout()}`;
   }
-  function sharedBalances(card){
+  function sharedBalances(card,redeemable=false){
     const seen=new Set(),shared=new Set();
-    for(const {programId} of card.rewards){
+    for(const {programId,remaining} of card.rewards){
+      if(redeemable&&remaining!=='0')continue;
       if(seen.has(programId))shared.add(programId);
       seen.add(programId);
     }
@@ -323,7 +329,7 @@
     const condition=!card.active?'El negocio tiene en pausa los canjes.':ready?
       (reward.conditions?'Solicita el descuento al hacer tu compra.':'Pide el premio en caja y muestra tu QR.'):
       (reward.kind==='CASHBACK'?'Te faltan ':'Te falta'+(reward.remaining==='1'?' ':'n '))+units(reward.remaining,reward.kind,card)+'.';
-    return `<article class="reward box" data-filter="${!card.active?'paused':ready?'ready':'pending'}" data-search="${esc(card.business+' '+reward.program+' '+reward.name)}">
+    return `<article class="reward box" data-filter="${!card.active?'paused':ready?'ready':'pending'}" data-search="${esc(card.business+' '+card.theme.name+' '+reward.program+' '+reward.name)}">
       ${cross?`<a class="shop-link" data-entry="reward-${esc(reward.id)}" data-go="card/${card.id}" href="/app#card/${card.id}" data-theme-card="${card.id}">
         ${brand(card)}<b>${esc(card.business)}</b>${icon('right')}</a>`:''}
       <div class="reward-heading"><small>${esc(reward.program)}</small>
@@ -331,17 +337,17 @@
       ${cross?'<h2>'+esc(reward.name)+'</h2>':'<h3>'+esc(reward.name)+'</h3>'}${card.active?progress(reward,card):'<b>Saldo conservado · '+esc(units(reward.balance,reward.kind,card))+'</b>'}
       ${reward.protection&&card.active?`<p class="protected-goal"><strong>Meta protegida de ${esc(units(reward.goal,reward.kind,card))}</strong> para ${esc(reward.protection.uses)} ${reward.protection.uses==='1'?'canje':'canjes'}. Meta general de ${esc(units(reward.protection.standardCost,reward.kind,card))}.</p>`:''}
       <p>${esc(condition)}${ready?'<br>Después del canje tendrás '+esc(units(BigInt(reward.balance)-BigInt(reward.goal),reward.kind,card))+'.':''}${reward.conditions?'<br>'+esc(reward.conditions):''}</p>
-      ${card.active&&shared.has(reward.programId)?'<small class="shared-balance">Este premio comparte saldo con otros de la misma promoción. Cada canje descuenta de ese saldo.</small>':''}
+      ${card.active&&shared.has(reward.programId)?`<small class="shared-balance"><b>Saldo compartido.</b> Cada canje reduce el saldo de «${esc(reward.program)}» para todos sus premios.</small>`:''}
       ${ready?qrButton(card):''}</article>`;
   }
   function emptyPage(title,caption){
     return `<section class="box empty"><span class="badge-icon">${icon('wallet')}</span>
         <h2>${esc(title)}</h2><p>${esc(caption)}</p>${go('add','Agregar tarjeta','plus')}</section>`;
   }
-  const filters=(group,choices)=>`<div class="filters" role="group" aria-label="Filtrar ${group}">${choices.map(([key,title],i)=>
-    `<button data-${group}="${key}" aria-pressed="${i===0}">${title}</button>`).join('')}</div>`;
+  const filters=(group,choices)=>`<div class="filters" role="group" aria-label="Filtrar ${group}">${choices.map(([key,title,count],i)=>
+    `<button data-${group}="${key}" aria-pressed="${i===0}">${title}${count===undefined?'':' <span class="quantity">'+count+'</span>'}</button>`).join('')}</div>`;
   function balanceTile(card,program){
-    return `<article class="reward box" data-filter="${card.active?'pending':'paused'}" data-search="${esc(card.business+' '+program.name)}">
+    return `<article class="reward box" data-filter="${card.active?'pending':'paused'}" data-search="${esc(card.business+' '+card.theme.name+' '+program.name)}">
       <a class="shop-link" data-entry="balance-${esc(program.id)}" data-go="card/${card.id}" href="/app#card/${card.id}" data-theme-card="${card.id}">
         ${brand(card)}<b>${esc(card.business)}</b>${icon('right')}</a>
       <div class="reward-heading"><small>${esc(program.name)}</small>
@@ -367,11 +373,14 @@
       return card.rewards.map(reward=>({card,reward,shared}));
     });
     const extras=account.cards.some(card=>card.otherBalances.length);
-    const title=heading('Mis beneficios','Consulta las metas y condiciones de cada negocio.');
+    const title=heading('Mis beneficios');
     if(!items.length&&!extras)return title+emptyPage('Todavía no hay premios','Cuando uno de tus negocios tenga premios activos, aparecerán aquí.');
     items.sort(byProgress);
-    const choices=[['all','Todos'],['ready','Disponibles'],['pending','En progreso']];
-    if(account.cards.some(c=>!c.active&&(c.rewards.length||c.otherBalances.length)))choices.push(['paused','En pausa']);
+    const total=account.cards.reduce((n,c)=>n+c.otherBalances.length,items.length);
+    const ready=items.filter(row=>row.card.active&&row.reward.remaining==='0').length;
+    const paused=account.cards.reduce((n,c)=>c.active?n:n+c.rewards.length+c.otherBalances.length,0);
+    const choices=[['all','Todos',total],['ready','Disponibles',ready],['pending','En progreso',total-ready-paused]];
+    if(paused)choices.push(['paused','En pausa',paused]);
     const tiles=active=>items.filter(row=>row.card.active===active)
       .map(({card,reward,shared})=>rewardTile(card,reward,shared,true)).join('')+
       account.cards.filter(card=>card.active===active).flatMap(card=>card.otherBalances.map(item=>balanceTile(card,item))).join('');
@@ -998,15 +1007,33 @@
       searches.set(input,Array.from(main.querySelectorAll('[data-search]'),el=>
         ({el,text:plain(el.dataset.search),groups:el.dataset.filter.split(' ')})));
     }
-    const entries=searches.get(input);
+    const entries=searches.get(input),counts={all:0,ready:0,favorite:0,pending:0,paused:0};
     let visible=0;
     for(const {el,text,groups} of entries){
-      const show=(group==='all'||groups.includes(group))&&words.every(word=>text.includes(word));
+      const match=words.every(word=>text.includes(word));
+      if(match){
+        counts.all++;
+        for(const name of groups)if(Object.hasOwn(counts,name))counts[name]++;
+      }
+      const show=match&&(group==='all'||groups.includes(group));
       if(el.hidden===show)el.hidden=!show;
       if(show)visible++;
     }
-    const none=$('.none');
-    if(none)none.hidden=visible!==0;
+    for(const badge of main.querySelectorAll('.filters .quantity')){
+      const count=String(counts[groupOf(badge.parentElement)]);
+      if(badge.textContent!==count)badge.textContent=count;
+    }
+    const none=$('.none'),add=$('.cards .add-card');
+    if(add)add.hidden=Boolean(query)||group!=='all';
+    if(none){
+      none.hidden=visible!==0;
+      if(!visible){
+        const other=counts.all>0;
+        $('p',none).textContent=other?'Hay resultados en otros filtros.':
+          screen==='home'?'Prueba con otro nombre de negocio.':'Busca otro premio, promoción o negocio.';
+        $('[data-action=clear-group]',none).hidden=!other;
+      }
+    }
     const info=$('.search-results',main);
     if(info){
       info.hidden=!query&&group==='all';
@@ -1228,8 +1255,9 @@
       case 'help':help();break;
       case 'scan':scan();break;
       case 'image':dismiss();$('#photo')?.click();break;
+      case 'clear-group':
       case 'clear-filters':
-        restoreList({name:screen,query:'',group:'all'});
+        restoreList({name:screen,query:data.action==='clear-group'?$('#search').value:'',group:'all'});
         $('#search')?.focus();break;
       case 'refresh':render(undefined,screen==='home'&&!$('.empty[role=alert]'));break;
       case 'reload-card':render(undefined,true);break;

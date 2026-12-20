@@ -77,6 +77,28 @@ try{
   await page.locator('#nav [data-go=benefits]').click();
   await page.locator('[data-beneficios=ready]').waitFor();
   assert.deepEqual(await page.locator('.reward h2').allTextContents(),['Un té','Tostada','Un pan','Libreta']);
+  await page.setViewportSize({width:320,height:650});
+  // The count on a tab is its complete result within the search, including
+  // paused businesses. The empty tab offers the same query across all tabs.
+  const badge=key=>page.locator('[data-beneficios="'+key+'"] .quantity').innerText();
+  assert.equal(await badge('all'),'4');
+  assert.equal(await badge('ready'),'1');
+  assert.equal(await badge('pending'),'2');
+  assert.equal(await badge('paused'),'1');
+  await page.locator('#search').fill('cafe');
+  await page.locator('[data-beneficios=ready]').click();
+  assert.equal(await badge('ready'),'0');
+  assert.equal(await badge('all'),'2');
+  assert.equal(await badge('paused'),'0');
+  assert.ok(await page.locator('[data-action=clear-group]').evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    return rect.bottom<=document.querySelector('#nav').getBoundingClientRect().top;
+  }));
+  await page.locator('[data-action=clear-group]').click();
+  assert.equal(await page.locator('#search').inputValue(),'cafe');
+  assert.equal(await page.locator('.reward:visible').count(),2);
+  await page.locator('[data-action=clear-filters]').click();
+  assert.equal(await badge('paused'),'1');
   await page.locator('[data-beneficios=paused]').click();
   assert.equal(await page.locator('.reward:visible h2').innerText(),'Libreta');
   await page.locator('[data-beneficios=pending]').click();
@@ -214,6 +236,7 @@ try{
   cards=long;
   await page.locator('#nav [data-go=benefits]').click();
   await page.locator('#search').fill('  parque   tostada CAFE ');
+  assert.match(await page.locator('.shared-balance').first().textContent(),/Saldo compartido.+«Puntos»/);
   assert.equal(await page.locator('.reward:not([hidden])').count(),36);
   assert.match(await page.locator('.search-results').innerText(),/36 resultados de 72/);
   await page.locator('#search').fill('parque');
