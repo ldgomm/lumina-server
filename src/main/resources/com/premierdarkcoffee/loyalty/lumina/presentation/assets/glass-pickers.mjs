@@ -71,6 +71,7 @@ export function show(field,kind,fallback,render) {
   if (panel?.open||!available(field)) return false;
   const controller=new AbortController(),{signal}=controller;
   const box=part('dialog','panel'),head=part('div','head'),title=part('h2','title',fieldTitle(field)||fallback);
+  box.id='gp-dialog';
   box.dataset.kind=kind;
   title.id='gp-title';
   box.setAttribute('aria-labelledby',title.id);

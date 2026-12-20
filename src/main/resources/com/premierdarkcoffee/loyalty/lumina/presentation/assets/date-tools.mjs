@@ -179,46 +179,186 @@ function calendar(root,{monthOnly,initial,today,min,max,allowed,pick}) {
   };
 }
 
+function timeEditor(root,initial,change) {
+  const pair=part('div','digits'),shortcuts=part('div','quarters'),warning=part('div','time-hint');
+  const keys=['Hora','Minutos'];
+  const parts=keys.map((title,index)=>{
+    const col=part('div','digit'),label=part('label','unit',title),number=part('input','number');
+    const max=index?59:23;
+    label.htmlFor=number.id='gp-digit-'+index;
+    number.type='text';
+    number.pattern='[0-9]{1,2}';
+    number.inputMode='numeric';
+    number.maxLength=2;
+    number.autocomplete='off';
+    number.placeholder=index?'00':'--';
+    number.setAttribute('role','spinbutton');
+    number.setAttribute('aria-valuemin','0');
+    number.setAttribute('aria-valuemax',String(max));
+    const step=by=>{
+      const start=number.value?Number(number.value):(by>0?-1:0);
+      number.value=pad((start+by+max+1)%(max+1));
+      update();
+    };
+    const more=action('plus','',()=>step(1)),less=action('minus','',()=>step(-1));
+    more.setAttribute('aria-label',index?'Subir un minuto':'Subir una hora');
+    less.setAttribute('aria-label',index?'Bajar un minuto':'Bajar una hora');
+    number.addEventListener('focus',()=>number.select());
+    number.addEventListener('input',()=>{
+      number.value=number.value.replace(/[^0-9]/g,'');
+      update();
+    });
+    number.addEventListener('keydown',event=>{
+      if (event.key==='ArrowUp'||event.key==='ArrowDown') {
+        event.preventDefault();
+        step(event.key==='ArrowUp'?1:-1);
+        number.select();
+      } else if(event.key==='Enter') {
+        event.preventDefault();
+        if (index===0) parts[1].focus();
+        else number.blur();
+      }
+    });
+    number.addEventListener('blur',()=>{
+      if (number.value) number.value=pad(number.value);
+      update();
+    });
+    col.append(label,more,number,less);
+    return number;
+  });
+  const colon=part('span','colon',':');
+  colon.setAttribute('aria-hidden','true');
+  pair.append(parts[0].parentElement,colon,parts[1].parentElement);
+  for (const minute of ['00','15','30','45']) {
+    const button=action('quarter',':'+minute,()=>{
+      parts[1].value=minute;
+      update();
+    });
+    button.dataset.minute=minute;
+    button.setAttribute('aria-label',minute==='00'?'En punto':minute+' minutos');
+    shortcuts.append(button);
+  }
+  warning.setAttribute('role','status');
+  root.append(pair,shortcuts,warning);
+  function update() {
+    const [hour,minute]=parts.map(el=>el.value);
+    const validHour=hour!==''&&Number(hour)<24;
+    const validMinute=Number(minute)<60;
+    for (const [i,input] of parts.entries()) {
+      const invalid=i===0?hour!==''&&!validHour:!validMinute;
+      input.setAttribute('aria-invalid',String(invalid));
+      if (invalid||!input.value) input.removeAttribute('aria-valuenow');
+      else input.setAttribute('aria-valuenow',Number(input.value));
+    }
+    const chosen=pad(minute||'00');
+    for (const button of shortcuts.children)
+      button.setAttribute('aria-pressed',String(button.dataset.minute===chosen));
+    const value=validHour&&validMinute?pad(hour)+':'+chosen:'';
+    const allowed=change(value);
+    warning.textContent=hour&&!validHour?'Usa una hora de 00 a 23.':!validMinute?'Usa minutos de 00 a 59.':
+      value&&!allowed?'Esa hora queda fuera del horario permitido.':'Formato de 24 horas · 00:00 es medianoche';
+  }
+  function set(text) {
+    const [hh='',mm='']=text.split(':');
+    parts[0].value=hh;
+    parts[1].value=mm;
+    update();
+  }
+  set(initial);
+  return {set,focus:()=>parts[0].focus({preventScroll:true})};
+}
+
 function openCalendar(field) {
   const type=field.type,monthOnly=type==='month',original=field.value;
+  const combined=type==='datetime-local',timed=combined||type==='time',dated=type!=='time';
   const today=localNow().date.slice(0,monthOnly?7:10);
-  return show(field,'calendar',monthOnly?'Elegir mes':'Elegir fecha',({box,accept})=>{
-    let value=original;
-    const summary=part('div','selection'),main=part('div','calendar'),footer=part('div','foot');
+  const fallback=monthOnly?'Elegir mes':combined?'Fecha y hora':timed?'Elegir hora':'Elegir fecha';
+  return show(field,'calendar',fallback,({box,accept})=>{
+    let date=dated?original.split('T')[0]:'',time=timed?original.slice(combined?11:0,combined?16:5):'';
+    let editingTime=!dated,cleared=false,calendarView,clock;
+    const summary=part('div','selection'),switcher=part('div','switch'),main=part('div','calendar');
+    const editor=part('div','clock'),footer=part('div','foot');
     summary.setAttribute('role','status');
-    box.append(summary,main,footer);
+    const byDate=action('by-date','Fecha',()=>display(false)),byTime=action('by-time','Hora',()=>display(true));
+    if (combined) switcher.append(byDate,byTime);
+    box.append(combined?switcher:summary,main,editor,footer);
+    const value=()=>combined?date&&time?date+'T'+time:'':timed?time:date;
+    const valid=()=>Boolean((value()||cleared&&!field.required)&&accepts(field,value()));
     const apply=action('apply','Aplicar',()=>{
-      if (!accepts(field,value)) return;
+      if (combined&&!cleared&&!editingTime&&date&&!time) return display(true);
+      if (!valid()) return;
       accept(()=>{
-        if (field.type!==type||field.value!==original||value===original||!accepts(field,value)) return;
-        field.value=value;
+        if (field.type!==type||field.value!==original||value()===original||!valid()) return;
+        field.value=value();
         notify(field);
       });
     });
-    const allowed=key=>accepts(field,key);
-    const choose=key=>{
-      value=key;
-      summary.textContent=key?describe(key,monthOnly,true):monthOnly?'Sin mes seleccionado':'Sin fecha seleccionada';
-      apply.disabled=!allowed(value)||!original&&!value;
-    };
-    const calendarView=calendar(main,{initial:value,today,monthOnly,min:field.min,max:field.max,allowed,pick:choose});
-    const shortcut=action('now',monthOnly?'Este mes':'Hoy',()=>{choose(today);calendarView.jump(today);});
-    shortcut.disabled=!allowed(today);
+    function draw() {
+      main.hidden=editingTime;
+      editor.hidden=!editingTime;
+      if (combined) {
+        byDate.textContent=date?describe(date):'Elegir fecha';
+        byTime.textContent=time||'Elegir hora';
+        byDate.setAttribute('aria-pressed',String(!editingTime));
+        byTime.setAttribute('aria-pressed',String(editingTime));
+        byTime.disabled=!date;
+      } else {
+        summary.textContent=dated?date?describe(date,monthOnly,true):monthOnly?'Sin mes seleccionado':'Sin fecha seleccionada':
+          time?'Hora elegida · '+time:'Elige una hora';
+      }
+      const proceed=combined&&date&&!time&&!editingTime;
+      apply.textContent=proceed?'Elegir hora':'Aplicar';
+      apply.disabled=!proceed&&!valid();
+      shortcut.textContent=editingTime?'Ahora':monthOnly?'Este mes':'Hoy';
+      shortcut.disabled=editingTime?false:!allowed(today);
+    }
+    function display(isTime) {
+      editingTime=isTime;
+      draw();
+      if (!isTime) calendarView.focus();
+      else if (matchMedia('(min-width:581px)').matches) clock.focus();
+      else editor.querySelector('.gp-plus').focus({preventScroll:true});
+    }
+    const size=monthOnly?7:10;
+    const min=field.min.slice(0,size),max=field.max.slice(0,size);
+    const allowed=key=>combined?(!min||key>=min)&&(!max||key<=max):accepts(field,key);
+    const choose=key=>{date=key;cleared=false;draw();};
+    const shortcut=action('now','',()=>{
+      if (editingTime) clock.set(localNow().time);
+      else {choose(today);calendarView.jump(today);}
+    });
     footer.append(shortcut);
-    if (!field.required) footer.append(action('clear','Limpiar',()=>{choose('');calendarView.jump('');}));
+    if (!field.required) footer.append(action('clear','Limpiar',()=>{
+      date='';
+      clock?.set('');
+      cleared=true;
+      editingTime=!dated;
+      calendarView?.jump('');
+      draw();
+    }));
     footer.append(apply);
-    choose(value);
-    return calendarView.focus;
+    if (dated) calendarView=calendar(main,{initial:date,today,monthOnly,min,max,allowed,pick:choose});
+    if (timed) clock=timeEditor(editor,time,chosen=>{
+      time=chosen;
+      cleared=false;
+      draw();
+      return !chosen||!date&&combined||valid();
+    });
+    draw();
+    return ()=>display(!dated);
   });
 }
 
-const selector='input[type=date],input[type=month]';
+const selector='input[type=date],input[type=month],input[type=time],input[type=datetime-local]';
 const displays=new WeakMap();
 function refresh(root) {
   for (const input of root.querySelectorAll(selector)) displays.get(input)?.();
 }
 function enhance(field) {
-  if (!['date','month'].includes(field.type)||field.closest('.gp-field,[data-native-picker]')||field.readOnly) return;
+  const timed=['time','datetime-local'].includes(field.type);
+  if (!['date','month'].includes(field.type)&&!timed||field.closest('.gp-field,[data-native-picker]')||field.readOnly||field.hidden) return;
+  // Keep second-level or nonstandard precision fields on the native control.
+  if (timed&&(field.step==='any'||Number(field.step)%60!==0||field.value.length>(field.type==='time'?5:16))) return;
   const wrap=part('span','field'),face=part('span','face'),value=part('span','value');
   wrap.dataset.type=field.type;
   const glyph=part('span','glyph');
@@ -230,8 +370,11 @@ function enhance(field) {
   function update() {
     const key=field.value;
     face.classList.toggle('gp-blank',!key);
-    value.textContent=key?describe(key,field.type==='month'):field.validity.badInput?'Completa la fecha':
-      field.type==='month'?'Elegir mes':'Elegir fecha';
+    if (!key) value.textContent=field.validity.badInput?'Incompleta':
+      field.type==='time'?'--:--':field.type==='month'?'Elegir mes':timed?'Elegir fecha y hora':'Elegir fecha';
+    else if (field.type==='time') value.textContent=key;
+    else if (timed) value.textContent=describe(key.slice(0,10))+' · '+key.slice(11);
+    else value.textContent=describe(key,field.type==='month');
   }
   function open(event) {
     if (!event.defaultPrevented&&available(field)) {
@@ -259,6 +402,13 @@ function enhance(field) {
 if (typeof document.createElement('dialog').showModal==='function'&&CSS.supports('selector(:has(*))')&&
     getComputedStyle(document.documentElement).getPropertyValue('--date-tools').trim()==='ready') {
   document.querySelectorAll(selector).forEach(enhance);
+  // Availability groups are created on demand from the schedule template.
+  const periods=document.querySelector('#booking-settings [data-periods]');
+  if(periods) new MutationObserver(records=>{
+    for (const record of records) for (const group of record.addedNodes) {
+      group.querySelectorAll?.(selector).forEach(enhance);
+    }
+  }).observe(periods,{childList:true});
   document.addEventListener('reset',event=>queueMicrotask(()=>refresh(event.target)));
   window.addEventListener('pageshow',()=>refresh(document));
 }

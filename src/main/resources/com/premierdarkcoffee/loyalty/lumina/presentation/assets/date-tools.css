@@ -98,3 +98,98 @@
     html:root body .gp-field .gp-face {visibility:hidden}
   }
 }
+
+@media screen {
+  html:root body :is(main,form,dialog) .gp-field[data-type=time] .gp-glyph {
+    width:18px;height:18px;border-radius:50%;
+  }
+  .gp-field[data-type=time] .gp-glyph::before {
+    inset:18% auto auto 45%;width:2px;height:36%;background:currentColor;border:0;border-radius:4px;
+  }
+  .gp-field[data-type=time] .gp-glyph::after {
+    inset:45% auto auto 45%;width:34%;height:2px;transform:rotate(30deg);transform-origin:1px 1px;border-radius:4px;
+  }
+  html:root body :is(main,form,dialog) .gp-field[data-type=time] .gp-face {padding-inline:clamp(.52rem,3vw,.8rem);gap:.26rem}
+  html:root body .gp-field[data-type=time] .gp-value {white-space:nowrap}
+
+  .gp-panel .gp-switch {
+    display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:4px;padding:4px;
+    background:var(--field-face);border-radius:21px;border:1px solid var(--crystal-stroke);
+  }
+  .gp-panel .gp-clock {min-width:0;flex:none}
+  .gp-panel .gp-digits {
+    display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;
+    margin:.36rem .25rem;gap:.45rem;
+  }
+  .gp-panel .gp-digit {
+    display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:4px;
+    padding:.5rem .5rem .65rem;border:1px solid var(--crystal-stroke);border-radius:24px;
+    background:var(--field-lustre),var(--field-face);box-shadow:var(--field-edge);
+  }
+  html:root body dialog.gp-panel label.gp-unit {
+    padding:0;margin:0;text-align:center;color:var(--ui-secondary);font-weight:600;font-size:.84rem;
+  }
+  html:root body dialog#gp-dialog.gp-panel[open] input.gp-number {
+    text-align:center;width:100%;padding:.36rem .2rem;margin:0;border:1px solid var(--field-line);border-radius:18px;
+    background:var(--field-face);color:var(--ui-ink);box-shadow:var(--field-edge);
+    font:700 clamp(2rem,11vw,2.6rem)/1.1 var(--ui-font);font-variant-numeric:tabular-nums;letter-spacing:-.035em;
+  }
+  html:root body dialog#gp-dialog.gp-panel[open] input.gp-number[aria-invalid=true] {color:var(--ui-bad);border-color:var(--ui-bad)}
+  html:root body dialog.gp-panel input.gp-number::placeholder {color:var(--ui-secondary)}
+  .gp-panel .gp-colon {font-size:2rem;line-height:1;font-weight:700;color:var(--ui-secondary);margin-top:1.2rem}
+  html:root body dialog.gp-panel .gp-digit button {
+    background:transparent;border-color:transparent;box-shadow:none;width:100%;min-height:44px;
+  }
+  .gp-panel :is(.gp-plus,.gp-minus)::before {
+    content:"";height:.6rem;width:.6rem;transform:translateY(3px) rotate(45deg);
+    border:solid currentColor;border-width:2.5px 0 0 2.5px;
+  }
+  .gp-panel .gp-minus::before {transform:translateY(-3px) rotate(-135deg)}
+  .gp-panel .gp-quarters {margin:.9rem .25rem .5rem;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  html:root body dialog.gp-panel .gp-quarters button,html:root body dialog.gp-panel .gp-switch button {
+    width:100%;padding:6px 4px;min-width:0;text-wrap:balance;overflow-wrap:anywhere;
+  }
+  html:root body dialog.gp-panel .gp-switch button {background:none;border-color:transparent;box-shadow:none}
+  html:root body dialog.gp-panel :is(.gp-quarters,.gp-switch) button[aria-pressed=true] {
+    background:var(--field-lustre),var(--field-accent);color:var(--ui-link);
+    box-shadow:var(--field-edge);border-color:var(--ui-focus);
+  }
+  .gp-panel .gp-time-hint {
+    min-height:2.5rem;margin-inline:auto;display:grid;align-content:center;text-align:center;
+    font-size:.9rem;color:var(--ui-secondary);text-wrap:balance;
+  }
+  .gp-panel .gp-clock:has([aria-invalid=true]) .gp-time-hint {color:var(--ui-bad)}
+  @media (hover:hover) {
+    html:root body dialog.gp-panel .gp-digit button:enabled:hover {background:var(--field-accent)}
+  }
+  @media (max-height:470px) and (min-width:460px) and (max-width:599px) {
+    .gp-panel .gp-digits {margin:.2rem}
+    .gp-panel .gp-digit {grid-template-columns:auto minmax(0,1fr) auto;align-items:center;padding:.5rem .2rem}
+    .gp-digit .gp-unit {grid-area:1/1/2/4}
+    .gp-digit .gp-plus {grid-area:2/3}
+    .gp-digit .gp-number {grid-area:2/2}
+    .gp-digit .gp-minus {grid-area:2/1}
+    .gp-panel .gp-quarters {margin-block:.24rem}
+    .gp-panel .gp-time-hint {min-height:1.8rem}
+    html:root body dialog#gp-dialog.gp-panel[open] input.gp-number {font-size:1.58rem}
+  }
+  @media (max-height:470px) and (min-width:600px) {
+    html:root body dialog.gp-panel[open][data-kind=calendar] {
+      width:min(43rem,var(--gp-w));display:grid;column-gap:16px;padding:.64rem .88rem;
+      grid-template-columns:minmax(0,.91fr) minmax(0,1.09fr);grid-template-rows:auto auto 1fr auto;
+    }
+    .gp-panel .gp-calendar,.gp-panel .gp-clock {grid-column:2;grid-row:1/5;align-self:center}
+    html:root body dialog.gp-panel .gp-foot {grid-column:1;grid-row:4;flex-wrap:wrap;gap:.28rem}
+    html:root body dialog.gp-panel .gp-foot button {padding-inline:8px}
+    html:root body dialog.gp-panel .gp-digits {margin-block:0}
+    html:root body dialog.gp-panel .gp-quarters {margin-block:.5rem .18rem}
+    html:root body dialog.gp-panel .gp-time-hint {min-height:1.75rem;font-size:.82rem}
+    html:root body dialog.gp-panel .gp-switch {margin-top:1rem}
+    html:root body dialog.gp-panel .gp-selection {padding-top:1rem}
+    @media (max-height:350px) {
+      html:root body dialog.gp-panel .gp-grid[data-view=days] button.gp-tile,.gp-grid .gp-gap {min-height:31px}
+      html:root body dialog.gp-panel .gp-grid:not([data-view=days]) button.gp-tile {min-height:44px}
+      html:root body dialog.gp-panel .gp-digit {padding-block:2px}
+    }
+  }
+}
