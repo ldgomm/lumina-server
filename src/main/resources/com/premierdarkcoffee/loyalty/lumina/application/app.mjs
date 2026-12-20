@@ -217,6 +217,7 @@ const assets = {
   '/assets/offers.js': ['offers.js','text/javascript; charset=utf-8'],
   '/assets/management-frame.js': ['management-frame.js','text/javascript; charset=utf-8'],
   '/assets/experience.css': ['experience.css','text/css; charset=utf-8'],
+  '/assets/inbox-conversation.js':['inbox-conversation.js','text/javascript; charset=utf-8'],
   '/assets/inbox.css':['inbox.css','text/css; charset=utf-8'],
   '/assets/requests.js': ['requests.js','text/javascript; charset=utf-8'],
   '/assets/content.css': ['content.css','text/css; charset=utf-8'],

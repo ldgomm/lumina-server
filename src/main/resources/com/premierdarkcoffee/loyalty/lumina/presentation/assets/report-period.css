@@ -1,60 +1,60 @@
 @media screen {
-  #content .report-period {display:grid;gap:1rem;border:0;margin-top:1rem;min-width:0;container-type:inline-size}
-  #content .report-period [hidden] {display:none!important}
-  #content .report-period .rp-shortcuts {
+  #content [data-report-period] {display:grid;gap:1rem;border:0;margin-top:1rem;min-width:0;container-type:inline-size}
+  #content [data-report-period] [hidden] {display:none!important}
+  #content [data-report-period] .rp-shortcuts {
     display:flex;align-items:center;flex-wrap:wrap;gap:.44rem;
   }
-  html:root body #content .report-period .rp-shortcuts button,
-  html:root body #content .report-period button[type=reset] {
+  html:root body #content [data-report-period] .rp-shortcuts button,
+  html:root body #content [data-report-period] button[type=reset] {
     display:inline-flex;align-items:center;justify-content:center;
     border:1px solid var(--crystal-stroke);padding:.56rem .9rem;
     width:auto;min-height:44px;margin:0;border-radius:18px;
     font-weight:620;font-size:.94rem;color:var(--ui-link);
     background:var(--field-lustre),var(--field-face);box-shadow:var(--field-edge);
   }
-  html:root body #content .report-period .rp-shortcuts [aria-pressed=true] {
+  html:root body #content [data-report-period] .rp-shortcuts [aria-pressed=true] {
     color:var(--ui-link);border-color:var(--ui-focus);background:var(--field-lustre),var(--field-accent);
     font-weight:700;
   }
-  html:root body #content .report-period .rp-shortcuts [aria-pressed=true]::before {
+  html:root body #content [data-report-period] .rp-shortcuts [aria-pressed=true]::before {
     content:"";width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:.4rem
   }
-  #content .report-period .rp-fields {
+  #content [data-report-period] .rp-fields {
     display:grid;gap:.82rem;grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:end;min-width:0;
   }
-  html:root body #content .report-period .rp-fields label {
+  html:root body #content [data-report-period] .rp-fields label {
     display:grid;gap:.44rem;min-width:0;width:100%;margin:0;font-size:.94rem
   }
-  html:root body #content .report-period .rp-fields label>input {width:100%;margin:0}
-  html:root body #content .report-period .rp-apply {
+  html:root body #content [data-report-period] .rp-fields label>input {width:100%;margin:0}
+  html:root body #content [data-report-period] .rp-apply {
     margin:0;min-height:48px;border-radius:18px;font-size:1rem;padding:.74rem 1.44rem;
     background:var(--ui-action);color:var(--ui-action-text);box-shadow:var(--field-edge);
   }
-  #content .report-period .rp-note {
+  #content [data-report-period] .rp-note {
     display:flex;align-items:center;gap:.8rem;justify-content:space-between;min-height:1.3rem;
     font-weight:520;font-size:.93rem;line-height:1.4;color:var(--ui-secondary);overflow-wrap:anywhere;
   }
-  html:root body #content .report-period button[type=reset] {flex:none;white-space:nowrap;padding-inline:.7rem}
-  html:root body #content .report-period label>span {margin:0}
-  #content .report-period .rp-note:has(:empty+button[hidden]) {display:none}
-  #content .report-period .rp-error {color:var(--ui-bad);font-weight:620}
-  html:root body #content .report-period :is(.rp-shortcuts, .rp-note) button:hover {border-color:var(--ui-focus)}
+  html:root body #content [data-report-period] button[type=reset] {flex:none;white-space:nowrap;padding-inline:.7rem}
+  html:root body #content [data-report-period] label>span {margin:0}
+  #content [data-report-period] .rp-note:has(:empty+button[hidden]) {display:none}
+  #content [data-report-period] .rp-error {color:var(--ui-bad);font-weight:620}
+  html:root body #content [data-report-period] :is(.rp-shortcuts, .rp-note) button:hover {border-color:var(--ui-focus)}
   @container (max-width: 36rem) {
-    #content .report-period .rp-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
-    #content .report-period button.rp-apply {grid-column:1/-1;width:100%}
-    html:root body #content .report-period .rp-shortcuts button {flex:1 0 auto;padding-inline:.6rem}
+    #content [data-report-period] .rp-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+    #content [data-report-period] button.rp-apply {grid-column:1/-1;width:100%}
+    html:root body #content [data-report-period] .rp-shortcuts button {flex:1 0 auto;padding-inline:.6rem}
   }
   @container (min-width: 19.5rem) and (max-width: 22.5rem) {
-    html:root body #content .report-period .gp-field .gp-face {font-size:.93rem;gap:.22rem;padding-inline:.52rem}
-    #content .report-period .rp-fields {gap:.55rem}
+    html:root body #content [data-report-period] .gp-field .gp-face {font-size:.93rem;gap:.22rem;padding-inline:.52rem}
+    #content [data-report-period] .rp-fields {gap:.55rem}
   }
   @container (max-width: 19.49rem) {
-    #content .report-period .rp-fields {grid-template-columns:1fr}
-    #content .report-period .rp-shortcuts {gap:.38rem}
-    html:root body #content .report-period .rp-shortcuts button {font-size:.9rem;padding-inline:.54rem}
+    #content [data-report-period] .rp-fields {grid-template-columns:1fr}
+    #content [data-report-period] .rp-shortcuts {gap:.38rem}
+    html:root body #content [data-report-period] .rp-shortcuts button {font-size:.9rem;padding-inline:.54rem}
   }
   @media (forced-colors:active) {
-    html:root body #content .report-period .rp-shortcuts [aria-pressed=true] {outline:2px solid Highlight}
+    html:root body #content [data-report-period] .rp-shortcuts [aria-pressed=true] {outline:2px solid Highlight}
   }
 }
 

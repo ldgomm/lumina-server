@@ -585,12 +585,12 @@
     label>input:is([type=text],[type=url],[type=email],[type=tel],[type=password],[type=number]):not(:where(.quantity-stepper *, .rate-step *, .mix-counter *, .password-field *,[data-money])),
     textarea
   ) {
-    box-sizing:border-box;max-width:100%;min-width:0;min-height:44px;
+    box-sizing:border-box;max-width:100%;min-width:0;min-height:var(--control-min-height,44px);
     color:var(--ui-ink);caret-color:var(--ui-focus);border:1px solid var(--field-line);border-radius:15px;
     background:var(--field-lustre),var(--field-face);box-shadow:var(--field-edge);
     scroll-margin-block:6.5rem;line-height:1.35;
   }
-  html:root body :is(main,#app,form,dialog) textarea {min-height:5.5rem}
+  html:root body :is(main,#app,form,dialog) textarea {--control-min-height:5.5rem}
   html:root body :is(main,#app,form,dialog) select:not(.appearance-control select) {
     padding-inline:.9rem;cursor:pointer;text-overflow:ellipsis;font-weight:550;
   }

@@ -205,6 +205,14 @@ test('an exact message link survives new pages and cannot resolve a message from
   const thread=await w.client.get(href);assert.equal(thread.status,200);
   assert.match(thread.body,new RegExp('class="inbox-message is-match" id="mensaje-'+seq+'"'));
   assert.match(thread.body,/Mensaje único del muelle/); assert.doesNotMatch(thread.body,/Novedad 32/);
+  assert.match(thread.body,/Hay 30 mensajes más recientes/);
+  assert.doesNotMatch(thread.body,/class="inbox-composer"/);
+  const latest=destination(thread.body,/<a class="" href="([^"]+)">Ir al último mensaje/);
+  assert.match(urlOf(latest).hash,/^#mensaje-\d+$/);
+  assert.equal(urlOf(latest).searchParams.get('q'),'muelle');
+  const last=await w.client.get(latest);
+  assert.match(last.body,/Novedad 32/);
+  assert.match(last.body,/class="inbox-composer"/);
   const next=destination(thread.body,/<a class="" href="([^"]+)">Más recientes/);
   assert.equal(urlOf(next).searchParams.get('q'),'muelle');assert.equal(urlOf(next).searchParams.get('message'),null);
   assert.match((await w.client.get(next)).body,/Novedad 32/);

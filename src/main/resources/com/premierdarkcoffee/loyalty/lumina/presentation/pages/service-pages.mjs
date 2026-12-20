@@ -6,7 +6,7 @@ import { badge, button, card, disclosure, displayAmount, esc, external, form, hi
 export function metricsPage(actor,url,data,route='/reports') {
   const today=localDay();
   const rules='required min="2000-01-01" max="'+today+'" aria-describedby="period-status"';
-  const filters = `<form action="${esc(url(route).split('?')[0])}" class="report-period" data-report-period>
+  const filters = `<form action="${esc(url(route).split('?')[0])}" class="filter" data-report-period>
     ${actor.kind==='AGENCY'?hidden('company',new URL(url('/reports'),'http://localhost').searchParams.get('company')):''}
     ${route==='/content'?hidden('view','metrics'):''}
     <div class="rp-shortcuts" role="group" aria-label="Períodos rápidos" hidden>

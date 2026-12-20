@@ -1,7 +1,7 @@
 import { can } from '../../access/accounts.mjs';
 import { workHold } from '../../businesses/operation-state.mjs';
 import { caseListParams, casePath, folderToken, inboxAreas, inboxSide, inboxStates, listParams, mayReply, replyHours } from '../../production/inbox.mjs';
-import { areas, localDay, searchText, uuid } from '../../shared/domain.mjs';
+import { areas, localDay, searchText, uuid, zone } from '../../shared/domain.mjs';
 import { badge, button, card, check, esc, form, hidden, input, localLink, localValue, select, textarea, timestamp } from './components.mjs';
 import { icon } from './icons.mjs';
 import { requestNextStep } from './work-progress.mjs';
@@ -148,6 +148,7 @@ function manageFolder(actor,row,url,path,origin,compact=false) {
     submit('removed','Eliminar de mi bandeja',check('confirm','Quitar definitivamente esta solicitud de mi bandeja. La otra parte conserva su copia.',false,true))+'</details>':
     submit('trash',compact?'Eliminar':'Mover a la papelera');
   const group='<div class="inbox-manage" aria-label="Administrar solicitud">'+moves+remove+'</div>';
+  if(!compact&&row.folder==='inbox')return '<details class="inbox-file"><summary>Organizar solicitud</summary>'+group+'</details>';
   return compact&&row.folder==='inbox'?'<details class="inbox-file"><summary aria-label="Organizar '+esc(row.title)+'">Organizar</summary>'+group+'</details>':group;
 }
 
@@ -164,28 +165,59 @@ export function replyLane(summary,url,{agency=false}={}) {
     <strong>${esc(next.title)}</strong></div>
     ${localLink(href,summary.filters?'Siguiente por responder':'Responder','btn')}</section>`;
 }
+const messageDay=new Intl.DateTimeFormat('es-EC',{timeZone:zone,dateStyle:'medium'});
+function threadMessages(actor,row,thread) {
+  const today=localDay(),yesterday=localDay(new Date(Date.now()-86400000));
+  let previous='';
+  return thread.rows.map(m=>{
+    const local=localValue(m.sent_at),day=local.slice(0,10),time=local.slice(11,16);
+    const label=day===today?'Hoy':day===yesterday?'Ayer':messageDay.format(new Date(m.sent_at));
+    const heading=day===previous?'':'<li class="inbox-day" role="presentation"><time datetime="'+esc(day)+'">'+esc(label)+'</time></li>';
+    previous=day;
+    const party=sideName(m.side,row.company_name);
+    const organization=m.actor_name.includes(party)?'':'<span>'+esc(party)+'</span>';
+    const state=(m.side===inboxSide(actor)?' mine':'')+(m.seq===thread.message?' is-match':'');
+    return heading+'<li class="inbox-message'+state+'" id="mensaje-'+m.seq+'" tabindex="-1"><div>'+
+      '<strong>'+esc(m.actor_name)+'</strong>'+organization+'<time datetime="'+esc(m.sent_at)+'" title="'+esc(timestamp(m.sent_at))+'">'+esc(time)+'</time></div>'+
+      '<p dir="auto">'+esc(m.body)+'</p></li>';
+  }).join('');
+}
+
+function replyComposer(actor,row,action,draft) {
+  const recipient=actor.kind==='AGENCY'?row.company_name:'Lúmina';
+  return form(action,actor,hidden('key',draft.key||uuid())+hidden('reply_version',folderToken(row))+
+    '<p class="inbox-recipient">'+icon('chat')+'<span>Responder a <strong>'+esc(recipient)+'</strong> · '+esc(inboxAreas[row.channel])+'</span></p>'+
+    textarea('body','Tu respuesta','id="case-reply" required rows="3" maxlength="4000"',draft.body||'')+
+    '<details class="inbox-preview" hidden><summary>Vista previa</summary><p dir="auto"></p></details>'+
+    '<div class="inbox-send"><div>'+check('needs_reply','Espero respuesta',draft.key?draft.needs_reply==='yes':true)+
+    '<small role="status" id="reply-explain">Marca esta opción para dejar una respuesta pendiente.</small></div>'+
+    '<button type="submit" data-pending-label="Enviando…">Enviar respuesta</button></div>','inbox-composer');
+}
+
 export function conversationPage({actor,company,url,row,thread,continuation,canWrite,list=null,notice='',error='',draft={}}) {
   const path=casePath(row.kind,row.id),next=serviceLink(row,actor,company,url),status=progress(row,actor);
   const origin=caseListParams(list);
+  const local=localValue(row.waiting_since);
+  const since=local.startsWith(localDay())?'hoy a las '+local.slice(11,16):timestamp(row.waiting_since);
   const keepAnchor=list&&!(continuation&&['mine','late'].includes(list.waiting)&&row.waiting_for!==inboxSide(actor));
   const back=url('/requests',listParams(list||{folder:row.folder}))+(keepAnchor?'#solicitud-'+row.kind+'-'+row.id:'');
   const sent=continuation?'<p class="reply-sent" role="status">'+icon('check')+esc(notice)+'</p>':'';
   const follow=continuation?(replyLane(continuation,url)||
     '<p class="reply-complete">Sin más respuestas pendientes en esta vista. '+localLink(url('/requests',listParams(continuation.filters)),'Ver bandeja')+'</p>'):'';
-  const messages=thread.rows.map(m=>'<li class="inbox-message'+(m.side===inboxSide(actor)?' mine':'')+(m.seq===thread.message?' is-match':'')+'" id="mensaje-'+m.seq+'" tabindex="-1"><div><strong>'+esc(m.actor_name)+'</strong><span>'+
-    esc(sideName(m.side,row.company_name))+'</span><time datetime="'+esc(m.sent_at)+'">'+esc(timestamp(m.sent_at))+'</time></div><p>'+esc(m.body)+'</p></li>').join('');
+  const messages=threadMessages(actor,row,thread);
+  const latest=(thread.current?url(path,origin):'')+'#mensaje-'+row.last_seq;
+  const jump=thread.newer||thread.rows.length>5?
+    '<div class="inbox-latest">'+(thread.newer?'<span>Hay '+thread.newer+' mensajes más recientes.</span>':'')+
+    localLink(latest,'Ir al último mensaje')+'</div>':'';
   const pagination=[thread.older?localLink(url(path,{...origin,page:thread.current+1})+'#conversation','← Mensajes anteriores'):'',thread.current?localLink(url(path,{...origin,page:thread.current-1})+'#conversation','Más recientes →'):''].join('');
-  const composer=canWrite?form(url(path+'/reply',origin),actor,hidden('key',draft.key||uuid())+hidden('reply_version',folderToken(row))+
-    '<p class="inbox-recipient">'+icon('chat')+'<span>Responder a <strong>'+esc(actor.kind==='AGENCY'?row.company_name:'Lúmina')+'</strong> · '+esc(inboxAreas[row.channel])+'</span></p>'+
-    textarea('body','Tu respuesta','id="case-reply" required rows="3" maxlength="4000"',draft.body||'')+
-    '<div class="inbox-send">'+check('needs_reply','Espero respuesta',draft.key?draft.needs_reply==='yes':true)+button('Enviar respuesta')+'</div>','inbox-composer'):'';
+  const composer=canWrite&&!thread.current?replyComposer(actor,row,url(path+'/reply',origin),draft):'';
   return {title:row.title,omitCourtesy:true,walletStatusBelow:true,notice:continuation?'':notice,body:'<div class="case-inbox">'+localLink(back,list?'← Volver a los resultados':'← Solicitudes','inbox-back')+
     '<section class="card inbox-case"><div class="inbox-meta">'+tag(row)+badge(inboxStates[row.state])+'</div><h2>'+esc(row.company_name)+'</h2>'+
     (row.summary?'<p class="inbox-brief">'+esc(row.summary)+'</p>':'')+
-    (status?'<p class="inbox-turn'+(row.overdue?' overdue':'')+'">'+esc(status)+(row.waiting_for?' · Desde '+esc(timestamp(row.waiting_since)):'')+'</p>':'')+
-    (row.folder==='trash'?'<p>Esta solicitud está en tu papelera.</p>':localLink(next.href,next.caption,'btn secondary'))+
-    (canWrite&&thread.rows.length?localLink((thread.current?url(path,origin):'')+'#case-reply','Escribir respuesta','inbox-reply'):'')+
-    manageFolder(actor,row,url,path,origin)+'</section>'+
-    '<div id="conversation">'+sent+follow+card('Conversación',((error?'<p role="alert" class="notice">'+esc(error)+'</p>':'')+(messages?'<ol class="inbox-messages">'+messages+'</ol>':'<p>Aún no hay mensajes entre el negocio y Lúmina.</p>')+
+    (status?'<p class="inbox-turn'+(row.overdue?' overdue':'')+'">'+esc(status)+(row.waiting_for?' · Desde '+esc(since):'')+'</p>':'')+
+    '<div class="inbox-case-actions">'+(row.folder==='trash'?'<p>Esta solicitud está en tu papelera.</p>':localLink(next.href,next.caption,'btn secondary'))+
+    (canWrite&&thread.rows.length?localLink(thread.current?latest:'#case-reply',thread.current?'Ver lo último y responder':'Escribir respuesta','inbox-reply'):'')+
+    manageFolder(actor,row,url,path,origin)+'</div></section>'+
+    '<div id="conversation">'+sent+follow+card('Conversación',((error?'<p role="alert" class="notice" id="reply-error" tabindex="-1">'+esc(error)+'</p>':'')+jump+(messages?'<ol class="inbox-messages">'+messages+'</ol>':'<p>Aún no hay mensajes entre el negocio y Lúmina.</p>')+
     (pagination?'<nav class="actions" aria-label="Mensajes">'+pagination+'</nav>':'')+composer))+'</div></div>'};
 }

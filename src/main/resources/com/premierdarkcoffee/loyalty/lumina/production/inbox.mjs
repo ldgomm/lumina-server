@@ -189,7 +189,7 @@ export function caseMessages(db,row,page,message=null) {
     current=Math.min(page,Math.max(0,Math.ceil(total/30)-1));
   }
   const rows=db.all('SELECT seq,actor_name,side,body,sent_at'+history+' ORDER BY seq DESC LIMIT 30 OFFSET ?',...keys,current*30).reverse();
-  return {rows,current,older:(current+1)*30<total,message};
+  return {rows,current,older:(current+1)*30<total,newer:current*30,message};
 }
 export function mayReply(actor,row) {
   if(actor.readOnlyCompany||row.business_state!=='ACTIVE'||row.folder==='trash')return false;
