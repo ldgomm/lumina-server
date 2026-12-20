@@ -166,6 +166,7 @@ const assets = {
   '/sw.js':['sw.js','text/javascript; charset=utf-8'],
   '/offline':['offline.html','text/html; charset=utf-8'],
   '/assets/offline.css':['offline.css','text/css; charset=utf-8'],
+  '/assets/offline.js':['offline.js','text/javascript; charset=utf-8'],
   '/assets/install.css':['install.css','text/css; charset=utf-8'],
   '/assets/lumina-app.js':['lumina-app.js','text/javascript; charset=utf-8'],
   '/assets/service-tabs.css':['service-tabs.css','text/css; charset=utf-8'],

@@ -117,7 +117,7 @@ try{
               const requests=await (await caches.open(names.find(s=>s.startsWith('lumina-offline-')))).keys();
               return requests.map(r=>new URL(r.url).pathname).sort();
             });
-            assert.deepEqual(cached,['/assets/lumina-192.png','/assets/offline.css','/offline']);
+            assert.deepEqual(cached,['/assets/lumina-192.png','/assets/offline.css','/assets/offline.js','/offline']);
             await ctx.setOffline(true);
             await page.goto(world.origin+'/account');
             await page.getByRole('heading',{name:'Sin conexión'}).waitFor();

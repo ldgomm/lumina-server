@@ -1,14 +1,59 @@
-:root {color-scheme:light dark;font:17px/1.55 system-ui,sans-serif;color:#112642;background:#eaf2ff}
-body {margin:0;display:grid;place-items:center;min-height:100vh;min-height:100dvh;background:radial-gradient(at top left,#769dfa55,transparent 65%),radial-gradient(at bottom right,#8aa6ff50,transparent 60%)}
-main {max-width:22rem;padding:clamp(20px,6vw,44px);margin:16px;border:1px solid #ffffff94;border-radius:34px;background:#ffffffb0;box-shadow:0 20px 80px #1228461a}
-img {border-radius:19px;box-shadow:0 3px 12px #1327491c}
-h1 {font-size:clamp(28px,6vw,40px);letter-spacing:-.05em;margin:14px 0 8px}
-p {margin:0 0 26px}
-a {display:block;padding:12px 16px;border-radius:18px;text-align:center;color:inherit;font-weight:630;text-decoration:none}
-a:first-of-type {background:#15345a;color:white}
-a:focus-visible {outline:3px solid #5278ed;outline-offset:3px}
-@media(prefers-color-scheme:dark){
-  :root {background:#091629;color:#edf5ff}
-  main {background:#12223def;border-color:#b6ccff47}
-  a:first-of-type {color:#091629;background:#c7dcff}
+:root {
+  color-scheme:light;
+  font:100%/1.55 system-ui,-apple-system,sans-serif;
+  --sky:#eef3fa;--ink:#10294c;--detail:#334f75;--link:#18487d;
+  --surface:#f6f9ffb8;--dense:#eaf3ffed;--base:#fff;
+  --glint:#fffffff0;--rim:#ffffffc2;
+  --action:#143c71;--on:#fff;--focus:#1b4cba;
+  --wash:#b8cbff;--sea:#a5e6e1;--haze:#e3e1ff;
+  background:var(--sky);color:var(--ink);
 }
+@media (prefers-color-scheme:dark) {
+  :root:not([data-appearance]){
+    color-scheme:dark;
+    --sky:#0c1423;--ink:#eef5ff;--detail:#cddef8;--link:#bcdaff;
+    --surface:#13243cca;--dense:#182e4af5;--base:#172337;
+    --glint:#eaf7ff38;--rim:#b6ccff45;
+    --action:#c7ddff;--on:#09274c;--focus:#8adfff;
+    --wash:#1a375c;--sea:#143e47;--haze:#302858;
+  }
+}
+:root[data-appearance=dark] {
+  color-scheme:dark;
+  --sky:#0c1423;--ink:#eef5ff;--detail:#cddef8;--link:#bcdaff;
+  --surface:#13243cca;--dense:#182e4af5;--base:#172337;
+  --glint:#eaf7ff38;--rim:#b6ccff45;
+  --action:#c7ddff;--on:#09274c;--focus:#8adfff;
+  --wash:#1a375c;--sea:#143e47;--haze:#302858;
+}
+*{box-sizing:border-box}
+body {
+  margin:0;display:grid;place-items:center;grid-template-columns:minmax(0,1fr);min-height:100vh;min-height:100dvh;
+  padding:16px;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));
+  background:radial-gradient(ellipse at 92% 18%,var(--sea),transparent 49%),
+             radial-gradient(ellipse at 25% 90%,var(--haze),transparent 64%),
+             radial-gradient(ellipse at 0 0,var(--wash),transparent 68%);
+}
+main {
+  width:min(100%,26rem);padding:clamp(1.25rem,6vw,2.25rem);min-width:0;
+  border:1px solid var(--rim);border-radius:2rem;
+  background:var(--surface);overflow-wrap:anywhere;
+  box-shadow:inset 0 1px var(--glint),0 1.5rem 4rem -2rem #10284665;
+}
+:root[data-material=tinted] main{background:var(--dense)}
+:root[data-material=solid] main{background:var(--base);box-shadow:none}
+img{display:block;border-radius:25%;width:3.6rem;height:3.6rem;box-shadow:0 3px 10px #13274924}
+h1{font-size:clamp(1.58rem,6vw,2rem);letter-spacing:-.04em;line-height:1.15;margin:1.3rem 0 .75rem}
+p{min-height:3.1em;margin:0 0 1.5rem;color:var(--detail);text-wrap:pretty}
+a{display:grid;place-items:center;min-height:48px;padding:.72rem 1rem;border-radius:1rem;text-align:center;color:var(--link);font-weight:650;text-decoration:none}
+a:first-of-type{background:var(--action);color:var(--on);box-shadow:inset 0 1px 1px var(--glint);margin-bottom:.4rem}
+a:hover{text-decoration:underline;text-underline-offset:3px}
+a:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+@media(max-height:480px) and (min-width:580px) {
+  main{width:min(100%,38rem);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:1rem 1.25rem}
+  h1,p,a:first-of-type{margin:0}
+  img{grid-row:1;grid-column:1}
+  h1{grid-row:1;grid-column:1/-1;padding-inline-start:4.75rem}
+  p{grid-column:1/-1;min-height:0}
+}
+@media(forced-colors:active) {main,a{border:1px solid ButtonText}}

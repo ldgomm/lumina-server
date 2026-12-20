@@ -2,7 +2,7 @@
 const prefix='lumina-offline-';
 const cacheName=prefix+'6.0.0-1';
 const fallback='/offline';
-const resources=[fallback,'/assets/offline.css','/assets/lumina-192.png'];
+const resources=[fallback,'/assets/offline.css','/assets/offline.js','/assets/lumina-192.png'];
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(cacheName);
@@ -28,6 +28,12 @@ self.addEventListener('fetch',event=>{
   if(url.origin!==self.location.origin)return;
   const navigate=request.mode==='navigate'&&request.destination==='document';
   if(!navigate&&(url.search||!resources.includes(url.pathname)))return;
+  // These two resources belong only to the already verified fallback page.
+  // A captive network must not delay the instructions for reconnecting.
+  if(!navigate&&['/assets/offline.css','/assets/offline.js'].includes(url.pathname)){
+    event.respondWith(caches.match(url.pathname,{cacheName}).catch(()=>null).then(saved=>saved||fetch(request)));
+    return;
+  }
   event.respondWith(fetch(request).catch(async()=>{
     const backup=await caches.match(navigate?fallback:url.pathname,{cacheName});
     return backup||Response.error();
