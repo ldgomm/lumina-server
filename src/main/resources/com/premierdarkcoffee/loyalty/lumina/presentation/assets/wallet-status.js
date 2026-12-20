@@ -8,6 +8,14 @@
   const urls=['/plans/wallet','/billing','/billing?view=charges#pago-wallet','/billing?view=charges#mis-cargos','/billing/transfers'];
   const trialCard=panel.classList.contains('trial-invitation');
   let pending=false,lastCheck=Date.now(),lastResult='';
+  const retryLabel='Reintentar aquí';
+  const retry=field('button',retryLabel);
+  retry.type='button';
+  retry.className='secondary wallet-status-retry';
+  retry.hidden=panel.dataset.walletStatus!=='UNVERIFIED';
+  retry.addEventListener('click',()=>refresh(true));
+  note.setAttribute('role','status');
+  note.after(retry);
   function field(tag,value) {
     const element=document.createElement(tag);element.textContent=value;return element;
   }
@@ -19,6 +27,9 @@
       // The service list groups cards and counts by status. Read its updated groups together.
       window.location.reload();return;
     }
+    const focusedRetry=document.activeElement===retry;
+    retry.hidden=data.key!=='UNVERIFIED';
+    if(retry.hidden&&focusedRetry)action.focus({preventScroll:true});
     const revision=JSON.stringify(data);
     if(lastResult===revision)return;
     lastResult=revision;
@@ -51,6 +62,10 @@
   async function refresh(force=false){
     if(document.hidden||pending||(!force&&Date.now()-lastCheck<60000))return;
     pending=true;lastCheck=Date.now();
+    if(!retry.hidden){
+      retry.setAttribute('aria-disabled','true');
+      retry.textContent='Consultando…';
+    }
     try{
       const initial=panel.luminaFirstStatus;
       delete panel.luminaFirstStatus;
@@ -65,16 +80,22 @@
     }catch{
       const info=panel.closest('.journey-info');if(info)info.open=true;
       lastResult='';note.hidden=false;
-      note.textContent=panel.dataset.walletStatus==='DEFERRED'?'No pudimos consultar Wallet. Puedes volver a intentarlo desde Mi suscripción.':
+      retry.hidden=false;
+      if(panel.dataset.walletStatus==='DEFERRED')action.textContent='Abrir mi suscripción';
+      note.textContent=panel.dataset.walletStatus==='DEFERRED'?'No pudimos consultar tu suscripción de Wallet.':
         'No pudimos actualizar el estado. Se muestra la última consulta.';
-    }finally{pending=false;}
+    }finally{
+      pending=false;
+      retry.removeAttribute('aria-disabled');
+      retry.textContent=retryLabel;
+    }
   }
   window.addEventListener('pageshow',event=>{if(event.persisted){delete panel.luminaFirstStatus;refresh(true);}});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true);});
   if(panel.dataset.walletStatus==='DEFERRED'){
     // Keep regular navigation and the owner-only link working with scripts disabled.
     const info=panel.closest('.journey-info');
-    if(info)info.addEventListener('toggle',()=>{if(info.open&&panel.dataset.walletStatus==='DEFERRED')refresh(true);},{once:true});
+    if(info)info.addEventListener('toggle',()=>{if(info.open&&retry.hidden&&panel.dataset.walletStatus==='DEFERRED')refresh(true);},{once:true});
     if(document.readyState==='complete')refresh(true);
     else window.addEventListener('load',()=>refresh(true),{once:true});
   }

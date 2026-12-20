@@ -445,7 +445,13 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if(method==='GET' && actor.kind==='OWNER' && ownerScreen){
         // These pages use Wallet only for the optional notice below the main task.
         // Never feed a deferred display value to access, billing, consent or cashier decisions.
-        const secondary=directPrices||/^\/(?:requests|calendar|team|help|plans\/(?:assistant|combine|service))(?:\/|$)/.test(path);
+        // Keep the full overview, active offers, and checkout synchronous. The
+        // service inboxes and historical views display a separate owner notice.
+        const view=target.searchParams.get('view');
+        const secondary=directPrices||
+          (path==='/plans'&&['agreements','orders'].includes(view))||
+          (path==='/content'&&view&&view!=='overview')||
+          /^\/(?:requests|calendar|team|help|management|reports|maps|content\/recording|plans\/(?:assistant|combine|service))(?:\/|$)/.test(path);
         if(secondary&&companyFor(db,actor).loyalty_tenant&&operationState(db,actor.company_id)==='ACTIVE'){
           secondaryWallet={companyId:actor.company_id,key:'DEFERRED'};
         }else await readOwnerWallet();

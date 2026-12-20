@@ -145,13 +145,14 @@ test('Solicitudes y Agenda no esperan el saldo de Wallet, pero la consulta del d
   const reads=[];
   native.beforeRequest(({path})=>{if(path.endsWith('/account'))reads.push(path);});
   assert.ok(w.db.get('SELECT loyalty_tenant FROM companies WHERE id=?',id).loyalty_tenant);
-  for(const path of ['/requests','/requests/new','/calendar','/help','/plans/assistant','/plans?kind=once','/plans?kind=mix','/plans?pick=1-111-3','/plans/combine?pick=1-100-0','/plans/service?area=WEB&months=1']){
+  for(const path of ['/reports','/maps','/management','/management/activity','/content?view=reviews','/content?view=calendar','/content/recording','/plans?view=orders','/plans?view=agreements',
+    '/requests','/requests/new','/calendar','/help','/plans/assistant','/plans?kind=once','/plans?kind=mix','/plans?pick=1-111-3','/plans/combine?pick=1-100-0','/plans/service?area=WEB&months=1']){
     const page=await client.get(path);
     assert.equal(page.status,200,path);assert.equal(page.headers.get('cache-control'),'no-store');
     assert.match(page.body,/data-wallet-status="DEFERRED"/,path);
     assert.ok(page.body.includes('data-wallet-company="'+id+'"'));
     assert.match(page.body,/href="\/plans\/wallet"[^>]*>Consultar Wallet/);
-    if(path.startsWith('/plans?')){
+    if(path.startsWith('/plans?')&&!path.startsWith('/plans?view=')){
       assert.ok(page.body.includes('href="/plans#other-packages"'));
       assert.match(page.body,/data-rate-deck/);
       assert.doesNotMatch(page.body,/action="\/plans\/request"/);

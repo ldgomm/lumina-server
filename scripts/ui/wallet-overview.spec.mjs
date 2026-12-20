@@ -39,6 +39,39 @@ try{
   await page.goto(w.origin+'/team');
   assert.equal((await fallback).status(),200);
   assert.equal(reads,2);
+  // A delayed or unavailable balance must not block the report or silently retry a write.
+  let unblock,requests=0;
+  const hold=new Promise(resolve=>{unblock=resolve;});
+  await page.route('**/notifications/summary?wallet=1',async route=>{
+    await hold;
+    await route.fulfill({status:503,json:{}});
+  },{times:1});
+  await page.route('**/plans/wallet/status',route=>{
+    assert.equal(route.request().method(),'GET');
+    return ++requests===1?route.fulfill({status:503,json:{}}):route.continue();
+  });
+  await page.goto(w.origin+'/reports');
+  const retry=page.locator('.wallet-status-retry'),title=page.locator('main h1');
+  try{
+    assert.equal(reads,2);
+    assert.ok(await title.isVisible());
+    assert.equal(await page.locator('[data-wallet-status]').getAttribute('data-wallet-status'),'DEFERRED');
+    assert.equal(await retry.isVisible(),false);
+  }finally{unblock();}
+  await retry.waitFor();
+  assert.match(await page.locator('.wallet-status-note').innerText(),/No pudimos consultar/);
+  assert.equal(requests,1);
+  assert.equal(await retry.innerText(),'Reintentar aquí');
+  assert.equal(await page.locator('.wallet-status-action').innerText(),'Abrir mi suscripción');
+  assert.equal(await page.locator('.wallet-status-action').getAttribute('href'),'/plans/wallet');
+  await retry.focus();
+  await retry.press('Enter');
+  await retry.waitFor({state:'hidden'});
+  assert.equal(requests,2);
+  assert.equal(reads,3);
+  assert.equal(await page.evaluate(()=>document.activeElement.classList.contains('wallet-status-action')),true);
+  assert.equal(new URL(page.url()).pathname,'/reports');
+  await page.unroute('**/plans/wallet/status');
   const api='**/wallet-api/api/staff/';
   const pending=new Promise(resolve=>{release=resolve;});
   let attempts=0;
