@@ -794,3 +794,29 @@
     .lumina-loyalty #walletDesign .studio-steps strong {max-width:100%;white-space:normal;text-wrap:balance;overflow-wrap:anywhere}
   }
 }
+
+/* Secondary actions are real touch targets; keep ordinary in-text links in the text flow. */
+@media screen {
+  body.signed-in #content :is(
+    .section-heading,.business-directory-name h3,.business-contact,.business-work-link,
+    .directory-results,.directory-alert,.team-heading,.request-price-guide,.catalog-offers,
+    .mix-review,.rate-top,.me-bill-foot,.db-board .inbox-row-actions
+  )>a:not(.btn),
+  body.signed-in #content>a:is([href="/plans/wallet"],.team-support),
+  body.signed-in #content>p>a[href="/plans"],
+  body.signed-in #content .rate-note span>a,
+  body.signed-in #content .db-board .inbox-title {
+    display:inline-flex;align-items:center;min-height:44px;min-width:0;max-width:100%;white-space:normal;
+    line-height:1.35;overflow-wrap:anywhere;text-underline-offset:.18em;
+  }
+  body.signed-in #content .mix-reviewed details>summary {min-height:44px;align-content:center}
+  body.signed-in #content :is(.section-heading,.rate-top) {flex-wrap:wrap}
+  body.signed-in #content .section-heading>a:not(.btn) {font-size:max(.82rem,13px)}
+  body.signed-in #content .rate-note span>a {padding-inline:.3rem}
+  @media (max-width:760px) {
+    html body.signed-in .workspace-chrome .site-header .top .brand,
+    html body.lumina-loyalty>header .brand {
+      min-width:min(44px,100%);min-height:44px;align-items:center;
+    }
+  }
+}

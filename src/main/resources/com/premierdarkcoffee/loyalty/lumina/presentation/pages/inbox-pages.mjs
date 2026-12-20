@@ -139,12 +139,14 @@ export function inboxPage({actor,company,url,filters,result,notice=''}) {
   const empty=q?'No encontramos solicitudes con estos filtros. Prueba otra palabra del título o de la conversación.':waiting==='mine'?'No tienes solicitudes por responder con estos filtros.':waiting==='theirs'?'Con estos filtros no hay respuestas pendientes de la otra parte.':waiting==='late'?'Ninguna solicitud de esta vista lleva 24 horas esperando respuesta.':filtered?'No encontramos solicitudes con estos filtros.':folder==='archive'?'Aquí aparecerán las solicitudes que archives.':folder==='trash'?'La papelera está vacía.':'Aquí aparecerán las solicitudes cuando se envíen.';
   const directory='<nav class="inbox-folders" aria-label="Carpetas">'+folders+'</nav>';
   const compact='<details class="inbox-compact"><summary>'+icon('inbox')+'<span>'+folderNames[folder]+' · '+total+'</span>'+icon('chevron')+'</summary>'+directory+'</details>';
-  const countText=counts.open+' en curso'+(counts.blocked?' · '+counts.blocked+' detenidas':'')+' · '+counts.closed+(counts.closed===1?' cerrada':' cerradas');
+  const byStage=(key,n)=>n+({open:' en curso',blocked:n===1?' detenida':' detenidas',closed:n===1?' cerrada':' cerradas'})[key];
+  const countText=view==='all'?[byStage('open',counts.open),counts.blocked&&byStage('blocked',counts.blocked),
+    byStage('closed',counts.closed)].filter(Boolean).join(' · '):byStage(view,total);
   return {title:'Solicitudes',notice,omitCourtesy:true,walletStatusBelow:true,body:'<div class="case-inbox"><div class="inbox-heading">'+directory+compact+
     (create?'<a class="btn" href="'+esc(url('/requests/new'))+'" aria-label="Nueva solicitud"><span class="inbox-create">Nueva<span class="inbox-extra"> solicitud</span></span></a>':'')+'</div><section class="card inbox-list"><header class="mail-intro"><div><h2>'+folderNames[folder]+'</h2><p>'+descriptions[folder]+'</p></div><nav class="inbox-tabs" aria-label="Servicios">'+tabs+'</nav></header>'+
     '<form method="get" class="inbox-filters" action="'+esc(url('/requests').split('?')[0])+'">'+filterFields+'</form>'+
     replyPicker+
-    chips+'<div class="inbox-totals"><span>'+esc(view==='all'?countText:total+(total===1?' resultado':' resultados'))+'</span>'+(filtered?localLink(url('/requests',listParams({folder})),folder==='inbox'?'Ver todas las solicitudes':'Quitar filtros'):'')+'</div>'+
+    chips+'<div class="inbox-totals"><span>'+esc(countText)+'</span>'+(filtered?localLink(url('/requests',listParams({folder})),folder==='inbox'?'Ver todas las solicitudes':'Quitar filtros'):'')+'</div>'+
     (records?'<ul class="inbox-records">'+records+'</ul>':'<p class="inbox-empty">'+empty+'</p>')+
     paging({url,path:'/requests',params:listParams(filters),page,total,size:30})+'</section></div>'};
 }

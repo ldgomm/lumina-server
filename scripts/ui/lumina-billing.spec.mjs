@@ -143,6 +143,8 @@ try {
       const businessRow = page.locator('.business-directory-row');
       assert.equal(await businessRow.getByRole('link', { name: 'Equipo y permisos', exact: true }).getAttribute('href'), base + '/team');
       assert.equal(await businessRow.getByRole('link', { name: 'Cobros de Wallet', exact: true }).getAttribute('href'), base + '?view=wallet');
+      const follow=page.locator('.directory-follow>summary');
+      if(await follow.isVisible())await follow.click();
       await page.getByRole('link',{name:'Cobros pendientes de Wallet',exact:true}).click();
       await page.getByRole('link',{name:/^Vencidos 1$/}).click();
       assert.match(await page.locator('.collection-rows').innerText(),/6,61 pendientes/);

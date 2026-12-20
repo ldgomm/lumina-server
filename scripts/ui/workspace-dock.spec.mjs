@@ -32,8 +32,10 @@ await workspaceBrowser(async({page,actor,business,agencyUser,visit,theme,resize,
     await actor(session);await visit(path);await theme('dark','tinted');
     await nav.locator('a[aria-current]').waitFor();
     for(const w of [320,360,390,430,720,320])await check(w,path);
-    await page.evaluate(()=>document.documentElement.style.fontSize='120%');
-    await check(320,path+' texto grande');
+    for(const scale of [120,125]){
+      await page.evaluate(s=>document.documentElement.style.fontSize=s+'%',scale);
+      for(const width of [320,360,390])await check(width,path+' texto al '+scale+'%');
+    }
   }
   await resize(320,690);
   await actor(agencyUser);

@@ -1215,7 +1215,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       }
       if (path==='/businesses' && method==='GET') {
         requireAgency(actor);
-        return render({title:'Clientes',description:'Negocios, estados y contactos en un solo lugar.',body:businessDirectoryPage(businessDirectory(db,actor,target.searchParams))});
+        return render({title:'Clientes',body:businessDirectoryPage(businessDirectory(db,actor,target.searchParams))});
       }
       if (path==='/teams') {
         if(actor.kind==='OWNER'&&method==='GET')return redirect(res,'/team');

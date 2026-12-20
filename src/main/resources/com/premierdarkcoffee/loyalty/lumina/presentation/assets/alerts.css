@@ -1,7 +1,7 @@
 @media screen {
   html body :is(.workspace-topbar,.content-header-actions,.lumina-loyalty>header,header) a.al-bell {
     display:inline-grid;place-items:center;position:relative;isolation:isolate;overflow:visible;
-    flex:0 0 42px;width:42px;height:42px;min-width:0;padding:0;margin:0;color:var(--ui-ink);
+    flex:0 0 44px;width:44px;height:44px;min-width:0;padding:0;margin:0;color:var(--ui-ink);
     background:color-mix(in srgb,var(--ui-surface) 60%,transparent);box-shadow:var(--lens-bevel);
     border:1px solid color-mix(in srgb,var(--ui-ink) 12%,transparent);border-radius:50%;text-decoration:none
   }
@@ -102,7 +102,7 @@
     html body.signed-in .workspace-chrome:has(.al-bell) .workspace-topbar .account-link {grid-area:1 / 5}
     html body.signed-in .workspace-chrome:has(.al-bell)>.menu-toggle {grid-area:1 / 6}
     html body.signed-in .workspace-chrome .al-bell,html body.content-app .content-header .al-bell {
-      background:none;border-color:transparent;box-shadow:none;height:42px;width:42px;flex-basis:42px
+      background:none;border-color:transparent;box-shadow:none;height:44px;width:44px;flex-basis:44px
     }
     html body .workspace-chrome .al-bell b,html body.content-app .content-header .al-bell b {right:-1px;top:-1px}
     html body.lumina-loyalty>header:has(.al-bell) {gap:4px;padding-inline:9px}

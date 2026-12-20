@@ -48,7 +48,7 @@
   #content .db-board :is(.db-title,.db-empty,.personal-tasks-head,.attention-card) h2 {
     font-size:1.16rem;line-height:1.24;font-weight:675;letter-spacing:-.027em;color:var(--ui-ink);margin:0
   }
-  #content .db-board .db-link {display:inline-flex;align-items:center;min-height:32px;font-size:.875rem;font-weight:600;color:var(--ui-link);gap:6px}
+  #content .db-board .db-link {display:inline-flex;align-items:center;min-height:44px;font-size:.875rem;font-weight:600;color:var(--ui-link);gap:6px}
   #content .db-link::after {content:'';display:inline-block;width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin-right:2px}
 
   /* One decision and a separate, owner-only statement. */

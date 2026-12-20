@@ -122,8 +122,9 @@
 
 // Links stay available through native disclosures even before the workspace loads.
 (()=>{
-  for(const group of document.querySelectorAll('.ag-views,.ag-resources,.inbox-response-menu,.inbox-compact,.case-inbox .inbox-more')){
-    const min=group.matches('.ag-views')?821:group.matches('.inbox-response-menu')?441:0;
+  for(const group of document.querySelectorAll('.ag-views,.ag-resources,.inbox-response-menu,.inbox-compact,.case-inbox .inbox-more,.directory-follow,.directory-options')){
+    const min=group.matches('.directory-follow')?1025:group.matches('.ag-views')?821:
+      group.matches('.inbox-response-menu')?441:0;
     if(min&&window.matchMedia){
       const wide=matchMedia('(min-width:'+min+'px)');
       function fit(){

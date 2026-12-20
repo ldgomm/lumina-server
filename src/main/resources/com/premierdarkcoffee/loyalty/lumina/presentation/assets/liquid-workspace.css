@@ -87,7 +87,9 @@
         inset-inline:max(6px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-right))
       }
       body.signed-in :is(#content,#wallet-workspace) .mobile-shortcuts[data-count="5"] a {padding-inline:2px}
-      body.signed-in :is(#content,#wallet-workspace) .mobile-shortcuts[data-count="5"] a span {letter-spacing:-.03em}
+      body.signed-in :is(#content,#wallet-workspace) .mobile-shortcuts[data-count="5"] a span {
+        letter-spacing:-.03em;font-size:clamp(.35rem + 1.6vw,2.85vw,.75rem)
+      }
     }
     .signed-in.nav-open #workspace-nav {border-radius:0 26px 26px 0}
     html:has(.mobile-shortcuts) {scroll-padding-bottom:calc(92px + env(safe-area-inset-bottom))}
