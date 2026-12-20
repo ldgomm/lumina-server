@@ -1,6 +1,7 @@
 import { assistantPlan,assistantQuote,acceptAssistant,stopAssistant } from '../memberships/assistant-plan.mjs';
 import { assistantPlanPage } from '../presentation/pages/assistant-plan.mjs';
 import { assistantOffer } from '../memberships/rates.mjs';
+import { activityQuery } from '../assistant/activity.mjs';
 import { publicChat, webChatRoutes } from './web-chat-routes.mjs';
 import { decodePick, acceptSelection, reviewSelection } from '../memberships/service-selection.mjs';
 import { selectionReview, resumeSelection } from '../presentation/pages/selection-pages.mjs';
@@ -342,8 +343,11 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       path = target.pathname;
       const method = req.method;
       const agendaRead=path==='/bookings/sync-status'||path==='/bookings/openings';
-      api = agendaRead || path==='/notifications/device' || path==='/notifications/summary' || path==='/plans/wallet/status' || path.startsWith('/api/') || path.startsWith('/wallet-api/') || path.startsWith('/management-api/');
+      const activityPath=path==='/assistant/web'||/^\/assistant\/threads(?:\/\d+)?$/.test(path);
+      const watching=activityPath&&req.headers['x-lumina-activity']!==undefined;
+      api = watching || agendaRead || path==='/notifications/device' || path==='/notifications/summary' || path==='/plans/wallet/status' || path.startsWith('/api/') || path.startsWith('/wallet-api/') || path.startsWith('/management-api/');
       securityHeaders(res,['/cashier','/platform','/wallet','/wallet/management','/management/view'].includes(path),path.startsWith('/management'));
+      const activity=watching?activityQuery(req):null;
       const documentPath = path.endsWith('/') ? path.slice(0, -1) : path;
       if (legalDocuments.has(documentPath)) {
         if (method !== 'GET' && method !== 'HEAD') {
@@ -564,7 +568,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         if(actor.company_id)requireOperating(db,actor.company_id);
         return json(res,200,await (method==='GET'?notices.status(actor):notices.change(actor,input)));
       }
-      if (api && !agendaRead && path!=='/plans/wallet/status' && path!=='/notifications/summary') {
+      if (api && !watching && !agendaRead && path!=='/plans/wallet/status' && path!=='/notifications/summary') {
         const input = method==='POST' ? await readJson(req) : undefined;
         actor=getSession(db,cookie);
         requireThat(actor,'Tu sesión terminó. Ingresa nuevamente.',401);
@@ -793,7 +797,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if(['/assistant/web','/admin/assistant/web'].includes(path)){
         requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre el chat desde tu espacio.',403);
         if(actor.kind!=='AGENCY')company=companyFor(db,actor);
-        return webChatRoutes({db,key,actor,path,method,query:target.searchParams,data,origin,platform:assistant,render,redirect:where=>redirect(res,where)});
+        return webChatRoutes({db,key,actor,path,method,activity,res,query:target.searchParams,data,origin,platform:assistant,render,redirect:where=>redirect(res,where)});
       }
       const adminAssistant=/^\/admin\/businesses\/([0-9a-f-]{36})\/assistant$/i.exec(path);
       if (path==='/admin/assistant' || adminAssistant) {
@@ -812,8 +816,9 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if(path==='/assistant'||path.startsWith('/assistant/')) {
         requireThat(actor.kind!=='AGENCY'&&!req.headers['x-lumina-company'],'Abre la atención desde tu negocio.',403);
         company=companyFor(db,actor);
-        api=path==='/assistant/preview'&&method==='POST'&&req.headers.accept==='application/json';
-        return await assistantRoutes({db,key,compactPreview:api,platform:assistant,queue:inbox,getActor:()=>getSession(db,cookie),actor,method,path,query:target.searchParams,data,res,render,redirect:where=>redirect(res,where)});
+        const compactPreview=path==='/assistant/preview'&&method==='POST'&&req.headers.accept==='application/json';
+        api=watching||compactPreview;
+        return await assistantRoutes({db,key,compactPreview,activity,platform:assistant,queue:inbox,getActor:()=>getSession(db,cookie),actor,method,path,query:target.searchParams,data,res,render,redirect:where=>redirect(res,where)});
       }
       if(path==='/wallet/benefits'&&method==='GET')return render({title:'Wallet',body:walletComparison(actor)});
       if(path==='/help'&&method==='GET'&&target.searchParams.get('topic')==='payment'){

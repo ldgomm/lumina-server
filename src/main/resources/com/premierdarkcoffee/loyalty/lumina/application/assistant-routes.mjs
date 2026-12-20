@@ -1,8 +1,9 @@
 import { assistantPlan } from '../memberships/assistant-plan.mjs';
 import { googleStatus } from '../agenda/google.mjs';
 import { attentionToday } from '../assistant/attention.mjs';
+import { activityVersion } from '../assistant/activity.mjs';
 import { threadHistory } from '../assistant/whatsapp-history.mjs';
-import { whatsappPage, threadUrl } from '../presentation/pages/whatsapp-history.mjs';
+import { whatsappPage, whatsappPanels, threadUrl } from '../presentation/pages/whatsapp-history.mjs';
 import {previewBooking} from '../agenda/chat.mjs';
 import {resources} from '../agenda/bookings.mjs';
 import { assistantOffer } from '../memberships/rates.mjs';
@@ -48,7 +49,7 @@ export async function assistantWebhook({db,platform,queue,req,res,target}) {
   queue.wake();
 }
 
-export async function assistantRoutes({db,key,platform,queue,compactPreview=false,getActor,actor,method,path,query,data,res,render,redirect}) {
+export async function assistantRoutes({db,key,platform,queue,compactPreview=false,activity,getActor,actor,method,path,query,data,res,render,redirect}) {
   requireThat(actor.kind !== 'AGENCY' && actor.company_id && !query.has('company'),'Abre esta área desde la cuenta de tu negocio.',403);
   requireOperating(db,actor.company_id);
   const ownerProfile=()=>editableProfile(db,profileFor(db,actor.company_id));
@@ -90,16 +91,28 @@ export async function assistantRoutes({db,key,platform,queue,compactPreview=fals
     const thread=id?integer(String(id),'conversación',{min:1}):null;
     const before=query.has('before')?integer(query.get('before'),'mensaje',{min:1}):null;
     requireThat(!before||thread,'Elige una conversación.');
+    requireThat(!activity||!before,'Vuelve al chat actual para ver los cambios.',409);
+    const filter=filters();
     const model=db.readSnapshot(()=>{
       const profile={company_id:p.company_id,phone_id:p.phone_id,display_phone:p.display_phone,
         active:p.enabled_since!==null&&platform.metaReady&&platform.aiReady,
         team_minutes:teamSettings(db,p.company_id).minutes,auto_minutes:optionsFor(db,p.company_id).minutes};
-      const chats=threadHistory(db,profile,{...filters(),thread,before});
+      const chats=threadHistory(db,profile,{...filter,thread,before},{check:activity?.check});
       return {actor,profile,web:web.enabled,now:seconds(),...chats,canReply:can(actor,'AI','EDIT'),
         windowOpen:inWindow(chats.selected?.last_in),busy:thread&&busySending(db,thread),
         stamp:chats.selected?.human?inboxStamp(db,thread):null,
         draft:error&&data?.action==='reply'?(data.answer||''):'',error};
     });
+    if(method==='GET'&&!before) {
+      const {selected,profile,canReply,stamp,windowOpen,busy}=model;
+      const scope=['whatsapp',profile.phone_id,thread,selected?.peer,canReply,filter];
+      const list=[profile,model.counts,model.items,model.f.page];
+      const chat=selected?[selected,profile.active,windowOpen,busy,stamp,model.messages.map(m=>[m.seq,m.state])]:null;
+      const version=activityVersion(key,actor,scope,list,chat,activity);
+      if(activity?.check)return json(res,200,version.changed);
+      if(activity)return json(res,200,{stamp:version.stamp,now:model.now,...whatsappPanels(model)});
+      model.activity=version.stamp;
+    }
     return render(whatsappPage(model),status);
   }
   if (method==='GET' && threadPath)return conversations(threadPath[1]);

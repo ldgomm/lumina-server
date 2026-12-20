@@ -132,12 +132,9 @@ function conversation({actor,inbox,canReply,draft,error,open}){
     (error?'<p class="notice" role="alert">'+esc(error)+'</p>':'')+reply);
 }
 
-export function webChatPage({actor,company,name,site,inbox,origin,agency,query,canReply,whatsapp,plan,quote,setup,error,draft}) {
+export function webPanels({actor,company,inbox,agency,canReply,error,draft}) {
   const {selected:chat,page,rows,more,status,counts}=inbox;
   const open=(id,index=page,filter=status)=>webUrl({business:agency?company:null,page:index,status:filter,chat:id});
-  const nav=`<div class="actions">${localLink(agency?'/admin/assistant':'/assistant','← Lúmina IA')}
-    ${whatsapp?localLink('/assistant/threads','WhatsApp'):''}
-    ${actor.kind==='OWNER'&&counts.all?localLink('#web-install','Instalación'):''}${badge(site.enabled?'Chat web activo':site.version?'Chat web en pausa':'Sin configurar')}</div>`;
   const filters=[['all','Todas'],['team','Equipo'],['ai','IA'],['closed','Cerradas']].map(([key,label])=>
     `<a href="${esc(open(null,0,key))}#conversaciones"${status===key?' aria-current="page"':''}>${label} <b>${counts[key]}</b></a>`).join('');
   const items=rows.map(t=>`<a class="web-row" href="${esc(open(t.id))}#mensajes"${t.id===chat?.id?' aria-current="true"':''}>
@@ -146,13 +143,21 @@ export function webChatPage({actor,company,name,site,inbox,origin,agency,query,c
     '<div class="web-rows">'+(items||message(counts.all?'No hay chats en este filtro.':'Aquí verás las preguntas que lleguen desde tu sitio.'))+'</div>'+
     '<div class="actions">'+(page?localLink(open(null,page-1),'← Anterior'):'')+localLink(open(chat?.id),'Actualizar')+
     (more?localLink(open(null,page+1),'Siguiente →'):'')+'</div>');
-  const config=actor.kind==='OWNER'?settings(actor,site,origin,whatsapp,plan,quote,setup,name):'';
   const detail=chat?conversation({actor,inbox,canReply,error,draft,open}):'';
+  return {list:'<div id="conversaciones" tabindex="-1">'+list+'</div>',chat:detail};
+}
+export function webChatPage({actor,company,name,site,inbox,origin,agency,query,canReply,whatsapp,plan,quote,setup,error,draft,activity}) {
+  const {selected:chat,counts}=inbox;
+  const nav=`<div class="actions">${localLink(agency?'/admin/assistant':'/assistant','← Lúmina IA')}
+    ${whatsapp?localLink('/assistant/threads','WhatsApp'):''}
+    ${actor.kind==='OWNER'&&counts.all?localLink('#web-install','Instalación'):''}${badge(site.enabled?'Chat web activo':site.version?'Chat web en pausa':'Sin configurar')}</div>`;
+  const {list,chat:detail}=webPanels({actor,company,inbox,agency,canReply,error,draft});
+  const config=actor.kind==='OWNER'?settings(actor,site,origin,whatsapp,plan,quote,setup,name):'';
   const second=detail||config||card('Mensajes',message(agency?'Abre una conversación para consultar su historial. La agencia tiene acceso de lectura.':'Abre una conversación para revisar sus mensajes.'));
   const notice=query.get('saved')==='site'?'Configuración web guardada.':query.get('saved')==='chat'?'Conversación actualizada.':'';
   return {title:'Lúmina IA · Chat web',omitCourtesy:true,notice:error||setup?'':notice,
     sectionAssets:'<link rel="stylesheet" href="/assets/web-chat.css"><script defer src="/assets/web-chat.js"></script>',
-    body:`<div class="web-desk">${agency?'<h2>'+esc(name)+'</h2>':''}${nav}<div class="web-grid${chat?' web-open':config&&(!counts.all||setup||!site.enabled||query.get('saved')==='site')?' web-setup':''}">
-      <div id="conversaciones" tabindex="-1">${list}</div><div id="mensajes" tabindex="-1">${second}</div></div>
+    body:`<div class="web-desk"${activity?' data-activity="'+esc(activity)+'"':''}>${agency?'<h2>'+esc(name)+'</h2>':''}${nav}<div class="web-grid${chat?' web-open':config&&(!counts.all||setup||!site.enabled||query.get('saved')==='site')?' web-setup':''}">
+      ${list}<div id="mensajes" tabindex="-1">${second}</div></div>
       ${chat&&config?'<details class="web-add"><summary>Instalación y dominio</summary>'+config+'</details>':''}</div>`};
 }

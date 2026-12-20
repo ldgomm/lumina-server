@@ -102,11 +102,15 @@ function conversation(model){
     ${composer(model)}</section>`;
 }
 
+export function whatsappPanels(model) {
+  return {list:people(model),chat:model.selected?conversation(model):''};
+}
+
 export function whatsappPage(model){
   const {now,profile,web}=model;
   return {title:'WhatsApp',omitCourtesy:true,
     sectionAssets:'<link rel="stylesheet" href="/assets/assistant-admin.css"><script defer src="/assets/assistant-admin.js"></script>',
-    body:`<div class="ia-admin ia-desk" data-ia-now="${now}">
+    body:`<div class="ia-admin ia-desk" data-ia-now="${now}"${model.activity?' data-activity="'+esc(model.activity)+'"':''}>
       <div class="ia-row">${localLink('/assistant','← Lúmina IA')}<strong>${esc(profile.display_phone)}</strong>
         ${web?localLink('/assistant/web','Ver chat web'):''}</div>
       <div class="ia-columns">${people(model)}${conversation(model)}</div></div>`};

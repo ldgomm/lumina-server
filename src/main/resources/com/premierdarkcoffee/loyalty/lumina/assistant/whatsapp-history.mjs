@@ -33,11 +33,12 @@ function describe(t,p) {
   return {...t,reasonLabel:reason,due,mode};
 }
 
-function history(db,p,f) {
+function history(db,p,f,check) {
   const t=db.get(threadRows+' AND t.id=?',p.company_id,p.phone_id,f.thread);
   requireThat(t,'Conversación no encontrada en esta línea.',404);
-  const rows=db.all(`SELECT m.seq,m.body,m.response,m.received,m.state,m.source,
-      (m.source='TEAM' AND m.external_id LIKE 'agenda:%') AS reminder
+  const columns=check?'m.seq,m.state':`m.seq,m.body,m.response,m.received,m.state,m.source,
+      (m.source='TEAM' AND m.external_id LIKE 'agenda:%') AS reminder`;
+  const rows=db.all(`SELECT ${columns}
     FROM assistant_messages m JOIN assistant_threads t ON t.id=m.thread_id
     WHERE t.company_id=? AND t.phone_id=? AND t.id=? AND (? IS NULL OR m.seq<?)
     ORDER BY m.seq DESC LIMIT ?`,p.company_id,p.phone_id,t.id,f.before,f.before,historySize+1);
@@ -54,7 +55,7 @@ export function threadCounts(db,company,phone,q=''){
 
 // The caller supplies an authorized profile. Neither query parameters nor posted
 // contact details may select a different company or WhatsApp receiver.
-export function threadHistory(db,profile,filters) {
+export function threadHistory(db,profile,filters,{check=false}={}) {
   const q=phoneQuery(filters.q)||searchText(filters.q);
   const condition=q?' AND instr(search_text(t.peer),?)':'';
   const args=[profile.company_id,profile.phone_id,...(q?[q]:[])];
@@ -66,5 +67,5 @@ export function threadHistory(db,profile,filters) {
   const items=db.all(threadRows+filter+condition+' ORDER BY activity DESC,t.id DESC LIMIT ? OFFSET ?',
     ...args,batchSize,page*batchSize);
   return {f,counts,items:items.map(t=>describe(t,profile)),more:(page+1)*batchSize<n,
-    ...(f.thread?history(db,profile,f):{})};
+    ...(f.thread?history(db,profile,f,check):{})};
 }

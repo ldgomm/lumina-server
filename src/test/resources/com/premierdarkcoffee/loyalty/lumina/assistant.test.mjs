@@ -1095,6 +1095,17 @@ test('retorno · la aceptación tardía de una respuesta anterior no libera el r
 });
 
 const siteA='https://uno.example.com';
+function watchOf(html){
+  const stamp=html.match(/data-activity="([\w-]{43}(?:\.[\w-]{43}){2})"/)?.[1];
+  assert.ok(stamp);
+  return (client,path,mode='check')=>client.get(path,{headers:{Accept:'application/json','X-Lumina-Activity':mode+' '+stamp}});
+}
+async function expectActivity(get,client,path,list,chat) {
+  const result=await get(client,path);
+  assert.equal(result.status,200);
+  assert.equal(result.headers.get('cache-control'),'no-store');
+  assert.deepEqual(JSON.parse(result.body),{list,chat});
+}
 const webPath='/assistant/web';
 const setupWeb=async(b,origin=siteA,version='0')=>b.client.post(webPath,{origin,version,action:'enable',...await planConsent(b.client,webPath)});
 const siteInfo=(w,b)=>w.db.get('SELECT * FROM assistant_web_sites WHERE company_id=?',b.id);
@@ -1175,20 +1186,32 @@ test('canales · mensajes de visitante y equipo, permisos, disponibilidad y lect
   const read=await w.admin.get(admin+a.id);
   assert.equal(read.status,200);
   assert.match(read.body,/&lt;script&gt;privado/);
-  assert.doesNotMatch(read.body,/Enviar respuesta|widget-code|<script>privado|sealed_token/);
+  assert.doesNotMatch(read.body,/Enviar respuesta|widget-code|<script>privado|sealed_token|data-activity=/);
   assert.equal((await w.admin.post(admin+a.id,data)).status,403);
   const viewer=await colleague(w,a.client,{name:'Visor',document:documentFor('vista-web'),'AI.VIEW':'yes'});
   assert.equal((await viewer.session.get(link)).status,200);
   assert.equal((await viewer.session.post(webPath,data)).status,403);
   assert.equal((await viewer.session.post(webPath,{version:'1',action:'pause'})).status,403);
+  const check=watchOf((await viewer.session.get(link)).body);
+  await expectActivity(check,viewer.session,link,false,false);
+  assert.equal((await check(a.client,link)).status,409);
+  assert.equal((await check(b.client,link)).status,404);
+  assert.equal((await check(viewer.session,webPath)).status,409);
+  assert.equal((await check(w.session(),link)).status,401);
+  const readonly=JSON.parse((await check(viewer.session,link,'read')).body);
+  assert.match(readonly.chat,/&lt;script&gt;privado/);
+  assert.doesNotMatch(readonly.chat+readonly.list,/Enviar respuesta|widget-code|<script>|sealed_token|_csrf/);
   assert.equal((await a.client.post(webPath,data)).status,303);
   assert.equal((await a.client.post(webPath,data)).status,409);
+  await expectActivity(check,viewer.session,link,true,true);
   const messages=(await (await v.send('',{action:'updates'})).json()).messages;
   assert.equal(messages.at(-1).body,data.body);
   assert.equal((await a.client.post(webPath,{action:'resume',chat,revision:'3'})).status,303);
   assert.equal((await (await v.send('Hola')).json()).human,false);
   w.db.run("INSERT INTO business_controls(company_id,state,revision,reason,updated_at) VALUES(?,'SUSPENDED',1,'Prueba',CURRENT_TIMESTAMP) ON CONFLICT(company_id) DO UPDATE SET state='SUSPENDED'",a.id);
   assert.equal((await v.send('Otra pregunta')).status,409);
+  assert.equal((await check(viewer.session,link,'read')).status,423);
+  assert.equal((await check(viewer.session,link)).status,423);
   assert.equal((await w.admin.get(admin+a.id)).status,409);
   assert.equal(w.f.sends.length,0);
 });
@@ -1404,12 +1427,36 @@ test('WhatsApp del negocio · filtros, permisos y respuesta conservada si llegó
   assert.match(view.body,/Quiero un asesor/);
   assert.doesNotMatch(view.body,/name="stamp"|Enviar por WhatsApp|Devolver a la IA/);
   const html=(await edit.session.get(detail)).body;
+  const check=watchOf(html);
+  await expectActivity(check,edit.session,detail,false,false);
+  const listCheck=watchOf(first.body);
+  await expectActivity(listCheck,edit.session,list+query+'&page=999',false,false);
+  assert.equal((await check(edit.session,detail.replace('team','all'))).status,409);
+  assert.equal((await check(other.client,detail)).status,404);
+  assert.equal((await check(read.session,detail,'read')).status,409);
+  assert.equal((await check(w.admin,detail,'read')).status,403);
+  assert.equal((await check(edit.session,detail,'invalid')).status,400);
   const stampOf=body=>body.match(/name="stamp" value="([^"]+)"/)[1];
   const form={thread,answer:'¿Te sirve el martes? <b>hola</b>',key:randomUUID(),action:'reply',stamp:stampOf(html)};
   const path='/assistant/thread'+query;
   assert.equal((await read.session.post(path,form)).status,403);
+  const readCheck=watchOf(view.body);
+  const panel=JSON.parse((await readCheck(read.session,detail,'read')).body);
+  assert.doesNotMatch(panel.chat,/name="stamp"|Enviar por WhatsApp|Devolver a la IA/);
+  w.db.run("DELETE FROM grants WHERE account_id=? AND scope='AI'",read.id);
+  for(const mode of ['read','check']){
+    const denied=await readCheck(read.session,detail,mode);
+    assert.equal(denied.status,403);assert.doesNotMatch(denied.body,/Quiero un asesor|59300/);
+  }
   assert.equal((await other.client.post(path,form)).status,404);
   await webhook(w,batch('401',[message('another','¿Me atienden el jueves?')]));
+  await expectActivity(listCheck,edit.session,list+query+'&page=999',true,false);
+  await expectActivity(check,edit.session,detail,true,true);
+  const update=JSON.parse((await check(edit.session,detail,'read')).body);
+  assert.match(update.chat,/¿Me atienden el jueves/);
+  assert.doesNotMatch(update.chat+update.list,/sealed_token|Taller/);
+  assert.notEqual(stampOf(update.chat),stampOf(html));
+  assert.equal(w.db.get("SELECT count(*) n FROM assistant_messages WHERE source='TEAM'").n,0);
   const conflict=await edit.session.post(path,form);
   assert.equal(conflict.status,409);
   assert.match(conflict.body,/El chat cambió/);assert.match(conflict.body,/jueves/);
@@ -1434,6 +1481,8 @@ test('WhatsApp del negocio · historial por páginas, ventana vencida y línea e
   const prior=(await a.client.get(path+'?before='+before)).body;
   assert.match(prior,/Pregunta 0</);assert.doesNotMatch(prior.split('class="ia-transcript"')[1],/Pregunta 42|Enviar por WhatsApp/);
   assert.match(prior,/Volver al chat actual/);
+  assert.doesNotMatch(prior,/data-activity=/);
+  assert.equal((await watchOf(body)(a.client,path+'?before='+before)).status,409);
   makeHumanOlder(w.db,thread,90000);
   const expired=(await a.client.get(path)).body;
   assert.match(expired,/ventana de respuesta de WhatsApp se cerró/);assert.doesNotMatch(expired,/Enviar por WhatsApp/);
@@ -1518,7 +1567,13 @@ test('chat web · filtros aislados, borrador en conflicto y sesiones cerradas si
   assert.doesNotMatch(list.body,/Precio del lavado/);
   assert.match((await b.client.get(filtered)).body,/Todas <b>0<\/b>/);
   assert.equal((await a.client.get(webPath+'?status=foobar')).status,400);
+  const detail=filtered+'&chat='+live;
+  const check=watchOf((await a.client.get(detail)).body);
+  await expectActivity(check,a.client,detail,false,false);
+  await second.send('Quiero hablar con un asesor');
+  await expectActivity(check,a.client,detail,true,false);
   await first.send('Tengo otra pregunta');
+  await expectActivity(check,a.client,detail,true,true);
   const data={chat:live,action:'reply',revision:'1',body:'Texto <pendiente>'};
   const failed=await a.client.post(filtered,data);
   assert.equal(failed.status,409);assert.match(failed.body,/El chat cambió/);

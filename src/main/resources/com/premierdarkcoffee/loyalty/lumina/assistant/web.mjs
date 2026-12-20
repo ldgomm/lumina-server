@@ -179,7 +179,7 @@ export function webCounts(db,company,site,now=seconds()){
   return db.get(webScope+`SELECT count(*) AS "all",count(*) FILTER (WHERE mode='team') AS team,
     count(*) FILTER (WHERE mode='ai') AS ai,count(*) FILTER (WHERE mode='closed') AS closed FROM scoped`,site.enabled?site.version:-1,now,company);
 }
-export function webInbox(db,company,site,filters,chat){
+export function webInbox(db,company,site,filters,chat,{check=false}={}){
   const now=seconds(),scope=webScope;
   const args=[site.enabled?site.version:-1,now,company];
   const counts=webCounts(db,company,site,now);
@@ -190,7 +190,7 @@ export function webInbox(db,company,site,filters,chat){
     FROM scoped t WHERE (?='all' OR mode=?) ORDER BY last_at DESC,id LIMIT 25 OFFSET ?`,...args,status,status,page*25);
   const selected=chat&&isId(chat)?db.get(scope+'SELECT * FROM scoped WHERE id=?',...args,chat):null;
   requireThat(chat==null||selected,'Conversación no encontrada.',404);
-  return {page,status,counts,rows,now,more:counts[status]>(page+1)*25,selected,messages:selected?visibleMessages(db,chat,0):[]};
+  return {page,status,counts,rows,now,more:counts[status]>(page+1)*25,selected,messages:selected&&!check?visibleMessages(db,chat,0):[]};
 }
 export function webWrite(db,actor,data) {
   requireThat(actor.kind!=='AGENCY' && can(actor,'AI','EDIT'),'Sin permiso para responder.',403);

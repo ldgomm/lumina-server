@@ -1,7 +1,8 @@
 import { assistantPlan,assistantQuote } from '../memberships/assistant-plan.mjs';
 import { can, requireAgency } from '../access/accounts.mjs';
 import { configureWeb, openWeb, webBusiness, webFilters, webInbox, webSite, webTurn, webWrite, widgetWhatsApp } from '../assistant/web.mjs';
-import { webChatPage, webUrl, widget } from '../presentation/pages/web-chat.mjs';
+import { activityVersion } from '../assistant/activity.mjs';
+import { webChatPage, webPanels, webUrl, widget } from '../presentation/pages/web-chat.mjs';
 import { json, readJson, send } from '../presentation/pages/http.mjs';
 import { versionedPage } from './public-assets.mjs';
 import { isId, Problem, requireThat } from '../shared/domain.mjs';
@@ -22,7 +23,7 @@ export async function publicChat({db,key,platform,req,res,target,sourceAssets}) 
   return json(res,200,await webTurn(db,key,platform,embed,data));
 }
 
-export function webChatRoutes({db,key,actor,path,method,query,data,origin,platform,render,redirect}) {
+export function webChatRoutes({db,key,actor,path,method,activity,res,query,data,origin,platform,render,redirect}) {
   const agency=path==='/admin/assistant/web';
   if(agency){
     requireAgency(actor);
@@ -36,13 +37,25 @@ export function webChatRoutes({db,key,actor,path,method,query,data,origin,platfo
   requireThat(actor.kind!=='COLLABORATOR'||site.enabled,'Chat web en pausa.',403);
   const filters=webFilters(query);
   function view(chat,error=null,setup=null){
-    const inbox=db.readSnapshot(()=>webInbox(db,company,site,filters,chat));
+    requireThat(!activity||!agency&&site.enabled,'Vuelve a abrir el chat web.',409);
+    const inbox=db.readSnapshot(()=>webInbox(db,company,site,filters,chat,{check:activity?.check}));
+    const canReply=!agency&&can(actor,'AI','EDIT');
+    let stamp;
+    if(!agency&&site.enabled&&method==='GET') {
+      const scope=['web',site.version,chat,canReply,filters];
+      const list=[inbox.counts,inbox.rows,inbox.page];
+      const detail=chat?[inbox.selected,inbox.selected.lease_until>inbox.now]:null;
+      const version=activityVersion(key,actor,scope,list,detail,activity);
+      if(activity?.check)return json(res,200,version.changed);
+      if(activity)return json(res,200,{stamp:version.stamp,now:inbox.now,...webPanels({actor,inbox,canReply})});
+      stamp=version.stamp;
+    }
     const whatsapp=actor.kind==='OWNER'?widgetWhatsApp(db,key,site,platform):null;
     const plan=actor.kind==='OWNER'?access:null;
     const quote=plan&&!plan.web&&!plan.agreement?assistantQuote(db,actor,'AI_WEB',plan.day):null;
     return render(webChatPage({actor,company,name:profile.name,site,setup,inbox,origin,agency,query,whatsapp,plan,quote,
       error:error?.message,draft:error&&data.action==='reply'?data.body||'':'',
-      canReply:!agency && can(actor,'AI','EDIT')}),error?.status||setup?.status||200);
+      activity:stamp,canReply}),error?.status||setup?.status||200);
   }
   if(method==='POST'){
     if(['enable','pause'].includes(data.action)){
