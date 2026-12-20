@@ -2,7 +2,8 @@ import {can,requireAgency} from '../access/accounts.mjs';
 import {requireOperating} from '../businesses/control.mjs';
 import {ownerCheck} from '../assistant/profile.mjs';
 import {requireThat as need,integer,Problem} from '../shared/domain.mjs';
-import {send} from '../presentation/pages/http.mjs';
+import {assistantPlan} from '../memberships/assistant-plan.mjs';
+import {send,json} from '../presentation/pages/http.mjs';
 import {agendaPage,adminPage,consentPage} from '../presentation/pages/agenda-page.mjs';
 import {notify} from '../agenda/chat.mjs';
 import {clock,pendingReservations,resources,day,dateAt,midnight,dow,saveResource,change,availabilityForDay,minutes} from '../agenda/bookings.mjs';
@@ -16,6 +17,20 @@ export function googleReturn(db,key,query,res){
   return send(res,state?200:400,'<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lúmina · Google Calendar</title><link rel="stylesheet" href="/assets/agenda.css"></head><body class="ag-return"><main><h1>Google Calendar</h1><p>'+message+'</p><a href="'+path+'">Continuar en Lúmina</a></main></body></html>');
 }
 const root='/bookings';
+// Reflect only the local export acknowledgement. A read never wakes Google or creates events.
+function syncStatus(db,c,query){
+  const ids=(query.get('items')||'').split(',');
+  need(query.size===1&&ids.length<=25&&new Set(ids).size===ids.length&&ids.every(id=>/^[0-9a-f]{32}$/.test(id)),
+    'Elige las reservas visibles de tu agenda.');
+  const rows=db.all(`SELECT b.id,b.revision,b.status,x.synced,x.dirty
+    FROM agenda_bookings b LEFT JOIN agenda_exports x ON x.company_id=b.company_id AND x.booking_id=b.id
+    WHERE b.company_id=? AND b.id IN (${ids.map(()=>'?').join(',')})`,c,...ids);
+  need(rows.length===ids.length,'Actualiza tu agenda.',404);
+  const g=googleStatus(db,c);
+  return {connected:g.connected,fresh:Boolean(g.last&&clock()-g.last<=300&&!g.error),pending:g.pending,review:!!(g.error||g.busy),
+    items:rows.map(b=>({id:b.id,revision:b.revision,
+      synced:g.connected&&b.status==='confirmed'&&b.dirty===0&&b.synced===b.revision}))};
+}
 function view(db,actor,query,edit,platform,recovery={}){
   const c=actor.company_id,now=clock();
   const date=query.get('date')||dateAt(),begin=midnight(date);
@@ -35,7 +50,7 @@ function view(db,actor,query,edit,platform,recovery={}){
   const count=pendingReservations(db,c,now,filter);
   const wa=db.get('SELECT connected,enabled_since,review_state FROM assistant_profiles WHERE company_id=?',c);
   const frame={actor,edit,date,tab,list,filter,kind,count,offset,now,...recovery,saved:query.get('saved'),google:googleStatus(db,c),
-    wa:Boolean(wa?.connected&&wa.enabled_since!==null&&wa.review_state==='APPROVED'&&platform.metaReady&&platform.aiReady)};
+    wa:Boolean(wa?.connected&&wa.enabled_since!==null&&wa.review_state==='APPROVED'&&platform.metaReady&&platform.aiReady&&assistantPlan(db,c).whatsapp)};
   if(!list.length||tab==='settings'||tab==='google')return agendaPage(frame);
   if(tab==='availability'||tab==='new'&&edit){
     const r=list.find(x=>x.id===filter)||list[0];
@@ -64,7 +79,7 @@ function view(db,actor,query,edit,platform,recovery={}){
   const busy=tab==='day'?db.all('SELECT * FROM agenda_busy WHERE company_id=? AND start_at<? AND end_at>? ORDER BY start_at LIMIT 100',c,begin+day,begin):[];
   return agendaPage({...frame,dates,rows,busy,confirmed});
 }
-export async function agendaRoutes({db,key,actor,getActor,method,path,query,data,render,redirect,origin,google,queue,transport,platform}){
+export async function agendaRoutes({db,key,res,actor,getActor,method,path,query,data,render,redirect,origin,google,queue,transport,platform}){
   if(path==='/admin/agenda-google'){
     requireAgency(actor);
     if(method==='GET')return render(adminPage(actor,origin+callback,clientInfo(db),query.get('saved')));
@@ -75,6 +90,10 @@ export async function agendaRoutes({db,key,actor,getActor,method,path,query,data
   const c=actor.company_id,owner=actor.kind==='OWNER',edit=owner||can(actor,'AI','EDIT');
   need(c&&(owner||actor.kind==='COLLABORATOR'&&can(actor,'AI')),'Tu cuenta no tiene acceso a esta agenda.',403);
   requireOperating(db,c);
+  if(path===root+'/sync-status'){
+    need(method==='GET','Solo puedes consultar el estado de los envíos.',405);
+    return json(res,200,db.readSnapshot(()=>syncStatus(db,c,query)));
+  }
   if(method==='GET'&&path===root)return render(db.readSnapshot(()=>view(db,actor,query,edit,platform)));
   if(path.startsWith(root+'/google/')){
     need(owner,'Solo el dueño puede vincular Google Calendar.',403);

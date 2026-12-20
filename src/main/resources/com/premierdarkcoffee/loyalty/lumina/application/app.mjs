@@ -123,6 +123,7 @@ const assets = {
   // Preserve cascade order. Individual styles are still available to independent documents.
   '/assets/portal-base.css':[['lumina.css','workspace.css','modules.css','experience.css','central.css'],'text/css; charset=utf-8'],
   '/assets/portal-tools.css':[['deliveries.css','team.css','account.css','billing-workspace.css','welcome.css','lumina-2.css','alerts.css','workspace-4.css','inbox.css'],'text/css; charset=utf-8'],
+  '/assets/booking-sync.js':['booking-sync.js','text/javascript; charset=utf-8'],
   '/assets/booking-settings.js':['booking-settings.js','text/javascript; charset=utf-8'],
   '/assets/agenda.css':['agenda.css','text/css; charset=utf-8'],
   '/assets/legal.css':['legal.css','text/css; charset=utf-8'],
@@ -318,7 +319,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       requireThat(target.origin === origin,'Ruta del portal inválida.');
       path = target.pathname;
       const method = req.method;
-      api = path==='/notifications/device' || path==='/notifications/summary' || path==='/plans/wallet/status' || path.startsWith('/api/') || path.startsWith('/wallet-api/') || path.startsWith('/management-api/');
+      api = path==='/bookings/sync-status' || path==='/notifications/device' || path==='/notifications/summary' || path==='/plans/wallet/status' || path.startsWith('/api/') || path.startsWith('/wallet-api/') || path.startsWith('/management-api/');
       securityHeaders(res,['/cashier','/platform','/wallet','/wallet/management','/management/view'].includes(path),path.startsWith('/management'));
       const documentPath = path.endsWith('/') ? path.slice(0, -1) : path;
       if (legalDocuments.has(documentPath)) {
@@ -530,7 +531,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         if(actor.company_id)requireOperating(db,actor.company_id);
         return json(res,200,await (method==='GET'?notices.status(actor):notices.change(actor,input)));
       }
-      if (api && path!=='/plans/wallet/status' && path!=='/notifications/summary') {
+      if (api && path!=='/bookings/sync-status' && path!=='/plans/wallet/status' && path!=='/notifications/summary') {
         const input = method==='POST' ? await readJson(req) : undefined;
         actor=getSession(db,cookie);
         requireThat(actor,'Tu sesión terminó. Ingresa nuevamente.',401);
@@ -761,7 +762,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if(path==='/bookings'||path.startsWith('/bookings/')||path==='/admin/agenda-google'){
         requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre tu propia Agenda.',403);
         if(actor.kind!=='AGENCY')company=companyFor(db,actor);
-        return await agendaRoutes({db,key,actor,getActor:()=>getSession(db,cookie),method,path,query:target.searchParams,data,
+        return await agendaRoutes({db,key,res,actor,getActor:()=>getSession(db,cookie),method,path,query:target.searchParams,data,
           render,redirect:where=>redirect(res,where),origin,google,queue:inbox,platform:assistant,transport:googleTransport});
       }
       if(path==='/assistant'||path.startsWith('/assistant/')) {

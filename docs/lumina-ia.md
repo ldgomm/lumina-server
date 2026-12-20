@@ -42,6 +42,8 @@ Tras guardar, abre **Ver disponibilidad guardada** o **Agenda → Disponibilidad
 
 Para practicar, usa **Lúmina IA → Probar una consulta** y elige el canal. La simulación de WhatsApp consulta la disponibilidad sin crear eventos. El chat web responde a preguntas y puede ofrecer el paso a WhatsApp. Con Google vinculado, cada reserva confirmada se envía automáticamente al calendario del negocio. Las solicitudes con aprobación esperan la decisión del equipo. Revisa el estado de envío en la reserva. Si los bloqueos llevan más de cinco minutos sin actualizarse, revisa **Agenda → Google Calendar → Sincronizar ahora**. Vincular un calendario no establece los días de atención ni los cupos.
 
+En **Agenda**, una reserva que necesita aprobación conserva el aviso hasta que el negocio la aprueba. Si aparece **Google Calendar · Envío pendiente**, Lúmina comprueba el estado de esa versión hasta cuatro veces mientras la página está visible. **Sincronizada** significa que Google confirmó esa versión. Si cambió la hora, se perdió la conexión o falta la confirmación, usa **Actualizar agenda** para revisar el estado. Esta consulta no crea otro evento.
+
 Los chats ya entregados al equipo se conservan. Verifica si alguien registró la reserva antes de retomarlos. Desde **Atención personal** puedes elegir **Devolver a la IA** para que responda al siguiente mensaje. Las solicitudes anteriores no se procesan otra vez.
 
 ## Revisión de cambios

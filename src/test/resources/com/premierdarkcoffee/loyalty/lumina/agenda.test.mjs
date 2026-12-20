@@ -291,3 +291,42 @@ test('horarios · conserva el intento rechazado sin aplicar cambios ni reciclar 
   assert.match(form.body,/Revisar mi semana/);
   assert.match(form.body,/name="capacity"[^>]+value=""/);
 });
+
+test('agenda · el acuse de Google es de solo lectura y pertenece a la misma empresa y revisión',async t=>{
+  const w=await linked(t),{a,admin,db,run,r,sync,g}=w;
+  const other=await owner(w,'Agenda C',514);
+  db.run('UPDATE agenda_google SET lease=?',clock()+120);
+  const b=run('create',row(r));
+  const path='/bookings/sync-status?items='+b.id;
+  const status=async()=>{
+    const reply=await a.client.get(path);
+    assert.equal(reply.status,200);
+    assert.match(reply.headers.get('cache-control'),/no-store/);
+    assert.match(reply.headers.get('content-type'),/application\/json/);
+    assert.doesNotMatch(reply.body,/Cliente privado|Consultorio|example|fictional|token|contact|event_id|la[a-f0-9]{32}/);
+    return JSON.parse(reply.body);
+  };
+  const before=g.calls.length;
+  assert.equal((await w.session().get(path)).status,401);
+  assert.equal((await admin.get(path)).status,403);
+  assert.equal((await other.client.get(path)).status,404);
+  assert.equal((await a.client.post(path,{})).status,405);
+  assert.equal((await a.client.get(path+'&company='+other.id)).status,403);
+  assert.equal((await a.client.get(path,{headers:{'X-Lumina-Company':other.id}})).status,403);
+  for(const extra of [','+b.id,',abc','&items='+b.id,','+Array.from({length:25},()=>randomBytes(16).toString('hex')).join(',')])
+    assert.equal((await a.client.get(path+extra)).status,400);
+  assert.equal((await a.client.get(path+','+randomBytes(16).toString('hex'))).status,404);
+  assert.match((await a.client.get('/bookings?tab=next')).body,/booking-sync\.js/);
+  assert.deepEqual(await status(),{connected:true,fresh:true,pending:1,review:false,items:[{id:b.id,revision:1,synced:false}]});
+  assert.equal(g.calls.length,before);
+  db.run('UPDATE agenda_google SET lease=0');
+  await sync();
+  assert.deepEqual((await status()).items,[{id:b.id,revision:1,synced:true}]);
+  assert.doesNotMatch((await a.client.get('/bookings?tab=next')).body,/booking-sync\.js/);
+  run('move',{booking:b.id,revision:1,date:tomorrow,time:'11:00'});
+  assert.deepEqual((await status()).items,[{id:b.id,revision:2,synced:false}]);
+  await sync();
+  assert.deepEqual((await status()).items,[{id:b.id,revision:2,synced:true}]);
+  disconnect(db,a.id);
+  assert.equal((await status()).items[0].synced,false);
+});

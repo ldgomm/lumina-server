@@ -99,6 +99,14 @@ function create(v){
      form(base+'/block',actor,resource+input('name','Motivo interno','text','required maxlength="100"')+when('date','Desde',date)+time('time','Hora inicial','00:00')+
        when('until','Hasta',plus(date,1))+time('end','Hora final','00:00')+button('Bloquear horario','secondary'),'ag-form'))+'</div>';
 }
+const awaitingGoogle=b=>b.status==='confirmed'&&b.exported!==null&&(b.exported!==b.revision||b.waiting);
+function googleReceipt(v,b){
+  if(!v.google.connected)return '';
+  if(b.status==='pending')return help('Al aprobarla se enviará a Google Calendar.');
+  if(b.status!=='confirmed'||b.exported===null)return '';
+  if(!awaitingGoogle(b))return help('Google Calendar · Sincronizada');
+  return '<p class="ag-detail" role="status" data-sync-booking="'+esc(b.id)+'" data-revision="'+esc(b.revision)+'">Google Calendar · Envío pendiente</p>';
+}
 function item(v,b){
   const r=v.list.find(a=>a.id===b.resource_id),block=b.source==='block';
   const status=b.status==='cancelled'?'Cancelada':b.status==='pending'?'Por confirmar':block?'Bloqueado':'Confirmada';
@@ -115,8 +123,7 @@ function item(v,b){
   const peer=b.peer?localLink('/assistant/threads/'+b.thread_id,'WhatsApp · '+b.peer):esc(b.contact);
   return '<article class="ag-item '+b.status+'"><div class="ag-head"><strong>'+esc(text)+'</strong><span>'+status+'</span></div>'+
     '<h3>'+esc(b.name)+'</h3>'+help(r.name+' · #'+b.code+(r.kind==='party'?' · '+b.units+' personas':''))+
-    (v.google.connected&&b.status==='confirmed'?help(b.exported===b.revision&&!b.waiting?'Google Calendar · Sincronizada':'Google Calendar · Envío pendiente'):
-      v.google.connected&&b.status==='pending'?help('Al aprobarla se enviará a Google Calendar.'):'')+
+    googleReceipt(v,b)+
     (peer?'<p>'+peer+'</p>':'')+(actions?'<div class="ag-actions">'+actions+'</div>':'')+'</article>';
 }
 function calendar(v){
@@ -154,12 +161,17 @@ export function agendaPage(v){
   const alerts=(Object.hasOwn(dictionary,v.saved)?note(dictionary[v.saved]):'')+
     (owner&&v.tab==='settings'&&!v.list.length&&g.connected?note('Google Calendar está vinculado. Define los horarios y la capacidad para empezar a recibir reservas.'):'')+
     (g.connected&&g.error?note(g.error):'')+(g.connected&&g.busy?note(g.busy+' reservas o bloqueos coinciden con eventos de Google. Revisa los horarios.'):'');
-  const info='Ecuador continental · '+(v.wa?'Lúmina IA activa':'Respuestas de WhatsApp inactivas')+(g.connected?(g.error||!g.last||v.now-g.last>300?' · Google pendiente':g.pending?' · Envíos pendientes en Google':' · Google al día'):'');
+  const follow=g.connected&&v.rows?.slice(0,25).some(awaitingGoogle);
+  const sync=g.error||!g.last||v.now-g.last>300?'Google pendiente':g.pending?'Envíos pendientes en Google':'Google al día';
+  const info='Ecuador continental · '+(v.wa?'Lúmina IA activa':'Respuestas de WhatsApp inactivas')+
+    (g.connected?' · <span data-sync-hint>'+sync+'</span>':'');
   const content=v.tab==='settings'?settings(v):v.tab==='google'?googleSettings(v):!v.list.length?
     panel('Aún no hay horarios',owner?localLink(base+'?tab=settings','Configurar reservas','ag-main'):help('El dueño debe configurar las reservas de este negocio.')):
     v.tab==='availability'?openings(v):v.tab==='new'&&v.edit?create(v):calendar(v);
   const auto=v.list.filter(a=>a.mode==='auto');
   const ready=v.list.length?auto.length?' · Modo automático en '+auto.length+' de '+v.list.length:' · Sin confirmación automática':' · Sin cupos configurados';
-  return page('Agenda',(v.tab==='settings'?'':help(v.tab==='availability'?info:info+ready))+'<nav class="ag-tabs" aria-label="Agenda">'+tabs+'</nav>'+alerts+
+  const status=v.tab==='settings'?'':'<p class="ag-detail">'+info+(v.tab==='availability'?'':ready)+'</p>';
+  const watch=follow?'<p class="ag-note" data-sync-note role="status" hidden></p><script defer src="/assets/booking-sync.js"></script>':'';
+  return page('Agenda',status+watch+'<nav class="ag-tabs" aria-label="Agenda">'+tabs+'</nav>'+alerts+
     (owner&&v.tab==='google'&&!auto.length?note('Google Calendar sincroniza las reservas. Para que WhatsApp las confirme, configura los horarios y elige Automática por WhatsApp.')+bar(localLink('/bookings?tab=settings','Configurar reservas','ag-main')):'')+content);
 }
