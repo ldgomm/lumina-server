@@ -71,4 +71,4 @@ Una vez preparada la aplicación, se guardan localmente la pantalla de reconexi�
 
 ## Validación de la versión
 
-El control del servidor verifica 266 pruebas de herramientas, 722 del portal en 50 archivos, 317 del servidor de fidelización y 402 con PostgreSQL. El portal se ejecuta en serie, con 1.050 segundos como máximo y 60 segundos adicionales para la limpieza y el informe del proceso exterior. Los fallos, omisiones, cancelaciones o cantidades inesperadas detienen la publicación del servicio. El despliegue también exige el entorno aislado, el respaldo verificado y las comprobaciones por HTTPS.
+Antes de publicar, el servidor ejecuta las pruebas de las herramientas de despliegue, las [813 pruebas del portal en 52 archivos](../scripts/test_lumina.py) y las [pruebas de fidelización y de PostgreSQL](../scripts/checkpoint.py). El portal se prueba en serie, con un límite de 1.050 segundos y otros 60 segundos para la limpieza y el informe. Los fallos, las omisiones, las cancelaciones o los recuentos inesperados detienen la publicación. El servidor también comprueba el entorno aislado, la restauración del respaldo, el candidato y el acceso por HTTPS.

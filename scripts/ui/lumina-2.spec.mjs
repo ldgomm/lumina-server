@@ -234,13 +234,25 @@ try {
   await go(off.page,'/home');
   await showNotices(off.page);
   const gift=off.page.getByRole('complementary',{name:'Precio de videos'});
-  await gift.getByRole('button',{name:/Minimizar/}).click();
+  // The native form redirects back to the same URL. Wait for the new document
+  // before looking for its collapsed details, even on a slow connection.
+  const [saved]=await Promise.all([
+    off.page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===world.origin+'/courtesy/display'),
+    off.page.waitForEvent('load'),
+    gift.getByRole('button',{name:/Minimizar/}).click()
+  ]);
+  assert.equal(saved.status(),303);
+  assert.equal(off.page.url(),world.origin+'/home');
+  assert.equal(await off.page.locator('.courtesy-notice').getAttribute('data-compact'),'true');
   await showNotices(off.page);
   await gift.getByRole('button',{name:/Videos a \$10/}).waitFor();
   await go(off.page,'/content');
   await showNotices(off.page);
   assert.equal(await gift.getByRole('heading').count(),0);
-  await gift.getByRole('link',{name:'Solicitar videos'}).click();
+  await Promise.all([
+    off.page.waitForURL(url=>url.pathname==='/plans'&&url.searchParams.get('kind')==='once'),
+    gift.getByRole('link',{name:'Solicitar videos'}).click()
+  ]);
   assert.equal(new URL(off.page.url()).pathname,'/plans');
   assert.equal(new URL(off.page.url()).searchParams.get('kind'),'once');
   assert.ok(await off.page.locator('#prices [data-plan="SOCIAL"]').isVisible());
