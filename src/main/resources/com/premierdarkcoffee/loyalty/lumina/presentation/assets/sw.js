@@ -6,11 +6,11 @@ const resources=[fallback,'/assets/offline.css','/assets/offline.js','/assets/lu
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(cacheName);
-    for(const path of resources){
+    await Promise.all(resources.map(async path=>{
       const response=await fetch(path,{cache:'no-store',credentials:'omit',redirect:'error'});
       if(!response.ok||response.type!=='basic')throw new Error('No se pudo preparar la pantalla de conexión.');
       await cache.put(path,response);
-    }
+    }));
     await self.skipWaiting();
   })());
 });

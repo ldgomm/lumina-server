@@ -168,6 +168,18 @@ async function run(name,origin){
       return paths.sort();
     });
     assert.deepEqual(cached,['/app/icon-192.png','/app/offline','/app/offline.css','/app/offline.js']);
+    // If the OS evicts the offline screen, never replace an HTTP status
+    // with an empty success or repeat the user's navigation.
+    await page.evaluate(async()=>{
+      for(const name of await caches.keys())await (await caches.open(name)).delete('/app/offline');
+    });
+    configure({nav:'unavailable'});
+    assert.equal((await open()).status(),503);
+    assert.equal(state.opens,1);
+    assert.equal(state.reads+state.lookups,0);
+    configure();await open();await done();
+    assert.equal(state.opens,1);
+    assert.equal(state.reads,1);
     assert.deepEqual(failures,[]);
     console.log(name,'navegación acotada, recuperación automática, registro manual y cuatro archivos públicos');
   }finally{await browser.close();}

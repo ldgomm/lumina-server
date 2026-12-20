@@ -7,11 +7,11 @@ const files=[fallback,'/app/offline.css','/app/offline.js','/app/icon-192.png'];
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(version);
-    for(const path of files){
+    await Promise.all(files.map(async path=>{
       const response=await fetch(path,{credentials:'omit',cache:'no-store',redirect:'error'});
       if(!response.ok||response.type!=='basic')throw new Error('No se pudo preparar la pantalla de conexión.');
       await cache.put(path,response);
-    }
+    }));
     await self.skipWaiting();
   })());
 });
@@ -21,15 +21,21 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
 })()));
 // Only bound public app navigation. Leave registration and recovery links untouched.
 async function openApp(request){
-  const backup=await caches.match(fallback,{cacheName:version}).catch(()=>null);
-  if(!backup)return fetch(request);
+  // Do not put a disk lookup on the critical path of a successful visit.
+  const backup=caches.match(fallback,{cacheName:version}).catch(()=>null);
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),9000);
+  let pending=true;
+  const timer=setTimeout(async()=>{
+    if(await backup&&pending)controller.abort();
+  },9000);
   try{
     const response=await fetch(request,{signal:controller.signal});
-    return [408,502,503,504].includes(response.status)?backup:response;
-  }catch{return backup;}
-  finally{clearTimeout(timer);}
+    return [408,502,503,504].includes(response.status)?(await backup)||response:response;
+  }catch(error){
+    const saved=await backup;
+    if(!saved)throw error;
+    return saved;
+  }finally{pending=false;clearTimeout(timer);}
 }
 self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url);
