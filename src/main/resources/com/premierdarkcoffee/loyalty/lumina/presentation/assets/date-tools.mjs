@@ -21,15 +21,16 @@ function localNow(field) {
   const t=Object.fromEntries(fmt.formatToParts(new Date()).map(({type,value})=>[type,value]));
   return {date:t.year+'-'+t.month+'-'+t.day,time:t.hour+':'+t.minute+(field.step==='1'?':'+t.second:'')};
 }
-const months=Array.from({length:12},(_,i)=>new Intl.DateTimeFormat('es-EC',{timeZone:'UTC',month:'long'}).format(day(2000,i)));
+// Short field labels never need to construct a calendar or a formatter.
+const months='enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ');
+const weekdays='domingo lunes martes miércoles jueves viernes sábado'.split(' ');
 const cap=text=>text[0].toLocaleUpperCase('es')+text.slice(1);
-const weekday=new Intl.DateTimeFormat('es-EC',{weekday:'long',timeZone:'UTC'});
-const fullDate=new Intl.DateTimeFormat('es-EC',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+let fullDate;
 function describe(value,monthOnly=false,long=false) {
   const d=parse(value);
   const month=months[d.getUTCMonth()],year=d.getUTCFullYear();
   if(monthOnly) return cap(month)+' '+year;
-  return (long?cap(weekday.format(d))+', ':'')+d.getUTCDate()+' '+month.slice(0,3)+' '+year;
+  return (long?cap(weekdays[d.getUTCDay()])+', ':'')+d.getUTCDate()+' '+month.slice(0,3)+' '+year;
 }
 function action(cls,label,run) {
   const button=part('button',cls,label);
@@ -118,6 +119,7 @@ function calendar(root,{monthOnly,initial,today,min,max,allowed,pick}) {
       const blanks=(day(y,m).getUTCDay()+6)%7;
       for (let i=0;i<blanks;i++) tiles.append(part('span','gap'));
       const count=day(y,m+1,0).getUTCDate();
+      fullDate??=new Intl.DateTimeFormat('es-EC',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
       for (let n=1;n<=count;n++) {
         const value=day(y,m,n);
         tile(dayKey(value),String(n),fullDate.format(value));
@@ -407,8 +409,19 @@ function enhance(field) {
   update();
 }
 
+// The two sheets are same-origin, preceding, render-blocking links. Inspect
+// their load status without forcing a style recalculation. If either fails,
+// leave the native fields and their keyboard controls entirely untouched.
+function ready(){
+  try{
+    return ['date','glass'].every(name=>{
+      const sheet=document.querySelector('link[data-picker-style="'+name+'"]')?.sheet;
+      return sheet&&!sheet.disabled&&sheet.cssRules.length>0;
+    });
+  }catch{return false;}
+}
 if (typeof document.createElement('dialog').showModal==='function'&&CSS.supports('selector(:has(*))')&&
-    getComputedStyle(document.documentElement).getPropertyValue('--date-tools').trim()==='ready') {
+    matchMedia('screen').matches&&ready()) {
   document.querySelectorAll(selector).forEach(enhance);
   // Wallet replaces whole forms after its authenticated reads. Observe only
   // the workspace and inspect new subtrees, never re-scan all installed cards.

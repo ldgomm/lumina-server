@@ -2,10 +2,10 @@
 export function pickerAssets(body=null,walletDates=body===null) {
   const calendar=walletDates||/<input\b[^>]*\btype="(?:date|month|time|datetime-local)"/.test(body||'');
   if (!calendar&&body!==null&&!/<select\b|id="app"|data-team-editor|data-price-add/.test(body)) return '';
-  const skin='<link rel="stylesheet" href="/assets/glass-pickers.css">';
+  const skin='<link rel="stylesheet" href="/assets/glass-pickers.css" data-picker-style="glass">';
   if (!calendar) return skin+'<script type="module" src="/assets/glass-pickers.mjs"></script>';
   return skin+'<link rel="modulepreload" href="/assets/glass-pickers.mjs">'+
-    '<link rel="stylesheet" href="/assets/date-tools.css"><script type="module" src="/assets/date-tools.mjs"></script>';
+    '<link rel="stylesheet" href="/assets/date-tools.css" data-picker-style="date"><script type="module" src="/assets/date-tools.mjs"></script>';
 }
 
 // The media query also selects the palette when scripting is unavailable.

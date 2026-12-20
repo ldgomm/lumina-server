@@ -294,18 +294,23 @@
     const links=Array.from(dock.children);
     const selected=dock.querySelector('a[aria-current]');
     function align(){
-      if(!selected||!selected.offsetWidth)return;
-      const offset=selected.offsetLeft-links[0].offsetLeft,width=selected.offsetWidth;
+      const width=selected?.offsetWidth;
+      if(!width)return;
+      const offset=selected.offsetLeft-links[0].offsetLeft;
       dock.style.setProperty('--dock-offset',offset+'px');
       dock.style.setProperty('--dock-width',width+'px');
       dock.classList.add('has-target');
     }
     if(selected){
       if(typeof ResizeObserver==='function'){
+        // ResizeObserver gives us the first measurement before paint. Reading
+        // dimensions here would lay out the whole page during theme startup.
         const sizes=new ResizeObserver(align);
         for(const link of links)sizes.observe(link);
-      }else window.addEventListener('resize',align);
-      align();
+      }else{
+        window.addEventListener('resize',align);
+        align();
+      }
     }
     let drag;
     function reset() {

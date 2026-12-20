@@ -126,6 +126,8 @@
       choices[(to+choices.length)%choices.length].focus();
     });
     watcher?.disconnect?.();
+    // The current section must be in view before the first navigation can
+    // complete. A resize notification may arrive after load on a busy phone.
     layout();
     if(typeof ResizeObserver!=='undefined'){
       let width=holder.clientWidth;

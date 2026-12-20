@@ -43,6 +43,27 @@ await workspaceBrowser(async({ctx,browser,world,page,business,visit,theme})=>{
     await page.unroute(path);
   }
   await page.locator('#overviewDays').waitFor();
+  // Layout of the glass controls is optional. A missing sheet must leave
+  // the original form operable, even after a new shift is created.
+  await visit('/bookings?tab=settings');
+  const time=page.locator('[data-from]').first();
+  assert.equal(await page.locator('#booking-settings [data-error][hidden]').getAttribute('tabindex'),null);
+  assert.equal(await page.locator('[data-periods] .gp-field').count(),2);
+  await page.emulateMedia({media:'print'});
+  assert.equal(await page.locator('.gp-field>.gp-face:visible').count(),0);
+  await page.emulateMedia({media:'screen'});
+  assert.ok(await time.isVisible());
+  for(const asset of ['date-tools.css','glass-pickers.css']){
+    const blocked='**/assets/'+asset+'?*';
+    await page.route(blocked,route=>route.abort());
+    await visit('/bookings?tab=settings');
+    await page.locator('[data-add]').click();
+    assert.equal(await page.locator('[data-periods] .gp-field').count(),0,asset);
+    assert.equal(await page.locator('[data-from]').count(),2);
+    await time.fill('08:30');
+    assert.equal(await time.inputValue(),'08:30');
+    await page.unroute(blocked);
+  }
   const plain=await browser.newContext({javaScriptEnabled:false,colorScheme:'dark',serviceWorkers:'block'});
   try{
     const [name,value]=business.client.cookie.split('=');

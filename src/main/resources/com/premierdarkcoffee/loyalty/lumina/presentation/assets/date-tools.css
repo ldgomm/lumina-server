@@ -1,5 +1,8 @@
+@media print {
+  .gp-field {display:contents}
+  .gp-field>.gp-face,dialog.gp-panel {display:none!important}
+}
 @media screen {
-  :root {--date-tools:ready}
   html:root body :is(main,form,dialog) span.gp-field {
     position:relative;display:grid;grid-template-columns:minmax(0,1fr);margin:0;
     width:100%;min-width:0;align-self:stretch;isolation:isolate;

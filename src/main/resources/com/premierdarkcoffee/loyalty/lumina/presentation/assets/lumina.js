@@ -142,7 +142,9 @@ for(const form of document.querySelectorAll('form:has([name="individual_service"
   service.addEventListener('change',sync);sync();
 }
 
-const validationMessage=document.querySelector('[role=alert]');
+// The empty status in a form is reserved for the next validation failure.
+const validationMessage=[...document.querySelectorAll('[role=alert]')].find(node=>
+  !node.closest('[hidden],[inert]')&&node.textContent.trim());
 if(validationMessage){validationMessage.tabIndex=-1;validationMessage.focus();}
 
 // This finder filters authorized navigation only. It has no network or storage access.

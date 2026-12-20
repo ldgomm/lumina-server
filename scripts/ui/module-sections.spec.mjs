@@ -3,6 +3,16 @@ import {workspaceBrowser} from './workspace-browser.mjs';
 
 await workspaceBrowser(async({page,resize,theme,fit,visit})=>{
   const tabs=page.locator('.module-tabs'),toggle=tabs.locator('.module-expand');
+  await page.addInitScript(()=>{
+    if(location.pathname!=='/content')return;
+    addEventListener('DOMContentLoaded',()=>{
+      const track=document.querySelector('.module-track');
+      const active=track?.querySelector('[aria-current=page]');
+      if(!active)return;
+      const bounds=track.getBoundingClientRect(),selection=active.getBoundingClientRect();
+      window.initialTabInView=selection.left>=bounds.left-1&&selection.right<=bounds.right+1;
+    },{once:true});
+  });
   const nav=tabs.locator('.module-track');
   const frame=async()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
   async function whole({active=false,last=false,expanded=false}={}){
@@ -29,6 +39,7 @@ await workspaceBrowser(async({page,resize,theme,fit,visit})=>{
   for(const path of ['/content?view=corrections','/wallet?section=design']){
     await resize(320);await visit(path);await theme('dark','tinted');
     await toggle.waitFor();
+    if(path.startsWith('/content'))assert.equal(await page.evaluate(()=>window.initialTabInView),true);
     const url=page.url();
     for(const width of [320,390,580,761,820,1024,1280,1536,390]){
       await resize(width);await whole({active:true});
@@ -59,6 +70,7 @@ await workspaceBrowser(async({page,resize,theme,fit,visit})=>{
     }else{
       await nav.locator('a[href*="view=calendar"]').click();
       await nav.locator('[aria-current=page][href*="view=calendar"]').waitFor();
+      assert.equal(await page.evaluate(()=>window.initialTabInView),true);
       await whole({active:true,last:true});
     }
   }
