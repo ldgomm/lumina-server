@@ -2,6 +2,11 @@ import {randomBytes} from 'node:crypto';
 import {choice,integer,requireThat as need,text,Problem} from '../shared/domain.mjs';
 import {operationState} from '../businesses/operation-state.mjs';
 
+// Only these conflicts let an in-progress request choose a new start.
+// Service changes, permissions and stale calendar data are not recoverable this way.
+export class SlotConflict extends Problem {
+  constructor(message){super(message,409);}
+}
 export const clock=()=>Math.floor(Date.now()/1000);
 export const day=86400;
 export const id=()=>randomBytes(16).toString('hex');
@@ -100,7 +105,7 @@ function slotInterval(r,data,now,rules) {
   const m=night?h.arrival:minutes(data.time);
   const units=r.kind==='party'?count(data.units,1,100000):1;
   const from=start+m*60, until=night?start+nights*day+h.departure*60:from+r.duration*60;
-  need(from>now && from>=now+r.notice*60,'Esa hora ya pasó o no cumple la anticipación mínima.',409);
+  if(!(from>now&&from>=now+r.notice*60))throw new SlotConflict('Esa hora ya pasó o no cumple la anticipación mínima.');
   need(until<=rules.until,'La fecha supera el período disponible para reservar.',409);
   if(!night)need(spans.some(([a,b])=>m>=a && m+r.duration<=b && (m-a)%r.step===0),
     'Ese turno queda fuera de los horarios disponibles.',409);
@@ -139,10 +144,11 @@ function googleActive(db,r,now){
 function canFit(db,r,b,except,now){
   need(r.mode!=='closed','La agenda de este recurso está cerrada.',409);
   if(googleActive(db,r,now)){
-    need(!db.get('SELECT 1 FROM agenda_busy WHERE company_id=? AND start_at<? AND end_at>?',r.company_id,b.end_at,b.start_at),
-      'Hay un bloqueo de Google Calendar en ese horario.',409);
+    if(db.get('SELECT 1 FROM agenda_busy WHERE company_id=? AND start_at<? AND end_at>?',r.company_id,b.end_at,b.start_at))
+      throw new SlotConflict('Hay un bloqueo de Google Calendar en ese horario.');
   }
-  need(remaining(db,r,b.start_at,b.end_at,except)>=b.units,'Ya no queda suficiente cupo en ese horario.',409);
+  if(!(remaining(db,r,b.start_at,b.end_at,except)>=b.units))
+    throw new SlotConflict('Ya no queda suficiente cupo en ese horario.');
 }
 
 // A read-only preview of saved rules. Load occupancy for the entire date in

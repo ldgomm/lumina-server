@@ -806,8 +806,20 @@ test('agenda · el último cupo se vuelve a comprobar al confirmar en dos hilos'
   const {send,rows}=await automated(t,'party'),other='593000000088';
   for(const who of [peer,other])assert.match(await send('Reservar mañana a las 11:00 para 3 personas a nombre de Eva',who),/CONFIRMO/);
   assert.match(await send('sí'),/confirmada/);
-  assert.match(await send('sí',other),/cupo/);
+  const conflict=await send('sí con recordatorio',other);
+  assert.match(conflict,/cupo.*No se guardó la reserva.*\nOpciones disponibles/);
   assert.equal(rows().length,1);
+  assert.equal(await send('sí',other),conflict);
+  assert.equal(rows().length,1);
+  const retry=await send('La primera opción',other);
+  assert.match(retry,/Eva.*3 personas[\s\S]*CONFIRMO/);
+  assert.equal(rows().length,1);
+  assert.match(await send('Confirmo',other),/Reserva confirmada/);
+  const current=rows();
+  assert.equal(current.length,2);
+  assert.equal(new Set(current.map(b=>b.thread_id)).size,2);
+  assert.equal(new Set(current.map(b=>b.start_at)).size,2);
+  assert.ok(current.every(b=>b.units===3&&b.name==='Eva'&&b.reminder===0&&b.status==='confirmed'));
 });
 
 import { catalog, catalogAnswer, catalogView, needsPriceTeam } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/catalog.mjs';

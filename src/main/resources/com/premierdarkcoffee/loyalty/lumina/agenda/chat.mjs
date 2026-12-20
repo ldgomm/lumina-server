@@ -1,7 +1,7 @@
 import { acceptsPrices, inquiry, isArithmetic, isGreeting, sensitive, words } from '../assistant/catalog.mjs';
 import { Problem } from '../shared/domain.mjs';
 import { availableResources, byId, change, checkSlot, clock, dateAt, day, days, describe, dow,
-  human, midnight, minute, minutes, nextSlots, pad, plus, resource, timeAt } from './bookings.mjs';
+  human, midnight, minute, minutes, nextSlots, pad, plus, resource, SlotConflict, timeAt } from './bookings.mjs';
 
 const fold=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').trim();
 const tidy=s=>fold(s).replace(/[¿?¡!.,;:]+$/g,'').replace(/\s+/g,' ').trim();
@@ -178,6 +178,20 @@ function answerFor(db,job,now,history){
   }
   if(!options.length)return end('Las reservas automáticas están en pausa. Si necesitas ayuda, escribe “asesor”.');
   const repeated=(b,r)=>end((b.status==='pending'?'Tu solicitud ya está pendiente de aprobación.':'Esta reserva ya está confirmada.')+'\n'+describe(b,r),b);
+  function alternatives(r){
+    const times=nextSlots(db,r,d,d.booking,now).map(b=>b.start_at);
+    if(!times.length)return '';
+    d.timeOptions=times;d.optionsAt=now;
+    return '\nOpciones disponibles\n'+times.map((t,i)=>(i+1)+'. '+human(t)).join('\n')+
+      '\nResponde con el número de la opción o indica otra fecha'+(r.kind==='night'?' de llegada.':' y hora.');
+  }
+  function anotherTime(r,reason){
+    const choices=alternatives(r);
+    delete d.start;delete d.end;delete d.sentAt;
+    delete d.date;delete d.time;
+    const instruction=r.kind==='night'?'Indícame otra fecha de llegada.':'Indícame otra fecha y hora.';
+    return ask(reason+(choices||'\n'+instruction),'date');
+  }
   function save(r,remind){
     if(tid===null)return end('Con este cupo, Lúmina confirmaría la reserva para '+human(d.start)+
       (r.kind==='party'?' · '+d.units+' personas':'')+'. Esta prueba no guarda la reserva ni envía mensajes.');
@@ -190,7 +204,12 @@ function answerFor(db,job,now,history){
     const r=resource(db,c,d.resource);
     if(job.received<d.sentAt)return end('El mensaje llegó fuera de orden. Vuelve a pedir la reserva.');
     const prior=previousBooking(db,job,d,r,now);
-    return prior?repeated(prior,r):save(r,s.includes('con recordatorio'));
+    if(prior)return repeated(prior,r);
+    try{return save(r,s.includes('con recordatorio'));}
+    catch(error){
+      if(d.action!=='create'||!(error instanceof SlotConflict))throw error;
+      return anotherTime(r,error.message+' No se guardó la reserva.');
+    }
   }
   if(d?.wait==='confirm'&&d.action==='cancel')return ask(prompt,'confirm');
   if(!d||d.wait==='chooseBooking'||((cancel.test(s)||move.test(s))&&book.test(s))){
@@ -233,6 +252,7 @@ function answerFor(db,job,now,history){
   if(!r||d.resourceRevision&&d.resourceRevision!==r.revision)
     return end('El horario o el servicio cambió. Vuelve a solicitar una reserva o escribe “asesor”.');
   d.resource=r.id;d.resourceRevision=r.revision;
+  if(d.timeOptions&&positive.test(s))return ask(d.last,d.wait);
   const confirming=d.wait==='confirm';
   if(d.seed){collect(d,d.seed,r,now);delete d.seed;}
   const before=JSON.stringify([d.date,d.time,d.units,d.name,d.nights]);
@@ -246,13 +266,7 @@ function answerFor(db,job,now,history){
     if(r.kind!=='night')d.time=timeAt(start);
   }else collect(d,raw,r,now);
   delete d.timeOptions;delete d.optionsAt;
-  function alternatives(){
-    const times=nextSlots(db,r,d,d.booking,now).map(b=>b.start_at);
-    if(!times.length)return '';
-    d.timeOptions=times;d.optionsAt=now;
-    return '\nOpciones disponibles\n'+times.map((t,i)=>(i+1)+'. '+human(t)).join('\n')+
-      '\nResponde con el número de la opción o indica otra fecha'+(r.kind==='night'?' de llegada.':' y hora.');
-  }
+
   if(confirming&&before===JSON.stringify([d.date,d.time,d.units,d.name,d.nights]))return ask(d.last,'confirm');
   if(r.kind==='party'&&(!d.units||d.units>r.capacity)){
     const tooMany=d.units>r.capacity;delete d.units;
@@ -261,7 +275,7 @@ function answerFor(db,job,now,history){
   if(r.kind==='night'&&(!d.nights||d.nights>90)){delete d.nights;return ask('¿Cuántas noches necesitas? Entre 1 y 90.','nights');}
   if(!d.date)return ask('¿Para qué fecha? Puedes escribir mañana o indicar día/mes/año.','date');
   if(!d.time&&r.kind!=='night'){
-    return ask('¿A qué hora? Usa el formato de 24 horas, por ejemplo 13:00.'+alternatives(),'time');
+    return ask('¿A qué hora? Usa el formato de 24 horas, por ejemplo 13:00.'+alternatives(r),'time');
   }
   const prior=previousBooking(db,job,d,r,now);
   if(prior)return repeated(prior,r);
@@ -270,9 +284,7 @@ function answerFor(db,job,now,history){
   catch(e){
     if(!(e instanceof Problem))throw e;
     if(e.message.includes('Falta actualizar'))return end(e.message);
-    const choices=alternatives();
-    delete d.date;delete d.time;
-    return ask(e.message+(choices||'\nIndícame otra fecha y hora.'),'date');
+    return anotherTime(r,e.message);
   }
   if(!d.name)return ask('¿A nombre de quién registro la reserva?','name');
   d.start=slot.start_at;d.end=slot.end_at;d.sentAt=now;
