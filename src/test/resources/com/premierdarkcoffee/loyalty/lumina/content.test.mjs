@@ -34,6 +34,13 @@ test('módulo completo: solicitud común, revisión, entrega, cuatro publicacion
   const data=contentData(w.db,w.account,w.company,new URLSearchParams());assert.equal(data.counts.pieces,1);assert.equal(data.counts.delivered,1);assert.equal(data.counts.publications,4);assert.equal(data.counts.review,0);
   for(const view of ['overview','requests','production','reviews','deliveries','publications','metrics','calendar'])assert.equal((await w.client.get('/content?view='+view)).status,200,view);
   const metrics=await w.client.get('/content?view=metrics');assert.match(metrics.body,/name="view" value="metrics"/);assert.match(metrics.body,/Fuente manual/);
+  assert.match(metrics.body,/data-report-period/);
+  for(const file of ['date-tools.mjs','date-tools.css','report-period.js','report-period.css']){
+    assert.ok(metrics.body.includes('/assets/'+file+'?v='),file);
+    assert.equal((await w.client.get('/assets/'+file)).status,200);
+  }
+  assert.match(metrics.body,/id="report-follow-up"/);
+  assert.equal((await w.client.get('/content?view=metrics&from=2024-02-29&to=2024-02-28')).status,400);
   const publications=await w.client.get('/content?view=publications&network=TIKTOK');assert.match(publications.body,/https:\/\/example.test\/TIKTOK/);assert.doesNotMatch(publications.body,/https:\/\/example.test\/INSTAGRAM/);
   assert.equal(w.db.get('SELECT count(*) n FROM request_platforms').n,0);assert.equal(w.db.get('SELECT count(*) n FROM pieces').n,1);
   assert.match((await w.client.get(p.path)).body,/Módulo de contenido/);

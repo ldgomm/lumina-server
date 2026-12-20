@@ -91,6 +91,11 @@ test('recursos compartidos · compresión, cambio de versión y revalidación si
  const page=await client.get('/requests');
  assert.equal(page.headers.get('cache-control'),'no-store');
  assert.doesNotMatch(page.body,/src="\/assets\/(team|management-frame|packages|offers)\.js/);
+ assert.match(page.body,/glass-pickers\.mjs\?v=[a-f0-9]{20}/);
+ const guest=w.session(),register=await guest.get('/register'),login=await guest.get('/login');
+ assert.match(register.body,/glass-pickers\.css\?v=[a-f0-9]{20}/);
+ assert.doesNotMatch(register.body,/date-tools\.|report-period\./);
+ assert.doesNotMatch(login.body,/glass-pickers\.|date-tools\.|report-period\./);
  const href=page.body.match(/href="(\/assets\/portal-base\.css\?v=[a-f0-9]{20})"/)?.[1];
  assert.ok(href);
  const raw=await client.get(href,{headers:{'Accept-Encoding':'identity'}});
@@ -103,7 +108,7 @@ test('recursos compartidos · compresión, cambio de versión y revalidación si
  const css=await Promise.all(['lumina','workspace','modules','experience','central'].map(async name=>(await client.get('/assets/'+name+'.css')).body));
  assert.equal(raw.body,css.join('\n'));
  for(const [parent,child] of [['workspace-tasks.mjs','quick-tasks.mjs'],['workspace-tasks.mjs','task-search.mjs'],
-   ['quick-tasks.mjs','task-search.mjs'],['identity.js','identity-rules.mjs']]){
+   ['date-tools.mjs','glass-pickers.mjs'],['quick-tasks.mjs','task-search.mjs'],['identity.js','identity-rules.mjs']]){
   const entry=await client.get('/assets/'+parent);
   const module=await client.get('/assets/'+child);
   const pinned=child+'?v='+module.headers.get('etag').slice(3,-1);

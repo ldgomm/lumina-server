@@ -1,15 +1,32 @@
-import { channels } from '../../shared/domain.mjs';
+import { channels, localDay } from '../../shared/domain.mjs';
 import { metrics } from '../../analytics/reporting.mjs';
 import { badge, button, card, disclosure, displayAmount, esc, external, form, hidden, input, label, message,
   number, select, table, textarea, timestamp, localLink } from './components.mjs';
 
 export function metricsPage(actor,url,data,route='/reports') {
-  const filters = `<form action="${esc(url(route).split('?')[0])}" class="filter">${actor.kind==='AGENCY' ? hidden('company',new URL(url('/reports'),'http://localhost').searchParams.get('company')) : ''}
-    ${route==='/content'?hidden('view','metrics'):''}${input('from','Desde','date','required',data.from)}${input('to','Hasta','date','required',data.to)}
-    ${button('Actualizar','secondary')}</form>`;
+  const today=localDay();
+  const rules='required min="2000-01-01" max="'+today+'" aria-describedby="period-status"';
+  const filters = `<form action="${esc(url(route).split('?')[0])}" class="report-period" data-report-period>
+    ${actor.kind==='AGENCY'?hidden('company',new URL(url('/reports'),'http://localhost').searchParams.get('company')):''}
+    ${route==='/content'?hidden('view','metrics'):''}
+    <div class="rp-shortcuts" role="group" aria-label="Períodos rápidos" hidden>
+      <button type="button" data-days="7">7 días</button>
+      <button type="button" data-days="30">30 días</button>
+      <button type="button" data-days="90">90 días</button>
+      <button type="button" data-days="month">Este mes</button>
+      <button type="button" data-days="last">Mes anterior</button>
+    </div>
+    <div class="rp-fields">${input('from','Desde','date',rules,data.from)}${input('to','Hasta','date',rules,data.to)}
+      ${button('Actualizar','rp-apply')}</div>
+    <div class="rp-note"><span id="period-status" role="status" aria-atomic="true"></span>
+      <button type="reset" hidden>Deshacer</button></div>
+  </form>`;
   const freshness=data.freshness||[],missing=freshness.filter(p=>p.state==='unmeasured').length,stale=freshness.filter(p=>p.state==='stale').length;
-  const status=card('Calidad de los datos',`<div class="stat-grid"><div class="stat"><span>Sin medición</span><strong>${missing}</strong></div><div class="stat"><span>Sin actualizar hace 7 días o más</span><strong>${stale}</strong></div><div class="stat"><span>Publicaciones registradas</span><strong>${freshness.length}</strong></div></div><p class="muted">Estado al cierre del período seleccionado. Los valores se registran manualmente.</p>`);
-  const blocks = data.rows.map(row=>card(channels[row.channel],`
+  const status=card('Calidad de los datos',`<div class="stat-grid"><div class="stat"><span>Sin medición</span><strong>${missing}</strong></div><div class="stat"><span>Sin actualizar hace 7 días o más</span><strong>${stale}</strong></div><div class="stat"><span>Publicaciones registradas</span><strong>${freshness.length}</strong></div></div><p class="muted">Estado al cierre del período seleccionado. Los valores se registran manualmente.</p>${missing||stale?'<a class="rp-follow" href="#report-follow-up">Ver publicaciones por actualizar</a>':''}`);
+  const inactive=data.rows.filter(row=>!row.publications).map(row=>esc(channels[row.channel]));
+  const empty=inactive.length?card(freshness.length?'Redes sin publicaciones':'Aún no hay publicaciones para analizar',
+    '<p>Sin publicaciones registradas hasta el final del período en '+inactive.join(', ')+'.</p>'):'';
+  const blocks = data.rows.filter(row=>row.publications).map(row=>card(channels[row.channel],`
     <p><strong>${row.measured}</strong> de ${row.publications} publicaciones con un corte en el período</p>
     ${row.publications?`<meter class="metrics-coverage" min="0" max="${row.publications}" value="${row.measured}" aria-label="Publicaciones medidas de ${esc(channels[row.channel])}">${row.measured} de ${row.publications}</meter>`:''}
     ${table(['Indicador','Último corte','Publicaciones medidas','Cambio comparable'],Object.entries(metrics).map(([key,name])=>{
@@ -22,8 +39,9 @@ export function metricsPage(actor,url,data,route='/reports') {
     esc(pub.title),esc(channels[pub.channel]),pub.latest?esc(timestamp(pub.latest)):'Sin datos',badge(pub.state==='unmeasured'?'Sin medición':pub.state==='stale'?pub.age+' días sin actualizar':'Actualizada',pub.state==='fresh'?'success':'warning'),
     localLink(url('/requests/'+pub.request_id)+'#'+(actor.kind==='AGENCY'&&!actor.readOnlyCompany?'measure-'+pub.id:'piece-'+pub.piece_id),actor.kind==='AGENCY'&&!actor.readOnlyCompany?'Registrar medición':'Ver publicación'),
   ]))+(freshness.length>30?'<p class="muted">Primeras 30 publicaciones, priorizando las que necesitan medición.</p>':'')):'';
-  return card('Período de análisis',filters,'Fuente manual. Cada plataforma usa sus propios indicadores. Comparamos la misma publicación con su último corte anterior, cuando existe.')+status+blocks+
-    '<p class="billing-footnote">El cambio usa solo publicaciones con ambos cortes. Las vistas y el alcance de varias redes pueden incluir a una misma persona; no representan usuarios únicos.</p>'+updates;
+  const intro='Fuente manual. Comparamos cada publicación con su última medición anterior al período, si existe.';
+  const note='<p class="billing-footnote">El cambio incluye las publicaciones con ambos cortes. Las vistas y el alcance de varias redes pueden incluir a una misma persona.</p>';
+  return card('Período de análisis',filters,intro)+(freshness.length?status+blocks+note+'<div id="report-follow-up">'+updates+'</div>':'')+empty;
 
 }
 export function mapsPage(actor,url,locations) {

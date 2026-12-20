@@ -409,6 +409,6 @@ if (typeof document.createElement('dialog').showModal==='function'&&CSS.supports
       group.querySelectorAll?.(selector).forEach(enhance);
     }
   }).observe(periods,{childList:true});
-  document.addEventListener('reset',event=>queueMicrotask(()=>refresh(event.target)));
+  document.addEventListener('reset',event=>requestAnimationFrame(()=>refresh(event.target)));
   window.addEventListener('pageshow',()=>refresh(document));
 }
