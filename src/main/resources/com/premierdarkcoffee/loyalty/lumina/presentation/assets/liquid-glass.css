@@ -564,11 +564,11 @@
         z-index: -1;
         inset-block: var(--dock-inset);
         left: var(--dock-inset);
-        width: calc((100% - 2 * var(--dock-inset)) / var(--dock-count));
+        width: var(--dock-width,calc((100% - 2 * var(--dock-inset)) / var(--dock-count)));
         border-radius: 99px;
         box-shadow: var(--lens-button);
         background: linear-gradient(144deg,var(--crystal-glint) -20%,transparent 55%),var(--lens-selected);
-        transform: translateX(calc(var(--dock-index) * 100%));
+        transform: translateX(var(--dock-offset,calc(var(--dock-index) * 100%)));
       }
       body:is(.signed-in,.content-app) .mobile-shortcuts > a[aria-current] {
         color: var(--lens-blue);
@@ -583,6 +583,7 @@
         body .mobile-shortcuts:has(> a:nth-child(4):active) { --dock-index: 3; }
         body .mobile-shortcuts:has(> a:nth-child(5):active) { --dock-index: 4; }
         html:is([data-material=glass],[data-material=tinted]) body .mobile-shortcuts.is-sliding:has(> a[aria-current])::before {
+          width:var(--slide-width,var(--dock-width));
           transform:translateX(var(--slide-x)) scale(1.04,1.11);
           box-shadow:var(--lens-bevel),0 4px 14px -5px var(--crystal-shadow);
           transition:none;

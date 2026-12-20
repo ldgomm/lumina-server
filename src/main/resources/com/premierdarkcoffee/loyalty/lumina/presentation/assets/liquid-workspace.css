@@ -63,6 +63,32 @@
     .signed-in #content .mobile-shortcuts a {min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:28px}
     .signed-in #content .mobile-shortcuts a .icon {width:22px;height:22px}
     .signed-in #content .mobile-shortcuts a span {font-weight:610;letter-spacing:-.01em;font-size:clamp(.64rem,2.85vw,.75rem)}
+    /* Let longer labels share the unused space around shorter ones, including at 320px. */
+    body.signed-in #content .mobile-shortcuts,body.signed-in #wallet-workspace .mobile-shortcuts {
+      margin-inline:auto;gap:0;flex-wrap:nowrap
+    }
+    body.signed-in #content .mobile-shortcuts[data-count="5"] a,
+    body.signed-in #wallet-workspace .mobile-shortcuts[data-count="5"] a {
+      flex:1 1 auto;min-width:44px;padding-inline:3px
+    }
+    body.signed-in #content .mobile-shortcuts a span,
+    body.signed-in #wallet-workspace .mobile-shortcuts a span {
+      text-align:center;max-width:100%;line-height:1.18;white-space:normal;
+      overflow-wrap:anywhere;hyphens:auto;text-wrap:balance;font-size:clamp(.65rem,2.85vw,.75rem)
+    }
+    body.signed-in :is(#content,#wallet-workspace) .mobile-shortcuts a:focus-visible {
+      outline:2px solid var(--ui-focus);outline-offset:-2px
+    }
+    body.signed-in .mobile-shortcuts[data-count="5"]:not(.has-target)::before {content:none}
+    body.signed-in .mobile-shortcuts[data-count="5"]:not(.has-target)>a[aria-current]{background:var(--ui-active)}
+    @media(max-width:350px){
+      body.signed-in :is(#content,#wallet-workspace) .mobile-shortcuts[data-count="5"] {
+        --dock-inset:4px;
+        inset-inline:max(6px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-right))
+      }
+      body.signed-in :is(#content,#wallet-workspace) .mobile-shortcuts[data-count="5"] a {padding-inline:2px}
+      body.signed-in :is(#content,#wallet-workspace) .mobile-shortcuts[data-count="5"] a span {letter-spacing:-.03em}
+    }
     .signed-in.nav-open #workspace-nav {border-radius:0 26px 26px 0}
     html:has(.mobile-shortcuts) {scroll-padding-bottom:calc(92px + env(safe-area-inset-bottom))}
   }

@@ -51,6 +51,20 @@
   .signed-in.lumina-loyalty [data-wallet-context]>.wallet-branch {display:inline-flex;color:var(--ui-link);font-weight:600;margin-bottom:12px}
   .signed-in.lumina-loyalty [data-wallet-context]>[data-wallet-reminder]:not([hidden]) {max-width:none;margin:0 0 16px}
   .signed-in.lumina-loyalty #wallet-workspace .mobile-shortcuts {z-index:24}
+  body.signed-in.lumina-loyalty .setup-checklist .setup-steps {
+    container:wallet-start / inline-size;
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr))
+  }
+  body.signed-in.lumina-loyalty .setup-checklist .setup-step>* {
+    min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere
+  }
+  @container wallet-start (max-width:17.79rem){
+    body.signed-in.lumina-loyalty .setup-checklist .setup-step{
+      display:grid;grid-template-columns:30px minmax(0,1fr);gap:6px 12px;padding:14px
+    }
+    body.signed-in.lumina-loyalty .setup-checklist .setup-number{grid-row:1/4}
+    body.signed-in.lumina-loyalty .setup-checklist .setup-action{padding-top:0}
+  }
   @media (max-width:760px){
     .module-tabs {border-radius:24px;gap:2px;margin-bottom:16px;padding:5px}
     html body.signed-in :is(#content,#app) .module-tabs .module-track>:is(a,button){padding-inline:11px;gap:6px;font-size:13px}
@@ -70,7 +84,8 @@
   }
   body.signed-in.lumina-loyalty .site-header #exit {margin:0}
   body.signed-in.lumina-loyalty .site-header .brand>span {font-weight:750}
-  body.signed-in.lumina-loyalty :is(#workspace-nav,.mobile-shortcuts) {gap:normal;margin:0}
+  body.signed-in.lumina-loyalty #workspace-nav {gap:normal;margin:0}
+  body.signed-in.lumina-loyalty .mobile-shortcuts {gap:0;margin-inline:auto;flex-wrap:nowrap}
   body.signed-in.lumina-loyalty #workspace-nav .navigation-find label {margin:0}
   body.signed-in.lumina-loyalty #workspace-nav>a[aria-current] {font-weight:700}
   body.signed-in.lumina-loyalty>footer {display:block}

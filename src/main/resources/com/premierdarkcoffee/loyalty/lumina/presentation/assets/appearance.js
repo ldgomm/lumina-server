@@ -290,19 +290,38 @@
   // drag of the selected lens previews the destination; only release commits it.
   const dock = document.querySelector('.mobile-shortcuts');
   if (dock && dock.children.length > 1) {
+    // Labels have different widths. Keep the lens on its real target even after zoom or a font change.
+    const links=Array.from(dock.children);
+    const selected=dock.querySelector('a[aria-current]');
+    function align(){
+      if(!selected||!selected.offsetWidth)return;
+      const offset=selected.offsetLeft-links[0].offsetLeft,width=selected.offsetWidth;
+      dock.style.setProperty('--dock-offset',offset+'px');
+      dock.style.setProperty('--dock-width',width+'px');
+      dock.classList.add('has-target');
+    }
+    if(selected){
+      if(typeof ResizeObserver==='function'){
+        const sizes=new ResizeObserver(align);
+        for(const link of links)sizes.observe(link);
+      }else window.addEventListener('resize',align);
+      align();
+    }
     let drag;
     function reset() {
       drag = null;
       dock.classList.remove('is-sliding');
       dock.style.removeProperty('--slide-x');
+      dock.style.removeProperty('--slide-width');
       dock.querySelector('[data-over]')?.removeAttribute('data-over');
     }
     dock.addEventListener('pointerdown', event => {
       if (!event.isPrimary) return reset();
       if (event.button || event.pointerType === 'mouse' ||
           !event.target.closest('a[aria-current]') || event.ctrlKey || event.metaKey) return;
-      const first = dock.firstElementChild.getBoundingClientRect();
-      drag = {id:event.pointerId, x:event.clientX, y:event.clientY, first, active:false};
+      const inset=dock.getBoundingClientRect().left+dock.clientLeft;
+      const boxes=links.map(link=>({link,left:inset+link.offsetLeft,width:link.offsetWidth}));
+      drag = {id:event.pointerId, x:event.clientX, y:event.clientY, boxes, active:false};
     });
     dock.addEventListener('pointermove', event => {
       if (!drag || event.pointerId !== drag.id) return;
@@ -313,13 +332,14 @@
         dock.classList.add('is-sliding');
         drag.active = true;
       }
-      const {left,width} = drag.first;
-      const x = Math.max(0, Math.min(event.clientX - left - width/2, width * (dock.children.length-1)));
-      const link = dock.children[Math.round(x / width)];
+      const {boxes}=drag,last=boxes[boxes.length-1],start=boxes[0].left;
+      const {width,link}=boxes.find(box=>event.clientX<box.left+box.width)||last;
+      const x=Math.max(0,Math.min(event.clientX-start-width/2,last.left+last.width-start-width));
       if (link !== drag.link) {
         drag.link?.removeAttribute('data-over');
         drag.link = link;
-        link?.setAttribute('data-over','');
+        link.setAttribute('data-over','');
+        dock.style.setProperty('--slide-width',width+'px');
       }
       dock.style.setProperty('--slide-x', x.toFixed(1)+'px');
     }, {passive:true});
