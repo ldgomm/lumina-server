@@ -498,6 +498,11 @@
         ${row('bell','Avisos','Configura tus preferencias.','data-go="news"')}
         ${row('shield','Recuperar una tarjeta','Si cambias de teléfono o pierdes el acceso.','data-action="help"')}
         <label class="palette">Apariencia<select id="palette"><option value="system">Sistema</option><option value="light">Claro</option><option value="dark">Oscuro</option></select></label>
+        <fieldset id="finishes" aria-describedby="finish-info"><legend>Acabado</legend>
+          <div class="finish-options">${[['glass','Cristal'],['tinted','Teñido'],['solid','Sólido']].map(([value,title])=>
+            `<label><input type="radio" name="finish" value="${value}"><span>${title}</span></label>`).join('')}</div>
+        </fieldset>
+        <p id="finish-info" role="status"></p>
       </div>${hint('info','Tu información','Cada negocio administra su propia tarjeta. Los saldos de cada promoción se mantienen separados.')}</div>
       <div>${account.connected?`<div class="box"><h2>Dispositivos con acceso</h2><p>Si no reconoces uno, retira su acceso.</p>
       ${devices.map(d=>`<div class="device"><div><b>${esc(d.kind)}${d.current?' · Este dispositivo':''}</b>
@@ -505,17 +510,88 @@
         <button class="link danger" data-revoke="${d.id}">${d.current?'Cerrar sesión':'Desvincular'}</button></div>`).join('')}</div>`:
         emptyPage('Agrega tu primera tarjeta','Tus dispositivos vinculados aparecerán aquí.')}</div></section>`;
   }
-  function appearance(value){
-    const palette=['light','dark'].includes(value)?value:'system';
-    document.documentElement.dataset.appearance=palette==='system'?
-      (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):palette;
-    if($('#palette'))$('#palette').value=palette;
+  // Match the public registration surface on this origin, even when storage is blocked.
+  const systemDark=matchMedia('(prefers-color-scheme: dark)');
+  const opaque=matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)');
+  const normalPalette=value=>['light','dark'].includes(value)?value:'system';
+  const normalFinish=value=>['solid','tinted'].includes(value)?value:'glass';
+  let palette='system',finish='glass';
+  function appearance(){
+    const dark=palette==='dark'||palette==='system'&&systemDark.matches;
+    const root=document.documentElement,material=opaque.matches?'solid':finish;
+    root.dataset.appearance=dark?'dark':'light';
+    root.dataset.material=material;
+    for(const meta of document.querySelectorAll('meta[name="theme-color"]'))meta.content=dark?'#091327':'#f1f5fb';
+    const choice=$('#palette'),options=$('#finishes');
+    if(choice)choice.value=palette;
+    if(options){
+      options.disabled=opaque.matches;
+      for(const radio of options.elements)radio.checked=radio.value===material;
+      $('#finish-info').textContent=opaque.matches?'Tu dispositivo limita la transparencia. Se usará el acabado sólido.':{
+        glass:'Los controles dejan ver los colores del fondo.',
+        tinted:'El tinte resalta los controles y las opciones elegidas.',
+        solid:'Las barras y controles tienen un fondo opaco.'
+      }[material];
+    }
   }
-  function readPalette(){
-    try{return localStorage.getItem('lumina.appearance');}catch{return 'system';}
+  function readDisplay(){
+    try{
+      palette=normalPalette(localStorage.getItem('lumina.appearance'));
+      finish=normalFinish(localStorage.getItem('lumina.finish'));
+    }catch{/* Keep the current choice in memory. */}
+    appearance();
   }
-  appearance(readPalette());
-  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>appearance(readPalette()));
+  readDisplay();
+  systemDark.addEventListener?.('change',appearance);
+  opaque.addEventListener?.('change',appearance);
+  addEventListener('storage',event=>{
+    if(!event.key||['lumina.appearance','lumina.finish'].includes(event.key))readDisplay();
+  });
+  // Engines without customizable selects use the Wallet sheet. Keep native
+  // controls for forced colors, keyboard type-ahead and assistive input.
+  if(typeof sheet.showModal==='function'&&!CSS.supports('appearance: base-select')){
+    const forced=matchMedia('(forced-colors: active)');
+    const allowed=field=>field instanceof HTMLSelectElement&&field.matches('#palette,.birthday select')&&
+      !forced.matches&&!mutation&&!sheet.open&&!field.disabled;
+    function choose(field){
+      field.focus({preventScroll:true});
+      modal(field.id==='palette'?'Apariencia':'Mes de cumpleaños',
+        '<div class="picker-list">'+Array.from(field.options,(option,index)=>
+          '<button type="button" data-option="'+index+'" aria-pressed="'+option.selected+'">'+
+          esc(option.value?option.label:'Sin mes')+(option.selected?icon('check'):'')+'</button>').join('')+'</div>','picker-sheet');
+      const list=$('.picker-list',sheet),items=[...list.children];
+      items[field.selectedIndex]?.focus();
+      list.onclick=event=>{
+        const selected=event.target.closest('[data-option]');
+        if(!selected)return;
+        const index=Number(selected.dataset.option);
+        dismiss();
+        if(!field.isConnected||field.disabled||field.selectedIndex===index)return;
+        field.selectedIndex=index;
+        field.dispatchEvent(new Event('input',{bubbles:true}));
+        field.dispatchEvent(new Event('change',{bubbles:true}));
+      };
+      list.onkeydown=event=>{
+        const current=items.indexOf(event.target);
+        const next={ArrowDown:current+1,ArrowUp:current-1,Home:0,End:items.length-1};
+        if(!Object.hasOwn(next,event.key))return;
+        event.preventDefault();
+        items[Math.max(0,Math.min(items.length-1,next[event.key]))].focus();
+      };
+    }
+    document.addEventListener('mousedown',event=>{
+      if(event.button===0&&allowed(event.target))event.preventDefault();
+    });
+    document.addEventListener('click',event=>{
+      if(!event.defaultPrevented&&allowed(event.target)){event.preventDefault();choose(event.target);}
+    });
+    document.addEventListener('keydown',event=>{
+      if(!event.defaultPrevented&&!event.isComposing&&!event.ctrlKey&&!event.metaKey&&allowed(event.target)&&
+          (['F4',' ','Enter'].includes(event.key)||event.altKey&&event.key==='ArrowDown')){
+        event.preventDefault();choose(event.target);
+      }
+    });
+  }
   function help(){
     modal('Recupera tu tarjeta',`<div class="dialog-body"><p>Si puedes abrir tu Wallet en otro equipo, entra en <b>Ajustes → Vincular dispositivo</b> y usa el código aquí.</p>
       <button class="button secondary" data-action="code">Tengo un código</button>
@@ -923,7 +999,7 @@
       main.innerHTML=accessNotice()+pages[screen]();
       online();
       main.inert=false;
-      navigation();theme();appearance(readPalette());
+      navigation();theme();appearance();
       if($('#events'))loadActivity();
       if($('#notify-state'))notificationSettings();
       if(quiet){
@@ -1035,9 +1111,13 @@
     if(event.target.id==='photo'){
       const file=event.target.files[0];event.target.value='';readPhoto(file);
     }else if(event.target.id==='palette'){
-      const value=event.target.value;
-      appearance(value);
-      try{localStorage.setItem('lumina.appearance',value);}catch{}
+      palette=normalPalette(event.target.value);
+      appearance();
+      try{localStorage.setItem('lumina.appearance',palette);}catch{}
+    }else if(event.target.matches('#finishes input:checked')&&!opaque.matches){
+      finish=normalFinish(event.target.value);
+      appearance();
+      try{localStorage.setItem('lumina.finish',finish);}catch{}
     }
   });
   document.addEventListener('submit',event=>{
@@ -1082,6 +1162,7 @@
   });
   addEventListener('pageshow',event=>{
     if(event.persisted){
+      readDisplay();
       document.documentElement.toggleAttribute('data-concealed',document.hidden);
       render();
     }

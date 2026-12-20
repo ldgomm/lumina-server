@@ -34,6 +34,9 @@ try{
     if(url.origin!==origin||request.method()!=='GET'){
       errors.push('Unexpected request');return route.abort();
     }
+    if(url.pathname==='/api/pocket/devices')return route.fulfill({json:{devices:[{
+      id:randomUUID(),kind:'Navegador de prueba',current:true,added:'2026-12-05T11:30:00Z',expires:'2027-03-05T11:30:00Z'
+    }]}});
     if(url.pathname==='/api/pocket'){
       if(waitForDetail){
         waitForDetail=false;
@@ -107,6 +110,41 @@ try{
   await page.locator('.cards').waitFor();
   assert.equal(await page.locator('.card-box').count(),3);
   assert.doesNotMatch(await page.locator('#main').innerText(),/Café Norte|Un pan/);
+  // Display changes stay on this origin. A stronger system setting wins
+  // temporarily without replacing the customer's preference.
+  await page.locator('#nav [data-go=settings]').click();
+  await page.locator('#palette').selectOption('light');
+  assert.equal(await page.locator('html').getAttribute('data-appearance'),'light');
+  assert.deepEqual(await page.locator('meta[name=theme-color]').evaluateAll(nodes=>nodes.map(el=>el.content)),['#f1f5fb','#f1f5fb']);
+  await page.locator('#finishes [value=tinted]').check();
+  await page.reload();
+  await page.locator('#finishes [value=tinted]:checked').waitFor();
+  assert.equal(await page.locator('html').getAttribute('data-material'),'tinted');
+  await page.emulateMedia({forcedColors:'active'});
+  await page.locator('html[data-material=solid] #finishes:disabled').waitFor();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('lumina.finish')),'tinted');
+  await page.emulateMedia({forcedColors:'none'});
+  await page.locator('html[data-material=tinted] #finishes:enabled').waitFor();
+  await page.locator('#finishes [value=solid]').check();
+  assert.equal(await page.locator('#nav').evaluate(nav=>getComputedStyle(nav).backdropFilter),'none');
+  await page.locator('#finishes [value=glass]').check();
+  await capture('apariencia');
+  // Exercise the portable sheet even on engines with native base-select.
+  await page.addInitScript(()=>{
+    const supports=CSS.supports.bind(CSS);
+    CSS.supports=(...args)=>args[0]==='appearance: base-select'?false:supports(...args);
+  });
+  await page.reload();
+  await page.locator('#palette').press('Space');
+  await page.locator('#sheet.picker-sheet[open]').waitFor();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#palette').inputValue(),'light');
+  await page.locator('#palette').click();
+  await page.locator('[data-option="2"]').click();
+  assert.equal(await page.locator('#palette').inputValue(),'dark');
+  assert.equal(await page.locator('html').getAttribute('data-appearance'),'dark');
+  assert.ok(await page.locator('#palette').evaluate(el=>el===document.activeElement));
   assert.deepEqual(errors,[]);
   console.log('RESULTADO=WALLET_NAVIGATION_PASS');
 }finally{await browser.close();}

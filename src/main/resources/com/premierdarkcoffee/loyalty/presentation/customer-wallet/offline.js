@@ -1,5 +1,13 @@
 'use strict';
 (()=>{
+  // Paint the saved palette during a slow start or on the offline page.
+  if(!document.documentElement.hasAttribute('data-appearance')){
+    let palette;
+    try{palette=localStorage.getItem('lumina.appearance');}catch{}
+    const dark=palette==='dark'||palette!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.appearance=dark?'dark':'light';
+    for(const meta of document.querySelectorAll('meta[name="theme-color"]'))meta.content=dark?'#091327':'#f1f5fb';
+  }
   // A cached, independent script can still help if one of the app scripts never loads.
   if(document.currentScript?.hasAttribute('data-start')){
     if(history.state?.walletRetry)history.replaceState(null,'');
