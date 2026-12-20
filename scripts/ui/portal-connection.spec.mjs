@@ -13,7 +13,7 @@ try{
   // Observe the actual HTTP server, including worker-initiated requests.
   const track=({request:r})=>{
     if(r.headers.host!==host)return;
-    seen.push([r.method,r.url]);
+    seen.push([r.method,r.url,r.headers['service-worker-navigation-preload']]);
     if(r.url==='/manifest.webmanifest'&&r.headers['sec-fetch-dest']==='empty'){
       probes.push([r.method,Boolean(r.headers.cookie),Boolean(r.headers.referer)]);
     }
@@ -40,10 +40,16 @@ try{
     localStorage.setItem('lumina.appearance','dark');
     localStorage.setItem('lumina.finish','tinted');
   });
+  const preload=await page.evaluate(async()=>{
+    const {navigationPreload}=await navigator.serviceWorker.ready;
+    return navigationPreload?await navigationPreload.getState():null;
+  });
+  if(preload)assert.equal(preload.enabled,true);
   await go('/management/activity');
   const embedded='/management/view?section=activity';
   assert.equal(count('GET','/management/activity'),1);
   assert.equal(count('GET',embedded),1);
+  if(preload)assert.equal(seen.find(([,url])=>url==='/management/activity')[2],preload.headerValue);
   assert.deepEqual(await cached(),[publicOnly]);
   await go('/account');
   await ctx.setOffline(true);
@@ -92,6 +98,7 @@ try{
   await go('/home');
   assert.equal(page.url(),world.origin+'/login');
   assert.equal(count('GET','/login'),1);
+  assert.ok(!seen.some(([method,,hint])=>method!=='GET'&&hint));
   assert.doesNotMatch(await page.content(),/Café del Patio|tostado|lumina-csrf/);
   assert.deepEqual(await cached(),[publicOnly]);
   assert.deepEqual(errors,[]);

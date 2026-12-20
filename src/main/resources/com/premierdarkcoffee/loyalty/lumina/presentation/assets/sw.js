@@ -18,15 +18,27 @@ self.addEventListener('activate',event=>{
   event.waitUntil((async()=>{
     const keys=await caches.keys();
     await Promise.all(keys.filter(key=>key.startsWith(prefix)&&key!==cacheName).map(key=>caches.delete(key)));
+    // Start the GET while an idle worker wakes. Older engines still use fetch.
+    try{await self.registration.navigationPreload?.enable();}catch{}
     await self.clients.claim();
   })());
 });
+async function openPage(event){
+  // Reusing the response matters for frames and redirects as well. If a
+  // preload fails, let the existing offline policy handle that failure.
+  return (await event.preloadResponse)||fetch(event.request);
+}
 self.addEventListener('fetch',event=>{
   const request=event.request;
   if(request.method!=='GET')return;
   const url=new URL(request.url);
   if(url.origin!==self.location.origin)return;
-  const navigate=request.mode==='navigate'&&request.destination==='document';
+  const navigate=request.mode==='navigate';
+  if(navigate&&request.destination!=='document'){
+    // A nested workspace may use the network response but never the offline shell.
+    if(event.preloadResponse)event.respondWith(openPage(event));
+    return;
+  }
   if(!navigate&&(url.search||!resources.includes(url.pathname)))return;
   // These two resources belong only to the already verified fallback page.
   // A captive network must not delay the instructions for reconnecting.
@@ -34,7 +46,8 @@ self.addEventListener('fetch',event=>{
     event.respondWith(caches.match(url.pathname,{cacheName}).catch(()=>null).then(saved=>saved||fetch(request)));
     return;
   }
-  event.respondWith(fetch(request).catch(async()=>{
+  const network=navigate?openPage(event):fetch(request);
+  event.respondWith(network.catch(async()=>{
     const backup=await caches.match(navigate?fallback:url.pathname,{cacheName});
     return backup||Response.error();
   }));
