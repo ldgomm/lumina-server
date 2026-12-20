@@ -1,0 +1,100 @@
+@media screen {
+  :root {--date-tools:ready}
+  html:root body :is(main,form,dialog) span.gp-field {
+    position:relative;display:grid;grid-template-columns:minmax(0,1fr);margin:0;
+    width:100%;min-width:0;align-self:stretch;isolation:isolate;
+    color:var(--ui-ink);font-size:1rem;letter-spacing:0;
+  }
+  html:root body :is(#app,form,dialog,main) .gp-field>input {
+    grid-area:1/1;width:100%;height:100%;min-width:0;margin:0;cursor:pointer;
+    font-size:max(16px,1rem);font-variant-numeric:tabular-nums;
+  }
+  html:root body :is(main,form,dialog) .gp-field .gp-face {
+    grid-area:1/1;pointer-events:none;position:relative;display:flex;align-items:center;
+    gap:.5rem;justify-content:space-between;min-width:0;min-height:46px;margin:0;
+    padding:8px .8rem;border:1px solid var(--field-line);border-radius:15px;
+    background:var(--field-lustre),var(--field-face);box-shadow:var(--field-edge);
+    color:var(--ui-ink);font:600 1rem/1.3 var(--ui-font);font-variant-numeric:tabular-nums;
+  }
+  html:root body :is(main,form,dialog) .gp-field .gp-value {
+    margin:0;padding:0;font:inherit;letter-spacing:0;color:inherit;text-transform:none;overflow-wrap:anywhere;
+  }
+  html:root body :is(main,form,dialog) .gp-field .gp-blank {color:var(--ui-secondary);font-weight:500}
+  .gp-field input:focus:not(.gp-formatted *)+.gp-face,.gp-field input:read-only+.gp-face {visibility:hidden}
+  @media (forced-colors:none) {
+    .gp-field input:not(:focus,:read-only),.gp-field.gp-formatted input:not(:read-only) {opacity:0}
+  }
+  html:root body .gp-field.gp-formatted input:focus-visible+.gp-face {outline:2.5px solid var(--ui-focus);outline-offset:2px}
+  html:root body .gp-field input:is(:user-invalid,[aria-invalid=true])+.gp-face {border-color:var(--ui-bad)}
+  html:root body :is(main,form,dialog) .gp-field .gp-glyph {
+    width:18px;height:17px;margin:0;padding:0;display:block;flex:none;
+    position:relative;border:1.8px solid currentColor;border-radius:5px;color:var(--ui-link);
+  }
+  .gp-field .gp-glyph::before,.gp-field .gp-glyph::after {content:"";display:block;position:absolute}
+  .gp-field .gp-glyph::before {top:-3px;left:3px;right:3px;height:5px;border-inline:2px solid currentColor}
+  .gp-field .gp-glyph::after {top:4px;left:0;right:0;height:1.5px;background:currentColor}
+
+  html:root body dialog.gp-panel[data-kind=calendar] {gap:.5rem}
+  .gp-panel .gp-selection {
+    margin:0;padding:0 .36rem .25rem;min-height:1.7rem;
+    color:var(--ui-link);font-size:.96rem;font-weight:600;line-height:1.4;text-wrap:balance;
+  }
+  .gp-panel .gp-calendar {flex:none;min-width:0}
+  .gp-panel .gp-bar,.gp-panel .gp-foot {display:flex;align-items:center;gap:.42rem;justify-content:space-between}
+  html:root body dialog.gp-panel :is(.gp-prev,.gp-next) {width:44px;height:44px;padding:0;border-radius:50%}
+  .gp-panel :is(.gp-prev,.gp-next)::before {
+    content:"";width:9px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;
+    transform:translateX(2px) rotate(135deg);
+  }
+  .gp-panel .gp-next::before {transform:translateX(-2px) rotate(-45deg)}
+  html:root body dialog.gp-panel button.gp-heading {
+    padding:4px 8px;flex:1;background:transparent;box-shadow:none;border-color:transparent;
+    font-weight:700;font-size:1.02rem;color:var(--ui-ink);
+  }
+  .gp-panel .gp-week,.gp-panel .gp-grid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center}
+  .gp-panel .gp-week {margin-block:.8rem .38rem;color:var(--ui-secondary);font-size:.83rem;font-weight:700}
+  .gp-panel .gp-grid {gap:2px 0;min-width:0}
+  .gp-panel .gp-grid:not([data-view=days]) {grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-block:.9rem}
+  html:root body dialog.gp-panel .gp-grid button.gp-tile {
+    width:100%;min-width:0;min-height:44px;position:relative;box-shadow:none;
+    color:var(--ui-ink);border:1.5px solid transparent;border-radius:17px;padding:3px;
+    font-weight:550;font-variant-numeric:tabular-nums;background:transparent;
+  }
+  .gp-grid .gp-gap {min-height:44px}
+  html:root body dialog.gp-panel .gp-grid:not([data-view=days]) button.gp-tile {
+    background:var(--field-face);border-color:var(--crystal-stroke);min-height:54px;
+  }
+  html:root body dialog.gp-panel .gp-grid button.gp-tile:disabled {opacity:.52}
+  html:root body dialog.gp-panel .gp-grid button[aria-current=date].gp-tile {
+    border-color:var(--ui-link);color:var(--ui-link);font-weight:750;
+  }
+  html:root body dialog.gp-panel .gp-grid button[aria-pressed=true].gp-tile,
+  html:root body dialog.gp-panel button.gp-apply {
+    background:var(--choice-ink);border-color:transparent;color:var(--choice-on);font-weight:700;
+    box-shadow:var(--field-edge)
+  }
+  html:root body dialog.gp-panel .gp-grid button.gp-tile:focus-visible {
+    outline-offset:-4px;outline:2px solid currentColor;
+  }
+  html:root body dialog.gp-panel .gp-foot {
+    flex:none;border-top:1px solid var(--ui-rule);padding-top:.75rem;justify-content:flex-start;
+  }
+  html:root body dialog.gp-panel .gp-foot button {min-height:46px;padding-inline:clamp(8px,2.8vw,16px)}
+  html:root body dialog.gp-panel .gp-foot button.gp-apply {margin-left:auto;min-width:min(36%,7.6rem)}
+  html:root body dialog.gp-panel .gp-foot button.gp-clear {border-color:transparent;background:none;box-shadow:none}
+  @media (hover:hover) {
+    html:root body dialog.gp-panel .gp-grid button.gp-tile:enabled:hover {
+      border-color:var(--ui-focus);background:var(--field-accent);color:var(--ui-link);
+    }
+    html:root body dialog.gp-panel .gp-foot button.gp-apply:enabled:hover {filter:brightness(1.1)}
+  }
+  @media (max-height:565px) {
+    html:root body dialog.gp-panel[data-kind=calendar] {gap:5px;--gp-space:10px}
+    html:root body dialog.gp-panel .gp-week {margin-block:6px 3px}
+    html:root body dialog.gp-panel .gp-grid[data-view=days] button.gp-tile,.gp-grid .gp-gap {min-height:36px}
+    html:root body dialog.gp-panel .gp-foot {padding-top:6px}
+  }
+  @media (forced-colors:active) {
+    html:root body .gp-field .gp-face {visibility:hidden}
+  }
+}

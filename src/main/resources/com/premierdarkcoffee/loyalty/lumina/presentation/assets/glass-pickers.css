@@ -39,6 +39,7 @@
     content:"";display:block;grid-area:1/1;width:17px;height:2px;background:currentColor;border-radius:3px;transform:rotate(45deg);
   }
   .gp-panel .gp-close::after {transform:rotate(-45deg)}
+  html:root body dialog.gp-panel[open] button:is(.gp-close,.gp-prev,.gp-next) {border-radius:50%}
   html:root body dialog.gp-panel :is(input,button):focus-visible {
     outline:2.5px solid var(--ui-focus);outline-offset:2px;
   }

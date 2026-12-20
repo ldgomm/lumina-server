@@ -132,7 +132,7 @@
   .mobile-shortcuts a[aria-current] { color:#244dc4 }
   .mobile-shortcuts a[aria-current] svg { background:#e0eaff; box-sizing:content-box; padding:1px 12px; margin:-1px -12px; border-radius:20px }
   body:has(.mobile-shortcuts) { padding-bottom:calc(58px + env(safe-area-inset-bottom)) }
-  .nav-open .mobile-shortcuts,body:has(dialog[open]) .mobile-shortcuts,body:has(input:focus,textarea:focus) .mobile-shortcuts { display:none }
+  .nav-open .mobile-shortcuts,body:has(dialog[open]) .mobile-shortcuts,body:has(input:focus:not([type=radio],[type=checkbox],[type=range],[type=color],[type=file],[type=button],[type=submit],.gp-formatted input),textarea:focus) .mobile-shortcuts { display:none }
   .content-app .content-header { padding-inline:14px }
   .content-app .content-header-actions { gap:7px }
   .content-app .content-header-actions :is(.btn,.menu-toggle) { padding-inline:10px }

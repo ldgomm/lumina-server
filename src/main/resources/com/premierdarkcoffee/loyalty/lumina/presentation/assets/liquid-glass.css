@@ -542,7 +542,7 @@
     }
     /* Fade the content as it reaches the floating dock. Particularly important on
        software renderers that advertise backdrop filters but do not composite them. */
-    html:is([data-material=glass],[data-material=tinted]) body:has(.mobile-shortcuts):not(.nav-open,:has(dialog[open],input:focus,textarea:focus))::after {
+    html:is([data-material=glass],[data-material=tinted]) body:has(.mobile-shortcuts):not(.nav-open,:has(dialog[open],input:focus:not([type=radio],[type=checkbox],[type=range],[type=color],[type=file],[type=button],[type=submit],.gp-formatted input),textarea:focus))::after {
       content:""; pointer-events:none; position:fixed; z-index:7; inset:auto 0 0; height:calc(96px + env(safe-area-inset-bottom));
       background:linear-gradient(transparent,var(--crystal-base) 112%);
     }

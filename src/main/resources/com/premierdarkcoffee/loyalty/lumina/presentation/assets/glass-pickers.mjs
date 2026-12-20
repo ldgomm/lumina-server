@@ -26,7 +26,7 @@ function fieldTitle(field) {
   if (linked||direct) return clean(linked||direct);
   const label=field.labels?.[0]?.cloneNode(true);
   if (!label) return '';
-  label.querySelectorAll('input,select,button,svg,small,[hidden],[aria-hidden=true]').forEach(node=>node.remove());
+  label.querySelectorAll('input,select,button,svg,small,[hidden],[aria-hidden=true],.gp-field').forEach(node=>node.remove());
   return clean(label.textContent);
 }
 

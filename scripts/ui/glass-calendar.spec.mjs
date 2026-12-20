@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import {workspaceBrowser} from './workspace-browser.mjs';
+
+await workspaceBrowser(async ({browser,world,business,page,visit,resize,fit,theme})=>{
+  await visit('/content?view=metrics');
+  const field=page.locator('input[name=from]'),panel=page.locator('dialog.gp-panel[open]');
+  const day=key=>panel.locator('[data-key="'+key+'"]');
+  const approve=panel.getByRole('button',{name:'Aplicar'});
+  const inside=async()=>{
+    const problem=await panel.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return r.left<0||r.top<0||r.bottom>innerHeight+1||r.right>innerWidth+1||el.scrollWidth>el.clientWidth+1;
+    });
+    assert.equal(problem,false);
+  };
+  await field.fill('2024-02-28');
+  await field.evaluate(el=>{
+    el.dataset.events='';
+    for(const key of ['input','change']) el.addEventListener(key,()=>el.dataset.events+=key+' ');
+  });
+  await field.click();
+  await inside();
+  assert.equal(await panel.locator('h2').textContent(),'Desde');
+  assert.equal(await day('2024-02-28').getAttribute('aria-pressed'),'true');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  assert.equal(await day('2024-02-29').getAttribute('aria-pressed'),'true');
+  assert.equal(await field.inputValue(),'2024-02-28');
+  await page.keyboard.press('Escape');
+  assert.equal(await field.getAttribute('data-events'),'');
+  await field.press('Alt+ArrowDown');
+  await day('2024-02-29').click();
+  await approve.click();
+  assert.equal(await field.inputValue(),'2024-02-29');
+  assert.equal(await field.getAttribute('data-events'),'input change ');
+  assert.equal(await page.locator('.gp-value').first().innerText(),'29 feb 2024');
+  assert.ok(await page.locator('.mobile-shortcuts').isVisible());
+  await field.press('F4');
+  await page.keyboard.press('PageDown');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Enter');
+  assert.equal(await day('2024-03-25').getAttribute('aria-pressed'),'true');
+  await approve.click();
+  await theme('dark','tinted');
+  await resize(320,540);
+  await field.click();
+  const heading=panel.locator('.gp-heading');
+  await heading.click();
+  await heading.click();
+  await inside();
+  await day('2023').click();
+  await day('2023-02').click();
+  assert.equal(await day('2023-02-29').count(),0);
+  await day('2023-02-26').click();
+  await inside();
+  await approve.click();
+  assert.equal(await field.inputValue(),'2023-02-26');
+  await field.evaluate(el=>{
+    el.min='2023-02-24';el.max='2023-02-28';el.step='2';
+  });
+  await field.click();
+  for(const key of ['23','25','27']) assert.ok(await day('2023-02-'+key).isDisabled());
+  assert.ok(await panel.locator('.gp-now').isDisabled());
+  assert.ok(await panel.locator('.gp-prev').isDisabled());
+  assert.ok(await panel.locator('.gp-next').isDisabled());
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await approve.click();
+  assert.equal(await field.inputValue(),'2023-02-28');
+  await field.click();
+  await day('2023-02-26').click();
+  await field.evaluate(el=>el.min='2023-02-28');
+  await approve.click();
+  assert.equal(await field.inputValue(),'2023-02-28');
+  await page.keyboard.press('Escape');
+  await field.evaluate(el=>{el.required=false;});
+  await field.click();
+  await panel.locator('.gp-clear').click();
+  assert.equal(await field.inputValue(),'2023-02-28');
+  await approve.click();
+  assert.equal(await field.inputValue(),'');
+  await fit();
+  await resize(1190,760);
+  await visit('/billing?view=cuts');
+  const cut=page.locator('input[name=month]');
+  await cut.click();
+  await inside();
+  assert.equal(await panel.locator('.gp-grid button').count(),12);
+  assert.equal(await panel.locator('.gp-week').isVisible(),false);
+  const {min,max}=await cut.evaluate(el=>({min:el.min,max:el.max}));
+  for(const choice of await panel.locator('.gp-grid button').all()){
+    const value=await choice.getAttribute('data-key');
+    assert.equal(await choice.isEnabled(),value>=min&&value<=max);
+  }
+  await page.keyboard.press('Escape');
+  await page.emulateMedia({forcedColors:'active'});
+  assert.equal(await cut.evaluate(el=>getComputedStyle(el).opacity),'1');
+
+  const mobile=await browser.newContext({isMobile:true,hasTouch:true,viewport:{width:360,height:700},timezoneId:'Asia/Tokyo'});
+  const [name,value]=business.client.cookie.split('=');
+  await mobile.addCookies([{name,value,url:world.origin}]);
+  const touch=await mobile.newPage();
+  await touch.goto(world.origin+'/content?view=metrics');
+  await touch.locator('input[name=from]').tap();
+  await touch.locator('.gp-now').tap();
+  const expected=await touch.evaluate(()=>{
+    const now=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Guayaquil'}).format(new Date());
+    return now;
+  });
+  assert.equal(await touch.locator('.gp-tile[aria-pressed=true]').getAttribute('data-key'),expected);
+  await mobile.close();
+});
+console.log('RESULTADO=CALENDARIO_Y_MESES');

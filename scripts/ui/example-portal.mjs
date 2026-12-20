@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { agency, owner, portal } from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
 import { fakeLoyalty } from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/loyalty-fixture.mjs';
+import { upcomingCut } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/cut-outlook.mjs';
 import { assistantProviders } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/providers.mjs';
 
 // The preview and browser suites use the same fictional business and isolated stores.
@@ -24,7 +25,8 @@ export async function examplePortal(cleanup) {
     invoices:[], payments:[], paymentCount:0, offset:0, summary:{balanceMinor:0,overdueMinor:0,invoiceCount:0}
   });
   const enrollmentPreview = fileURLToPath(new URL('../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/assets/', import.meta.url));
-  const wallet = await fakeLoyalty(fixture, assets, {customerActivity, design, account, enrollmentPreview});
+  const outlook = (_id,cut) => ({cut:cut||upcomingCut(),branches:2,revision:0,lines:[],bills:[]});
+  const wallet = await fakeLoyalty(fixture, assets, {customerActivity, design, account, enrollmentPreview, outlook});
   const world = await portal(fixture, wallet.origin, {platformToken: wallet.platformToken}, {assistant: assistantProviders({})});
   const agencyUser = await agency(world);
   const business = await owner(world, 'Café del Patio', 'preview');
