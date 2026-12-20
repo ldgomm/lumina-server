@@ -1,3 +1,4 @@
+import { assistantPlan,acceptAssistant } from '../memberships/assistant-plan.mjs';
 import { createHmac } from 'node:crypto';
 import { isIP } from 'node:net';
 import { can, limit } from '../access/accounts.mjs';
@@ -42,6 +43,10 @@ export function configureWeb(db,actor,data,portal,platform) {
     requireThat(enable || data.action==='pause' && site.enabled,'Acción no disponible.');
     if(enable)requireThat(platform.aiReady,'El proveedor de IA está pendiente.',409);
     const origin=enable?normalizeOrigin(data.origin,portal):site.origin;
+    if(enable&&!assistantPlan(db,company).web){
+      acceptAssistant(db,actor,'AI_WEB',data);
+      requireThat(assistantPlan(db,company).web,'Revisa la vigencia del plan combinado.',409);
+    }
     if(site.enabled===Number(enable)&&origin===site.origin)return;
     const embed=site.origin===origin?site.embed_id:uuid();
     db.run(`INSERT INTO assistant_web_sites(company_id,embed_id,origin,enabled,version) VALUES(?,?,?,?,1)
@@ -61,13 +66,13 @@ function session(key,site,token) {
 }
 function published(db,embed) {
   const site=db.get('SELECT * FROM assistant_web_sites WHERE embed_id=? AND enabled=1',embed);
-  requireThat(site,'Chat no disponible.',404);
+  requireThat(site&&assistantPlan(db,site.company_id).web,'Chat no disponible.',404);
   return {site,profile:webBusiness(db,site.company_id)};
 }
 // Only the owner's optional embed opts in to publishing the verified line.
 // A copied tag cannot select a number or grant access to either conversation.
 export function widgetWhatsApp(db,key,site,platform){
-  if(!site.enabled||!platform.metaReady||!platform.aiReady)return null;
+  if(!site.enabled||!platform.metaReady||!platform.aiReady||!assistantPlan(db,site.company_id).web)return null;
   const line=db.get(`SELECT phone_id,waba_id,display_phone,linked_at FROM assistant_profiles
     WHERE company_id=? AND connected=1 AND enabled_since IS NOT NULL AND review_state='APPROVED'`,site.company_id);
   if(!line?.phone_id||!line.waba_id||!/^\+[1-9]\d{5,14}$/.test(line.display_phone))return null;
@@ -190,7 +195,7 @@ export function webWrite(db,actor,data) {
     const site=webSite(db,company);
     const chat=isId(data.chat)&&threadFor(db,data.chat,company);
     requireThat(chat?.revision,'Conversación no encontrada.',404);
-    requireThat(site.enabled&&chat.web_version===site.version&&chat.expires>seconds(),'La sesión de la página terminó.',409);
+    requireThat(site.enabled&&assistantPlan(db,company).web&&chat.web_version===site.version&&chat.expires>seconds(),'La sesión de la página terminó.',409);
     requireThat(String(chat.revision)===data.revision && chat.lease_until<=seconds() && chat.revision<60,
       'El chat cambió. Actualízalo antes de responder.',409);
     const reply=data.action==='reply';

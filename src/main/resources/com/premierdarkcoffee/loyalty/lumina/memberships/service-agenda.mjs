@@ -1,9 +1,9 @@
 import { isId, localDay, requireThat } from '../shared/domain.mjs';
 import { calendarDocument, calendarDate, calendarText } from '../shared/ical.mjs';
-import { rates, money, activePeriod } from './rates.mjs';
+import { assistantOffer, rates, money, activePeriod } from './rates.mjs';
 
 // Only signed direct orders. The Wallet and package ledgers have different billing rules.
-export function serviceAgenda(rows, today=localDay()) {
+export function serviceAgenda(rows, today=localDay(),assistant=null) {
   const cuts=new Map(), jobs=[];
   const items=rows.map(row=>{
     const closed=row.status==='CANCELLED'||Boolean(row.stops_before&&row.stops_before<=today);
@@ -17,6 +17,12 @@ export function serviceAgenda(rows, today=localDay()) {
     }
     return {row,closed,period};
   });
+  // Include only an actual owner-confirmed monthly plan, never a free trial or a catalogue price.
+  if(assistant?.agreement&&assistant.cut&&assistant.day===today){
+    const {agreement:row,cut}=assistant;
+    if(!cuts.has(cut))cuts.set(cut,[]);
+    cuts.get(cut).push({name:'Lúmina IA · '+assistantOffer(row.offer).label,amount:row.rate_minor});
+  }
   const days=Array.from(cuts,([day,lines])=>({day,lines})).sort((a,b)=>a.day.localeCompare(b.day));
   return {items,days,jobs};
 }
@@ -24,8 +30,8 @@ export function serviceAgenda(rows, today=localDay()) {
 export const serviceTotal=lines=>lines.reduce((sum,line)=>sum+line.amount,0);
 
 // Export the next actual cut per agreement, never an indefinite recurring series.
-export function serviceCalendar(company,rows,today=localDay(),generatedAt=new Date()){
-  const {days}=serviceAgenda(rows,today);
+export function serviceCalendar(company,rows,today=localDay(),generatedAt=new Date(),assistant=null){
+  const {days}=serviceAgenda(rows,today,assistant);
   requireThat(isId(company.id)&&days.length,'Todavía no hay pagos con fecha para guardar.',409);
   const stamp=calendarDate(generatedAt);
   const events=days.flatMap(({day,lines})=>[

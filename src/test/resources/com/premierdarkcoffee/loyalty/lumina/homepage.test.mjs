@@ -184,12 +184,12 @@ test('Wallet y Lúmina IA encabezan la portada, los dos menús y los ejemplos an
  assert.match(home,/Wallet · Primer mes gratis/);
  assert.match(home,/\$5 al mes.*\$50 al año.*por sucursal/);
  for(const code of ['WALLET','AI','AI_WEB'])assert.ok(home.includes('href="/register?service='+code+'"'));
- assert.match(home,/WhatsApp \$10 al mes · WhatsApp \+ chat web \$25 al mes en total/);
+ assert.match(home,/WhatsApp \$5 al mes · Primer mes gratis · WhatsApp \+ chat web \$25 al mes en total/);
  assert.doesNotMatch(home,/href="\/requests/);
 });
 
 test('los dos canales conservan la elección al registrarse o ingresar y requieren la aprobación de la ficha',async t=>{
- for(const [code,price] of [['AI','$10'],['AI_WEB','$25']]){
+ for(const [code,price] of [['AI','$5'],['AI_WEB','$25']]){
   const w=await portal(t),admin=await agency(w),client=w.session(),document=documentFor(code);
   for(const route of ['login','register']){
     const html=(await client.get('/'+route+'?service='+code)).body;

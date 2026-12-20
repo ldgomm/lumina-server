@@ -1,3 +1,4 @@
+import { assistantRecord } from './assistant-plan.mjs';
 import { priceDeck, servicePanel } from './rate-pages.mjs';
 import { fixedPackagePrice } from '../../campaigns/december-video.mjs';
 import { offerAvailable } from '../../memberships/offers.mjs';
@@ -87,7 +88,7 @@ export function catalog(actor,company,url,plans,values={},free=false) {
 function publishForm(actor,url) {
   return `<section class="catalog-editor"><div class="split"><div><h2>Tu catálogo</h2><p>Publica un servicio o un paquete en tres pasos: servicios, precio y revisión.</p></div>${localLink(url('/plans/new'),'Crear oferta','btn')}</div></section>`;
 }
-function contractsPanel(actor,company,url,contracts,history=[]) {
+function contractsPanel(actor,company,url,contracts,history=[],hasAssistant=false) {
   if(!company)return message('Selecciona un negocio para consultar sus acuerdos.');
   contracts=visibleContracts(contracts);
   const current=contracts.filter(c=>!c.cancelled_at&&c.starts_on<=localDay()&&c.ends_before>localDay());
@@ -114,7 +115,7 @@ function contractsPanel(actor,company,url,contracts,history=[]) {
           hidden('contract',c.id)+input('reason','Motivo','text','required minlength="5" maxlength="500"')+
           '<p>Conserva entregas e historial. Detiene nuevas reservas de este acuerdo. Los demás acuerdos y el espacio Wallet continúan.</p>'+button('Cancelar este acuerdo','danger'))):''}
       </article>`;
-    }).join('')||(history.length?'':message('Todavía no hay acuerdos. Puedes comenzar por el catálogo.'))}`;
+    }).join('')||(history.length||hasAssistant?'':message('Todavía no hay acuerdos. Puedes comenzar por el catálogo.'))}`;
 }
 function orderStatus(order){
   if(order.trial_archive)return 'Historial';
@@ -133,8 +134,8 @@ function ordersPanel(actor,company,url,orders) {
     esc(timestamp(o.created_at)),esc(o.company_name),badge(orderStatus(o)),localLink(link(o),o.trial_archive?'Ver detalle':'Ver solicitud'),
   ]),'No hay solicitudes en esta vista.')+`<div class="actions">${nav}${orders.page>0?localLink(url('/plans',{view:'orders',page:orders.page-1,...(orders.archive?{history:'trial'}:{})}),'← Anterior','btn secondary'):''}${orders.more?localLink(url('/plans',{view:'orders',page:orders.page+1,...(orders.archive?{history:'trial'}:{})}),'Siguiente →','btn secondary'):''}</div>`);
 }
-export function packagesPage({actor,company,url,plans,contracts,orders,view,free=false,values={},error='',history=[],selection={}}) {
-  const deck=view==='catalog'?priceDeck({admin:actor.kind==='AGENCY',history,selection,plans}):'';
+export function packagesPage({actor,company,url,plans,contracts,orders,view,free=false,values={},error='',history=[],selection={},assistant=null}) {
+  const deck=view==='catalog'?priceDeck({admin:actor.kind==='AGENCY',history,selection,plans,assistant}):'';
   const intro='<h2 id="other-packages">Paquetes y servicios a medida</h2>';
   const unstarted=plans.some(p=>p.trialPreview==='available' && !p.reserved);
   const walletShortcut=actor.kind==='OWNER'&&view==='catalog'?localLink('/plans/wallet',free&&unstarted?'Probar Wallet sin elegir plan':'Consultar mi suscripción de Wallet'):'';
@@ -142,7 +143,7 @@ export function packagesPage({actor,company,url,plans,contracts,orders,view,free
     ? '<aside class="notice"><strong>Wallet · Primer mes gratis</strong><p>Cada negocio empieza su prueba cuando activa Wallet por primera vez. Después, si decide continuar, la tarifa estándar por sucursal es de $5 al mes o $50 al año.</p></aside>' : '';
   return packageNav(url,view,actor.kind==='AGENCY')+notice+(error?`<p class="notice" role="alert">${esc(error)}</p>`:'')+(view==='catalog'?deck+(actor.kind==='AGENCY'&&!actor.readOnlyCompany?publishForm(actor,url):intro+walletShortcut)+catalog(actor,company,url,plans,values,free)+(actor.kind==='AGENCY'&&!actor.readOnlyCompany?disclosure('Retirar ofertas del catálogo',
     plans.filter(p=>p.published).map(p=>form(url('/plans/withdraw'),actor,hidden('plan',p.id)+`<p>${esc(p.name)}</p>`+button('Retirar oferta','secondary'))).join('')):''):
-    view==='agreements'?servicePanel(actor,url,history)+contractsPanel(actor,company,url,contracts,history):ordersPanel(actor,company,url,orders));
+    view==='agreements'?assistantRecord(assistant)+servicePanel(actor,url,history,{assistant})+contractsPanel(actor,company,url,contracts,history,assistant?.tracked):ordersPanel(actor,company,url,orders));
 }
 export function orderPage({actor,company,url,order,audit,values={},error='',walletAvailable=false,walletScheduled=false,comparison=''}) {
   if(order.trial_archive)return packageNav(url,'orders',actor.kind==='AGENCY')+card('Historial de la prueba gratuita',

@@ -1,3 +1,4 @@
+import { activateAssistantTrial,assistantPlan } from '../memberships/assistant-plan.mjs';
 import { randomUUID } from 'node:crypto';
 import { seal, unseal } from '../access/security.mjs';
 import { requireOperating } from '../businesses/control.mjs';
@@ -31,11 +32,29 @@ export function setReplies(db, actor, data, platform) {
     const enable = data.mode === 'on';
     if (enable) requireApproved(profile);
     if (enable) requireThat(platform.metaReady && platform.aiReady && profile.connected && profile.offering,'Guarda la información del negocio y completa la conexión antes de activar las respuestas.',409);
+    if (enable) activateAssistantTrial(db,actor);
     if (enable === (profile.enabled_since !== null)) return;
     if (!enable) stopPending(db,actor.company_id);
     db.run('UPDATE assistant_profiles SET enabled_since=?,revision=revision+1 WHERE company_id=?',enable ? seconds() : null,actor.company_id);
     event(db,actor,actor.company_id,'SERVICE','AI',enable ? 'RESPUESTAS_ACTIVADAS':'RESPUESTAS_PAUSADAS','','AI');
   });
+}
+
+// Actual sends recheck the plan too, including before the next sweep after midnight.
+export function pauseExpiredChannels(db,day){
+  const ended=db.all(`SELECT p.company_id,p.enabled_since,w.enabled AS web FROM assistant_profiles p
+    LEFT JOIN assistant_web_sites w USING(company_id) LEFT JOIN business_controls b USING(company_id)
+    WHERE coalesce(b.state,'ACTIVE')='ACTIVE' AND b.pending_id IS NULL AND b.archived_at IS NULL AND (p.enabled_since IS NOT NULL OR w.enabled=1) AND p.company_id IN (
+      SELECT company_id FROM assistant_trials WHERE ends_before<=?
+      UNION SELECT company_id FROM assistant_agreements WHERE stops_before<=?)`,day,day);
+  for(const line of ended){
+    const id=line.company_id,plan=assistantPlan(db,id,day);
+    if(!plan.whatsapp&&line.enabled_since!==null){
+      stopPending(db,id);
+      db.run('UPDATE assistant_profiles SET enabled_since=NULL,revision=revision+1 WHERE company_id=?',id);
+    }
+    if(!plan.web&&line.web)db.run('UPDATE assistant_web_sites SET enabled=0,version=version+1 WHERE company_id=?',id);
+  }
 }
 
 export async function linkPhone({db,key,platform,current}, data) {

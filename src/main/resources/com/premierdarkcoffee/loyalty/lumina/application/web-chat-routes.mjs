@@ -1,3 +1,4 @@
+import { assistantPlan,assistantQuote } from '../memberships/assistant-plan.mjs';
 import { can, requireAgency } from '../access/accounts.mjs';
 import { configureWeb, openWeb, webBusiness, webFilters, webInbox, webSite, webTurn, webWrite, widgetWhatsApp } from '../assistant/web.mjs';
 import { webChatPage, webUrl, widget } from '../presentation/pages/web-chat.mjs';
@@ -36,7 +37,9 @@ export function webChatRoutes({db,key,actor,path,method,query,data,origin,platfo
   function view(chat,error=null){
     const inbox=db.readSnapshot(()=>webInbox(db,company,site,filters,chat));
     const whatsapp=actor.kind==='OWNER'?widgetWhatsApp(db,key,site,platform):null;
-    return render(webChatPage({actor,company,name:profile.name,site,inbox,origin,agency,query,whatsapp,
+    const plan=actor.kind==='OWNER'?assistantPlan(db,company):null;
+    const quote=plan&&!plan.web&&!plan.agreement?assistantQuote(db,actor,'AI_WEB',plan.day):null;
+    return render(webChatPage({actor,company,name:profile.name,site,inbox,origin,agency,query,whatsapp,plan,quote,
       error:error?.message,draft:error&&data.action==='reply'?data.body||'':'',
       canReply:!agency && can(actor,'AI','EDIT')}),error?.status||200);
   }

@@ -12,7 +12,11 @@ Al actualizar desde 4.1.0, las fichas con productos o servicios guardados aparec
 
 ## Canales y tarifas
 
-WhatsApp cuesta USD 10 al mes. El plan de WhatsApp con chat web cuesta USD 25 al mes en total. Se integra en una página existente. El diseño y el alojamiento de la web se gestionan por separado. Las tarifas se muestran en el catálogo. La instalación mantiene los contratos vigentes y no crea cobros.
+En **Paquetes y servicios → Suscripciones → Mensual**, el plan de WhatsApp cuesta **USD 5 al mes**. El primer mes es gratis por negocio desde que el dueño activa las respuestas por primera vez. Preparar la ficha, enviarla a revisión y vincular la línea no consumen la prueba. Pausar las respuestas o cambiar de número no reinicia el plazo. Las fechas siguen el calendario de Ecuador y son independientes de Wallet.
+
+Al terminar la prueba, las respuestas se pausan si el dueño no confirmó la continuidad. En **Mi plan de Lúmina IA** se puede revisar el primer cargo, aceptar la renovación mensual o cancelarla. Si cancelas antes de que empiece el tramo de pago, conservas los días gratis y no se genera un cargo. Si ya empezó, se completa ese período. La cuota se registra al cierre de cada mes de servicio en **Cargos y pagos**. No se realiza ningún débito bancario.
+
+El combo de **WhatsApp con chat web cuesta USD 25 al mes en total**. Se integra en una página existente y no incluye el mes de prueba del plan básico. El diseño y el alojamiento se gestionan por separado. El dueño revisa las fechas y acepta el precio al activar el combo. El sistema impide solapar cuotas. Una línea o un sitio que ya estaba en uso antes de esta versión mantiene sus condiciones y no recibe cargos nuevos por la actualización.
 
 En **Mis servicios → Lúmina IA → Configurar chat web**, el dueño escribe el origen HTTPS exacto de la página, incluida la variante con www si la usa. Al pulsar **Activar chat web** aparece **Copiar código**. Pega el bloque en el HTML del sitio y prueba una pregunta desde la página publicada. Si el sitio filtra contenido, debe aceptar el iframe de Lúmina y enviar el origen de la página. Para cambiar de dominio, guarda el nuevo y sustituye el código. Pausar el chat invalida las sesiones de la web y conserva los mensajes.
 

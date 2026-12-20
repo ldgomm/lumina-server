@@ -1,3 +1,4 @@
+import { planLink } from './assistant-plan.mjs';
 import { icon } from './icons.mjs';
 import { seconds } from '../../assistant/profile.mjs';
 import { assistantPrice } from '../../memberships/rates.mjs';
@@ -26,7 +27,7 @@ function preferences(actor,prefs,hasAgenda) {
     button('Guardar preferencias','secondary')));
 }
 
-function linePanel(actor,p,platform,prefs,hasAgenda) {
+function linePanel(actor,p,platform,prefs,hasAgenda,plan) {
   const open = p.enabled_since !== null;
   const approved=p.review_state==='APPROVED';
   const stage=assistantStage(p,platform);
@@ -35,7 +36,9 @@ function linePanel(actor,p,platform,prefs,hasAgenda) {
     controls='<p>Cuando Admin apruebe la ficha, podrás vincular WhatsApp y configurar el chat de tu página web.</p>';
   } else if (p.connected) {
     const ready = p.offering && platform.aiReady && platform.metaReady;
-    controls += open || ready ? form('/assistant/replies',actor,rev(p)+hidden('mode',open?'off':'on')+button(open?'Pausar respuestas':'Activar respuestas')) : '';
+    if(plan?.available)controls+='<p>El primer mes de WhatsApp es gratis desde que activas las respuestas. Tú decides si continúas.</p>';
+    if(plan?.tracked)controls+='<p>'+esc(plan.summary)+' '+planLink()+'</p>';
+    controls += open || ready&&(!plan||plan.whatsapp||plan.available) ? form('/assistant/replies',actor,rev(p)+hidden('mode',open?'off':'on')+button(open?'Pausar respuestas':'Activar respuestas')) : '';
     if (!p.offering) controls += '<p>Guarda los productos o servicios que puede ofrecer tu negocio.</p>';
     if (!platform.metaReady || !platform.aiReady) controls+='<p>Lúmina debe completar la conexión con '+[!platform.metaReady?'Meta':'',!platform.aiReady?'el proveedor de IA':''].filter(Boolean).join(' y ')+'.</p>';
     else if (open && /^\+[1-9]\d{5,14}$/.test(p.display_phone))
@@ -165,7 +168,7 @@ function channelLinks(profile,web,conversation) {
     (conversation?link(conversation,'inbox','Conversación de la solicitud'):'')+'</nav>';
 }
 
-export function assistantPage({actor,offer=null,profile,platform,web={},google={},bookings=[],prefs=defaults,threads,pageNo,more,preview,notice,values,error,attempt,edit=false,conversation=null,
+export function assistantPage({actor,offer=null,plan=null,profile,platform,web={},google={},bookings=[],prefs=defaults,threads,pageNo,more,preview,notice,values,error,attempt,edit=false,conversation=null,
   canReply=false,teamTimer={minutes:0,version:0},teamSaved='',teamError=''}) {
   const owner = actor.kind === 'OWNER';
   const inbox=teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,teamError});
@@ -174,7 +177,7 @@ export function assistantPage({actor,offer=null,profile,platform,web={},google={
   const previous=attempt?disclosure('Ver el texto de tu intento',sheetDetails(attempt)):'';
   const alert=error?`<section class="notice" role="alert"><p>${esc(error)}</p>${previous}</section>`:'';
   const approved=profile.review_state==='APPROVED';
-  const selection=owner&&offer&&!approved?`<p class="ai-plan">${esc(offer.label)} · ${esc(offer.price)} al mes${offer.web?' en total':''}. Con tu ficha aprobada podrás conectar WhatsApp${offer.web?' y configurar el chat de tu sitio web':''}.</p>`:'';
+  const selection=owner&&offer&&!approved?`<p class="ai-plan">${esc(offer.label)} · ${esc(offer.price)} al mes${offer.web?' en total':' · Primer mes gratis desde que activas las respuestas'}. Con tu ficha aprobada podrás conectar WhatsApp${offer.web?' y configurar el chat de tu sitio web':''}.</p>`:'';
   const showEditor=owner && (!approved || edit);
   const editor=showEditor?profilePanel(actor,profile,values||editorSheet(profile),Boolean(values&&error&&!attempt)):'';
   const script=showEditor?'<script defer src="/assets/assistant-draft.js"></script>':'';
@@ -184,7 +187,7 @@ export function assistantPage({actor,offer=null,profile,platform,web={},google={
   }
   let columns='';
   if (owner) {
-    const review=reviewPanel(profile),line=linePanel(actor,profile,platform,prefs,bookings.length>0);
+    const review=reviewPanel(profile),line=linePanel(actor,profile,platform,prefs,bookings.length>0,plan);
     const booking=reservationPanel(profile,platform,bookings,google);
     const integrated=card('Chat para tu página web',badge(web.enabled?'Activo':web.version?'En pausa':'Sin configurar')+
       '<p>'+esc(web.origin||'Integra el asistente en la página de tu negocio con un bloque de código.')+'</p>'+

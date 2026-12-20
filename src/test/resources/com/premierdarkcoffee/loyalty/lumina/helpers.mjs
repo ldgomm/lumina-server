@@ -50,6 +50,12 @@ export function browser(origin) {
     },
   };
 }
+// Read the owner's actual quote so browser fixtures never fabricate a price or fingerprint.
+export async function planConsent(client,path='/plans/assistant'){
+  const page=await client.get(path);
+  const values=Object.fromEntries([...page.body.matchAll(/name="(plan_key|fingerprint)" value="([^"]+)"/g)].map(m=>[m[1],m[2]]));
+  return values.plan_key&&values.fingerprint?{...values,consent:'yes'}:{};
+}
 export async function agency(world) {
   const admin = world.session();
   const response = await admin.post('/setup',{code:setupCode(world.db),name:'Equipo Lúmina',document:'1748225842',password});

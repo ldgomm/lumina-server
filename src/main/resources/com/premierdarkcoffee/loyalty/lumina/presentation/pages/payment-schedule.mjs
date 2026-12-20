@@ -37,10 +37,10 @@ function contractRecord(actor,url,{row:s,closed,period}){
     <div class="due-actions">${localLink(url('/requests/'+s.id),'Ver solicitud')}${cancel}</div>
     </article>`;
 }
-export function servicePanel(actor,url,rows,{compact=false}={}) {
-  if(!rows.length)return '';
+export function servicePanel(actor,url,rows,{compact=false,assistant=null}={}) {
+  if(!rows.length&&!assistant?.agreement)return '';
   const owner=actor.kind==='OWNER';
-  const agenda=serviceAgenda(rows),{items}=agenda;
+  const agenda=serviceAgenda(rows,assistant?.day,assistant),{items}=agenda;
   const calendar=paymentDates(agenda,compact?displayAmount:money);
   const open=items.filter(i=>!i.closed&&!(!i.row.months&&i.row.issued));
   const closed=items.filter(i=>i.closed||!i.row.months&&i.row.issued);

@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { createHmac, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { portal, owner, agency, colleague, documentFor } from './helpers.mjs';
+import { portal, owner, agency, colleague, documentFor, planConsent } from './helpers.mjs';
 import { assistantProviders } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/providers.mjs';
 
 const hook='/integrations/whatsapp/webhook';
@@ -1078,7 +1078,7 @@ test('retorno · la aceptación tardía de una respuesta anterior no libera el r
 
 const siteA='https://uno.example.com';
 const webPath='/assistant/web';
-const setupWeb=(b,origin=siteA,version='0')=>b.client.post(webPath,{origin,version,action:'enable'});
+const setupWeb=async(b,origin=siteA,version='0')=>b.client.post(webPath,{origin,version,action:'enable',...await planConsent(b.client,webPath)});
 const siteInfo=(w,b)=>w.db.get('SELECT * FROM assistant_web_sites WHERE company_id=?',b.id);
 async function visitor(w,b,referer=siteA){
   const url=w.origin+'/chat/'+siteInfo(w,b).embed_id;
@@ -1092,7 +1092,7 @@ test('canales · precios mensuales claros, sin contratación al visitar y límit
   const w=await world(t),a=await business(w,1,'Lavado | $20');
   for(const path of ['/','/services','/assistant','/plans',webPath]){
     const res=await a.client.get(path);assert.equal(res.status,200,path);
-    assert.ok(res.body.includes('WhatsApp $10 al mes · WhatsApp + chat web $25 al mes en total'),path);
+    assert.ok(res.body.includes('WhatsApp $5 al mes · Primer mes gratis · WhatsApp + chat web $25 al mes en total'),path);
   }
   const edit=(await a.client.get('/assistant?edit=1')).body;
   for(const n of [4000,2500,350,800])assert.ok(edit.includes(' / '+n+' caracteres'));

@@ -1,6 +1,10 @@
-# Lúmina Digital 5.1.7
+# Lúmina Digital 5.2.0
 
 Si quieres consultar puntos o premios, sigue la [guía de Lúmina Wallet para clientes](lumina-wallet.md).
+
+## Prueba Lúmina IA por WhatsApp
+
+En **Paquetes y servicios → Suscripciones → Mensual** elige **Probar Lúmina IA**. Tu primer mes gratis comienza cuando activas las respuestas en WhatsApp. En [Mi plan de Lúmina IA](https://lumina.premierdarkcoffee.com/plans/assistant) puedes elegir si continúas por USD 5 al mes. El [combo de WhatsApp y chat web](lumina-ia.md#canales-y-tarifas) cuesta USD 25 al mes en total.
 
 ## Instala la aplicación
 

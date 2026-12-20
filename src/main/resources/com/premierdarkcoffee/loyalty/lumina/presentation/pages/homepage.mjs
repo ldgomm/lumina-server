@@ -19,6 +19,7 @@ const services = [
 
 const questions = [
   ['¿Cómo funciona la tarjeta de Wallet?', 'El cliente guarda la tarjeta en su celular. Tu equipo registra la compra en caja y, según la promoción que armes, el cliente acumula puntos o sellos para canjear un premio.'],
+  ['¿Cuándo empieza mi mes gratis de Lúmina IA?', 'Al activar por primera vez las respuestas de WhatsApp. Preparar la ficha, esperar la aprobación y vincular el número no consumen tu prueba. Después puedes continuar por '+assistantOffer('AI').price+' al mes. El chat web pertenece al plan combinado.'],
   ['¿Puedo integrar Lúmina IA en la página que ya tengo?', 'Sí. El plan de WhatsApp + chat web cuesta '+assistantOffer('AI_WEB').price+' al mes en total. Con la ficha aprobada, abre Configurar chat web, indica la dirección HTTPS de tu sitio y pega el código en tu página. El diseño y el alojamiento del sitio se contratan aparte.'],
   ['¿Quién controla las respuestas de Lúmina IA?', 'Tú preparas la ficha con los datos de tu negocio. El equipo de Lúmina revisa los cambios antes de publicarlos. Mientras tanto, los canales activos usan la última versión aprobada. Tu equipo puede retomar los chats.'],
   ['¿Puedo empezar con un solo servicio?', 'Sí. Puedes pedir un trabajo puntual, elegir un plan o combinar servicios. Después puedes sumar otros desde la misma cuenta.'],
@@ -57,7 +58,7 @@ function assistantFeature(signedIn,role) {
     const {label,price,web}=assistantOffer(code);
     const href=!signedIn?'/register?service='+code:role==='OWNER'?'/assistant?offer='+code:role==='AGENCY'?'/admin/assistant':'/home';
     const action=!signedIn?'Empezar':role==='OWNER'?'Configurar':role==='AGENCY'?'Administrar':'Ir a mi espacio';
-    return `<a class="channel-offer" href="${href}" aria-label="${action} · Lúmina IA · ${label} · ${price} al mes${web?' en total':''}"><span>${label}</span><strong>${price}<small>/mes${web?' en total':''}</small></strong>${arrow}</a>`;
+    return `<a class="channel-offer" href="${href}" aria-label="${action} · Lúmina IA · ${label} · ${price} al mes${web?' en total':' · Primer mes gratis'}"><span>${label}${web?'':'<small class="channel-free">Primer mes gratis</small>'}</span><strong>${price}<small>/mes${web?' en total':''}</small></strong>${arrow}</a>`;
   }).join('');
   return `<article id="service-assistant" class="feature assistant-feature" aria-labelledby="ia-title">
     ${chatDemo()}
@@ -74,7 +75,7 @@ export function homepage({signedIn = false, role = '', origin = ''} = {}) {
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Lúmina Digital · Wallet y Lúmina IA para tu negocio</title>
     <meta name="application-name" content="Lúmina ${portalVersion}">
-    <meta name="description" content="Prueba Wallet un mes gratis y premia cada visita. Con Lúmina IA, atiende por WhatsApp desde ${assistantOffer('AI').price} al mes o suma el chat en tu web por ${assistantOffer('AI_WEB').price} al mes en total.">
+    <meta name="description" content="Prueba Wallet un mes gratis y premia cada visita. Con Lúmina IA, prueba WhatsApp un mes gratis y continúa por ${assistantOffer('AI').price} al mes o suma el chat en tu web por ${assistantOffer('AI_WEB').price} al mes en total.">
     <meta property="og:type" content="website"><meta property="og:title" content="Lúmina Digital · Wallet y Lúmina IA"><meta property="og:description" content="Responde en WhatsApp y en tu web con Lúmina IA. Premia las compras de tus clientes con una tarjeta digital de Wallet.">
     <meta property="og:locale" content="es_EC"><meta name="twitter:card" content="summary_large_image">
     <meta property="og:image" content="${esc(origin)}/assets/portada-social.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">

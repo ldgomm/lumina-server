@@ -1,3 +1,4 @@
+import { assistantPlan } from '../memberships/assistant-plan.mjs';
 import { caseFolder, casePath } from '../production/inbox.mjs';
 
 const approved = 'Lúmina IA aprobada';
@@ -47,6 +48,9 @@ export function ownerAssistantStatus(db, actor, platform) {
   if(!profile)return null;
   const approved=profile.review_state==='APPROVED';
   const status={...assistantStatus(profile,platform),approved,activation:approved && (profile.enabled_since!==null||profile.web_enabled)?'ACTIVE':'SETUP'};
+  const plan=assistantPlan(db,actor.company_id);
+  if(approved&&plan.tracked&&!plan.whatsapp)Object.assign(status,{label:plan.label,title:'Lúmina IA en pausa',
+    detail:plan.summary,action:'Ver mi plan de IA',href:'/plans/assistant',activation:'SETUP'});
   if(profile.editing)Object.assign(status,{title:profile.editing==='PENDING'?'Cambios en revisión':'Admin solicitó correcciones',
     detail:'La última ficha aprobada sigue en uso en tus canales.',action:'Revisar ficha',href:'/assistant'});
   if(profile.review_state==='PENDING'){

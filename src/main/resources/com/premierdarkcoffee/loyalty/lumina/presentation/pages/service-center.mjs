@@ -1,3 +1,4 @@
+import { assistantPlan } from '../../memberships/assistant-plan.mjs';
 import { assistantPrice } from '../../memberships/rates.mjs';
 import { serviceCatalog, serviceState } from '../../businesses/services.mjs';
 import { serviceHistory } from '../../memberships/service-checkout.mjs';
@@ -22,7 +23,9 @@ const navLink=(href,mark,name)=>`<a href="${esc(href)}">${icon(mark)}<span>${esc
 export function serviceInfo(code,active,model){
   const {wallet,status,assistant,agenda,packages}=model;
   const copy=serviceCatalog[code].description;
-  if(code==='AI')return {tag:assistant?.label||'',line:assistantPrice,more:assistant?.approved?detail('/assistant/web','Chat web'):''};
+  if(code==='AI')return {tag:assistant?.label||'',line:model.aiPlan?.summary||assistantPrice,
+    more:(model.aiPlan?.tracked?detail('/plans/assistant','Mi plan de IA'):detail('/plans#plan-assistant','Ver planes'))+
+      (assistant?.approved?detail('/assistant/web','Chat web'):'')};
   if(code==='WALLET'){
     const last=status.trial?.used && status.key==='TRIAL_ACTIVE' && status.trial.lastDay;
     const line=last?'Gratis hasta el '+readableDay(last):status.key==='TRIAL_AVAILABLE'?
@@ -80,7 +83,7 @@ function jumpToAgenda({days,jobs}){
 }
 
 function proration(lines){
-  const partial=lines.filter(l=>l.period.days<l.period.total);
+  const partial=lines.filter(l=>l.period&&l.period.days<l.period.total);
   if(!partial.length)return '';
   return `<details class="sc-math"><summary>¿Cómo se calculó?</summary>
     ${partial.map(({name,period:p,rate,amount})=>`<div><b>${esc(name)}</b>
@@ -118,9 +121,10 @@ function controls(groups){
 
 export function ownerServiceModel(db,actor,status,assistant){
   const company=actor.company_id, today=status.today||localDay();
-  const agenda=serviceAgenda(serviceHistory(db,{id:company}),today);
+  const aiPlan=assistantPlan(db,company,today);
+  const agenda=serviceAgenda(serviceHistory(db,{id:company}),today,aiPlan);
   const packages=visibleContracts(contractsFor(db,company,{activeOn:today}));
-  return {agenda,packages,status,assistant,wallet:walletStatusView(status)};
+  return {agenda,packages,status,assistant,aiPlan,wallet:walletStatusView(status)};
 }
 
 export function servicesPage(db,actor,status,assistant){

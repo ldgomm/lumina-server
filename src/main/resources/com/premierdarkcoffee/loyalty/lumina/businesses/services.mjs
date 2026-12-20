@@ -1,3 +1,4 @@
+import { assistantPlan } from '../memberships/assistant-plan.mjs';
 import { event, now, requireThat } from '../shared/domain.mjs';
 import { paidWallet, trialChoice } from '../memberships/trial.mjs';
 import { requireOperating } from './control.mjs';
@@ -13,7 +14,10 @@ export const serviceCatalog = Object.freeze({
 export function serviceState(db,companyId,service) {
   if (service === 'AI') {
     const profile = db.get('SELECT p.enabled_since,p.review_state,w.enabled AS web_enabled FROM assistant_profiles p LEFT JOIN assistant_web_sites w USING(company_id) WHERE p.company_id=?',companyId);
-    return !profile ? 'INACTIVE' : profile.review_state==='APPROVED' && (profile.enabled_since!==null || profile.web_enabled) ? 'ACTIVE' : 'SETUP';
+    if(!profile)return 'INACTIVE';
+    if(profile.review_state!=='APPROVED')return 'SETUP';
+    const plan=assistantPlan(db,companyId);
+    return profile.enabled_since!==null&&plan.whatsapp||profile.web_enabled&&plan.web?'ACTIVE':'SETUP';
   }
   if(service==='WALLET'){
     if(!trialChoice(db,companyId).enabled && !paidWallet(db,companyId)){

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
-import {agency,owner,portal} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
+import {agency,owner,portal,planConsent} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
 import {dateAt,plus} from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/agenda/bookings.mjs';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const cleanup=[],errors=[],directory=process.env.LUMINA_UI_EVIDENCE;
@@ -16,9 +16,11 @@ try{
   for(const [user,path,data] of [
     [client,'/services/activate',{service:'AI'}],
     [client,'/assistant/profile',{revision:'1',offering:'Café americano | $2',details:'Abierto todos los días.'}],
-    [admin,'/admin/businesses/'+id+'/assistant',{decision:'approve',revision:'2'}],
-    [client,'/assistant/web',{action:'enable',origin:publicSite,version:'0'}]
+    [admin,'/admin/businesses/'+id+'/assistant',{decision:'approve',revision:'2'}]
   ])assert.equal((await user.post(path,data)).status,303,path);
+  const consent=await planConsent(client,'/assistant/web');
+  assert.ok(consent.fingerprint);
+  assert.equal((await client.post('/assistant/web',{action:'enable',origin:publicSite,version:'0',...consent})).status,303);
   const now=Math.floor(Date.now()/1000);
   db.run(`UPDATE assistant_profiles SET connected=1,display_phone='+12025550101',phone_id='401',waba_id='201',
     sealed_token='fixture',enabled_since=?,linked_at=? WHERE company_id=?`,now,now,id);

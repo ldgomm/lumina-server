@@ -1,3 +1,4 @@
+import { assistantConsent,planLink } from './assistant-plan.mjs';
 import { assistantPrice } from '../../memberships/rates.mjs';
 import { badge, button, card, esc, form, hidden, input, localLink, message, textarea, timestamp } from './components.mjs';
 
@@ -38,7 +39,7 @@ function snippet(url,withPhone=false){
   return textarea(id,withPhone?'Código con botón de WhatsApp':'Código para tu web',`id="${id}" rows="4" readonly spellcheck="false"`,embed)+
     `<button type="button" data-copy-widget="${id}" hidden>${withPhone?'Copiar con WhatsApp':'Copiar código'}</button>`;
 }
-function settings(actor,site,origin,whatsapp) {
+function settings(actor,site,origin,whatsapp,plan,quote) {
   const version=hidden('version',site.version);
   const field=input('origin','Dominio autorizado','url','placeholder="https://www.tunegocio.com" required maxlength="260"',site.origin);
   const url=origin+'/chat/'+site.embed_id;
@@ -50,7 +51,9 @@ function settings(actor,site,origin,whatsapp) {
   return card('Instalar en tu página',`<p><strong>${esc(assistantPrice)}</strong></p>
     <p>El chat forma parte del plan combinado. Puedes instalarlo aunque todavía no hayas vinculado WhatsApp.</p>
     <p>Escribe la dirección del sitio, sin ruta. Incluye www solo si tu página lo usa. Al cambiar el dominio tendrás que reemplazar el código.</p>
-    ${form(path,actor,version+hidden('action','enable')+field+button(site.enabled?'Guardar dominio':'Activar chat web'),'site-config')}
+    ${plan?.agreement&&!plan.web?'<p>Ya tienes un plan de WhatsApp. Puedes cambiar al combo cuando termine tu período. '+planLink()+'</p>':
+      form(path,actor,version+hidden('action','enable')+field+(quote?assistantConsent(quote):'')+button(site.enabled?'Guardar dominio':'Activar chat web'),'site-config')}
+    ${plan?.web?'<p>'+esc(plan.summary)+' '+planLink()+'</p>':''}
     ${site.enabled?`<p>Pega este bloque en el HTML de tu sitio donde quieras mostrar el chat. Luego prueba una consulta desde tu página publicada.</p>
       ${snippet(url)}${extra}
       <details class="web-add"><summary>Pausar el chat web</summary>
@@ -79,7 +82,7 @@ function conversation({actor,inbox,canReply,draft,error,open}){
     (error?'<p class="notice" role="alert">'+esc(error)+'</p>':'')+reply+localLink('#conversaciones','↑ Volver a la lista','web-back'));
 }
 
-export function webChatPage({actor,company,name,site,inbox,origin,agency,query,canReply,whatsapp,error,draft}) {
+export function webChatPage({actor,company,name,site,inbox,origin,agency,query,canReply,whatsapp,plan,quote,error,draft}) {
   const {selected:chat,page,rows,more,status,counts}=inbox;
   const open=(id,index=page,filter=status)=>webUrl({business:agency?company:null,page:index,status:filter,chat:id});
   const nav=`<div class="actions">${localLink(agency?'/admin/assistant':'/assistant','← Lúmina IA')}
@@ -92,7 +95,7 @@ export function webChatPage({actor,company,name,site,inbox,origin,agency,query,c
     '<div class="web-rows">'+(items||message(counts.all?'No hay chats en este filtro.':'Aquí verás las preguntas que lleguen desde tu sitio.'))+'</div>'+
     '<div class="actions">'+(page?localLink(open(null,page-1),'← Anterior'):'')+localLink(open(chat?.id),'Actualizar')+
     (more?localLink(open(null,page+1),'Siguiente →'):'')+'</div>');
-  const config=actor.kind==='OWNER'?settings(actor,site,origin,whatsapp):'';
+  const config=actor.kind==='OWNER'?settings(actor,site,origin,whatsapp,plan,quote):'';
   const detail=chat?conversation({actor,inbox,canReply,error,draft,open}):'';
   const second=detail||config||card('Mensajes',message(agency?'Abre una conversación para consultar su historial. La agencia tiene acceso de lectura.':'Abre una conversación para revisar sus mensajes.'));
   const notice=query.get('saved')==='site'?'Configuración web guardada.':query.get('saved')==='chat'?'Conversación actualizada.':'';

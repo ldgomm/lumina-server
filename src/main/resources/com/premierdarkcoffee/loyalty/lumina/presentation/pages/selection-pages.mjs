@@ -1,5 +1,5 @@
 import { localDay } from '../../shared/domain.mjs';
-import { rates, money, calendarPrice, readableDay } from '../../memberships/rates.mjs';
+import { assistantOffer, rates, money, calendarPrice, readableDay } from '../../memberships/rates.mjs';
 import { decodePick, selectedItems, selectionLabel } from '../../memberships/service-selection.mjs';
 import { button, check, esc, form, hidden, localLink, textarea } from './components.mjs';
 import { icon } from './icons.mjs';
@@ -94,10 +94,14 @@ export function combination({day,publicPage,signedIn,admin,history,selection,ter
   const open=owner?'<form class="mix-panel" method="get" action="/plans/combine" data-combination>':'<div class="mix-panel" data-combination>';
   const action=cta+`<p class="mix-safe">${admin?'Vista de precios para asesorar al negocio.':'Podrás revisar los importes antes de confirmar.'}</p>
     <span class="sr-only" data-mix-live role="status" aria-live="polite"></span>`;
+  const combo=assistantOffer('AI_WEB');
+  const comboHref=admin?'/admin/assistant':publicPage?(signedIn?'#service-assistant':'/register?service=AI_WEB'):'/assistant?offer=AI_WEB';
   const separate=publicPage?'#loyalty':admin?'':'/plans/wallet';
   return `<div class="mix-wrap">${open}
     <div class="mix-select" id="selection">
       ${presets(active)}
+      <div class="mix-channel">${icon('chat')}<div><b>Lúmina IA · ${esc(combo.label)}</b>
+        <span>${esc(combo.price)} al mes en total para tu sitio actual. Se gestiona aparte.</span></div>${localLink(comboHref,'Ver combo')}</div>
       <a href="#budget" class="mix-jump" data-mix-jump hidden><span data-mix-short></span><b>Ver presupuesto ↓</b></a>
       ${pick&&[...active].some(area=>pick[area.toLowerCase()])?'<p class="mix-saving" role="status">Excluimos las suscripciones que ya tienes.</p>':''}
       <div class="mix-head"><h3>Suscripciones</h3>

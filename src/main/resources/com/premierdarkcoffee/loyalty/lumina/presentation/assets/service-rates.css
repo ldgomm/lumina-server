@@ -109,9 +109,9 @@ body .rate-history details{max-width:24rem;padding:12px;border-radius:16px;backg
 body .rate-history .rate-confirm{margin-top:12px}
 @container (min-width:860px){
   body .rate-ui .rate-periods .rate-heading+p{min-height:2.9em}
-  body .rate-ui .rate-periods .rate-grid{align-items:end;grid-template-rows:auto 1fr;row-gap:0}
-  body .rate-ui .rate-periods .rate-card{align-self:stretch;grid-row:2}
-  body .rate-ui .rate-periods .rate-highlight{grid-row:1/3;grid-column:2;display:grid;grid-template-rows:subgrid}
+  body .rate-ui .rate-periods [data-cycle="12"]{align-items:end;grid-template-rows:auto 1fr;row-gap:0}
+  body .rate-ui [data-cycle="12"] .rate-card{align-self:stretch;grid-row:2}
+  body .rate-ui [data-cycle="12"] .rate-highlight{grid-row:1/3;grid-column:2;display:grid;grid-template-rows:subgrid}
 }
 @container (max-width:859px){
   body .rate-ui .rate-periods .rate-grid{grid-template-columns:1fr;max-width:580px;margin:auto}
@@ -332,9 +332,52 @@ body .rate-history .due-stop[open] summary{text-align:left}
   body .rate-ui .mix-check{border-color:currentColor}
 }
 
-.rate-ui .ai-rate-box{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;justify-content:space-between;border:1px solid color-mix(in srgb,currentColor 20%,transparent);padding:1.25rem;border-radius:1.25rem;margin-block:1rem}
-.rate-ui .ai-rate-box p{font-weight:640;margin:.4rem 0}
-.rate-ui .ai-rate-box .rate-cta{width:auto}
+/* Monthly services share one grid. The chat bundle is a total, separate from a website order. */
+body .rate-ui [data-mark="AI"]{--tint:#9865ff}
+body .rate-ui .rate-assistant{background:#6443b7;border-color:#7959d3;box-shadow:0 14px 32px -17px #411fa65e}
+body .rate-ui .rate-assistant .rate-inside{
+  background:linear-gradient(155deg,var(--ui-surface) 16%,color-mix(in srgb,#9262fa 14%,var(--ui-surface)))
+}
+body .rate-ui .rate-assistant .rate-cta{background:linear-gradient(#704bd1,#5833b4);border-color:#5631ac;box-shadow:inset 0 1px 1px #fff4,0 5px 14px -5px #4722a175}
+body .rate-ui .rate-assistant .rate-note a,body .rate-ui .mix-channel a{color:var(--ui-link);font-weight:650;text-underline-offset:.18em}
+body .rate-ui .rate-month-only,body .rate-ui:not(:has([name="rate-term"][value="12"]:checked)) .rate-tools>span{display:none}
+body .rate-ui .mix-channel{margin-bottom:18px}
+body .rate-ui.ai-membership .rate-grid{margin-block:20px;align-items:start}
+body .rate-ui.ai-membership .rate-card p{line-height:1.55}
+body .rate-ui.ai-membership details{border-top:1px solid var(--r-edge);padding-block:12px}
+body .rate-ui.ai-membership summary{min-height:44px;cursor:pointer;line-height:1.45}
+body .rate-ui:has([name="rate-term"][value="12"]:checked) .rate-month-only{display:flex}
+body .rate-ui .mix-channel{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;padding:15px;border-radius:18px;background:color-mix(in srgb,#9d76ff 10%,var(--r-wash));border:1px solid var(--r-edge);font-size:.9rem}
+body .rate-ui .mix-channel div{display:grid;gap:3px;flex:1 1 200px}
+body .rate-ui .mix-channel span{color:var(--ui-secondary)}
+body .rate-ui .mix-channel a{display:inline-flex;align-items:center;min-height:42px}
+body .rate-ui .rate-assistant{scroll-margin-top:105px}
+body .rate-ui .rate-grid[data-cycle="1"] .rate-inside{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px}
+body .rate-ui [data-cycle="1"] .rate-inside .rate-heading{grid-column:1;grid-row:1}
+body .rate-ui [data-cycle="1"] .rate-inside .rate-heading+p{min-height:0}
+body .rate-ui [data-cycle="1"] .rate-inside .rate-fig{grid-column:2;grid-row:1/3;text-align:right;display:grid;justify-items:end;gap:2px;margin:0}
+body .rate-ui [data-cycle="1"] .rate-fig strong{font-size:clamp(2.15rem,4cqi,3rem)}
+body .rate-ui [data-cycle="1"] .rate-fig span{max-width:7em;font-size:.9rem}
+body .rate-ui [data-cycle="1"] .rate-inside>:is(.rate-save,.rate-cta,ul,.rate-note){grid-column:1/-1}
+body .rate-ui [data-cycle="1"] .rate-card .rate-save{margin:0 0 4px}
+body .rate-ui [data-cycle="1"] .rate-card ul{margin:6px 0;gap:6px}
+@container(min-width:715px){
+  body .rate-ui .rate-periods .rate-grid[data-cycle="1"]{grid-template-columns:repeat(2,minmax(0,1fr));max-width:none}
+  body .rate-ui [data-cycle="1"] .rate-highlight .rate-inside{grid-template-rows:auto auto 1fr auto auto auto}
+  body .rate-ui [data-cycle="1"] .rate-card:not(.rate-highlight) .rate-inside{grid-template-rows:auto auto 1fr auto auto auto}
+}
+@container(max-width:714px){
+  body .rate-ui:not(.rate-public) .rate-top h2{position:absolute;inline-size:1px;block-size:1px;clip-path:inset(50%);overflow:hidden}
+  body .rate-ui:not(.rate-public) .rate-top,body .rate-ui .rate-tools{margin:0 0 12px}
+  body .rate-ui .rate-tools{gap:6px}
+  body .rate-ui .rate-tools>span{font-size:.815rem}
+  body .rate-ui .rate-assistant .rate-save{font-size:.87rem}
+}
+@container(max-width:315px){
+  body .rate-ui .rate-grid[data-cycle="1"] .rate-inside{grid-template-columns:minmax(0,1fr) auto;padding:14px}
+  body .rate-ui [data-cycle="1"] .rate-heading h3{font-size:1.09rem}
+  body .rate-ui [data-cycle="1"] .rate-fig span{max-width:5.5em}
+}
 
 body .rate-ui :is(#selection,#budget){scroll-margin-block-start:6.5rem}
 body .rate-ui .mix-presets{border-bottom:1px solid var(--r-edge);padding-bottom:1rem;margin-bottom:.9rem}

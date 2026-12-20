@@ -1,3 +1,5 @@
+import { assistantPlan,assistantQuote,acceptAssistant,stopAssistant } from '../memberships/assistant-plan.mjs';
+import { assistantPlanPage } from '../presentation/pages/assistant-plan.mjs';
 import { assistantOffer } from '../memberships/rates.mjs';
 import { publicChat, webChatRoutes } from './web-chat-routes.mjs';
 import { decodePick, acceptSelection, reviewSelection } from '../memberships/service-selection.mjs';
@@ -691,7 +693,8 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if(path==='/services/calendar.ics'&&method==='GET') {
         requireOwner(actor);
         const own=companyFor(db,actor);
-        const file=serviceCalendar(own,serviceHistory(db,own));
+        const plan=assistantPlan(db,own.id);
+        const file=serviceCalendar(own,serviceHistory(db,own),plan.day,new Date(),plan);
         res.setHeader('Cache-Control','private, no-store');
         res.setHeader('Content-Disposition','attachment; filename="lumina-servicios.ics"');
         return send(res,200,file,'text/calendar; charset=utf-8');
@@ -828,7 +831,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         catch(error){if(!(error instanceof Problem))throw error;ownerWallet=subscriptionStatus(db,company.id,{unavailable:true});return render({title:'Cargos y pagos',body:card('Saldo no disponible','<p>No pudimos consultar los cargos y pagos. Tus registros se conservan.</p>'+localLink('/billing','Reintentar','btn secondary'))+contractSummary(contractsFor(db,company.id),localDay())},503);}
         const contracts=view==='overview'?await pricedContracts(db,wallets,actor,company,contractsFor(db,company.id),account):[];
         ownerWallet=subscriptionStatus(db,company.id,{account});
-        const schedule=view==='overview'?servicePanel(actor,pathFor(actor,company),serviceHistory(db,company),{compact:true}):'';
+        const schedule=view==='overview'?servicePanel(actor,pathFor(actor,company),serviceHistory(db,company),{compact:true,assistant:assistantPlan(db,company.id)}):'';
         const embeddedStatus=view==='overview'&&ownerWallet?.key.startsWith('TRIAL_')&&!walletStatusView(ownerWallet).attention;
         return render({title:'Cargos y pagos',omitCourtesy:true,embeddedStatus,body:billingAccountPage(actor,account,'/billing','',{},{
           embeddedStatus,
@@ -1171,7 +1174,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         return send(res,200,visitCalendar(visit),'text/calendar; charset=utf-8');
       }
       const companyId = target.searchParams.get('company');
-      if(path==='/team'||path.startsWith('/team/'))requireOwner(actor);
+      if(path==='/team'||path.startsWith('/team/')||path==='/plans/assistant'||path==='/plans/assistant/stop')requireOwner(actor);
       const catalog = ['/plans','/plans/withdraw','/plans/new'].includes(path);
       if (actor.kind==='AGENCY' && !companyId && !catalog) {
         if (method==='GET' && path==='/home') return redirect(res,'/dashboard');
@@ -1319,6 +1322,25 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       }
       if (path.startsWith('/plans')) {
         requireThat(actor.kind!=='COLLABORATOR','Tu acceso no incluye contratos ni precios.',403);
+        if(path==='/plans/assistant'||path==='/plans/assistant/stop'){
+          requireThat(actor.company_id===company?.id&&!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre tu plan desde el negocio.',403);
+          const stop=path.endsWith('/stop');
+          if(method==='POST'){
+            db.transaction(()=>stop?stopAssistant(db,actor,data):acceptAssistant(db,actor,'AI',data));
+            return redirect(res,'/plans/assistant?saved='+(stop?'stopped':'accepted'));
+          }
+          requireThat(!stop&&method==='GET','Acción no disponible.',405);
+          const plan=assistantPlan(db,company.id);
+          const quote=plan.connected&&!plan.available&&!plan.agreement?assistantQuote(db,actor,'AI',plan.day):null;
+          const history=db.all(`SELECT a.*,
+            (SELECT count(*) FROM assistant_charges c WHERE c.agreement_id=a.id AND c.invoice_id IS NOT NULL) issued,
+            (SELECT sum(amount_minor) FROM assistant_charges c WHERE c.agreement_id=a.id AND c.invoice_id IS NULL) pending
+            FROM assistant_agreements a WHERE company_id=? ORDER BY a.accepted_at DESC`,company.id);
+          const saved=target.searchParams.get('saved');
+          const notice=saved==='accepted'&&plan.agreement&&!plan.agreement.stops_before?'Plan confirmado.':
+            saved==='stopped'&&history[0]?.stops_before?'Renovación detenida.':'';
+          return render(assistantPlanPage(actor,company,plan,quote,history,notice));
+        }
         if(path==='/plans/combine'){
           requireOwner(actor);
           const input=method==='GET'?Object.fromEntries(target.searchParams):data;
@@ -1376,7 +1398,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           requireThat(['catalog','agreements','orders'].includes(view),'Vista no encontrada.',404);
           const orders=ordersFor(db,actor,company,integer(target.searchParams.get('page')||'0','página',{min:0,max:100000}),target.searchParams.get('history')==='trial');
           return render({title:'Paquetes y servicios',description:'Compara planes mensuales, anuales y trabajos de pago único.',
-            omitCourtesy:true,walletStatusBelow:true,body:packagesPage({actor,company,url,history:serviceHistory(db,company),selection:Object.fromEntries(target.searchParams),free:inTrial(db,company?.id),plans,contracts:view==='agreements'&&company?await pricedContracts(db,wallets,actor,company,contracts,walletRead?.account):contracts,orders,view})});
+            omitCourtesy:true,walletStatusBelow:true,body:packagesPage({actor,company,url,history:serviceHistory(db,company),assistant:actor.kind==='OWNER'?assistantPlan(db,company.id):null,selection:Object.fromEntries(target.searchParams),free:inTrial(db,company?.id),plans,contracts:view==='agreements'&&company?await pricedContracts(db,wallets,actor,company,contracts,walletRead?.account):contracts,orders,view})});
         }
         if(method==='POST'&&path==='/plans/request') {
           try{
