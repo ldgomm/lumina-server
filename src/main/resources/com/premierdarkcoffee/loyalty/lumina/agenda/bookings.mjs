@@ -162,7 +162,8 @@ function scanDay(db,r,date,units,nights,now,search){
   periods: for(const [a,b] of spans)for(let t=a;t+r.duration<=b;t+=r.step){
     if(search?.limit!==undefined){
       if(!search.budget||slots.length>=search.limit)break periods;
-      if(start+t*60<=now)continue;
+      const when=start+t*60;
+      if(when<=now||when<search.notBefore)continue;
       --search.budget;
     }
     try{
@@ -185,14 +186,17 @@ export function suggest(db,r,data,except='',now=clock()){
 }
 function nextSlots(db,r,data,except,now){
   const result=[];
-  const search={except,budget:180,limit:3};
+  // The search stays bounded. Before the business's minimum notice,
+  // no start can possibly pass interval(), so it should consume no budget.
+  const search={except,budget:180,limit:3,notBefore:now+r.notice*60};
   try{search.linked=googleActive(db,r,now);}
   catch(e){if(!(e instanceof Problem))throw e;return [];}
   let date=data.date;
   try{midnight(date);}catch{date=dateAt(now);}
-  if(date<dateAt(now))date=dateAt(now);
+  const first=dateAt(search.notBefore),last=plus(dateAt(now),r.horizon);
+  if(date<first)date=first;
   for(let i=0;i<15&&result.length<3&&search.budget>0;i++,date=plus(date,1)) {
-    if(date>plus(dateAt(now),r.horizon))break;
+    if(date>last)break;
     search.limit=3-result.length;
     const {slots}=scanDay(db,r,date,data.units,data.nights,now,search);
     result.push(...slots);

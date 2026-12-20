@@ -308,6 +308,24 @@ test('disponibilidad · WhatsApp revisa una vez por día y al mover excluye solo
   assert.equal(reads,2);
   const moving=suggest(db,r,{date},own);
   assert.match(moving[0],/09:00$/);assert.match(moving[1],/10:00$/);
+  const now=midnight(date)+8*3600;
+  const daily=Object.fromEntries(Array.from({length:7},(_,n)=>['day'+n,'00:00-24:00']));
+  const always=resource(db,a.id,saveResource(db,a.id,{...config,...daily,name:'Guardia',duration:30,step:5}));
+  for(const notice of [1,2,21]){
+    const selected={...always,notice:notice*1440};
+    const next=plus(date,notice);
+    reads=0;
+    const available=suggest(source,selected,{date},'',now);
+    assert.equal(reads,2);
+    const times=['08:00','08:05','08:10'].map(time=>interval(selected,{date:next,time},now).start_at);
+    assert.deepEqual(available,times.map(human));
+    assert.deepEqual(suggest(source,selected,{date},'',now+1),times.map(t=>human(t+300)));
+    const check=availabilityForDay(db,selected,date,1,undefined,now);
+    assert.equal(check.slots.length,0);
+    assert.deepEqual(check.alternatives.map(s=>s.start_at),times);
+    assert.deepEqual(suggest(db,{...selected,horizon:notice-1},{date},'',now),[]);
+    assert.match(suggest(db,selected,{date:plus(next,1)},'',now)[0],/00:00$/);
+  }
 });
 
 test('atención del negocio · reservas de hoy, cupos pendientes y límites del día local',async t=>{
