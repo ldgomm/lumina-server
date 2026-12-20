@@ -31,7 +31,7 @@ function preferences(actor,prefs,hasAgenda) {
 function linePanel(actor,p,platform,prefs,hasAgenda,plan) {
   const open = p.enabled_since !== null;
   const approved=p.review_state==='APPROVED';
-  const stage=assistantStage(p,platform);
+  const stage=approved&&plan?.tracked&&!plan.whatsapp?plan.label:assistantStage(p,platform);
   let controls = '';
   if (!approved) {
     controls='<p>Cuando Admin apruebe la ficha, podrás vincular WhatsApp y configurar el chat de tu página web.</p>';
@@ -39,22 +39,28 @@ function linePanel(actor,p,platform,prefs,hasAgenda,plan) {
     const ready = p.offering && platform.aiReady && platform.metaReady;
     if(plan?.available)controls+='<p>El primer mes de WhatsApp es gratis desde que activas las respuestas. Tú decides si continúas.</p>';
     if(plan?.tracked)controls+='<p>'+esc(plan.summary)+' '+planLink()+'</p>';
-    controls += open || ready&&(!plan||plan.whatsapp||plan.available) ? form('/assistant/replies',actor,rev(p)+hidden('mode',open?'off':'on')+button(open?'Pausar respuestas':'Activar respuestas')) : '';
+    if(!open&&ready&&(!plan||plan.whatsapp||plan.available))
+      controls+=form('/assistant/replies',actor,rev(p)+hidden('mode','on')+button('Activar respuestas'));
     if (!p.offering) controls += '<p>Guarda los productos o servicios que puede ofrecer tu negocio.</p>';
     if (!platform.metaReady || !platform.aiReady) controls+='<p>Lúmina debe completar la conexión con '+[!platform.metaReady?'Meta':'',!platform.aiReady?'el proveedor de IA':''].filter(Boolean).join(' y ')+'.</p>';
     else if (open && /^\+[1-9]\d{5,14}$/.test(p.display_phone))
-      controls+=`<p>Escribe desde otro teléfono para probar la atención a tus clientes.</p><a class="btn secondary" href="https://wa.me/${p.display_phone.slice(1)}" target="_blank" rel="noopener noreferrer">Abrir chat de WhatsApp</a>`;
+      controls+=disclosure('Probar con otro teléfono',
+        `<p>El enlace abre una conversación real. Escribe desde otro teléfono para comprobar la atención.</p><a class="btn secondary" href="https://wa.me/${p.display_phone.slice(1)}" target="_blank" rel="noopener noreferrer">Abrir chat de WhatsApp</a>`);
+    const quick=(platform.aiReady?localLink('#consulta','Simular consulta'):'')+localLink('#profile-sheet','Ver ficha');
+    controls='<nav class="ai-actions" aria-label="Ficha y pruebas">'+quick+'</nav>'+controls;
   } else if (p.phone_id && platform.metaReady) {
     controls += form('/assistant/complete',actor,rev(p)+input('pin','PIN de registro, si tu línea es nueva','password','inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"')+'<small>Si la línea ya está registrada, puedes dejar este campo vacío.</small>'+button('Completar conexión'));
   } else if (platform.metaReady) controls += localLink('/assistant/connect','Conectar mi WhatsApp','btn');
   else controls += '<p>La ficha está aprobada. Lúmina debe completar la conexión con Meta para que puedas vincular tu número.</p>';
   if (p.phone_id) {
     if(approved) controls+=preferences(actor,prefs,hasAgenda);
-    controls += disclosure('Administrar conexión',
+    const pause=approved&&p.connected&&open?'<p>Al pausar las respuestas, la IA dejará de atender por WhatsApp. El plan se mantiene.</p>'+
+      form('/assistant/replies',actor,rev(p)+hidden('mode','off')+button('Pausar respuestas','secondary')):'';
+    controls += disclosure(pause?'Pausa y conexión':'Administrar conexión',pause+
       (approved&&platform.metaReady?localLink('/assistant/connect','Renovar autorización con Meta'):'')+
       form('/assistant/disconnect',actor,rev(p)+check('confirm','Quiero desvincular este número de Lúmina IA.',false,true)+button('Desvincular número','secondary')));
   }
-  return '<div id="whatsapp-line" tabindex="-1">'+card('WhatsApp del negocio',`<p class="ai-line">${esc(p.display_phone || 'Sin vincular')}</p>${approved?badge(stage,open&&platform.aiReady&&platform.metaReady?'success':''):''}${controls}`)+'</div>';
+  return '<div id="whatsapp-line" tabindex="-1">'+card('WhatsApp del negocio',`<div class="ai-line-status"><p class="ai-line">${esc(p.display_phone || 'Sin vincular')}</p>${approved?badge(stage,open&&platform.aiReady&&platform.metaReady?'success':''):''}</div>${controls}`)+'</div>';
 }
 
 function priceInfo(sheet,editing=false) {
@@ -163,8 +169,8 @@ function teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,te
     return '<li><div>'+localLink('/assistant/threads/'+t.id,t.peer)+'<small>'+esc(shortTime(t.last_in))+
       ' · '+esc(state)+'</small></div>'+control+'</li>';
   }).join('');
-  return '<div id="atencion-personal" tabindex="-1">'+card('Atención personal',feedback+config+hint+(list?
-    '<ul class="ai-inbox">'+list+'</ul>':'<p>Los chats de WhatsApp que necesitan a una persona aparecerán aquí.</p>'))+'</div>';
+  const pending=list?'<ul class="ai-inbox">'+list+'</ul>':'<p>Los chats de WhatsApp que necesitan a una persona aparecerán aquí.</p>';
+  return '<div id="atencion-personal" tabindex="-1">'+card('Atención personal',feedback+pending+config+hint)+'</div>';
 }
 
 function reservationPanel(profile,platform,bookings,google) {
@@ -173,7 +179,7 @@ function reservationPanel(profile,platform,bookings,google) {
   const stale=google.connected&&(!google.last||seconds()-google.last>300);
   const status=!bookings.length?'Sin configurar':!automatic?'Sin confirmación automática':
     !ready?'WhatsApp en pausa':stale?'Falta sincronizar':'Automáticas · '+automatic+' de '+bookings.length;
-  const intro=!bookings.length?'Faltan los horarios y los cupos. Elige si atiendes por cita, por persona o por noche.':
+  const intro=!bookings.length?'Faltan los horarios y los cupos. Elige cómo se cuenta cada reserva.':
     !automatic?'Elige «Automática por WhatsApp» en los servicios que puedan confirmar sin tu aprobación.':
     !ready?'Activa las respuestas por WhatsApp para recibir reservas.':
     stale?'Actualiza los bloqueos de Google antes de aceptar nuevos horarios.':
@@ -182,14 +188,18 @@ function reservationPanel(profile,platform,bookings,google) {
   const units={slot:'citas',party:'personas',night:'unidades'};
   const list=bookings.slice(0,3).map(r=>`<li>${localLink('/bookings?tab=settings&resource='+r.id,r.name)}
     <small>${modes[r.mode]} · ${r.capacity} ${r.capacity===1?{slot:'cita',party:'persona',night:'unidad'}[r.kind]:units[r.kind]} a la vez</small></li>`).join('');
+  const shortcuts=!bookings.length?'<nav class="ai-book-types" aria-label="Configurar según el tipo de reserva">'+
+    [['slot','clock','Citas'],['party','clients','Personas'],['night','home','Noches']].map(([type,symbol,label])=>
+      '<a href="/bookings?tab=settings&amp;new=1&amp;preset='+type+'">'+icon(symbol)+'<span>'+label+'</span></a>').join('')+'</nav>':'';
   const sync=!google.connected?'Vincula Google Calendar si quieres recibir una copia de las reservas confirmadas.':
     google.error||google.busy||stale?'Revisa la sincronización con Google Calendar.':
     google.pending?'Cambios pendientes en Google Calendar · '+google.pending:
+    !bookings.length?'Google Calendar vinculado · Falta definir la disponibilidad':
     'Google Calendar al día · '+shortTime(google.last);
   return '<div class="ai-booking" id="reservas">'+card('Reservas por WhatsApp',badge(status,automatic&&ready&&!stale?'success':'')+
-    '<p>'+intro+'</p>'+(list?'<ul class="ai-booking-list">'+list+'</ul>':'')+
-    localLink('/bookings?tab=settings',bookings.length?'Editar horarios y cupos':'Configurar reservas','btn secondary')+
-    (bookings.length?'<p>'+localLink('/bookings?tab=availability','Consultar disponibilidad')+'</p>':'')+
+    '<p>'+intro+'</p>'+(list?'<ul class="ai-booking-list">'+list+'</ul>':shortcuts)+
+    '<div class="ai-book-links">'+localLink('/bookings?tab=settings',bookings.length?'Editar horarios y cupos':'Configurar reservas',bookings.length?'btn secondary':'')+
+    (bookings.length?localLink('/bookings?tab=availability','Consultar disponibilidad'):'')+'</div>'+
     '<p class="ai-sync">'+icon('googleCalendar')+localLink('/bookings?tab=google',sync)+'</p>')+'</div>';
 }
 
@@ -223,10 +233,10 @@ export function assistantPage({actor,offer=null,plan=null,attention=null,profile
   if (owner) {
     const review=reviewPanel(profile),line=linePanel(actor,profile,platform,prefs,bookings.length>0,plan);
     const booking=reservationPanel(profile,platform,bookings,google);
-    const integrated=card('Chat para tu página web',badge(web.enabled?'Activo':web.version?'En pausa':'Sin configurar')+
+    const integrated=card('Chat para tu página web',badge(web.enabled?(platform.aiReady?'Activo':'Revisar conexión de Lúmina'):web.version?'En pausa':'Sin configurar',web.enabled&&platform.aiReady?'success':'')+
       '<p>'+esc(web.origin||'Integra el asistente en la página de tu negocio con un bloque de código.')+'</p>'+
       localLink('/assistant/web',web.enabled?'Ver conversaciones web':'Configurar chat web','btn secondary'));
-    columns=approved?`<div class="ai-grid ai-approved"><div>${line}${integrated}${review}</div><div>${booking}${trial}</div></div><p class="ai-plan">${esc(assistantPrice)}</p>`
+    columns=approved?`<div class="ai-grid ai-approved"><div>${line}${integrated}<div id="profile-sheet" tabindex="-1">${review}</div></div><div>${booking}${trial}</div></div><p class="ai-plan">${esc(assistantPrice)}</p>`
       :`<div class="ai-grid"><div>${review}${editor}</div><div>${line}${trial}</div></div>`;
   }
   const controls=attention?attentionStrip(attention):channelLinks(profile,web,conversation);

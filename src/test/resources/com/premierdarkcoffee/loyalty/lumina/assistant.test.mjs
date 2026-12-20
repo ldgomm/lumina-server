@@ -1351,7 +1351,10 @@ test('agenda · Google por sí solo no inventa horarios ni aforo y el dueño ve 
   const w=await world(t),b=await business(w,1,restaurantProfile.offering);await enable(b);
   w.db.run('INSERT INTO agenda_google(company_id,calendar,token,generation,last_sync,next_sync) VALUES(?,?,?,?,?,?)',
     b.id,'fake-calendar','fake-token','fake-generation',stamp(),stamp()+600);
-  assert.match((await b.client.get('/assistant')).body,/Faltan los horarios y los cupos/);
+  const board=(await b.client.get('/assistant')).body;
+  assert.match(board,/Faltan los horarios y los cupos/);
+  assert.match(board,/Google Calendar vinculado · Falta definir la disponibilidad/);
+  for(const kind of ['party','night','slot'])assert.ok(board.includes('new=1&amp;preset='+kind));
   assert.match((await b.client.get('/bookings?tab=google')).body,/Configurar reservas/);
   const page=await b.client.get('/bookings?tab=settings&preset=party');
   assert.match(page.body,/option value="auto" selected/);

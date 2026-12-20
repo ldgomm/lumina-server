@@ -80,9 +80,24 @@ try{
   }
   await open('/assistant');
   await page.getByText('Configurar reservas',{exact:true}).first().waitFor();
+  const pause=page.getByRole('button',{name:'Pausar respuestas',exact:true});
+  assert.ok(!await pause.isVisible());
+  await page.getByText('Pausa y conexión',{exact:true}).click();
+  assert.ok(await pause.isVisible());
+  await page.getByText('Pausa y conexión',{exact:true}).click();
+  assert.ok(await page.locator('.ai-actions a[href="#consulta"]').isVisible());
+  assert.equal(await page.locator('.ai-book-types a').count(),3);
   await shot('asistente');
-  await open('/bookings?tab=settings&preset=party');
   const setup=page.locator('#booking-settings');
+  const signed=db.get('SELECT count(*) n FROM assistant_agreements').n;
+  for(const [type,title] of [['slot','Citas'],['night','Noches'],['party','Personas']]){
+    await page.locator('.ai-book-types').getByText(title,{exact:true}).click();
+    assert.equal(await setup.locator('[name=kind]:checked').inputValue(),type);
+    assert.equal(await setup.locator('[name=capacity]').inputValue(),'');
+    assert.equal(db.get('SELECT count(*) n FROM agenda_resources').n,0);
+    assert.equal(db.get('SELECT count(*) n FROM assistant_agreements').n,signed);
+    if(type!=='party')await open('/assistant');
+  }
   await setup.locator('[name=capacity]').fill('5');
   await setup.locator('[name=duration]').fill('60');
   await setup.getByRole('button',{name:'Todos los días'}).click();

@@ -170,3 +170,44 @@ html:root body dialog.gp-panel button.gp-price-submit {background:var(--ui-actio
 @media(max-width:600px) {
   #assistant-preview button[type=submit] {width:100%}
 }
+
+#content .ai-workspace .ai-line-status {display:flex;align-items:center;gap:.4rem .9rem;flex-wrap:wrap;margin:.55rem 0}
+#content .ai-line-status .ai-line {font-variant-numeric:tabular-nums;margin:0;font-size:1.1rem}
+#content .ai-workspace .badge {font-size:.83rem;white-space:normal;line-height:1.34;text-align:start}
+#content .ai-workspace .ai-line-status .badge {margin:0}
+#content .ai-approved :is(.ai-actions,.ai-book-links) {display:flex;flex-wrap:wrap;gap:.48rem 1rem;align-items:center}
+#content .ai-approved .ai-actions {gap:.52rem;margin:.7rem 0}
+#content .ai-approved .ai-actions a,#content .ai-destinations a,#content .ai-book-types a {
+  background:var(--field-lustre),var(--field-face);color:var(--ui-link);box-shadow:var(--field-edge);
+  padding:.6rem .9rem;min-height:44px;line-height:1.25;font-size:.92rem;border:1px solid var(--ui-glass-edge);
+  display:inline-flex;align-items:center;justify-content:center;border-radius:1.5rem;text-align:center
+}
+#content .ai-approved .ai-actions a {text-decoration:none;font-weight:660}
+#content .ai-approved .ai-actions a:first-child {background:var(--field-lustre),var(--field-accent)}
+#content .ai-book-types {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.48rem}
+#content .ai-book-types a {
+  padding:.7rem .2rem;gap:.38rem;flex-direction:column;font-size:.88rem;font-weight:680;text-decoration:none;
+  border-radius:1.08rem;min-width:0;overflow-wrap:anywhere
+}
+#content .ai-book-types svg {width:1.26rem;height:1.26rem}
+#content .ai-workspace :is(.ai-book-types,.ai-actions,.ai-destinations) a:is(:hover,:focus-visible) {background:var(--field-accent);border-color:var(--ui-focus)}
+#content .ai-book-links a {min-height:44px;display:inline-flex;align-items:center}
+#content .ai-booking .ai-sync {border-top:1px solid var(--ui-rule);padding-top:.78rem;margin-top:.42rem;align-items:flex-start;line-height:1.44}
+#content .ai-booking .ai-sync a {font-size:.9rem;font-weight:550}
+#content .ai-booking .ai-sync svg {margin-top:.15rem}
+#content .ai-workspace #profile-sheet {scroll-margin-top:6rem}
+#content .ai-workspace .ai-inbox li {border-color:var(--ui-rule)}
+#content .ai-workspace .ai-inbox li a {min-height:44px;display:inline-flex;align-items:center}
+#content .ai-top .ai-back {min-height:44px;display:inline-flex;align-items:center}
+#content .ai-workspace .ai-booking-list li a {min-height:44px;align-content:center}
+#content .ai-approved #whatsapp-line .disclosure:last-child {margin-bottom:0}
+#content .ai-approved #whatsapp-line .disclosure {margin-top:.62rem}
+#content .ai-approved :is(#whatsapp-line,#profile-sheet,.ai-booking) .card>h2 {margin-bottom:.5rem}
+@media(max-width:530px) {
+  #content .ai-actions a {flex:1 1 auto}
+  #content .ai-book-types a {font-size:clamp(.78rem,3.7vw,.9rem)}
+  #content .ai-workspace .ai-approved .card {padding:1.03rem}
+  #content .ai-approved #whatsapp-line .disclosure summary {font-size:.9rem}
+  #content .ai-workspace .ai-line-status .ai-line {font-size:1.04rem}
+  #content .ai-approved .ai-actions a {padding:.58rem .6rem;font-size:.86rem}
+}
