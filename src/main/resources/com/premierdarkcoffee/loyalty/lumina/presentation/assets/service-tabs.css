@@ -105,3 +105,74 @@
   }
 }
 @media print { .signed-in.lumina-loyalty [data-wallet-context] {display:none!important} }
+
+@media screen {
+  .signed-in.lumina-loyalty [data-wallet-context] .wallet-brief {margin:0}
+  .signed-in.lumina-loyalty .wallet-brief>summary {gap:.25rem 1.4rem}
+  .signed-in.lumina-loyalty .wallet-brief>summary small {font-size:.83rem;color:var(--ui-secondary);font-weight:530}
+  .wallet-brief>summary small[hidden] {display:none}
+  #wallet-workspace :is(.wallet-loading,.wallet-load-error) {
+    margin:.8rem 0;background:var(--ui-surface);color:var(--ui-ink);border-radius:20px;
+    padding:1.2rem 1.4rem;border:1px solid var(--ui-rule);line-height:1.45;
+  }
+  #wallet-workspace .wallet-loading {display:flex;align-items:center;gap:.85rem;min-height:6rem}
+  #wallet-workspace .wallet-loading span {display:grid;place-items:center;color:var(--ui-link);background:var(--ui-active);padding:.75rem;border-radius:15px}
+  #wallet-workspace .wallet-loading .icon {width:22px;height:22px}
+  #wallet-workspace .wallet-load-error a {display:inline-flex;min-height:44px;align-items:center;margin-inline-end:1rem}
+  #wallet-workspace .wallet-load-error a:not(.btn) {color:var(--ui-link)}
+  body.signed-in.lumina-loyalty .wallet-desk button {border-radius:18px}
+  body.signed-in.lumina-loyalty .wallet-desk button .ui-icon {flex:none}
+  body.signed-in.lumina-loyalty .wallet-desk button:is(:focus-visible,:hover) {outline:2px solid var(--ui-focus);outline-offset:2px}
+  @media(max-width:700px){
+    body.signed-in.lumina-loyalty [data-wallet-context]:has(.wallet-brief) {margin-bottom:14px}
+    body.signed-in.lumina-loyalty .wallet-brief>summary small {flex-basis:100%;font-size:.79rem}
+    body.signed-in.lumina-loyalty .wallet-brief>summary {padding-block:.65rem;line-height:1.3}
+    body.signed-in.lumina-loyalty .wallet-desk {margin-bottom:1rem}
+    body.signed-in.lumina-loyalty .wallet-desk button {padding:.86rem;border-radius:17px}
+    body.signed-in.lumina-loyalty .wallet-desk button small {font-size:.8rem;line-height:1.4}
+    body.signed-in.lumina-loyalty .wallet-desk button:first-child {padding-block:1rem}
+  }
+}
+
+@media screen {
+  .lumina-loyalty #refreshOverview .ui-icon {display:none}
+  .lumina-loyalty #app .overview-period h2 {color:var(--ui-ink);line-height:1.2;letter-spacing:-.035em}
+  .lumina-loyalty #app .overview-metric {min-width:0;overflow-wrap:anywhere}
+  .lumina-loyalty #app .overview-metric strong {font-variant-numeric:tabular-nums}
+  @media (max-width:700px) {
+    body.signed-in.lumina-loyalty #app .overview-period {
+      display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.4rem;margin-block:1rem .78rem;
+      padding:.25rem;background:transparent;border:none;box-shadow:none
+    }
+    body.signed-in.lumina-loyalty #app .overview-period>div {
+      display:grid;grid-template-columns:minmax(0,1fr) minmax(0,9.25rem);min-width:0;width:auto;align-items:center;gap:.28rem;
+    }
+    body.signed-in.lumina-loyalty #app .overview-period h2 {font-size:1.06rem;margin:0}
+    body.signed-in.lumina-loyalty #app .overview-period select {min-width:0;min-height:44px;margin:0;padding:.46rem;font-size:.86rem;width:100%}
+    .lumina-loyalty #refreshOverview span,.lumina-loyalty #app .overview-period label {
+      position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden
+    }
+    .lumina-loyalty #app .overview-period #refreshOverview {
+      display:grid;place-items:center;min-width:44px;min-height:44px;width:44px;height:44px;padding:0;margin:0;
+      background:var(--ui-surface);color:var(--ui-link);border:1px solid var(--ui-rule);border-radius:50%
+    }
+    .lumina-loyalty #refreshOverview .ui-icon {display:block;width:21px;height:21px}
+    .lumina-loyalty #app .overview-metric {padding:.88rem;min-height:0}
+    .lumina-loyalty #app .overview-metric strong {font-size:clamp(1.2rem,5.2vw,1.56rem);line-height:1.2}
+    .lumina-loyalty #app .overview-metric>div {font-size:.8rem}
+  }
+}
+
+@media screen and (max-width:700px) {
+  .lumina-loyalty #app .overview-metric>div {min-height:2.5em;line-height:1.2}
+  .lumina-loyalty #app .overview-metric small {font-size:.74rem;line-height:1.3}
+}
+@media screen and (max-width:380px) {
+  #wallet-workspace .workspace-main:has(.wallet-desk) .workspace-heading h1 {font-size:clamp(1.31rem,6.65vw,1.58rem);margin:0}
+  #wallet-workspace .workspace-main:has(.wallet-desk) .workspace-heading p,
+  #wallet-workspace .wallet-desk button:not(:first-child) small {
+    position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden
+  }
+  #wallet-workspace .wallet-desk button:not(:first-child) {min-height:76px;padding:.68rem;gap:.4rem .25rem}
+  #wallet-workspace .wallet-desk button strong {font-size:.94rem}
+}

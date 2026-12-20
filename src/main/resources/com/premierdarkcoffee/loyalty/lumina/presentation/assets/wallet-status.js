@@ -27,8 +27,14 @@
     panel.classList.toggle('trial-invitation',trialCard&&['TRIAL_AVAILABLE','TRIAL_ACTIVE','TRIAL_PAUSED'].includes(data.key));
     title.textContent=data.title;
     const info=panel.closest('.journey-info'),summary=info?.querySelector('[data-plan-summary]');
-    if(summary)summary.textContent=data.title.includes('Wallet')?data.title:'Wallet · '+data.title;
-    if(info&&data.attention)info.open=true;
+    if(summary)summary.textContent=info.classList.contains('wallet-brief')||data.title.includes('Wallet')?data.title:'Wallet · '+data.title;
+    const trialEnd=info?.querySelector('[data-plan-date]');
+    if(trialEnd){
+      const last=data.key==='TRIAL_ACTIVE'&&data.facts.find(f=>f.day&&f.label==='Último día gratis');
+      trialEnd.hidden=!last;
+      trialEnd.textContent=last?last.label+' · '+last.value:'';
+    }
+    if(info&&(data.attention||info.classList.contains('wallet-brief')&&!['TRIAL_ACTIVE','ACTIVE'].includes(data.key)))info.open=true;
     plan.hidden=!data.plan;plan.textContent=data.plan;
     note.hidden=!data.note;note.textContent=data.note;
     action.href=data.href;action.textContent=data.action;

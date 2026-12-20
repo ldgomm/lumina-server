@@ -146,3 +146,25 @@ test('una pestaña anterior no mezcla datos Wallet después de cambiar de cuenta
  const valid=await other.client.get('/wallet-api/api/staff/dashboard');assert.equal(valid.status,200);assert.equal(JSON.parse(valid.body).business.id,tenant);
  assert.equal(world.db.get('SELECT loyalty_tenant FROM companies WHERE id=?',id).loyalty_tenant,loyalty.business.id);
 });
+
+test('el panel de Wallet valida una vez por petición sin reutilizar datos entre cuentas ni perder la revocación',async t=>{
+ const {client,world,loyalty}=await context(t);
+ await client.get('/wallet');
+ const viewer=await colleague(world,client,{name:'Consulta de programas',document:'1746242013','WALLET.VIEW':'yes','WALLET_PROGRAMS.VIEW':'yes'});
+ const route='/wallet-api/api/staff/dashboard';
+ let requests=0;
+ loyalty.beforeRequest(({path})=>{if(path==='/api/staff/dashboard')requests++;});
+ for(const session of [client,viewer.session,client]){
+   const before=requests,reply=await session.get(route);
+   assert.equal(reply.status,200);assert.equal(requests,before+1);
+   const dashboard=JSON.parse(reply.body);
+   assert.equal(dashboard.business.id,loyalty.business.id);
+   assert.equal(Boolean(dashboard.enrollmentUrl),session===client);
+   assert.equal(reply.headers.get('cache-control'),'no-store');
+ }
+ const access=world.db.get("SELECT w.staff_id FROM wallet_access w JOIN accounts a ON a.id=w.account_id WHERE w.status='ACTIVE' AND a.kind='OWNER'");
+ loyalty.staff.get(access.staff_id).state='INACTIVE';
+ const response=await client.get(route);
+ assert.equal(response.status,401);assert.equal(requests,4);
+ assert.doesNotMatch(response.body,/enrollmentUrl|promotionSuggestions/);
+});

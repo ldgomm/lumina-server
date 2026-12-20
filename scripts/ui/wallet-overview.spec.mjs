@@ -1,0 +1,75 @@
+// Only isolated demo accounts. Hold the design request while other panels load.
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+import assert from 'node:assert/strict';
+import {owner,portal} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
+import {fakeLoyalty} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/loyalty-fixture.mjs';
+const {chromium}=createRequire(import.meta.url)('playwright');
+const cleanup=[],errors=[],t={after:f=>cleanup.push(f)};
+const browser=await chromium.launch({headless:true,executablePath:process.env.LOYALTY_UI_CHROMIUM});
+let release;
+try{
+  const native=await fakeLoyalty(t,fileURLToPath(new URL('../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty/',import.meta.url)),{customerActivity:days=>({
+  days,timezone:'America/Guayaquil',from:'2026-12-01',through:'2026-12-16',customers:[],rewards:[],
+  summary:{inactiveCustomers:1,nearCustomers:2,newCustomers:3,registeredCustomers:18,readyCustomers:1,
+    periodBuyers:12,periodClaimedRewards:2,periodPurchases:15*days,periodSpentMinor:24800*days}
+})});
+  const w=await portal(t,native.origin,{platformToken:native.platformToken});
+  const {client}=await owner(w,'Taller del Parque',650);
+  const ctx=await browser.newContext({viewport:{width:360,height:780},serviceWorkers:'block',reducedMotion:'reduce',locale:'es-EC'});
+  const [name,value]=client.cookie.split('=');
+  await ctx.addCookies([{name,value,url:w.origin}]);
+  const page=await ctx.newPage();
+  page.setDefaultTimeout(18000);
+  page.on('pageerror',e=>errors.push(e.message));
+  const api='**/wallet-api/api/staff/';
+  const pending=new Promise(resolve=>{release=resolve;});
+  let attempts=0;
+  await page.route(api+'wallet-design',async route=>{
+    if(++attempts===1){await pending;return route.fulfill({json:{version:1}});}
+    return route.fulfill({status:503,json:{message:'PRIVATE_DESIGN_ERROR'}});
+  });
+  const url=w.origin+'/wallet';
+  await page.goto(url);
+  const metrics=page.locator('.overview-metrics'),design=page.locator('.setup-step[data-go=design]');
+  await metrics.waitFor();
+  assert.match(await metrics.innerText(),/\b15\b/);
+  assert.match(await design.innerText(),/Comprobando el diseño/);
+  const details=page.locator('details.wallet-brief');
+  if(await details.count()){
+    assert.equal(await details.getAttribute('open'),null);
+    assert.equal(await details.locator('.wallet-status-action').isVisible(),false);
+    await details.locator('summary').click();
+    assert.equal(await details.locator('.wallet-status-action').getAttribute('href'),'/plans/wallet');
+    await details.locator('summary').click();
+  }
+  assert.ok(await page.locator('[data-wallet-task=customers]').evaluate(node=>node.getBoundingClientRect().bottom<=innerHeight-60));
+  await page.selectOption('#overviewDays','7');
+  await page.getByText('No se pudo comprobar. Abre Mi tarjeta.',{exact:true}).waitFor();
+  assert.match(await metrics.innerText(),/\b105\b/);
+  await page.locator('#overviewDays').focus();
+  const done=page.waitForResponse(r=>r.url().endsWith('/wallet-design')&&r.status()===200);
+  release();
+  await done;
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.ok(!await design.evaluate(node=>node.classList.contains('is-complete')));
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'overviewDays');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.route(api+'customer-activity*',route=>route.fulfill({status:503,json:{message:'PRIVATE_ACTIVITY_ERROR'}}));
+  await page.locator('#refreshOverview').click();
+  await page.locator('#retryOverview').waitFor();
+  assert.doesNotMatch(await page.locator('body').innerText(),/PRIVATE_/);
+  await page.locator('[data-wallet-task=sales]').click();
+  await page.locator('#lookup').waitFor();
+  await page.route(api+'dashboard',route=>route.fulfill({status:403,json:{message:'PRIVATE_CREDENTIAL_ERROR'}}));
+  await page.goto(url);
+  await page.locator('.wallet-load-error [role=alert]').waitFor();
+  assert.doesNotMatch(await page.locator('body').innerText(),/PRIVATE_/);
+  assert.equal(await page.locator('.wallet-load-error .btn').getAttribute('href'),'/wallet');
+  assert.deepEqual(errors,[]);
+  console.log('WALLET_OVERVIEW=PASS');
+}finally{
+  release?.();
+  await browser.close();
+  for(const fn of cleanup.reverse())await fn();
+}

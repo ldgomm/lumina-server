@@ -59,7 +59,7 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     requireThat(integration.platformToken,'La integración de Loyalty está pendiente de configuración en el servidor de Lúmina.',503);
     return integration.platformToken;
   }
-  async function remote(path,{method='GET',token,body,key,raw=false,timeout=10000}={}) {
+  async function remote(path,{method='GET',token,body,key,raw=false,includeReply=false,timeout=10000}={}) {
     let response;
     try { response=await fetch(origin+path,{method,redirect:'error',signal:AbortSignal.timeout(timeout),
       headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{}),...(key?{'Idempotency-Key':key}:{})},
@@ -68,12 +68,13 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     const chunks=[];let length=0;
     for await(const chunk of response.body||[]){length+=chunk.byteLength;requireThat(length<=2_000_000,'La respuesta de Loyalty es demasiado grande.',502);chunks.push(chunk);}
     const bytes=Buffer.concat(chunks);
-    if(raw)return {status:response.status,bytes,type:response.headers.get('content-type')||'application/octet-stream'};
+    const reply={status:response.status,bytes,type:response.headers.get('content-type')||'application/octet-stream'};
+    if(raw)return reply;
     let value;try{value=JSON.parse(bytes);}catch{throw new Problem('Loyalty devolvió una respuesta inesperada.',502);}
     if(!response.ok){const failure=new Problem(response.status===401?'El acceso interno fue retirado en Loyalty. El dueño puede revisar el acceso desde Lúmina.':
       typeof value.message==='string'&&value.message.length<500?value.message:'Loyalty no pudo completar la operación.',
       [400,401,403,404,409,422,423,429].includes(response.status)?response.status:503);failure.code=value.code;throw failure;}
-    return value;
+    return includeReply?{value,reply}:value;
   }
   async function browserPush(body){
     if(body===undefined&&!integration.platformToken)return {publicKey:null};
@@ -124,12 +125,12 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
   }
   async function validated(actor) {
     const item=await credential(actor);
-    let data;
-    try{data=await remote('/api/staff/dashboard',{token:item.token});}
+    let response;
+    try{response=await remote('/api/staff/dashboard',{token:item.token,includeReply:true});}
     catch(error){if(item.account_id && [401,403].includes(error.status))db.run("UPDATE wallet_access SET status='BLOCKED',sealed_token=NULL WHERE account_id=? AND company_id=?",item.account_id,item.company_id);throw error;}
-    const fresh=current(actor);
+    const fresh=current(actor),{value:data,reply}=response;
     requireThat(data.role==='OWNER' && isId(data.business?.id) && data.business.id===fresh.loyalty_tenant && item.tenant_id===fresh.loyalty_tenant,message,403);
-    return {item,data,fresh};
+    return {item,data,fresh,reply};
   }
   async function summary(actor) {
     const observer=current(actor);
@@ -166,7 +167,7 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
       const program=body?.program??body;
       requireThat(program?.blackFridayYear==null && !program?.blackFridayMessage,'Esta promoción fue retirada.',409);
     }
-    const {item,data:dashboard}=await validated(actor);
+    const {item,data:dashboard,reply}=await validated(actor);
     if (surface==='management' && path==='/api/staff/branch-directory' && ['GET','POST'].includes(method)) {
       const pending = () => db.get('SELECT 1 FROM wallet_calendar_sync WHERE company_id=? AND sent<revision',fresh.company_id);
       if (pending()) {
@@ -184,7 +185,10 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     const opening=surface==='management' && method==='GET' && path==='/api/staff/branch-directory' && query==='?opening=1';
     const calendarRevision=()=>db.get('SELECT revision FROM wallet_calendar_sync WHERE company_id=?',fresh.company_id)?.revision??0;
     const revision=opening ? calendarRevision() : null;
-    const result=await remote(path+(opening?'':query),{method,body,key,token:item.token,raw:true});
+    // For this one GET, the authorization response is already the requested
+    // dashboard. Preserve its original bytes, final checks and grant projection.
+    const exactDashboard=surface==='wallet'&&method==='GET'&&path==='/api/staff/dashboard'&&!query&&!key;
+    const result=exactDashboard?reply:await remote(path+(opening?'':query),{method,body,key,token:item.token,raw:true});
     if(opening && result.status===200){
       requireThat(/^application\/json/i.test(result.type),'No pudimos leer el precio de la sucursal.',502);
       let directory;

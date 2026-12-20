@@ -1,5 +1,5 @@
 import { appearanceAssets } from './appearance.mjs';
-import { walletStatusPanel } from './subscription-status.mjs';
+import { walletStatusPanel, walletStatusView } from './subscription-status.mjs';
 import { portalVersion } from '../../shared/domain.mjs';
 import { can } from '../../access/accounts.mjs';
 import { walletSections } from '../../wallet/access-policy.mjs';
@@ -30,10 +30,18 @@ function walletAssets(cashier,scan=cashier){
 }
 function walletSurface(actor,company,section,sectionAssets,loading,status,cash,extra=''){
   const cashier=section==='cashier';
-  const plan=actor.kind==='OWNER'?walletStatusPanel(status,{workspace:true}):'';
+  const info=actor.kind==='OWNER'&&status?walletStatusView(status):null;
+  let plan=info?walletStatusPanel(status,{workspace:true}):'';
+  if(info&&!info.attention&&['TRIAL_ACTIVE','ACTIVE'].includes(info.key)){
+    const last=info.key==='TRIAL_ACTIVE'&&info.facts.find(f=>f.day===status.lastDay);
+    const summary=info.title;
+    plan='<details class="journey-info wallet-brief"><summary><span>'+icon('wallet')+
+      '<span data-plan-summary>'+esc(summary)+'</span></span><small data-plan-date'+(last?'':' hidden')+'>'+
+      (last?esc(last.label+' · '+last.value):'')+'</small></summary><div>'+plan+'</div></details>';
+  }
   return page({actor,company,section,sectionAssets,cash,path:cashier?'/cashier':'/wallet',
     title:cashier?'Caja · Wallet':'Wallet',
-    body:`${plan||extra?`<div data-wallet-context>${plan}${extra}</div>`:''}<div id="app"><p>${loading}</p><noscript>Activa JavaScript en tu navegador para abrir las herramientas de Wallet.</noscript></div>
+    body:`${plan||extra?`<div data-wallet-context>${plan}${extra}</div>`:''}<div id="app"><div class="wallet-loading" role="status"><span aria-hidden="true">${icon(cashier?'qr':'wallet')}</span><strong>${loading}</strong></div><noscript>Activa JavaScript en tu navegador para abrir las herramientas de Wallet.</noscript></div>
       <p id="notice" role="status" aria-live="polite"></p>`});
 }
 export function cashierHtml(actor,company,grant,status=null) {

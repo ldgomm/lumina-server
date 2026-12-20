@@ -155,5 +155,16 @@
   document.addEventListener('click',event=>{const control=event.target.closest('[data-tab],[data-destination],[data-branch-team],#openTeam');if(!control)return;const tab=control.dataset.tab||control.dataset.destination||'team';if(central[tab]){event.preventDefault();event.stopImmediatePropagation();leave(central[tab]);}else if(control.dataset.tab&&!allowed.includes(tab)){event.preventDefault();event.stopImmediatePropagation();}},true);
   new MutationObserver(restrict).observe(app,{childList:true,subtree:true});
   state.tab=document.querySelector('meta[name="lumina-wallet-section"]').content;exit.hidden=false;renderMerchant();
- }catch(error){app.textContent=error.message;}
+ }catch(error){
+  const panel=document.createElement('section'),title=document.createElement('h2'),description=document.createElement('p');
+  panel.className='wallet-load-error';
+  title.textContent='No pudimos abrir Wallet';
+  description.setAttribute('role','alert');
+  description.textContent=[401,403].includes(error?.status)?'Abre tu cuenta para verificar el acceso.':
+    error?.status===423?'La administración de Wallet está en pausa.':'Comprueba tu conexión y vuelve a intentar.';
+  const retry=document.createElement('a'),home=document.createElement('a');
+  retry.href=location.pathname+location.search;retry.className='btn';retry.textContent='Volver a intentar';
+  home.href='/home';home.textContent='Volver a Mi negocio';
+  panel.append(title,description,retry,home);app.replaceChildren(panel);
+ }
 })();

@@ -33,6 +33,7 @@
         calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18m-14 5h3"/>',
         store: '<path d="M4 10v11h16V10M2 10l3-7h14l3 7Zm7 11v-7h6v7"/>',
         chart: '<path d="M4 3v18h17M8 16v-5m5 5V7m5 9v-3"/>',
+        refresh:'<path d="M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-14-4m-2 6a8 8 0 0 0 14 4"/>',
         arrow: '<path d="M4 12h16m-6-6 6 6-6 6"/>'
     };
     const icon = name => `<svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${shapes[name] || shapes.spark}</svg>`;
@@ -127,19 +128,25 @@
         const valid=()=>root.isConnected&&state.tab==='overview'&&state.token===token&&state.data?.business.id===tenant&&ticket===overviewRequest;
         root.innerHTML='<section class="panel loading-panel" role="status">Preparando la actividad y los pendientes de tu negocio…</section>';
         try {
-            const [activity,branding]=await Promise.allSettled([api('/api/staff/customer-activity?days='+days),api('/api/staff/wallet-design')]);
+            // The design check is independent of sales. Never delay the figures
+            // or overwrite a newer period, another tab or the user's focus.
+            let designSaved;
+            const branding=api('/api/staff/wallet-design')
+                .then(value=>{designSaved=Number.isSafeInteger(value?.version)?value.version>0:null;})
+                .catch(()=>{designSaved=null;});
+            const data=await api('/api/staff/customer-activity?days='+days);
             if(!valid())return;
-            if(activity.status!=='fulfilled')throw activity.reason;
-            const data=activity.value,s=data.summary,programs=state.data.programs;
+            const s=data.summary,programs=state.data.programs;
             const summaries=programs.map(p=>({program:p,...window.LoyaltyPromotionSummary(p)}));
             const enabled=programs.filter(p=>p.config.active), noReward=summaries.filter(s=>s.program.config.active&&!s.activeRewards.length);
             const ended=summaries.filter(s=>s.status==='ENDED'),soon=summaries.filter(s=>s.endingSoon);
-            const designSaved=branding.status==='fulfilled'?branding.value.version>0:null;
+            const designHelp=()=>designSaved===undefined?'Comprobando el diseño…':designSaved===null?'No se pudo comprobar. Abre Mi tarjeta.':
+                designSaved?'Diseño guardado para Apple y Google':'Elige el diseño de tu tarjeta.';
             const steps=[
                 [state.data.branches.length>0,'Tus sucursales','Al menos una sucursal registrada','branches'],
                 [enabled.length>0,'Una promoción','Al menos una promoción habilitada','programs'],
                 [enabled.some(p=>state.data.rewards.some(r=>r.programId===p.id&&r.active)),'Un premio para volver','Un premio activo en una promoción habilitada','rewards'],
-                [designSaved,'La identidad de tu tarjeta',designSaved===null?'No se pudo comprobar. Abre Mi tarjeta.':'Diseño guardado para Apple y Google','design'],
+                [designSaved??null,'La identidad de tu tarjeta',designHelp(),'design'],
                 [s.registeredCustomers>0,'Tu primer cliente','Al menos un registro con el QR del negocio','qr']
             ];
             const complete=steps.filter(x=>x[0]===true).length;
@@ -153,8 +160,8 @@
             const metric=(label,value,help,type)=>`<div class="overview-metric"><div>${icon(type)}<span>${label}</span></div><strong>${esc(value)}</strong><small>${esc(help)}</small></div>`;
             const periods=[[1,'Hoy'],[7,'Últimos 7 días'],[30,'Últimos 30 días'],[90,'Últimos 90 días']];
             const periodLabel=days===1?'Hoy en caja':'Actividad en caja';
-            root.innerHTML=`<div class="overview-period"><div><h2>${periodLabel}</h2><label for="overviewDays">Período del resumen</label><select id="overviewDays">${periods.map(([n,label])=>`<option value="${n}" ${n===days?'selected':''}>${label}</option>`).join('')}</select></div><button type="button" class="text-button" id="refreshOverview">Actualizar resumen</button></div><div class="overview-metrics">${metric('Compras registradas',s.periodPurchases,'Comprobantes del período','store')}${metric('Total pagado',money(s.periodSpentMinor),'Después de descuentos','chart')}${metric('Clientes que compraron',s.periodBuyers,'Personas distintas en el período','people')}${metric('Premios reclamados',s.periodClaimedRewards,'Canjes confirmados','gift')}</div>
-                <div class="overview-command-grid">${root.closest('.workspace-main')?.querySelector('.wallet-desk')?'':`<section class="overview-hero"><span class="eyebrow">LA PRÓXIMA VISITA</span><h2>Todo empieza<br>con un regreso.</h2><p>Identifica al cliente, elige sus promociones y revisa lo que ganará antes de guardar.</p><button type="button" data-go="sales">Atender a un cliente ${icon('arrow')}</button><div class="overview-hero-foot"><span>${s.registeredCustomers} clientes registrados</span><span>${enabled.length} promociones habilitadas</span></div></section>`}<section class="panel overview-priorities"><div class="section-heading"><div><span class="eyebrow">SIGUIENTES PASOS</span><h2>Pendientes de Wallet</h2></div></div><p class="small">Estado actual del catálogo y de los clientes; independiente del período elegido.</p>${tasks.slice(0,5).map((t,i)=>`<button type="button" class="priority-task tone-${t.tone}" data-task="${i}"><span class="task-dot" aria-hidden="true">${t.tone==='attention'?'!':'↗'}</span><span><strong>${esc(t.title)}</strong><small>${esc(t.body)}</small></span><span aria-hidden="true">→</span></button>`).join('')}</section></div>
+            root.innerHTML=`<div class="overview-period"><div><h2>${periodLabel}</h2><label for="overviewDays">Período del resumen</label><select id="overviewDays">${periods.map(([n,label])=>`<option value="${n}" ${n===days?'selected':''}>${label}</option>`).join('')}</select></div><button type="button" class="text-button" id="refreshOverview" title="Actualizar resumen"><span>Actualizar resumen</span>${icon('refresh')}</button></div><div class="overview-metrics">${metric('Compras registradas',s.periodPurchases,'Comprobantes del período','store')}${metric('Total pagado',money(s.periodSpentMinor),'Después de descuentos','chart')}${metric('Clientes que compraron',s.periodBuyers,'Personas distintas en el período','people')}${metric('Premios reclamados',s.periodClaimedRewards,'Canjes confirmados','gift')}</div>
+                <div class="overview-command-grid">${root.closest('.workspace-main')?.querySelector('.wallet-desk')?'':`<section class="overview-hero"><span class="eyebrow">LA PRÓXIMA VISITA</span><h2>Todo empieza<br>con un regreso.</h2><p>Identifica al cliente, elige sus promociones y revisa lo que ganará antes de guardar.</p><button type="button" data-go="sales">Atender a un cliente ${icon('arrow')}</button><div class="overview-hero-foot"><span>${s.registeredCustomers} clientes registrados</span><span>${enabled.length} promociones habilitadas</span></div></section>`}<section class="panel overview-priorities"><div class="section-heading"><div><span class="eyebrow">SIGUIENTES PASOS</span><h2>Pendientes de Wallet</h2></div></div><p class="small">El catálogo y los clientes reflejan el estado actual en cualquier período.</p>${tasks.slice(0,5).map((t,i)=>`<button type="button" class="priority-task tone-${t.tone}" data-task="${i}"><span class="task-dot" aria-hidden="true">${t.tone==='attention'?'!':'↗'}</span><span><strong>${esc(t.title)}</strong><small>${esc(t.body)}</small></span><span aria-hidden="true">→</span></button>`).join('')}</section></div>
                 <details class="panel setup-checklist"${complete<steps.length?' open':''}><summary><strong>${complete===steps.length?'Wallet configurada':'Configurar mi Wallet'}</strong> <span>${complete} de ${steps.length} pasos</span></summary>
                 <progress max="${steps.length}" value="${complete}" aria-label="Pasos de configuración completados"></progress><div class="setup-steps">${steps.map(([done,title,help,tab],i)=>`<button type="button" class="setup-step ${done?'is-complete':''}" data-go="${tab}"><span class="setup-number" aria-hidden="true">${done?'✓':i+1}</span><strong>${esc(title)}</strong><small>${esc(help)}</small><span class="setup-action">${done===null?'Comprobar':done?'Revisar':'Completar'} →</span></button>`).join('')}</div></details>
                 <div class="overview-columns"><section class="panel"><div class="section-heading"><h2>Clientes con compras recientes</h2><button type="button" class="text-button" data-go="customers">Ver clientes ${icon('arrow')}</button></div>${data.customers.filter(c=>c.lastPurchase).slice(0,5).map(c=>`<div class="recent-customer"><span class="customer-avatar" aria-hidden="true">${esc(c.name.slice(0,1).toUpperCase())}</span><div><button type="button" class="text-button" data-profile="${esc(c.id||'')}">${esc(c.name)}</button><small>Última compra: ${esc(date(c.lastPurchase))}</small></div><div><strong>${c.purchases} compra${c.purchases===1?'':'s'}</strong><small>${esc(money(c.spentMinor))} acumulados</small></div></div>`).join('')||'<div class="experience-empty"><strong>La primera compra abre el camino.</strong><p>Invita a tus clientes con el QR de registro.</p><button type="button" class="quiet" data-go="qr">Ver QR de registro</button></div>'}<p class="small">Los datos de cada cliente abarcan todo su historial.</p></section><section class="panel overview-opportunities"><h2>Una próxima visita</h2><button type="button" class="opportunity-link" data-client-segment="NEAR"><strong>${s.nearCustomers}</strong><p>A un sello de un premio →</p></button><button type="button" class="opportunity-link" data-client-segment="INACTIVE"><strong>${s.inactiveCustomers}</strong><p>Sin volver en 30 días →</p></button><button type="button" class="quiet" data-go="radar">Entender sus ritmos de regreso</button><p class="small">Los grupos pueden coincidir. No se envían mensajes ni se crean premios al consultar.</p></section></div><p class="small overview-footnote">Del ${esc(date(data.from))} al ${esc(date(data.through))} · ${esc(data.timezone)}. Solo operaciones registradas en Loyalty.</p>`;
@@ -164,9 +171,24 @@
             root.querySelectorAll('[data-profile]').forEach(b=>b.onclick=()=>b.dataset.profile&&window.openCustomerWorkspace(b.dataset.profile,b));
             root.querySelector('#refreshOverview').onclick=()=>overview(root);
             root.querySelector('#overviewDays').onchange=e=>{overviewDays=Number(e.target.value);overview(root);};
+            if(designSaved===undefined){
+                await branding;
+                if(!valid())return;
+                const list=root.querySelector('.setup-checklist'),step=list?.querySelector('[data-go="design"]');
+                if(!step)return;
+                step.querySelector('small').textContent=designHelp();
+                step.querySelector('.setup-action').textContent=(designSaved===null?'Comprobar':designSaved?'Revisar':'Completar')+' →';
+                if(designSaved){
+                    step.classList.add('is-complete');
+                    step.querySelector('.setup-number').textContent='✓';
+                    list.querySelector('progress').value=complete+1;
+                    list.querySelector('summary span').textContent=(complete+1)+' de '+steps.length+' pasos';
+                    if(complete+1===steps.length)list.querySelector('summary strong').textContent='Wallet configurada';
+                }
+            }
         } catch(issue) {
             if(!valid())return;
-            root.innerHTML=`<section class="panel experience-empty"><h2>No pudimos cargar el resumen</h2><p role="alert">${esc(issue.message)}</p><button type="button" id="retryOverview">Volver a intentar</button><button type="button" class="quiet" id="counterWithoutOverview">Ir a caja</button></section>`;
+            root.innerHTML=`<section class="panel experience-empty"><h2>No pudimos cargar el resumen</h2><p role="alert">${[401,403].includes(issue?.status)?'Comprueba el acceso de tu cuenta.':'La actividad no está disponible ahora. Puedes volver a consultarla en unos minutos.'}</p><button type="button" id="retryOverview">Volver a intentar</button><button type="button" class="quiet" id="counterWithoutOverview">Ir a caja</button></section>`;
             root.querySelector('#retryOverview').onclick=()=>overview(root);root.querySelector('#counterWithoutOverview').onclick=()=>go('sales');
         }
     }
