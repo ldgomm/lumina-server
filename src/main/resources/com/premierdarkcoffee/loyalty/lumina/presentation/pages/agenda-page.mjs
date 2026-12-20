@@ -1,4 +1,4 @@
-import {settings} from './booking-settings.mjs';
+import {settings,serviceNav} from './booking-settings.mjs';
 import {icon} from './icons.mjs';
 import {esc,form,input,select,hidden,check,button,localLink} from './components.mjs';
 import {dateAt,timeAt,minute,days,dow,humanDate,human,plus} from '../../agenda/bookings.mjs';
@@ -200,11 +200,11 @@ function openings(v) {
 }
 function create(v){
   const {actor,date,r,list}=v;
-  const tabs=list.map(x=>localLink(path('new',date,x.id)+span(v),x.name,'ag-link'+(r===x?' is-current':''))).join('');
+  const tabs=serviceNav(list,r,x=>path('new',date,x.id)+span(v));
   if(!r)return note('Configura un recurso antes de registrar una reserva.');
   const hints=help(types.find(x=>x[0]===r.kind)[1]+' · capacidad '+r.capacity+' · '+modes.find(x=>x[0]===r.mode)[1]);
   const hours=JSON.parse(r.hours);
-  return bar(tabs)+'<div class="ag-columns">'+panel('Reservar · '+r.name,hints+help(r.kind==='night'?
+  return tabs+'<div class="ag-columns">'+panel('Reservar · '+r.name,hints+help(r.kind==='night'?
     'Ingreso '+minute(hours.arrival)+' · salida '+minute(hours.departure):humanDate(date)+' · '+
     (hours[dow(date)].map(([a,b])=>minute(a)+'–'+minute(b)).join(' / ')||'Cerrado')+' · '+r.duration+' min, cada '+r.step+' min')+
     entryForm('create',actor,r,date,null,v))+
@@ -320,11 +320,42 @@ function calendar(v){
     bar(add+available)+busy+entries+'</section>';
   return '<div class="ag-layout">'+planner(v)+body+'</div>';
 }
+function agendaNav(v,owner){
+  const choices=[['day','Por día']];
+  if(v.list.length)choices.push(['availability','Disponibilidad']);
+  choices.push(['next','Próximas'],['pending','Por confirmar · '+v.count]);
+  if(owner)choices.push(['settings','Configurar reservas'],['google','Google Calendar']);
+  const add=v.edit&&v.list.length;
+  if(add&&v.tab==='new')choices.push(['new','Nueva reserva']);
+  const label=choices.find(([tab])=>tab===v.tab)?.[1]||'Por día';
+  const pending=v.count&&v.tab!=='pending'?'<span class="ag-badge">'+icon('clock')+
+    '<span class="bs-sr">Por confirmar · </span>'+v.count+'</span>':'';
+  const links=choices.map(([tab,text])=>jump(tab,text,v,tab==='settings'?'':v.filter)).join('');
+  return '<nav class="ag-tabs" aria-label="Agenda"><details class="ag-views">'+
+    '<summary><span class="bs-sr">Cambiar vista de Agenda · </span><span>'+label+'</span>'+pending+icon('chevron')+'</summary>'+
+    '<div class="ag-options">'+links+'</div></details>'+
+    (add&&v.tab!=='new'?jump('new','+ Nueva reserva',v):'')+'</nav>';
+}
+function agendaStatus(v){
+  if(['settings','google'].includes(v.tab))return '';
+  // Describe the selected service and its rules separately from Google freshness.
+  const list=v.r?[v.r]:v.filter?v.list.filter(r=>r.id===v.filter):v.list;
+  const auto=list.filter(r=>r.mode==='auto').length;
+  const review=list.filter(r=>r.mode==='review').length;
+  const channel=!list.length?'Sin cupos configurados':list.every(r=>r.mode==='closed')?'Reservas en pausa':
+    !auto&&!review?'Reservas solo por el equipo':!v.wa?'Reservas por WhatsApp inactivas':
+    auto===list.length?'WhatsApp con confirmación automática':review===list.length?'WhatsApp con aprobación':
+    'WhatsApp en '+(auto+review)+' de '+list.length+' servicios'+(auto?' · '+auto+' con confirmación automática':'');
+  const g=v.google;
+  const sync=!g.last||v.now-g.last>300?'Nuevas confirmaciones en pausa hasta actualizar Google Calendar':
+    g.busy||g.error?'Revisar Google Calendar':g.pending?'Envíos pendientes en Google':'Google al día';
+  return '<p class="ag-detail">Ecuador continental · '+channel+
+    (g.connected?' · <span data-sync-hint>'+sync+'</span>':'')+'</p>';
+}
 export function agendaPage(v){
   const owner=v.actor.kind==='OWNER';
   if(owner&&!v.list.length&&v.tab==='day')v.tab='settings';
-  const tabs=jump('day','Por día',v)+(v.list.length?jump('availability','Disponibilidad',v):'')+jump('next','Próximas',v)+jump('pending','Por confirmar · '+v.count,v)+
-    (v.edit&&v.list.length?jump('new','+ Nueva reserva',v):'')+(owner?jump('settings','Configurar reservas',v,'')+jump('google','Google Calendar',v):'');
+  const tabs=agendaNav(v,owner);
   const g=v.google;
   const result=Object.hasOwn(dictionary,v.saved)?'<p class="ag-note" role="status" id="agenda-result" tabindex="-1">'+
     esc(dictionary[v.saved])+(['pending','next'].includes(v.tab)?' '+localLink(dayPath(v.date,v.filter,false)+'#agenda-day','Ver el día'):'')+'</p>':'';
@@ -332,15 +363,10 @@ export function agendaPage(v){
     (owner&&v.tab==='settings'&&!v.list.length&&g.connected?note('Google Calendar está vinculado. Define los horarios y la capacidad para empezar a recibir reservas.'):'')+
     (g.connected&&g.error?note(g.error):'')+(g.connected&&g.busy?note(g.busy+' reservas o bloqueos coinciden con eventos de Google. Revisa los horarios.'):'');
   const follow=g.connected&&v.rows?.slice(0,25).some(awaitingGoogle);
-  const sync=g.busy?'Revisar Google Calendar':g.error||!g.last||v.now-g.last>300?'Google pendiente':g.pending?'Envíos pendientes en Google':'Google al día';
-  const info='Ecuador continental · '+(v.wa?'Lúmina IA activa':'Respuestas de WhatsApp inactivas')+
-    (g.connected?' · <span data-sync-hint>'+sync+'</span>':'');
   const content=v.tab==='settings'?settings(v):v.tab==='google'?googleSettings(v):!v.list.length?
     panel('Aún no hay horarios',owner?localLink(base+'?tab=settings','Configurar reservas','ag-main'):help('El dueño debe configurar las reservas de este negocio.')):
     v.tab==='availability'?openings(v):v.tab==='new'&&v.edit?create(v):calendar(v);
-  const auto=v.list.filter(a=>a.mode==='auto');
-  const ready=v.list.length?auto.length?' · Modo automático en '+auto.length+' de '+v.list.length:' · Sin confirmación automática':' · Sin cupos configurados';
-  const status=['settings','google'].includes(v.tab)?'':'<p class="ag-detail">'+info+(v.tab==='availability'?'':ready)+'</p>';
+  const status=agendaStatus(v);
   const watch=follow?'<p class="ag-note" data-sync-note role="status" hidden></p><script defer src="/assets/booking-sync.js"></script>':'';
-  return page('Agenda',status+watch+'<nav class="ag-tabs" aria-label="Agenda">'+tabs+'</nav>'+alerts+content);
+  return page('Agenda',tabs+status+watch+alerts+content);
 }

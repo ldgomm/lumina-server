@@ -79,6 +79,41 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme,browser
   assert.equal(await grid.locator('a[data-pending]').count(),1);
   assert.match(await current.getAttribute('aria-label'),/1 por confirmar/);
   assert.ok(await page.locator('.ag-pending-key').isVisible());
+  const views=page.locator('.ag-tabs .ag-views'),changeView=views.locator('summary');
+  assert.ok(await changeView.isVisible());
+  assert.equal(await views.locator('.ag-badge').textContent(),'Por confirmar · 1');
+  assert.equal(await views.locator('a:visible').count(),0);
+  await changeView.click();
+  assert.equal(await views.locator('a:visible').count(),6);
+  await views.locator('a').first().focus();
+  await page.keyboard.press('Escape');
+  assert.ok(await changeView.evaluate(el=>document.activeElement===el&&!el.parentElement.open));
+  await page.evaluate(()=>document.documentElement.style.setProperty('font-size','125%','important'));
+  await bounds();
+  assert.ok((await grid.boundingBox()).y<650);
+  assert.match(await page.locator('.ag-tabs+.ag-detail').innerText(),/Reservas por WhatsApp inactivas/);
+  await resize(1280,790);
+  await views.locator('a').first().waitFor();
+  assert.ok(!(await changeView.isVisible()));
+  await resize(320,700);
+  await changeView.waitFor();
+  // Rotation must not hide the focused link.
+  assert.ok(await views.locator('[aria-current]:focus').isVisible());
+  await page.keyboard.press('Escape');
+  assert.ok(await changeView.evaluate(el=>document.activeElement===el&&!el.parentElement.open));
+  await changeView.click();
+  await follow(views.locator('[href*="tab=settings"]'),{tab:'settings'},'');
+  const tools=page.locator('.ag-services'),toggle=tools.locator('summary');
+  await page.evaluate(()=>document.documentElement.style.setProperty('font-size','125%','important'));
+  await toggle.click();
+  await fit();
+  assert.ok(await tools.evaluate(el=>[...el.querySelectorAll('a')].every(a=>a.scrollWidth<=a.clientWidth+1&&a.clientHeight>=42)));
+  await follow(tools.locator('[href*="'+other+'"]'),{resource:other},'');
+  assert.match(await toggle.innerText(),/Consultas personales/);
+  await toggle.click();
+  await page.keyboard.press('Escape');
+  assert.equal(await tools.locator('.ag-options a:visible').count(),0);
+  await visit('/bookings?tab=day&span=month&date='+tomorrow);
   for(const [width,mode,material] of [[320,'dark','tinted'],[390,'light','glass'],[820,'dark','solid'],[1280,'light','tinted']]){
     await resize(width,800);
     await theme(mode,material);
@@ -103,6 +138,11 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme,browser
     await plain.locator('[data-calendar-days] a').first().click();
     assert.equal(new URL(plain.url()).searchParams.get('date'),'2024-02-01');
     assert.equal(await plain.locator('.ag-calendar-filter input[type=date]').inputValue(),'2024-02-01');
+    await plain.locator('.ag-views>summary').click();
+    await plain.locator('.ag-views a[href*="tab=settings"]').click();
+    await plain.locator('.ag-resources>summary').click();
+    await plain.locator('.ag-resources a[href*="'+other+'"]').click();
+    assert.equal(await plain.locator('#booking-settings [name=id]').inputValue(),other);
   }finally{await noJs.close();}
 });
 console.log('RESULTADO=AGENDA_MENSUAL_OK');

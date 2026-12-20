@@ -62,7 +62,7 @@
         }
       }
       if(changed)return finish('Hay cambios en las reservas que estás viendo.');
-      hint.textContent=data.review||!data.fresh?'Revisar Google Calendar':
+      hint.textContent=!data.fresh?'Nuevas confirmaciones en pausa hasta actualizar Google Calendar':data.review?'Revisar Google Calendar':
         data.pending||rows.size?'Envíos pendientes en Google':'Google al día';
     }catch{
       // A timeout or a lost connection never implies success.

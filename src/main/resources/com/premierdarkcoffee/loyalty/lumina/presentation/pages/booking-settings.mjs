@@ -30,6 +30,16 @@ function hoursTemplate(){
     </fieldset>
   </template>`;
 }
+// A service change is still a regular, authorized GET. The control itself never submits an edit.
+export function serviceNav(list,current,url,add=false){
+  if(!list.length||(!add&&list.length===1))return '';
+  const names=list.map(a=>'<a class="ag-link'+(a===current?' is-current" aria-current="page"':'"')+
+    ' href="'+esc(url(a))+'">'+esc(a.name)+'</a>').join('');
+  const button=add?localLink('/bookings?tab=settings&new=1','+ Otro servicio','ag-link'+(!current?' is-current':'')):'';
+  const picker=list.length>1?'<details class="ag-resources"><summary><span><small>Servicio</small>'+
+    esc(current?.name||'Otro servicio')+'</span>'+icon('chevron')+'</summary><div class="ag-options">'+names+'</div></details>':names;
+  return '<nav class="ag-services" aria-label="Servicios de este negocio">'+picker+button+'</nav>';
+}
 export function settings(v){
   const {actor,list,filter,google:g}=v;
   const r=list.find(x=>x.id===filter),h=r?JSON.parse(r.hours):null;
@@ -39,8 +49,7 @@ export function settings(v){
   const mode=modes.find(([id])=>id===read('mode'))?.[0]||r?.mode||(v.wa?'auto':'manual');
   const error=v.issue?'<div class="ag-note bs-failed" role="alert"><strong>No se guardaron los cambios</strong><p>'+esc(v.issue)+'</p>'+
     (stale?'<p>Se muestra el horario guardado más reciente. Revísalo antes de editar.</p>':'')+'</div>':'';
-  const tabs=list.length?`<nav class="ag-bar" aria-label="Servicios de este negocio">${list.map(a=>localLink('/bookings?tab=settings&resource='+a.id,a.name,'ag-link'+(a===r?' is-current':''))).join('')}
-    ${localLink('/bookings?tab=settings&new=1','+ Otro servicio','ag-link'+(!r?' is-current':''))}</nav>`:'';
+  const tabs=serviceNav(list,r,a=>'/bookings?tab=settings&resource='+a.id,true);
   const first=stage('¿Cómo recibes reservas?',`
     ${input('name','Nombre del servicio','text','required maxlength="64" minlength="2" autocomplete="off"',read('name',r?.name??names[kind]))}
     <div class="bs-kinds" role="radiogroup" aria-label="Tipo de reserva">${kinds.map(([k,title])=>`

@@ -120,7 +120,8 @@ try{
   await page.locator('.ag-openings').waitFor();
   assert.equal(await page.locator('.ag-openings a').count(),5);
   assert.ok(page.url().endsWith('#openings'));
-  assert.equal(await page.locator('.ag-tabs [aria-current]').innerText(),'Disponibilidad');
+  await page.locator('.ag-tabs summary').getByText('Disponibilidad',{exact:true}).waitFor();
+  assert.equal(await page.locator('.ag-tabs [aria-current]').textContent(),'Disponibilidad');
   assert.ok(await page.locator('.ag-openings a').first().evaluate(node=>node.getBoundingClientRect().bottom<=innerHeight));
   await shot('cupos');
   await page.locator('.ag-openings a').first().click();
