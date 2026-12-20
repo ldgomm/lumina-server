@@ -20,7 +20,7 @@ await workspaceBrowser(async({page,ctx,business,world,theme,fit,visit,resize})=>
   });
   let release;
   const stop=new Promise(r=>release=r);
-  await page.route('**/loyalty-assets/jsqr.js',async route=>{await stop;await route.continue();},{times:1});
+  await page.route('**/loyalty-assets/scanner.js',async route=>{await stop;await route.continue();},{times:1});
   const early=page.waitForResponse(api,{timeout:20000});
   const pending=page.goto(url,{timeout:50000});
   try{

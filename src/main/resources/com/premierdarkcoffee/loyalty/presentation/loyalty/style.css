@@ -661,6 +661,34 @@ input[data-money]{appearance:textfield;-moz-appearance:textfield}input[data-mone
 .counter-camera-frame::after { content:"";position:absolute;inset:15% 24%;border:2px solid #b6f5e5;border-radius:10px;pointer-events:none }
 .counter-scan .scan-close,.counter-camera-help button { margin:4px 0 0;padding:10px 16px;border:1px solid #97b3c5;background:transparent;color:white;min-height:44px }
 .counter-camera-help { padding-top:8px }
+.counter-scan #scanWallet[aria-expanded=true],
+.counter-scan:has(#scanWallet[aria-expanded=true])>p {display:none}
+.counter-scan #scannerMount:has(.scan-close) {display:grid;gap:10px;margin-top:12px}
+.counter-scan #scannerMount p[role=status] {margin:0;line-height:1.36}
+.counter-scan .counter-camera-frame {border-radius:16px;margin:0}
+.counter-scan .counter-camera-frame video {max-height:min(280px,41vh);max-height:min(280px,41dvh)}
+.counter-scan .counter-camera-frame::after {
+    inset:50% auto auto 50%;transform:translate(-50%,-50%);height:70%;width:auto;
+    aspect-ratio:1;max-width:92%;border-radius:15px;box-shadow:0 0 0 100vmax #030b1645
+}
+.counter-scan #scannerMount button {
+    display:flex;justify-content:center;align-items:center;width:100%;margin:0;padding:10px 14px;
+    min-height:46px;background:linear-gradient(158deg,#ffffff29,#ffffff09),#163651;
+    color:#fff;border:1px solid #cde9ff9e;border-radius:16px;font-size:1rem;line-height:1.26;
+    box-shadow:inset 0 1px #ffffff40,0 5px 12px #0611231f
+}
+.counter-scan #scannerMount button:hover {background:#295575}
+@media (min-width:440px) and (max-height:480px){
+    .panel.lookup-panel:has(.scan-close) {grid-template-columns:minmax(0,1fr)}
+    .counter-scan:has(.scan-close) .counter-scan-title {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .counter-scan #scannerMount:has(.scan-close) {grid-template-columns:1fr minmax(0,1fr);align-items:center;row-gap:6px;margin-top:0}
+    .counter-scan .counter-camera-frame:not([hidden]) {grid-column:1;grid-row:1/3}
+    .counter-scan #scannerMount p[role=status],.counter-scan .scan-close {grid-column:2}
+    .counter-scan #scannerMount p[role=status] {font-size:.87rem}
+}
+@media(forced-colors:active){
+    .counter-scan #scannerMount button {color:ButtonText;background:ButtonFace;border:1px solid ButtonText}
+}
 .counter-manual { padding:clamp(4px,1vw,12px) 0 }
 .lookup-panel #lookup { display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:15px 0 0 }
 .lookup-panel #lookup label { display:block;margin:0 0 5px }

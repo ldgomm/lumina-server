@@ -62,8 +62,48 @@ try{
     assert.equal(await start.getAttribute('aria-expanded'),'false');
   }
   assert.equal((await page.goto(w.origin+'/wallet?section=sales')).status(),200);
-  assert.equal(loads,3);
-  assert.equal(await page.evaluate(()=>typeof window.jsQR),'function');
+  const scan=page.locator('#scanWallet');
+  await scan.waitFor();
+  assert.equal(loads,2);
+  assert.ok(await page.locator('#value').isEnabled());
+  assert.equal(await page.evaluate(()=>typeof window.jsQR),'undefined');
+  await page.evaluate(()=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=128;
+    Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async options=>{
+      if(options.audio!==false)throw Error('No se necesita audio.');
+      const feed=canvas.captureStream(5);
+      const paint=canvas.getContext('2d');paint.fillStyle='white';paint.fillRect(0,0,128,128);
+      window.cameraTrack=feed.getVideoTracks()[0];
+      return feed;
+    }}});
+  });
+  for(const height of [665,540]){
+    await page.setViewportSize({width:320,height});
+    await scan.click();
+    await page.locator('#scannerMount').getByText(/Centra el QR/).waitFor();
+    assert.equal(loads,3);
+    assert.equal(await page.evaluate(()=>typeof window.jsQR),'function');
+    await page.waitForFunction(()=>{
+      const close=document.querySelector('#scannerMount .scan-close');
+      const rect=close.getBoundingClientRect();
+      const top=document.querySelector('.counter-camera-frame').getBoundingClientRect().top;
+      return document.activeElement===close&&top>=0&&rect.bottom<=innerHeight&&
+        close.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+    });
+    if(height===665){
+      await page.setViewportSize({width:667,height:340});
+      await page.waitForFunction(()=>{
+        const close=document.querySelector('.scan-close'),box=close.getBoundingClientRect();
+        const camera=document.querySelector('#scannerMount video').getBoundingClientRect();
+        return camera.top>57&&camera.right<box.left&&close.contains(document.elementFromPoint(box.x+20,box.y+20));
+      });
+    }
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(()=>window.cameraTrack.readyState),'ended');
+    assert.equal(await scan.evaluate(b=>b===document.activeElement),true);
+    assert.equal(await scan.getAttribute('aria-expanded'),'false');
+  }
   assert.deepEqual(errors,[]);
   console.log('WALLET_SCANNER=PASS');
 }finally{

@@ -2,6 +2,7 @@ import test from 'node:test';
 import {request as httpRequest} from 'node:http';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import { canonicalPath, canonicalTarget } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/shared/routes.mjs';
 import { portal, agency, owner, colleague, documentFor, password } from './helpers.mjs';
 import { fakeLoyalty } from './loyalty-fixture.mjs';
@@ -139,7 +140,8 @@ test('recursos compartidos · compresión, cambio de versión y revalidación si
 });
 
 test('Solicitudes y Agenda no esperan el saldo de Wallet, pero la consulta del dueño conserva su autorización',async t=>{
-  const native=await fakeLoyalty(t);
+  const walletFolder=fileURLToPath(new URL('../../../../../../main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty/',import.meta.url));
+  const native=await fakeLoyalty(t,walletFolder);
   const w=await portal(t,native.origin,{platformToken:native.platformToken});
   const admin=await agency(w),{id,client}=await owner(w,'Taller del Parque','lazy-wallet');
   const reads=[];
@@ -170,7 +172,12 @@ test('Solicitudes y Agenda no esperan el saldo de Wallet, pero la consulta del d
   const overview=(await client.get('/wallet')).body;
   assert.doesNotMatch(overview,/data-wallet-status="DEFERRED"|\/loyalty-assets\/jsqr\.js/);
   assert.match(overview,/script defer src="\/assets\/loyalty-context\.js[^"]*"[\s\S]*script defer src="\/loyalty-assets\/scanner\.js/);
-  assert.match((await client.get('/wallet?section=sales')).body,/\/loyalty-assets\/jsqr\.js/);
+  const sales=(await client.get('/wallet?section=sales')).body;
+  assert.match(sales,/\/loyalty-assets\/scanner\.js/);
+  assert.doesNotMatch(sales,/\/loyalty-assets\/jsqr\.js/);
+  const decoder=await client.get('/loyalty-assets/jsqr.js');
+  assert.equal(decoder.status,200);
+  assert.match(decoder.headers.get('cache-control'),/private/);
   assert.ok(reads.length>=2);
   assert.equal((await admin.get('/plans/wallet/status')).status,403);
   assert.doesNotMatch((await admin.get('/requests')).body,/data-wallet-status="DEFERRED"/);

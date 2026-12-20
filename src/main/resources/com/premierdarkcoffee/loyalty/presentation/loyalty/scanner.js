@@ -31,6 +31,7 @@
         const scan = active;
         if (!scan) return;
         active = null;
+        window.removeEventListener('resize',scan.resize);
         clearTimeout(scan.timer);
         scan.stream?.getTracks().forEach(track => track.stop());
         scan.video.srcObject = null;
@@ -59,11 +60,30 @@
         hint.textContent = 'Esperando permiso para abrir la cámara…';
         const cancel = document.createElement('button');
         cancel.type = 'button'; cancel.className = 'scan-close'; cancel.textContent = 'Cerrar cámara';
-        cancel.onclick = () => { stop(); trigger?.focus(); };
-        const scan = {mount, trigger, video, stream:null, timer:null};
+        function reveal(panel) {
+            if(!panel.isConnected||!panel.scrollIntoView)return;
+            const bounds=panel.getBoundingClientRect();
+            if(bounds.top<76||bounds.bottom>window.innerHeight-98) {
+                panel.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+            }
+        }
+        cancel.onclick=()=>{
+            if(active!==scan)return;
+            stop();
+            if(trigger?.isConnected){trigger.focus({preventScroll:true});reveal(trigger);}
+        };
+        cancel.addEventListener('keydown',event=>{
+            if(event.key==='Escape'&&!event.defaultPrevented){
+                event.preventDefault();event.stopPropagation();cancel.click();
+            }
+        });
+        const resize=()=>{if(active===scan&&document.activeElement===cancel)reveal(mount);};
+        const scan = {mount, trigger, video, resize, stream:null, timer:null};
+        window.addEventListener('resize',resize);
         active = scan; mount.replaceChildren(hint, frame, cancel);
         if (trigger) { trigger.disabled = true; trigger.setAttribute('aria-expanded', 'true'); }
         cancel.focus({preventScroll:true});
+        reveal(mount);
         function fail(message) {
             if (active !== scan) return;
             stop();
@@ -77,6 +97,7 @@
             }
             mount.replaceChildren(warning);
             trigger?.focus({preventScroll:true});
+            reveal(mount);
         }
         if (!window.isSecureContext) { fail('Abre Lúmina mediante HTTPS para usar la cámara. También puedes buscar por cédula.'); return; }
         if (!navigator.mediaDevices?.getUserMedia) { fail('Este navegador no ofrece acceso a la cámara. Busca al cliente por cédula o por nombre.'); return; }
@@ -91,6 +112,7 @@
             scan.stream = stream;
             for (const track of stream.getVideoTracks()) track.addEventListener('ended', () => fail('La cámara se desconectó. Conéctala de nuevo o continúa por cédula.'), {once:true});
             video.srcObject = stream; frame.hidden = false;
+            reveal(mount);
             await video.play();
             if (active !== scan) return;
             hint.textContent = 'Preparando el lector QR…';
@@ -98,6 +120,7 @@
             if (active !== scan) return;
             if (!mount.isConnected || document.hidden) { stop(); return; }
             hint.textContent = 'Centra el QR de la tarjeta en el recuadro.';
+            reveal(mount);
             const canvas = document.createElement('canvas');
             const context = canvas.getContext('2d', {willReadFrequently:true});
             const tick = () => {
@@ -114,7 +137,7 @@
                         if (result) {
                             if (/^[A-Za-z0-9_-]{43}$/.test(result.data)) { stop(); onCode(result.data); return; }
                             const message = 'Ese QR no corresponde a una tarjeta de cliente. Enfoca el QR que aparece en Wallet.';
-                            if (hint.textContent !== message) hint.textContent = message;
+                            if (hint.textContent !== message) { hint.textContent=message; reveal(mount); }
                         }
                     }
                 } catch { fail('No se pudo leer la imagen. Vuelve a abrir la cámara o usa la búsqueda manual.'); return; }

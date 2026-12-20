@@ -24,9 +24,16 @@ async function run() {
     const branch = (await call('/api/staff/dashboard', undefined, owner)).branches[0].id;
     const pizza = await call('/api/staff/promotion-templates', {name: 'Cada pizza, más cerca', group: 'pizza', nth: 6, percentBps: 10000, countUnits: true, rewardName: 'Una pizza gratis'}, owner);
     const people = [];
+    let customerCode;
     for (const [name, quantity] of [['Ana Solís', 4], ['Luis Torres', 5], ['María Ríos', 0], ['Cliente <svg/onload=alert(1)>', 0]]) {
         const registration = await call('/api/public/' + slug + '/join', {name, document: 'DEMO' + (10000 + people.length), phone: '+59399000000' + people.length, acceptedTerms: true});
         const me = await call('/api/me', undefined, registration.token); people.push(me.member);
+        if(people.length===1){
+            const qr=await fetch(origin+'/api/me/qr',{headers:{Authorization:'Bearer '+registration.token}});
+            assert.equal(qr.status,200);
+            assert.match(qr.headers.get('content-type'),/^image\/png/);
+            customerCode=Buffer.from(await qr.arrayBuffer()).toString('base64');
+        }
         if (quantity) await call('/api/staff/purchases', {memberId: me.member.id, branchId: branch, receipt: randomUUID(), amountMinor: quantity * 250, currency: 'USD', items: [{name: 'Pizza', group: 'pizza', quantity, unitMinor: 250}]}, owner);
     }
     const browser = await chromium.launch({headless: true, ...(process.env.LOYALTY_UI_CHROMIUM ? {executablePath: process.env.LOYALTY_UI_CHROMIUM, args: ['--no-sandbox', '--disable-dev-shm-usage']} : {})});
@@ -104,7 +111,37 @@ async function run() {
         await page.locator('[data-promotion-card="' + custom.id + '"]').waitFor({state: 'detached'});
         await page.locator('#promotionCards').waitFor(); assert.equal(await page.locator('[data-promotion-card]').count(), 1);
         checks.push('Definitive deletion retains explicit impact acknowledgement and removes only the selected promotion');
-        await tab('sales'); await page.locator('#kind').selectOption('document'); await page.locator('#value').fill('DEMO10000'); await page.locator('#findCustomer').click();
+        await tab('sales');
+        // Decode the QR actually issued to the fictional customer by this Ktor
+        // instance. Only replace the camera stream. The lookup is authenticated.
+        await page.evaluate(async image=>{
+            const png=Uint8Array.from(atob(image),b=>b.charCodeAt(0));
+            const qr=await createImageBitmap(new Blob([png],{type:'image/png'}));
+            const canvas=document.createElement('canvas');canvas.width=canvas.height=qr.width;
+            const paint=canvas.getContext('2d');
+            Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async request=>{
+                if(request.audio!==false)throw Error('Audio inesperado');
+                const feed=canvas.captureStream(5);
+                paint.drawImage(qr,0,0);
+                window.testVideo=feed.getVideoTracks()[0];
+                return feed;
+            }}});
+        },customerCode);
+        const lookups=[];
+        const trackRequests=request=>{
+            if(request.method()==='POST')lookups.push(new URL(request.url()).pathname);
+        };
+        page.on('request',trackRequests);
+        await page.locator('#scanWallet').click();
+        await page.locator('#found .counter-customer-heading h2').waitFor();
+        page.off('request',trackRequests);
+        assert.deepEqual(lookups,['/api/staff/members/lookup']);
+        assert.ok((await page.locator('#found .counter-customer-heading h2').textContent()).includes(people[0].name));
+        assert.equal(await page.evaluate(()=>window.testVideo.readyState),'ended');
+        await page.locator('#changeCustomer').click();
+        assert.ok(await page.locator('#scanWallet').evaluate(el=>el===document.activeElement));
+        checks.push('Ktor-issued QR on a simulated video track resolves the right customer once and stops without a purchase');
+        await page.locator('#kind').selectOption('document'); await page.locator('#value').fill('DEMO10000'); await page.locator('#findCustomer').click();
         await page.locator('#productPurchase').waitFor();
         assert.equal(await page.locator('.lookup-panel').isVisible(), false);
         assert.equal(await page.locator('[data-counter-step="2"]').getAttribute('aria-current'), 'step');
