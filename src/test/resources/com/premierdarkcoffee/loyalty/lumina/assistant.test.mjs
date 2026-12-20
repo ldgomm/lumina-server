@@ -1159,6 +1159,13 @@ test('canales · instalación por dominio, bloqueo de sitios externos y sesiones
   assert.equal((await v.send('Otra pregunta',{message})).status,409);
   const other=await visitor(w,a);
   assert.deepEqual((await (await other.send('',{action:'updates'})).json()).messages,[]);
+  const confirm=(visitor,receipt)=>visitor.send('',{action:'updates',receipt,after:String(response.messages.at(-1).seq)});
+  const saved=await (await confirm(v,message)).json();
+  assert.deepEqual(saved,{messages:[],human:false,closed:false,received:true});
+  assert.equal((await (await confirm(other,message)).json()).received,false);
+  assert.equal((await (await confirm(v,randomUUID())).json()).received,false);
+  assert.equal((await confirm(v,'incorrecto')).status,400);
+  assert.equal(w.db.get("SELECT count(*) n FROM assistant_web_messages WHERE author='visitor'").n,1);
   assert.equal(w.f.sends.length+w.f.calls.length,0);
   assert.equal(w.db.get('select count(*) n from assistant_threads').n,0);
   assert.equal((await a.client.post(webPath,{action:'pause',version:'1'})).status,303);

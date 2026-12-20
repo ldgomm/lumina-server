@@ -109,7 +109,16 @@ export async function webTurn(db,key,platform,embed,data) {
   };
   if(data.action==='updates'){
     limit(db,'chat:read:'+embed,3000,1);
-    return snapshot();
+    const result=snapshot();
+    if(data.receipt!==undefined){
+      // Reconcile one interrupted send without resubmitting the message or
+      // exposing message identifiers from this or any other conversation.
+      requireThat(isId(data.receipt),'Revisa el envío.');
+      result.received=Boolean(db.get(`SELECT 1 FROM assistant_web_messages m
+        JOIN assistant_web_threads t ON t.id=m.thread_id
+        WHERE t.company_id=? AND t.id=? AND m.author='visitor' AND m.message_id=?`,company,id,data.receipt));
+    }
+    return result;
   }
   requireThat(data.action==='send'&&isId(data.message),'Revisa el mensaje.');
   const question=text(data.body,'mensaje',1,1000);

@@ -32,6 +32,7 @@ try{
   const [name,value]=client.cookie.split('=');
   await ctx.addCookies([{url:origin,name,value}]);
   let embed='',lose=true,attempts=[];
+  const checks=[];
   ctx.on('page',p=>p.on('pageerror',err=>errors.push(err.message)));
   await ctx.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
@@ -57,6 +58,12 @@ try{
           await response.arrayBuffer();
           return route.abort('failed');
         }
+      }
+      if(send&&request.postDataJSON().receipt){
+        const check=request.postDataJSON();
+        assert.deepEqual(Object.keys(check).sort(),['action','after','receipt','token']);
+        assert.equal(check.action,'updates');
+        checks.push(check.receipt);
       }
       const reply=Object.fromEntries(response.headers);
       delete reply['transfer-encoding'];
@@ -135,6 +142,7 @@ try{
   await page.locator('.ia-filters').getByRole('button',{name:'Buscar'}).click();
   await page.locator('.ia-peer').click();
   await page.locator('.ia-answer').waitFor();
+  assert.equal(await page.locator('link[href*="/assets/inbox.css"]').count(),0);
   await shot('whatsapp');
   assert.equal(await shortcut.getAttribute('href'),'/services');
   assert.ok(!await page.locator('.ia-list').isVisible());
@@ -273,6 +281,48 @@ try{
   assert.ok((await widget.getByRole('link',{name:/Abrir WhatsApp/}).getAttribute('href')).endsWith('/12025550101'));
   assert.equal(db.get("SELECT count(*) n FROM assistant_web_messages WHERE author='visitor'").n,1);
   assert.equal(db.get('SELECT count(*) n FROM agenda_exports').n,0);
+  // The response is lost after storage. Recovery may read a receipt, never
+  // retransmit text, clear a later draft or start an appointment.
+  await site.bringToFront();
+  const total=()=>db.get("SELECT count(*) n FROM assistant_web_messages WHERE author='visitor'").n;
+  const composer=widget.locator('form button');
+  await ctx.setOffline(true);
+  await widget.getByText(/Sin conexión/).waitFor();
+  assert.ok(await composer.isDisabled());
+  await writing.fill('Texto sin conexión');
+  await writing.press('Enter');
+  assert.equal(await writing.inputValue(),'Texto sin conexión');
+  assert.equal(attempts.length,2);
+  await ctx.setOffline(false);
+  await widget.getByRole('button',{name:'Enviar',exact:true}).waitFor();
+  assert.equal(await writing.inputValue(),'Texto sin conexión');
+  assert.equal(attempts.length,2);
+  lose=true;
+  await writing.fill('¿Abren los sábados?');
+  await writing.press('Enter');
+  await widget.getByRole('button',{name:'Reintentar'}).waitFor();
+  assert.equal(total(),2);
+  await ctx.setOffline(true);
+  await widget.getByText(/Sin conexión/).waitFor();
+  await writing.fill('Borrador posterior');
+  await ctx.setOffline(false);
+  await widget.getByText(/Mensaje recibido/).waitFor();
+  assert.equal(await writing.inputValue(),'Borrador posterior');
+  assert.equal(await widget.locator('.visitor').count(),2);
+  assert.equal(attempts.length,3);
+  assert.deepEqual(checks,[attempts.at(-1)]);
+  assert.equal(total(),2);
+  lose=true;
+  await writing.press('Enter');
+  await widget.getByRole('button',{name:'Reintentar'}).waitFor();
+  await widget.getByText(/Mensaje recibido/).waitFor({timeout:16000});
+  assert.equal(await writing.inputValue(),'');
+  assert.equal(await widget.locator('.visitor').count(),3);
+  assert.equal(attempts.length,4);
+  assert.deepEqual(checks,attempts.slice(-2));
+  assert.equal(total(),3);
+  assert.equal(db.get('SELECT count(*) n FROM agenda_exports').n,0);
+  await shot('widget-recuperado',site);
   for(const width of [320,1366]){
     await page.setViewportSize({width,height:860});
     await page.emulateMedia({colorScheme:width===320?'dark':'light'});

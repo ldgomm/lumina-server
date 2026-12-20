@@ -92,7 +92,7 @@
     }
     if(invalid(field('notice')))return missing(2,field('notice'),'Revisar el aviso mínimo');
     if(invalid(field('horizon')))return missing(2,field('horizon'),'Revisar la anticipación máxima');
-    return missing(3,get('[data-week] summary'),'Revisar mi semana');
+    return missing(3,get('[data-week] summary'),'Ir a la revisión semanal');
   }
   function updateGuide(){
     const {step,action}=nextStep();

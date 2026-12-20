@@ -139,7 +139,7 @@ const workspaceStyles = [
   ['billing-workspace', /(?:^| )(?:directory-|business-(?:directory|monogram|control|state|contact|work)|billing-|account-(?:tabs|pagination)|control-(?:state|history|pending)|payment-receipt|receipt-|first-wallet-charge|contract-account|owner-(?:account|invoice|payments)|wallet-(?:cut|collection)|transfer-|notification-card|plan-(?:compare|rates)|cut-summary|follow-up-row|outlook-|collection-|closing-totals|mis-cargos)/],
   ['welcome', /(?:^| )(?:services-intro|activation-services|service-(?:choice|state|manage|center|group|roster|price-note|impact|sync)|welcome-|legacy-access|business-status-|assistant-notice)/],
   ['portal-workspace', null],
-  ['inbox', /(?:^| )(?:inbox-|case-inbox|conversation|case-reply|reply-error)/]
+  ['inbox', /(?:^| )(?:inbox-|case-inbox|conversation(?: |$)|case-reply|reply-error)/]
 ];
 function pageStyles(body) {
   const names=Array.from(body.matchAll(/\s(?:class|id)="([^"]+)"/g),m=>m[1]).join(' ').replace(/\s+/g,' ');
