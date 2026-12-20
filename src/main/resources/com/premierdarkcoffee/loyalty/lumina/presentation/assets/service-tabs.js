@@ -2,6 +2,37 @@
 (()=>{
   let watcher;
   const walletContext=document.querySelector('[data-wallet-context]');
+  // This script runs before the native workspace. Keep a way out even if a
+  // later script stalls. A manual reload is offered only for the initial GET.
+  const waiting=document.querySelector('#app > [data-wallet-wait]');
+  if(waiting){
+    const retry=waiting.querySelector('[data-wallet-reload]');
+    const message=waiting.querySelector('[role=status]');
+    const host=waiting.parentElement;
+    let delayed=false;
+    function refresh(){
+      if(!waiting.isConnected)return;
+      const offline=navigator.onLine===false;
+      if(!delayed&&!offline&&waiting.hidden)return;
+      waiting.hidden=false;
+      message.textContent=offline?
+        'Sin conexión. Puedes volver a intentarlo cuando tengas señal.':
+        delayed?'La carga está tardando más de lo habitual. Puedes esperar o volver a intentarlo.':
+        'Volvió la conexión. Puedes volver a intentarlo.';
+    }
+    retry.href=location.pathname+location.search;
+    const timer=setTimeout(()=>{delayed=true;refresh();},7000);
+    const done=new MutationObserver(()=>{
+      if(waiting.isConnected)return;
+      done.disconnect();clearTimeout(timer);
+      window.removeEventListener('online',refresh);
+      window.removeEventListener('offline',refresh);
+    });
+    done.observe(host,{childList:true});
+    window.addEventListener('online',refresh);
+    window.addEventListener('offline',refresh);
+    refresh();
+  }
   function prepare(track){
     const holder=track.parentElement;
     const controls=[],items=Array.from(track.children);

@@ -17,12 +17,14 @@ const takeWalletOpening=(() => {
     return original(input,options);
   };
 
-  // Only this document's initial overview. Use the normal authenticated proxy while
-  // the promotion editor and other deferred scripts download. Never reuse a result
-  // on refresh, in another tab, after navigation or after an unusually slow load.
-  if(prefix!=='/wallet-api'||!csrf||!company||
-      document.querySelector('meta[name="lumina-wallet-owner"]')?.content!=='yes'||
-      document.querySelector('meta[name="lumina-wallet-section"]')?.content!=='overview')return null;
+  // Every permitted owner tab opens with this same GET. Start it while the
+  // reader, card editor and other scripts are still arriving. A collaborator's
+  // restricted dashboard, management and dedicated Caja keep their own flows.
+  const section=document.querySelector('meta[name="lumina-wallet-section"]')?.content;
+  if(prefix!=='/wallet-api'||!csrf||!company||!section||
+      document.querySelector('meta[name="lumina-wallet-owner"]')?.content!=='yes')return null;
+  const allowed=JSON.parse(document.querySelector('meta[name="lumina-wallet-sections"]')?.content||'[]');
+  if(!Array.isArray(allowed)||!allowed.includes(section))return null;
   const controller=new AbortController();
   const started=performance.now();
   let opening=window.fetch('/api/staff/dashboard',{method:'GET',cache:'no-store',redirect:'error',signal:controller.signal})

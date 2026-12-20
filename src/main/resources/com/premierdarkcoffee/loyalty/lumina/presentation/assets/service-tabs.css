@@ -188,6 +188,15 @@
   #wallet-workspace .wallet-loading {display:flex;align-items:center;gap:.85rem;min-height:6rem}
   #wallet-workspace .wallet-loading span {display:grid;place-items:center;color:var(--ui-link);background:var(--ui-active);padding:.75rem;border-radius:15px}
   #wallet-workspace .wallet-loading .icon {width:22px;height:22px}
+  #wallet-workspace .wallet-wait:not([hidden]) {
+    display:flex;gap:.5rem 1rem;flex-wrap:wrap;align-items:center;
+    padding:1rem 1.25rem;margin-block:.75rem;
+    color:var(--ui-ink);background:var(--ui-glass-solid);
+    border:1px solid var(--ui-rule);border-radius:20px;box-shadow:var(--ui-edge-shadow)
+  }
+  #wallet-workspace .wallet-wait p {flex-basis:100%;color:inherit;margin:0;line-height:1.55}
+  #wallet-workspace .wallet-wait a {display:inline-flex;align-items:center;min-height:44px;line-height:1.35}
+  #wallet-workspace .wallet-wait a:not(.btn) {color:var(--ui-link);text-decoration:underline}
   #wallet-workspace .wallet-load-error a {display:inline-flex;min-height:44px;align-items:center;margin-inline-end:1rem}
   #wallet-workspace .wallet-load-error a:not(.btn) {color:var(--ui-link)}
   body.signed-in.lumina-loyalty .wallet-desk button {border-radius:18px}

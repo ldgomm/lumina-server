@@ -51,7 +51,9 @@ function walletSurface(actor,company,section,sectionAssets,loading,status,cash,e
   }
   return page({actor,company,section,sectionAssets,cash,path:cashier?'/cashier':'/wallet',
     title:cashier?'Caja · Wallet':'Wallet',
-    body:`${plan||extra?`<div data-wallet-context>${plan}${extra}</div>`:''}<div id="app"><div class="wallet-loading" role="status"><span aria-hidden="true">${icon(cashier?'qr':'wallet')}</span><strong>${loading}</strong></div><noscript>Activa JavaScript en tu navegador para abrir las herramientas de Wallet.</noscript></div>
+    body:`${plan||extra?`<div data-wallet-context>${plan}${extra}</div>`:''}<div id="app"><div class="wallet-loading" role="status"><span aria-hidden="true">${icon(cashier?'qr':'wallet')}</span><strong>${loading}</strong></div>
+      <div class="wallet-wait" data-wallet-wait hidden><p role="status"></p><a class="btn" data-wallet-reload href="${cashier?'/cashier':'/wallet'}">Volver a intentar</a><a href="/home">Volver a Mi negocio</a></div>
+      <noscript>Activa JavaScript en tu navegador para abrir las herramientas de Wallet.</noscript></div>
       <p id="notice" role="status" aria-live="polite"></p>`});
 }
 export function cashierHtml(actor,company,grant,status=null) {

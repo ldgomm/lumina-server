@@ -164,11 +164,12 @@
   panel.className='wallet-load-error';
   title.textContent='No pudimos abrir Wallet';
   description.setAttribute('role','alert');
-  description.textContent=[401,403].includes(error?.status)?'Abre tu cuenta para verificar el acceso.':
+  const denied=[401,403].includes(error?.status);
+  description.textContent=denied?'Abre tu cuenta para verificar el acceso.':
     error?.status===423?'La administración de Wallet está en pausa.':'Comprueba tu conexión y vuelve a intentar.';
   const retry=document.createElement('a'),home=document.createElement('a');
   retry.href=location.pathname+location.search;retry.className='btn';retry.textContent='Volver a intentar';
-  home.href='/home';home.textContent='Volver a Mi negocio';
+  home.href=denied?'/account':'/home';home.textContent=denied?'Abrir mi cuenta':'Volver a Mi negocio';
   panel.append(title,description,retry,home);app.replaceChildren(panel);
  }
 })();
