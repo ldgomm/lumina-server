@@ -215,4 +215,15 @@
   refresh();
   get('[data-raw]').hidden=true;
   get('[data-simple]').hidden=false;
+  // A partial shift is editable before it has a valid day serialization.
+  // Include its raw inputs as well as the normal submission, only in memory.
+  const signature=()=>{
+    const draft=Array.from(new FormData(form)).filter(([key])=>key!=='_csrf');
+    const pending=field('kind').value==='night'?[]:groups().map(row=>[
+      chosen(row),row.querySelector('[data-from]').value,row.querySelector('[data-to]').value
+    ]).filter(values=>values.some(Boolean));
+    return JSON.stringify([draft,pending]);
+  };
+  const original=signature();
+  window.luminaDraftExit?.track(()=>form.isConnected&&form.dataset.busy!=='yes'&&signature()!==original);
 })();
