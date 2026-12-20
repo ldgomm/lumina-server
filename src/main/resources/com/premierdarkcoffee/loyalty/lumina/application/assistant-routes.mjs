@@ -48,7 +48,7 @@ export async function assistantWebhook({db,platform,queue,req,res,target}) {
   queue.wake();
 }
 
-export async function assistantRoutes({db,key,platform,queue,getActor,actor,method,path,query,data,res,render,redirect}) {
+export async function assistantRoutes({db,key,platform,queue,compactPreview=false,getActor,actor,method,path,query,data,res,render,redirect}) {
   requireThat(actor.kind !== 'AGENCY' && actor.company_id && !query.has('company'),'Abre esta área desde la cuenta de tu negocio.',403);
   requireOperating(db,actor.company_id);
   const ownerProfile=()=>editableProfile(db,profileFor(db,actor.company_id));
@@ -169,6 +169,8 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
     case '/assistant/preview': {
       checkRevision(p,data.revision);
       const useDraft=p.review_state!=='APPROVED'||data.source!=='approved';
+      if(useDraft&&(compactPreview||data.sheet_revision!==undefined))requireThat(String(p.sheet_revision)===data.sheet_revision,
+        'El borrador cambió. Revisa la versión guardada antes de probar.',409);
       const sheet=useDraft?editorSheet(p):p;
       requireThat(sheet.offering.trim(),'Guarda la información del negocio antes de probar la respuesta.',409);
       const question=text(data.question,'pregunta',1,1000);
@@ -178,6 +180,8 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
       const result=simulated||await proposeReply(platform,{...p,...sheet,...optionsFor(db,p.company_id),channel,...(channel==='web'?{display_phone:undefined}:{})},[],question);
       current();const latest=profileFor(db,actor.company_id);checkRevision(latest,data.revision);
       if (useDraft) requireThat(latest.sheet_revision===p.sheet_revision,'La ficha cambió. Vuelve a probar tu consulta.',409);
+      if(compactPreview)return json(res,200,{channel,source:useDraft?'draft':'approved',answer:result.answer,
+        handoff:!!result.handoff,simulation:!!result.simulation});
       return view({question,channel,...result},{edit:useDraft&&p.review_state==='APPROVED'});
     }
     default: throw new Problem('Acción de Lúmina IA no encontrada.',404);

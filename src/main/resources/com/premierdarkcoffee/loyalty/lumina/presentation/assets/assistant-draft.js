@@ -85,6 +85,7 @@
     if(!conflict&&saved!==signature())await save();
     return !conflict&&!pending&&saved===signature();
   }
+  form.addEventListener('lumina-prepare-preview',event=>{event.detail.saving=flush();});
   retry.addEventListener('click',save);
   compare.addEventListener('click',()=>form.requestSubmit(form.querySelector('button[name=intent][value=draft]')));
   form.elements.voice.addEventListener('keydown',event=>{

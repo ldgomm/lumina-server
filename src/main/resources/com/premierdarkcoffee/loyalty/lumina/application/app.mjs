@@ -143,6 +143,7 @@ const assets = {
   '/assets/report-period.css':['report-period.css','text/css; charset=utf-8'],
   '/assets/price-lines.mjs':['price-lines.mjs','text/javascript; charset=utf-8'],
   '/assets/assistant-prices.mjs':['assistant-prices.mjs','text/javascript; charset=utf-8'],
+  '/assets/assistant-preview.js':['assistant-preview.js','text/javascript; charset=utf-8'],
   '/assets/assistant-draft.js':['assistant-draft.js','text/javascript; charset=utf-8'],
   '/assets/assistant-signup.js':['assistant-signup.js','text/javascript; charset=utf-8'],
   '/assets/chat-widget.js':['chat-widget.js','text/javascript; charset=utf-8'],
@@ -788,7 +789,8 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if(path==='/assistant'||path.startsWith('/assistant/')) {
         requireThat(actor.kind!=='AGENCY'&&!req.headers['x-lumina-company'],'Abre la atención desde tu negocio.',403);
         company=companyFor(db,actor);
-        return await assistantRoutes({db,key,platform:assistant,queue:inbox,getActor:()=>getSession(db,cookie),actor,method,path,query:target.searchParams,data,res,render,redirect:where=>redirect(res,where)});
+        api=path==='/assistant/preview'&&method==='POST'&&req.headers.accept==='application/json';
+        return await assistantRoutes({db,key,compactPreview:api,platform:assistant,queue:inbox,getActor:()=>getSession(db,cookie),actor,method,path,query:target.searchParams,data,res,render,redirect:where=>redirect(res,where)});
       }
       if(path==='/wallet/benefits'&&method==='GET')return render({title:'Wallet',body:walletComparison(actor)});
       if(path==='/help'&&method==='GET'&&target.searchParams.get('topic')==='payment'){

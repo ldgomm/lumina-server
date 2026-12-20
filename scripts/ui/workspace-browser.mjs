@@ -3,11 +3,11 @@ import {createRequire} from 'node:module';
 import {examplePortal} from './example-portal.mjs';
 const {chromium}=createRequire(import.meta.url)('playwright');
 
-export async function workspaceBrowser(run) {
+export async function workspaceBrowser(run,options={}) {
   const cleanup=[],errors=[];
   const browser=await chromium.launch({headless:true,executablePath:process.env.LOYALTY_UI_CHROMIUM});
   try {
-    const fixture=await examplePortal(cleanup);
+    const fixture=await examplePortal(cleanup,options);
     const {world,business}=fixture;
     const ctx=await browser.newContext({
       viewport:{width:390,height:844},locale:'es-EC',timezoneId:'America/Guayaquil',

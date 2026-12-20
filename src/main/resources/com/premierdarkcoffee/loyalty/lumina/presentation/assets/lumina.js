@@ -104,7 +104,7 @@ const draftForms = new Map();
 const draftSignature = form => JSON.stringify([...new FormData(form)].filter(([name,value]) =>
   name !== '_csrf' && !name.startsWith('catalog_') && !(name === 'moment' && value === '')));
 for (const form of document.querySelectorAll('form[method="post"]')) {
-  if (form.matches('[data-team-form]') || form.querySelector('input[type="password"]')) continue;
+  if (form.matches('[data-team-form],#assistant-preview') || form.querySelector('input[type="password"]')) continue;
   if (!form.matches('.correction-form') && !form.querySelector('textarea,[data-request-composer],[data-package-quantity]')) continue;
   let original = draftSignature(form);
   form.addEventListener('lumina-draft-saved',()=>{original=draftSignature(form);draftForms.delete(form);});

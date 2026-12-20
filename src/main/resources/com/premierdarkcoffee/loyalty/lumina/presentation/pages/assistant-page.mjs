@@ -118,11 +118,23 @@ function reviewPanel(p) {
 function previewPanel(actor,p,platform,preview,useDraft) {
   if (!platform.aiReady) return card('Probar una consulta','<p>Lúmina debe conectar el proveedor de IA para habilitar las pruebas.</p>');
   const sheet=useDraft?editorSheet(p):p;
-  if (!sheet.offering.trim()) return card('Probar una consulta','<p>Guarda la información del negocio para probar una respuesta.</p>');
-  return card('Probar una consulta',form('/assistant/preview#consulta',actor,rev(p)+hidden('source',useDraft?'draft':'approved')+
+  const ready=!!sheet.offering.trim();
+  const title=preview?.simulation?'Simulación de Agenda · Sin guardar':preview?.handoff?'La atendería tu equipo':'Respuesta de prueba';
+  const controls=form('/assistant/preview#consulta',actor,rev(p)+hidden('source',useDraft?'draft':'approved')+
+    (useDraft?hidden('sheet_revision',p.sheet_revision):'')+
     select('channel','Canal de prueba',[['whatsapp','WhatsApp'],['web','Chat web']],preview?.channel||'whatsapp')+
-    input('question','Pregunta de un cliente','text','required maxlength="1000"',preview?.question)+button('Probar respuesta','secondary'))+
-    (preview?`<div class="ai-preview" role="status"><strong>${preview.simulation?'Simulación de Agenda · Sin guardar':preview.handoff?'La atendería tu equipo':'Respuesta de prueba'}</strong><p>${esc(preview.answer)}</p></div>`:''),useDraft?'Prueba los últimos datos guardados en el formulario.':'Prueba los datos de la ficha aprobada.');
+    '<div class="ai-samples" role="group" aria-label="Usar una pregunta de ejemplo" hidden>'+
+      [['Precios','¿Cuáles son los precios?'],['Horarios','¿En qué horarios atienden?'],['Atención personal','Quiero hablar con un asesor.']].map(([label,question])=>
+        '<button type="button" data-example="'+esc(question)+'">'+label+'</button>').join('')+'</div>'+
+    textarea('question','Pregunta de un cliente','required rows="2" maxlength="1000" autocomplete="off"',preview?.question)+
+    button('Probar respuesta','secondary'),'','assistant-preview');
+  return card('Probar una consulta',
+    '<p data-preview-empty'+(ready?' hidden':'')+'>Guarda la información del negocio para probar una respuesta.</p>'+
+    '<div data-preview-ready'+(ready?'':' hidden')+'>'+controls+
+    '<div class="ai-preview" role="status" aria-atomic="true"'+(preview?'':' hidden')+'><strong>'+(preview?title:'')+'</strong>'+
+    '<p>'+esc(preview?.answer)+'</p></div></div><script defer src="/assets/assistant-preview.js"></script>',
+    (useDraft?'Prueba los últimos datos guardados en el formulario.':'Prueba los datos de la ficha aprobada.')+
+    ' La prueba no envía mensajes ni crea reservas.');
 }
 
 function teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,teamError}) {

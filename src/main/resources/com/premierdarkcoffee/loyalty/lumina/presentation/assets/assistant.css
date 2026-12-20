@@ -147,3 +147,26 @@ html:root body dialog.gp-panel button.gp-price-submit {background:var(--ui-actio
 @media(max-height:540px) {
   html:root body dialog.gp-panel .gp-price-form {gap:.42rem}
 }
+
+#consulta [hidden] {display:none!important}
+#assistant-preview {min-width:0}
+#assistant-preview textarea {--control-min-height:4.46rem;field-sizing:content;max-height:12rem;line-height:1.38}
+#assistant-preview .ai-samples {display:flex;flex-wrap:wrap;gap:.42rem}
+#content #assistant-preview .ai-samples button {
+  background:var(--field-lustre),var(--field-face);color:var(--ui-link);box-shadow:var(--field-edge);
+  min-height:44px;border-radius:1.5rem;border:1px solid var(--ui-glass-edge);padding:.52rem .76rem;font-size:.86rem
+}
+#content #assistant-preview .ai-samples button:hover {background:var(--field-accent);border-color:var(--ui-focus)}
+#content #assistant-preview button[type=submit] {min-height:46px;color:var(--ui-action-text);background:var(--ui-action);border-radius:1.5rem}
+#content #assistant-preview button[type=submit]:disabled {cursor:progress;opacity:.78}
+#consulta .ai-preview {
+  border:1px solid var(--ui-glass-edge);border-radius:.4rem 1.25rem 1.25rem;
+  padding:.9rem 1rem;background:var(--field-accent);scroll-margin-block:6.6rem;
+  min-width:0;overflow-wrap:anywhere
+}
+#consulta .ai-preview strong {font-size:.88rem;color:var(--ui-link)}
+#consulta .ai-preview[data-state=error] strong {color:var(--ui-bad)}
+#consulta .ai-preview p {line-height:1.45;margin:.42rem 0 0}
+@media(max-width:600px) {
+  #assistant-preview button[type=submit] {width:100%}
+}
