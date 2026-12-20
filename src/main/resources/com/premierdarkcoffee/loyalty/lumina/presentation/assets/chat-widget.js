@@ -3,7 +3,20 @@
   const form=document.querySelector('form[data-session]'),field=document.querySelector('#consulta');
   const log=document.querySelector('[role=log]'),note=document.querySelector('[role=status]'),button=form.querySelector('button');
   const starters=document.querySelector('.starters'),counter=document.querySelector('[data-count]');
+  const latest=document.querySelector('[data-latest]');
   const labels={visitor:'Tú',ai:'Asistente',team:'Equipo'};
+  let unread=0;
+  const atEnd=()=>log.scrollHeight-log.clientHeight-log.scrollTop<=18;
+  function indicate(amount){
+    unread=amount;
+    latest.hidden=!unread;
+    latest.textContent=unread===1?'1 mensaje nuevo ↓':unread+' mensajes nuevos ↓';
+  }
+  latest.addEventListener('click',()=>{
+    log.scrollTop=log.scrollHeight;
+    indicate(0);log.focus({preventScroll:true});
+  });
+  log.addEventListener('scroll',()=>{if(unread&&atEnd())indicate(0);},{passive:true});
   let after=0,pending=null,active=null,closed=false,mode=false,timer;
   function count(){
     counter.textContent=String(field.value.length);
@@ -11,6 +24,12 @@
     if(!active?.turn)button.textContent=pending?.body===field.value.trim()?'Reintentar':'Enviar';
   }
   field.addEventListener('input',count);
+  field.addEventListener('keydown',event=>{
+    if(event.key!=='Enter'||event.isComposing||event.keyCode===229||event.shiftKey||
+        event.altKey||event.ctrlKey||event.metaKey||event.defaultPrevented)return;
+    event.preventDefault();
+    if(!event.repeat&&field.value.trim())form.requestSubmit();
+  });
   starters?.addEventListener('click',event=>{
     const target=event.target.closest('[data-question]');
     if(!target||closed||active?.turn||field.value)return;
@@ -26,6 +45,7 @@
     bubble.append(author,document.createTextNode(entry.body));
     log.append(bubble);
     after=entry.seq;
+    return bubble;
   }
   function schedule(){
     clearTimeout(timer);
@@ -55,15 +75,27 @@
         note.textContent=closed?'El chat ya no está disponible. Recarga la página.':data.message||'Vuelve a intentarlo.';
         return;
       }
-      const follow=turn||log.scrollTop+log.clientHeight>=log.scrollHeight-32;
-      data.messages.forEach(append);
+      const follow=turn||atEnd();
+      let first=null,fresh=0;
+      for(const message of data.messages){
+        const bubble=append(message);
+        if(bubble&&message.author!=='visitor'){
+          first??=bubble;
+          fresh++;
+        }
+      }
       mode=data.human;
       closed=Boolean(data.closed);
       if(turn){field.value='';pending=null;}
       if(starters&&after)starters.hidden=true;
-      if(follow)log.scrollTop=log.scrollHeight;
       note.textContent=closed?'Este chat llegó a su límite. Recarga para iniciar otro.':
-        mode?'Atiende el equipo. Deja esta página abierta para recibir la respuesta.':'Evita compartir datos sensibles. Al recargar se inicia otro chat.';
+        mode?'Atiende el equipo. Deja esta página abierta.':'Evita datos sensibles. Recargar inicia otro chat.';
+      if(follow){
+        // Long replies start within view. Incoming updates never move a reader
+        // who has scrolled up to consult earlier messages.
+        log.scrollTop=first?Math.max(0,first.offsetTop-9):log.scrollHeight;
+        indicate(0);
+      }else if(fresh)indicate(unread+fresh);
     }catch{
       if(active===request)note.textContent=turn?'No se pudo confirmar el envío. Reintenta con el mismo texto.':
         'Conexión interrumpida. Volveremos a consultar el chat.';
@@ -74,7 +106,7 @@
         button.disabled=closed;field.readOnly=closed;
         form.removeAttribute('aria-busy');
         count();
-        if(turn&&!closed)field.focus();
+        if(turn&&!closed&&(document.activeElement===document.body||form.contains(document.activeElement)))field.focus({preventScroll:true});
         schedule();
       }
     }

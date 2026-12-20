@@ -173,8 +173,26 @@ try{
   const widget=site.frameLocator('iframe');
   await widget.getByRole('link',{name:/Abrir WhatsApp/}).waitFor();
   await shot('widget',site);
+  const writing=widget.getByRole('textbox',{name:'Tu mensaje'}),reading=widget.getByRole('log');
+  for(const width of [280,290,320,390,460]){
+    await site.setViewportSize({width:width+16,height:640});
+    await site.emulateMedia({colorScheme:width<340?'dark':'light'});
+    const box=await reading.evaluate(el=>{
+      const submit=document.querySelector('form button').getBoundingClientRect();
+      return {area:el.clientHeight,spill:document.body.scrollWidth-document.body.clientWidth,
+        action:submit.right<=innerWidth&&submit.height>=44,private:document.querySelector('a[href="/privacy"]').getBoundingClientRect().bottom<=innerHeight};
+    });
+    assert.ok(box.area>260&&box.spill<=1&&box.action&&box.private,JSON.stringify({width,...box}));
+  }
+  await site.setViewportSize({width:320,height:640});
+  await writing.fill('¿Tienen');
+  await writing.press('Shift+Enter');
+  assert.equal(await writing.inputValue(),'¿Tienen\n');
+  await writing.press('End');
+  assert.equal(attempts.length,0);
+  await writing.fill('');
   await widget.getByRole('button',{name:'Hablar con el equipo'}).click();
-  await widget.getByRole('button',{name:'Enviar',exact:true}).click();
+  await writing.press('Enter');
   await widget.getByRole('button',{name:'Reintentar'}).click();
   await widget.locator('.visitor').waitFor();
   assert.equal(attempts.length,2);assert.equal(attempts[0],attempts[1]);
@@ -184,9 +202,22 @@ try{
   await page.locator('.web-row').click();
   await page.locator('.web-transcript').waitFor();
   await shot('web');
-  await keep('.web-answer','Aquí estamos para ayudarte.');
+  await keep('.web-answer','Aquí estamos para ayudarte.\n'+'Estas son las alternativas que tenemos para tu consulta. '.repeat(21));
   await page.getByRole('button',{name:'Enviar respuesta'}).click();
   await widget.getByText('Aquí estamos para ayudarte.',{exact:false}).waitFor({timeout:21000});
+  const firstLine=await reading.evaluate(el=>el.querySelector('.team').getBoundingClientRect().top-el.getBoundingClientRect().top);
+  assert.ok(firstLine>=0&&firstLine<22,'inicio de la respuesta larga '+firstLine);
+  await reading.evaluate(el=>el.scrollTop=0);
+  await page.locator('.web-answer textarea').fill('Te esperamos.');
+  await page.getByRole('button',{name:'Enviar respuesta'}).click();
+  const unseen=widget.getByRole('button',{name:/1 mensaje nuevo/});
+  await unseen.waitFor({timeout:21000});
+  assert.equal(await reading.evaluate(el=>el.scrollTop),0);
+  await unseen.click();
+  assert.ok(await unseen.isHidden());
+  assert.ok(await reading.evaluate(el=>el.scrollHeight-el.clientHeight-el.scrollTop<2&&el===document.activeElement));
+  assert.ok((await widget.getByRole('link',{name:/Abrir WhatsApp/}).getAttribute('href')).endsWith('/12025550101'));
+  assert.equal(db.get("SELECT count(*) n FROM assistant_web_messages WHERE author='visitor'").n,1);
   assert.equal(db.get('SELECT count(*) n FROM agenda_exports').n,0);
   for(const width of [320,1366]){
     await page.setViewportSize({width,height:860});

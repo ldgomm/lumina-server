@@ -3,23 +3,25 @@ import { assistantPrice,assistantOffer } from '../../memberships/rates.mjs';
 import { badge, button, card, esc, form, hidden, input, localLink, message, textarea, timestamp } from './components.mjs';
 
 export function widget({name,token,whatsapp}){
-  const jump=whatsapp?`<aside><a href="${esc(whatsapp)}" target="_blank" rel="noopener noreferrer">Abrir WhatsApp ↗</a>
-      <small>Se abre otro chat sin compartir el historial.</small></aside>`:'';
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  const jump=whatsapp?`<a class="jump" href="${esc(whatsapp)}" target="_blank" rel="noopener noreferrer"
+      aria-label="Abrir WhatsApp en otra ventana, sin compartir el historial">WhatsApp ↗<small>Chat aparte</small></a>`:'';
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
     <title>Chat · ${esc(name)}</title><link rel="stylesheet" href="/assets/chat-widget.css">
     <script defer src="/assets/chat-widget.js"></script></head><body>
-    <header><span aria-hidden="true">${esc(Array.from(name.trim())[0]||'L')}</span><div><h1>${esc(name)}</h1><small>Asistente virtual · Lúmina IA</small></div></header>
-    <main role="log" aria-label="Conversación" aria-live="polite" tabindex="0"><p class="ai">¡Hola! ¿En qué te puedo ayudar?</p>
+    <header><span aria-hidden="true">${esc(Array.from(name.trim())[0]||'L')}</span><div><h1>${esc(name)}</h1><small>Asistente virtual · Lúmina IA</small></div>${jump}</header>
+    <main id="conversation" role="log" aria-label="Conversación" aria-live="polite" tabindex="0"><p class="ai">¡Hola! ¿En qué te puedo ayudar?</p>
       <div class="starters" hidden>
         <button type="button" data-question="¿Cuáles son sus precios?">Precios</button>
         <button type="button" data-question="¿Qué horarios tienen?">Horarios</button>
         <button type="button" data-question="Quiero hablar con una persona">Hablar con el equipo</button>
       </div></main>
-    <footer>${jump}<p role="status">Evita compartir datos sensibles. Si recargas, iniciarás otro chat.</p>
+    <footer><button type="button" data-latest aria-controls="conversation" hidden></button>
+    <p role="status">Evita datos sensibles. Recargar inicia otro chat.</p>
     <form data-session="${esc(token)}" autocomplete="off"><label for="consulta">Tu mensaje</label>
-      <input id="consulta" maxlength="1000" placeholder="Escribe tu pregunta…" enterkeyhint="send" required>
+      <textarea id="consulta" rows="1" maxlength="1000" placeholder="Escribe aquí…" enterkeyhint="send" aria-describedby="limit" required></textarea>
       <button type="submit">Enviar</button>
-    </form><small><span data-count>0</span> / 1000 caracteres · El negocio y Lúmina procesan este chat. <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacidad</a></small></footer></body></html>`;
+    </form><div class="disclosure"><small>El negocio y Lúmina procesan este chat. <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacidad</a></small>
+      <small id="limit"><span data-count>0</span>/1000<span class="sr"> caracteres</span></small></div></footer></body></html>`;
 }
 const path='/assistant/web';
 const time=value=>timestamp(new Date(value*1000).toISOString());
