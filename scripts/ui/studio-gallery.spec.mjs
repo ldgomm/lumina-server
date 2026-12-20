@@ -79,6 +79,46 @@ await workspaceBrowser(async({page,visit,theme,resize,fit})=>{
   assert.equal(peak,2);
   assert.deepEqual(writes,[]);
   assert.equal(await retry.count(),0);
+  // None of these edits changes the active reward, image or composition.
+  await page.locator('#restoreDesign').click();
+  const approved=await page.locator('#displayName').inputValue();
+  const changes=await page.evaluate(()=>{
+    const text={
+      displayName:'  Café del Valle  ',
+      welcome:'Qué gusto verte de nuevo en nuestra cafetería de barrio ☕',
+      usage:'Presenta <tu pase> con el QR hacia arriba.'
+    };
+    const form=document.querySelector('#walletDesign');
+    const observer=new MutationObserver(()=>{});
+    const headline=document.querySelector('#googlePreviewReward');
+    observer.observe(headline.parentNode.parentNode,{childList:true});
+    for(const [name,value] of Object.entries(text)){
+      const field=form.elements[name];
+      field.value=value;
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+      field.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    const rowChanges=observer.takeRecords().length;
+    observer.disconnect();
+    return {...text,rowChanges};
+  });
+  assert.equal(changes.rowChanges,0);
+  for(const id of ['previewName','googlePreviewName']){
+    assert.equal(await page.locator('#'+id).textContent(),changes.displayName.trim());
+  }
+  assert.equal(await page.locator('#previewWelcome').textContent(),changes.welcome);
+  assert.equal(await page.locator('#googlePreviewReward').textContent(),[...changes.welcome].slice(0,43).join('')+'…');
+  assert.equal(await page.locator('#studioDetailsContent dd').first().textContent(),changes.welcome);
+  assert.equal(await page.locator('#studioDetailsContent dd').last().textContent(),changes.usage);
+  assert.equal(await page.locator('#studioChangeCount').textContent(),'3 cambios');
+  assert.ok(await page.locator('#saveDesign').isEnabled());
+  assert.match(await page.locator('#studioCurrentDesign').textContent(),/Borrador sin guardar/);
+  await page.locator('#restoreDesign').click();
+  assert.equal(await page.locator('#googlePreviewName').textContent(),approved);
+  assert.equal(await page.locator('#studioChangeCount').textContent(),'0 cambios');
+  assert.ok(await page.locator('#saveDesign').isDisabled());
+  assert.match(await page.locator('#studioCurrentDesign').textContent(),/Diseño guardado/);
+  assert.deepEqual(writes,[]);
   await resize(320,650);
   await fit();
 });

@@ -674,8 +674,11 @@
             const values = Object.fromEntries(persistedFields.map(name => [name, f.elements[name].value]));
             return {...d, ...values, featuredProgramId: values.featuredProgramId || null, featuredRewardId: values.featuredRewardId || null, artworkAccent: root.querySelector('#autoArtworkAccent').checked ? null : values.artworkAccent, logoPng: logo};
         };
-        let savedDesign = designValues(), savedFingerprint = JSON.stringify(savedDesign), reviewFingerprint = null;
-        const hasChanges = () => JSON.stringify(designValues()) !== savedFingerprint;
+        let savedDesign=designValues(),reviewed,reviewedBase;
+        const designKeys=[...persistedFields,'logoPng'];
+        const textKeys=new Set(['displayName','welcome','usage']);
+        const sameDesign=(a,b)=>a&&b&&designKeys.every(key=>a[key]===b[key]);
+        const hasChanges=(values=designValues())=>!sameDesign(values,savedDesign);
         const focusNames = {AUTO:'Según el diseño',PROGRESS:'Primero el avance',REWARD:'Primero el premio'};
         const reviewFields = [
             ['composition','Composición',0],['background','Fondo',1],['foreground','Texto',1],['label','Etiquetas',1],['artworkAccent','Acento',1],
@@ -694,17 +697,26 @@
             if(key==='displayName') return value || state.data.business.name;
             return value || 'Sin texto';
         }
-        function reviewChanges() {
-            const values=designValues(), fingerprint=JSON.stringify([savedDesign,values]);
-            if(fingerprint===reviewFingerprint)return;
-            reviewFingerprint=fingerprint;
+        function reviewChanges(values) {
+            if(reviewedBase===savedDesign&&reviewed){
+                const keys=designKeys.filter(key=>reviewed[key]!==values[key]);
+                if(!keys.length)return;
+                // Keep the review buttons and selection intact while typing.
+                if(keys.every(key=>textKeys.has(key)&&reviewed[key]!==savedDesign[key]&&values[key]!==savedDesign[key])){
+                    for(const key of keys)showText(root.querySelector('[data-review-value="'+key+'"]'),reviewValue(key,values[key]));
+                    reviewed=values;
+                    return;
+                }
+            }
+            reviewed=values;
+            reviewedBase=savedDesign;
             const changed=reviewFields.filter(([key])=>savedDesign[key]!==values[key]);
             root.querySelector('#studioReviewChanges').hidden=!changed.length;
             root.querySelector('#studioChangeCount').textContent=`${changed.length} ${changed.length===1?'cambio':'cambios'}`;
             root.querySelector('#studioChangeList').innerHTML=changed.map(([key,label,step])=>{
                 const before=reviewValue(key,savedDesign[key]),after=reviewValue(key,values[key]);
-                const color=(value)=>/^#[a-fA-F0-9]{6}$/.test(value)?`<i class="studio-review-swatch" style="background:${value}" aria-hidden="true"></i>`:'';
-                return `<li><div class="studio-review-label"><strong>${label}</strong><button type="button" class="text-button" data-review-step="${step}" data-review-field="${key}" aria-label="Editar ${label}">Editar</button></div><div class="studio-review-values"><div><span>GUARDADO</span><p>${color(before)}${esc(before)}</p></div><div><span>BORRADOR</span><p>${color(after)}${esc(after)}</p></div></div>${key==='logoPng' && savedDesign[key] && values[key]?'<p class="design-help">Reemplazaste la imagen del logo.</p>':''}</li>`;
+                const color=value=>!textKeys.has(key)&&/^#[a-fA-F0-9]{6}$/.test(value)?`<i class="studio-review-swatch" style="background:${value}" aria-hidden="true"></i>`:'';
+                return `<li><div class="studio-review-label"><strong>${label}</strong><button type="button" class="text-button" data-review-step="${step}" data-review-field="${key}" aria-label="Editar ${label}">Editar</button></div><div class="studio-review-values"><div><span>GUARDADO</span><p>${color(before)}${esc(before)}</p></div><div><span>BORRADOR</span><p data-review-value="${key}">${color(after)}${esc(after)}</p></div></div>${key==='logoPng' && savedDesign[key] && values[key]?'<p class="design-help">Reemplazaste la imagen del logo.</p>':''}</li>`;
             }).join('');
         }
         const stepNames = ['Elige una estructura','Hazla tuya','Qué verá tu cliente'];
@@ -955,13 +967,37 @@
         }
         const appleArt=previewArtwork('Apple Wallet',preview);
         const googleArt=previewArtwork('Google Wallet',googlePreview);
+        function showText(node,text) {
+            if(node.textContent!==text)node.textContent=text;
+        }
+        function googleHeadline(headline) {
+            const characters=[...headline.trim().replace(/\s+/g,' ')];
+            showText(root.querySelector('#googlePreviewReward'),characters.length>44?characters.slice(0,43).join('')+'…':characters.join(''));
+        }
+        function syncDesignState(values,failed,title) {
+            const changed=hasChanges(values),busy=saving||loadingLogo;
+            const locked=busy||!!failed.length||!changed;
+            reviewChanges(values);
+            for(const button of root.querySelectorAll('[data-review-step]'))if(button.disabled!==busy)button.disabled=busy;
+            if(save.disabled!==locked)save.disabled=locked;
+            showText(save,saving?'Guardando…':'Guardar diseño');
+            showText(root.querySelector('#designSaveHint'),saving?'Guardando el diseño…':loadingLogo?'Espera a que termine de preparar el logo.':
+                failed.length?'Para guardar, pulsa «Corregir colores» o ajusta los que falten.':
+                changed?'Al guardar se enviará a Apple y Google. Conserva QR y saldos.':'Prueba composiciones o colores. Las simulaciones no se guardan.');
+            const indicator=root.querySelector('#designChangeStatus');
+            showText(indicator,saving?'Guardando…':changed?'Cambios sin guardar':'Diseño guardado');
+            indicator.classList.toggle('is-dirty',changed);
+            const restore=root.querySelector('#restoreDesign');
+            if(restore.disabled!==(busy||!changed))restore.disabled=busy||!changed;
+            showText(root.querySelector('#studioCurrentDesign'),title?title+' · '+(changed?'Borrador sin guardar':'Diseño guardado'):'');
+        }
+        let patchText;
         function update(movingColor=false) {
             syncRewardChoices();
             syncSteps();
-            reviewChanges();
+            const rendered=designValues();
             const frontFocus=f.elements.frontFocus.value;
             root.querySelectorAll('[data-front-focus]').forEach(button=>{button.setAttribute('aria-pressed',String(button.dataset.frontFocus===frontFocus));button.disabled=saving || loadingLogo;});
-            root.querySelectorAll('[data-review-step]').forEach(button=>{button.disabled=saving || loadingLogo;});
             root.querySelector('#studioFocusHint').textContent=frontFocus==='AUTO' ? 'El orden sigue la composición elegida.' : frontFocus==='PROGRESS' ? 'El avance va primero; el premio permanece a la vista.' : 'El premio va primero; el avance permanece a la vista.';
             const failed = invalidColors();
             const accentInput = f.elements.artworkAccent, automaticAccent = root.querySelector('#autoArtworkAccent').checked;
@@ -974,8 +1010,8 @@
             root.querySelector('#artworkAccentApplied').textContent=appliedAccent.toUpperCase();
             root.querySelector('#artworkAccentStatus').textContent = automaticAccent ? 'El acabado elige el acento. Desactiva Automático para usar tu color.' : appliedAccent!==accentInput.value ? `Tu color ${accentInput.value.toUpperCase()} se ajusta a ${appliedAccent.toUpperCase()} para distinguirse del fondo. Se conserva tu elección y el ajuste se recalcula si cambias el fondo.` : 'Tu color se distingue del fondo y se aplica sin ajustes.';
             root.querySelectorAll('[data-wallet-look]').forEach(button => {
-                const look=looks.find(x=>x.id===button.dataset.walletLook), current=designValues();
-                button.setAttribute('aria-pressed',String(appearanceFields.every(key=>look[key]===current[key]))); button.disabled=saving || loadingLogo;
+                const look=looks.find(x=>x.id===button.dataset.walletLook);
+                button.setAttribute('aria-pressed',String(appearanceFields.every(key=>look[key]===rendered[key]))); button.disabled=saving || loadingLogo;
             });
             const undoLook=root.querySelector('#undoWalletLook');undoLook.hidden=!previousLook;undoLook.disabled=saving || loadingLogo;
             for (const s of specs) {
@@ -988,13 +1024,7 @@
             status.textContent = failed.length ? `Falta corregir: ${failed.map(s => s.field.toLowerCase()).join(' y ')}. Puedes conservar el fondo elegido.` : 'Esta combinación se lee bien. Puedes guardar el diseño.';
             status.parentElement.classList.toggle('design-feedback-error', !!failed.length);
             fix.disabled = saving || loadingLogo || !failed.length;
-            save.disabled = saving || loadingLogo || !!failed.length || !hasChanges();
             root.querySelector('#designFixColors').hidden = !failed.length; root.querySelector('#designFixColors').disabled = saving || loadingLogo;
-            save.textContent = saving ? 'Guardando…' : 'Guardar diseño';
-            root.querySelector('#designSaveHint').textContent = saving ? 'Guardando el diseño…' : loadingLogo ? 'Espera a que termine de preparar el logo.' : failed.length ? 'Guardar está desactivado. Pulsa «Corregir colores» o cambia los campos indicados.' : hasChanges() ? 'Al guardar se enviará a Apple y Google. Conserva QR y saldos.' : 'Prueba composiciones o colores. Las simulaciones no se guardan.';
-            root.querySelector('#designChangeStatus').textContent = saving ? 'Guardando…' : hasChanges() ? 'Cambios sin guardar' : 'Diseño guardado';
-            root.querySelector('#designChangeStatus').classList.toggle('is-dirty',hasChanges());
-            root.querySelector('#restoreDesign').disabled = saving || loadingLogo || !hasChanges();
             preview.style.backgroundColor = background.value; preview.style.color = foreground.value;
             preview.style.setProperty('--preview-label', labels.value);
             root.querySelector('#previewName').textContent = f.elements.displayName.value.trim() || state.data.business.name;
@@ -1107,7 +1137,7 @@
             preview.dataset.composition = composition; googlePreview.dataset.composition = composition;
             const selection = compositions.find(c => c[0] === composition);
             root.querySelector('#compositionStatus').textContent = selection ? `${selection[1]}: ${selection[2]} Cambiar la composición conserva tus colores, logo y promoción.` : '';
-            root.querySelector('#studioCurrentDesign').textContent = selection ? (individual ? 'Tarjeta de sellos · ' + program.config.name : selection[1] + (artworkGoal ? ' · ' + model.label : '')) + ' · ' + (hasChanges() ? 'Borrador sin guardar' : 'Diseño guardado') : '';
+            const designTitle = selection ? (individual ? 'Tarjeta de sellos · ' + program.config.name : selection[1] + (artworkGoal ? ' · ' + model.label : '')) : '';
             root.querySelectorAll('button[data-composition]').forEach((button,index) => {
                 button.setAttribute('aria-pressed',String(button.dataset.composition === composition)); button.disabled = saving || loadingLogo;
                 button.hidden = !galleryExpanded && index >= 3 && button.dataset.composition !== composition;
@@ -1176,8 +1206,7 @@
             root.querySelector('#googlePreviewStatus').textContent = paused ? 'Pausada' : !reward ? 'Activa' : remaining === 0 ? `${affordable} ${affordable===1 ? 'canje' : 'canjes'}` : unit(remaining);
             root.querySelector('#googlePreviewRewardLabel').textContent = paused ? 'Estado' : !reward ? 'Tu promoción' : remaining === 0 ? 'Premio en caja' : 'Próximo premio';
             const headline = paused ? 'Operaciones pausadas' : reward?.name || program?.config.name || f.elements.welcome.value;
-            const characters = [...headline.trim().replace(/\s+/g, ' ')];
-            root.querySelector('#googlePreviewReward').textContent = characters.length > 44 ? characters.slice(0, 43).join('') + '…' : characters.join('');
+            googleHeadline(headline);
             root.querySelectorAll('[data-wallet-style]').forEach(button => { button.disabled = saving || loadingLogo; });
             const googleLogo = root.querySelector('#googlePreviewLogo'); googleLogo.hidden = !logo;
             if (logo) googleLogo.src = 'data:image/png;base64,' + logo; else googleLogo.removeAttribute('src');
@@ -1223,7 +1252,27 @@
             if(reward) detailRows.push([reward.name,`${program.config.name}\n${reward.benefitText ? reward.benefitText+'\n' : ''}${paused ? 'Operaciones pausadas. Tus saldos se conservan.' : remaining===0 ? 'Saldo suficiente. '+budgetLabel+' de este premio. Si canjeas uno, conservas '+unit(amount-reward.cost)+'. Caja confirma el saldo vigente.' : 'Te falta'+(remaining===1 && kind!=='CASHBACK'?'':'n')+' '+unit(remaining)+'.'}\nSaldo de ejemplo: ${unit(amount)} · Canje: ${unit(reward.cost)}`]);
             else detailRows.push([program?.config.name || 'Bienvenida',program ? 'Saldo de ejemplo: '+unit(amount) : f.elements.welcome.value]);
             detailRows.push(['Titular','Cliente de ejemplo'],['Estado de la tarjeta',paused ? 'Operaciones pausadas. Tus saldos se conservan.' : 'Válida en todas las sucursales de este negocio.'],['Cómo usar tu tarjeta',f.elements.usage.value]);
-            root.querySelector('#studioDetailsContent').innerHTML=detailRows.map(([title,body])=>`<div><dt>${esc(title)}</dt><dd>${esc(body)}</dd></div>`).join('');
+            const details=root.querySelector('#studioDetailsContent');
+            details.innerHTML=detailRows.map(([title,body])=>`<div><dt>${esc(title)}</dt><dd>${esc(body)}</dd></div>`).join('');
+            syncDesignState(rendered,failed,designTitle);
+
+            // Text edits don't change the artwork, reward order or layout.
+            // Patch only the labels, using the last fully rendered scenario.
+            patchText=()=>{
+                const current=designValues();
+                if(!designKeys.every(key=>textKeys.has(key)||current[key]===rendered[key]))return false;
+                const name=current.displayName.trim()||state.data.business.name;
+                showText(root.querySelector('#previewName'),name);
+                showText(root.querySelector('#googlePreviewName'),name);
+                if(!program){
+                    showText(root.querySelector('#previewWelcome'),current.welcome||'Bienvenido');
+                    showText(details.firstElementChild.lastElementChild,current.welcome);
+                }
+                if(!paused&&!reward?.name&&!program?.config.name)googleHeadline(current.welcome);
+                showText(details.lastElementChild.lastElementChild,current.usage);
+                syncDesignState(current,failed,designTitle);
+                return true;
+            };
             return !failed.length;
         }
         root.querySelector('#prepareWalletRedemption').onclick=()=>{
@@ -1287,6 +1336,7 @@
                 else if(f.elements.featuredRewardId.value && !f.elements.featuredProgramId.value) f.elements.featuredProgramId.value=automaticProgram?.id || '';
             }
             clearError();
+            if(textKeys.has(e.target.name)&&!loadingLogo&&patchText?.())return;
             if(appearanceFields.includes(e.target.name) || e.target.id==='autoArtworkAccent') { previousLook=null;root.querySelector('#studioLookStatus').textContent=''; }
             if (e.target === background || e.target === foreground || e.target === labels) {
                 // Browsers can emit both input and change for one color selection.
@@ -1380,7 +1430,7 @@
                 const result = await api('/api/staff/wallet-design', payload, 'PUT');
                 if (!editorActive()) return;
                 if (!Number.isSafeInteger(result.version) || result.version <= payload.expectedVersion) throw new Error('No pudimos comprobar la versión guardada. Conserva tu borrador y vuelve a cargar antes de guardar otra vez.');
-                data.version = result.version; savedDesign = {...payload.design}; savedFingerprint = JSON.stringify(savedDesign); previousLook=null;
+                data.version = result.version; savedDesign = {...payload.design}; previousLook=null;
                 root.querySelector('#logoStatus').textContent = logo ? 'Logo personalizado guardado.' : 'Se usa el logo predeterminado.';
                 notice('Diseño guardado para Apple y Google. Las tarjetas se actualizarán cuando Wallet reciba el cambio.');
             } catch (issue) {

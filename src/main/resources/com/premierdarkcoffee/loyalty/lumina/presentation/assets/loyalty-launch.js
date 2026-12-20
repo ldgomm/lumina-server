@@ -157,7 +157,13 @@
   };
   renderMerchant=function(){if(central[state.tab]){leave(central[state.tab]);return;}if(!allowed.includes(state.tab))state.tab=allowed[0];render();restrict();window.luminaWalletTabs(app,state.tab);if(owner)document.dispatchEvent(new CustomEvent('lumina-wallet-section',{detail:state.tab}));};
   document.addEventListener('click',event=>{const control=event.target.closest('[data-tab],[data-destination],[data-branch-team],#openTeam');if(!control)return;const tab=control.dataset.tab||control.dataset.destination||'team';if(central[tab]){event.preventDefault();event.stopImmediatePropagation();leave(central[tab]);}else if(control.dataset.tab&&!allowed.includes(tab)){event.preventDefault();event.stopImmediatePropagation();}},true);
-  new MutationObserver(restrict).observe(app,{childList:true,subtree:true});
+  new MutationObserver(records=>{
+   // Updating a preview label cannot insert new controls. Keep the full
+   // pass for permission changes, collaborators and structural edits.
+   if(owner&&records.every(record=>record.target.closest?.('#content')&&
+       !Array.from(record.addedNodes).some(n=>n.nodeType===1)&&!Array.from(record.removedNodes).some(n=>n.nodeType===1)))return;
+   restrict();
+  }).observe(app,{childList:true,subtree:true});
   state.tab=document.querySelector('meta[name="lumina-wallet-section"]').content;exit.hidden=false;renderMerchant();
  }catch(error){
   const panel=document.createElement('section'),title=document.createElement('h2'),description=document.createElement('p');
