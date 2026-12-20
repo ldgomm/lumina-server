@@ -292,7 +292,7 @@ function attachPredictiveSearch(input, {load, choose, label, description = () =>
 })();
 
 exit.onclick=async()=>{if(state.slug){try{await api('/api/me/logout',{})}catch{}}state.token='';state.member=null;state.data=null;state.tab='sales';exit.hidden=true;state.slug?customerStart():welcome()};;
-function welcome(){exit.textContent="Salir";app.innerHTML=`<div class="intro"><div class="eyebrow">Fidelización para tu negocio</div><h1>Dales un motivo<br>para volver.</h1><p>Premia cada visita. Reúne puntos, sellos y recompensas en una tarjeta que funciona en todas tus sucursales.</p></div><div class="grid"><section class="panel"><h2>Entrar a mi negocio</h2><p>Usa la credencial de administrador o de caja del piloto.</p><form id="staffLogin">${field('credential','Credencial de acceso','password','','required autocomplete="off"')}<button>Entrar</button></form></section><section class="card"><div class="eyebrow">Una tarjeta, más posibilidades</div><h2>Cada compra cuenta.</h2><p>Tus clientes se registran desde el QR del negocio y conservan su saldo al visitar otra sucursal.</p><p class="small">El cliente guarda su tarjeta en Wallet y la presenta en caja. No necesita contraseña. La activación en teléfonos requiere configurar Apple o Google.</p></section></div>`;
+function welcome(){exit.textContent="Salir";app.innerHTML=`<div class="intro"><div class="eyebrow">Fidelización para tu negocio</div><h1>Dales un motivo<br>para volver.</h1><p>Premia cada visita. Reúne puntos, sellos y recompensas en una tarjeta que funciona en todas tus sucursales.</p></div><div class="grid"><section class="panel"><h2>Entrar a mi negocio</h2><p>Usa la credencial de administración o de caja de tu negocio.</p><form id="staffLogin">${field('credential','Credencial de acceso','password','','required autocomplete="off"')}<button>Entrar</button></form></section><section class="card"><div class="eyebrow">Una tarjeta, más posibilidades</div><h2>Cada compra cuenta.</h2><p>Tus clientes se registran desde el QR del negocio y conservan su saldo al visitar otra sucursal.</p><p class="small">Los clientes pueden guardar la tarjeta en Lúmina Wallet sin contraseña. También pueden usar Apple Wallet o Google Wallet si están disponibles.</p></section></div>`;
  form('staffLogin',async d=>{state.token=d.credential.trim();try{await merchant()}catch(issue){state.token='';throw issue}})}
 async function merchant() {
     const dashboard = await api('/api/staff/dashboard');
@@ -1128,9 +1128,71 @@ function renderRewards(edit=null){if(edit && window.LoyaltyRewardGoals){window.L
 function renderBranches(){return window.LoyaltyAdministration.branches(document.querySelector('#content'),{path:'/api/staff',business:state.data.business});}
 
 function renderJoinQR(){const slug=state.data.business.slug;document.querySelector('#content').innerHTML=`<section class="panel narrow"><h2>Invita a tus clientes</h2><p>Coloca este QR fijo en cada local. El cliente lo usa una sola vez para registrarse y añadir su tarjeta a Wallet. La misma tarjeta funciona en todas las sucursales.</p><img class="qr" alt="QR de registro" src="/api/public/${encodeURIComponent(slug)}/qr"><a class="button" href="/join/${encodeURIComponent(slug)}" target="_blank" rel="noopener">Abrir formulario</a></section>`}
-async function customerStart() {
+function registrationOptions() {
+    const options = labels => labels.map((label,index) =>
+        `<option value="${String(index+1).padStart(2,'0')}">${label}</option>`).join('');
+    const months = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+    return `<details class="registration-optional">
+        <summary>Cumpleaños y novedades (opcional)</summary>
+        <div class="row">
+            <div><label for="birthDay">Día</label><select id="birthDay"><option value="">Día</option>${options(Array.from({length:31},(_,i)=>i+1))}</select></div>
+            <div><label for="birthMonth">Mes</label><select id="birthMonth"><option value="">Mes</option>${options(months)}</select></div>
+        </div>
+        <input type="hidden" name="birthMonthDay" value="">
+        <label class="check"><input name="marketingConsent" type="checkbox">Quiero recibir felicitaciones y novedades en mi tarjeta.</label>
+        <p class="small">Puedes pedir al negocio que las desactive.</p>
+    </details>`;
+}
+function registrationBirthday(enroll) {
+    const extra = enroll.querySelector('.registration-optional');
+    const day = extra.querySelector('#birthDay'), month = extra.querySelector('#birthMonth');
+    function validate() {
+        day.setCustomValidity('');
+        month.setCustomValidity('');
+        enroll.elements.birthMonthDay.value = '';
+        if (!day.value && !month.value) return;
+        const limit = [31,29,31,30,31,30,31,31,30,31,30,31][Number(month.value)-1];
+        if (day.value && month.value && Number(day.value) <= limit) {
+            enroll.elements.birthMonthDay.value = month.value + '-' + day.value;
+        } else {
+            (!month.value ? month : day).setCustomValidity('Elige un día y un mes válidos, o deja ambos sin seleccionar.');
+        }
+    }
+    day.onchange = month.onchange = validate;
+    enroll.addEventListener('invalid',event=>{ if (extra.contains(event.target)) extra.open=true; },true);
+}
+let registrationRead=0;
+function registrationLink() {
+    const token=new URLSearchParams(location.hash.slice(1)).get('restore');
+    if (!token) return;
+    history.replaceState(null,'',location.pathname);
+    if (state.token || app.querySelector('form[aria-busy=true]')) {
+        notice('Termina la operación actual y vuelve a abrir el enlace de recuperación.');
+        return;
+    }
+    app.querySelector('#incomingRecovery')?.remove();
+    const enroll=app.querySelector('#enroll');
+    if (enroll && [...new FormData(enroll).values()].some(Boolean)) {
+        const panel=document.createElement('dialog');
+        panel.id='incomingRecovery';
+        panel.setAttribute('aria-labelledby','incomingRecoveryTitle');
+        panel.innerHTML=`<h2 id="incomingRecoveryTitle">¿Abrir la recuperación?</h2>
+            <p>Perderás los datos de este formulario. La recuperación te pedirá confirmación antes de cambiar de dispositivo.</p>
+            <button type="button" class="quiet" autofocus>Seguir con el registro</button>
+            <button type="button" data-open>Ver recuperación</button>`;
+        app.prepend(panel);
+        panel.querySelector('button').onclick=()=>panel.close();
+        panel.onclose=()=>panel.remove();
+        panel.querySelector('[data-open]').onclick=()=>{panel.close();customerStart(token);};
+        panel.showModal();
+    } else customerStart(token);
+}
+async function customerStart(restoreToken) {
+    const request=++registrationRead;
+    app.innerHTML='<p class="narrow" role="status">Abriendo tu tarjeta…</p>';
     try {
         const d = await api(`/api/public/${encodeURIComponent(state.slug)}`);
+        if (request!==registrationRead) return;
         state.business = d.business;
         state.customerPrograms = d.programs;
         // A successful registration has already committed. Never offer another join on a later read failure.
@@ -1139,10 +1201,7 @@ async function customerStart() {
             try { await customerCard(); }
             catch(error){app.innerHTML=`<section class="panel narrow registration-flow"><h1>Tu registro está listo</h1><p role="alert">${esc(error.message)}</p><p>Tu tarjeta ya fue creada. Reintenta para abrirla.</p><button id="retryRegisteredCard" type="button">Abrir mi tarjeta</button></section>`;document.querySelector('#retryRegisteredCard').onclick=showCard;}
         };
-        const fragment = new URLSearchParams(location.hash.slice(1));
-        const restoreToken = fragment.get('restore');
         if (restoreToken) {
-            history.replaceState(null, '', location.pathname);
             app.innerHTML = `<section class="panel narrow"><div class="eyebrow">${esc(d.business.name)}</div><h1>Recupera tu tarjeta</h1><p>Conservarás tus puntos, premios y movimientos en todas las sucursales.</p>
                 <p id="restoreEffect">Al confirmar, esta tarjeta se retirará de Lúmina Wallet en los equipos anteriores. Tus pases de Apple Wallet o Google Wallet seguirán activos.</p>
                 <p>Después pulsa <b>Guardar en Lúmina Wallet</b> en tu dispositivo.</p>
@@ -1158,20 +1217,26 @@ async function customerStart() {
             });
             return;
         }
-        app.innerHTML = `<section class="narrow registration-flow"><p class="eyebrow">${esc(d.business.name)}</p><h1>Tu tarjeta de fidelidad</h1><p class="registration-intro">Completa tus datos y guarda la tarjeta en tu teléfono.</p><ol class="registration-progress" aria-label="Tu tarjeta en dos pasos"><li aria-current="step"><span>1</span> Tus datos</li><li><span>2</span> Guardar en Wallet</li></ol><section class="panel registration-panel"><h2>Crea tu tarjeta</h2><p class="small">Sin contraseña. Una tarjeta para todas las sucursales.</p><form id="enroll">${field('name', 'Nombre y apellido', 'text', '', 'required maxlength="80" autocomplete="name"')}${field('document', 'Cédula', 'text', '', 'required minlength="5" maxlength="40" inputmode="numeric" autocomplete="off"')}${field('phone', 'Teléfono', 'tel', '', 'required maxlength="30" autocomplete="tel" placeholder="099 123 4567" aria-describedby="phoneHint"')}<small id="phoneHint">Para otro país, incluye + y el código del país.</small><label class="check registration-consent"><input name="acceptedTerms" type="checkbox" required>Autorizo el uso de mi nombre, cédula, teléfono y movimientos para administrar mi tarjeta y atenderme en este negocio.</label><button>Crear mi tarjeta</button></form><details class="registration-help"><summary>Ya tengo una tarjeta</summary><p>Abre <a href="/app">Mis tarjetas en Lúmina Wallet</a>, Apple Wallet o Google Wallet. Para recuperar una tarjeta, pide al dueño del negocio que verifique tu identidad y te dé el QR de recuperación.</p></details></section></section>`;
+        app.innerHTML = `<section class="narrow registration-flow"><p class="eyebrow">${esc(d.business.name)}</p><h1>Tu tarjeta de fidelidad</h1><p class="registration-intro">Completa tus datos y guarda la tarjeta en tu teléfono.</p><ol class="registration-progress" aria-label="Tu tarjeta en dos pasos"><li aria-current="step"><span>1</span> Tus datos</li><li><span>2</span> Guardar en Wallet</li></ol><section class="panel registration-panel"><h2>Crea tu tarjeta</h2><p class="small">Sin contraseña. Una tarjeta para todas las sucursales.</p><form id="enroll">${field('name', 'Nombre y apellido', 'text', '', 'required maxlength="80" autocomplete="name"')}${field('document', 'Cédula', 'text', '', 'required minlength="5" maxlength="40" inputmode="numeric" autocomplete="off"')}${field('phone', 'Teléfono', 'tel', '', 'required maxlength="30" autocomplete="tel" placeholder="099 123 4567" aria-describedby="phoneHint"')}<small id="phoneHint">Para otro país, incluye + y el código del país.</small><label class="check registration-consent"><input name="acceptedTerms" type="checkbox" required>Autorizo el uso de mi nombre, cédula, teléfono y movimientos para administrar mi tarjeta y atenderme en este negocio.</label>${registrationOptions()}<button>Crear mi tarjeta</button></form><details class="registration-help"><summary>Ya tengo una tarjeta</summary><p>Abre <a href="/app">Mis tarjetas en Lúmina Wallet</a>, Apple Wallet o Google Wallet. Para recuperar una tarjeta, pide al dueño del negocio que verifique tu identidad y te dé el QR de recuperación.</p></details></section></section>`;
         window.customerWallet?.offerExisting(app.querySelector('.registration-flow'),state.slug);
         const enroll=document.querySelector('#enroll'),phoneInput=enroll.elements.phone;
+        registrationBirthday(enroll);
         const validatePhone=()=>{phoneInput.setCustomValidity('');try{contactPhone(phoneInput.value);}catch(error){phoneInput.setCustomValidity(error.message);} };
         phoneInput.addEventListener('input',()=>{phoneInput.setCustomValidity('');phoneInput.removeAttribute('aria-invalid');});
         phoneInput.addEventListener('blur',()=>{if(phoneInput.value.trim()){validatePhone();phoneInput.setAttribute('aria-invalid',String(!phoneInput.checkValidity()));}});
         enroll.addEventListener('submit',event=>{validatePhone();if(!phoneInput.checkValidity()){event.preventDefault();event.stopImmediatePropagation();phoneInput.setAttribute('aria-invalid','true');phoneInput.reportValidity();}});
         form('enroll', async v => {
-            const r = await api(`/api/public/${encodeURIComponent(state.slug)}/join`, {name: v.name, document: v.document, phone: contactPhone(v.phone), acceptedTerms: v.acceptedTerms === 'on'});
+            const r = await api(`/api/public/${encodeURIComponent(state.slug)}/join`, {
+                name: v.name, document: v.document, phone: contactPhone(v.phone), acceptedTerms: v.acceptedTerms === 'on',
+                preferences: {birthday: v.birthMonthDay || null, marketingConsent: v.marketingConsent === 'on'}
+            });
             state.token = r.token;
             await showCard();
         });
     } catch (e) {
-        app.innerHTML = `<section class="panel narrow"><h2>No pudimos abrir el registro</h2><p>${esc(e.message)}</p></section>`;
+        if (request!==registrationRead) return;
+        app.innerHTML = `<section class="panel narrow"><h1>No pudimos abrir el registro</h1><p role="alert">${esc(e.message)}</p><button id="retryRegistration" type="button">Volver a intentar</button></section>`;
+        app.querySelector('#retryRegistration').onclick=()=>customerStart(restoreToken);
     }
 }
 async function imageFromApi(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{Authorization:`Bearer ${state.token}`,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});if(!r.ok)throw new Error('No se pudo generar el código QR.');return URL.createObjectURL(await r.blob())}
@@ -1183,11 +1248,19 @@ function rewardCost(reward, balances) {
 }
 async function customerCard() {
     const proof=state.token;
-    const d = await api('/api/me');
+    const [d,access] = await Promise.all([api('/api/me'),api('/api/me/access')]);
     if (!proof || state.token!==proof) return;
     exit.hidden = false;
     exit.textContent = 'Terminar';
     app.innerHTML = `<section class="narrow registration-flow"><div class="eyebrow">${esc(state.business.name)}</div><h1>Tu tarjeta está lista,<br>${esc(d.member.name)}.</h1><ol class="registration-progress" aria-label="Tu tarjeta en dos pasos"><li class="complete"><span>✓</span> Tus datos</li><li aria-current="step"><span>2</span> Guardar en Wallet</li></ol><section id="walletMount" class="panel"><p>Preparando las opciones para guardar tu tarjeta…</p></section><section class="card"><h2>Una tarjeta. Todas las sucursales.</h2><p>En cada compra, abre Wallet y muestra el QR. En caja registran tu consumo y tus puntos se actualizan en la misma tarjeta.</p><p>Para un premio, presenta tu tarjeta y pídelo al cajero. El negocio verifica al titular y confirma el canje.</p><div class="balances">${d.balances.map(b => `<div class="balance"><span>${esc(b.name)}</span><strong>${b.kind === 'CASHBACK' ? (b.available / 100).toFixed(2) : b.available}</strong><small>${b.kind === 'CASHBACK' ? esc(state.business.currency) : esc(kinds[b.kind])}</small></div>`).join('')}</div></section><details class="panel"><summary>Ver identificador de esta tarjeta</summary><img id="cardQR" class="qr" alt="QR personal de la tarjeta"><p class="small">Este QR identifica tu tarjeta. La cédula no se incluye en el código. Tu negocio también puede localizarte por cédula.</p></details></section>`;
+    if (access.canOperate !== true) {
+        const status = document.createElement('p');
+        status.className = 'panel commercial-alert';
+        status.setAttribute('role','status');
+        status.textContent = 'Este negocio tiene pausadas las nuevas operaciones. Tu saldo e historial se conservan.';
+        app.querySelector('.registration-progress').after(status);
+        app.querySelectorAll('[data-reserve]').forEach(action=>action.disabled=true);
+    }
     window.customerWallet?.offerSave(app,proof,()=>state.token===proof);
     try {
         const url = await imageFromApi('/api/me/qr');
@@ -1196,8 +1269,40 @@ async function customerCard() {
         else URL.revokeObjectURL(url);
     } catch (e) { notice(e.message); }
 }
-if (state.slug) customerStart();
-else if (!document.querySelector('meta[name="lumina-csrf"]')) welcome();
+// The QR and the standalone staff page share one document. Keep staff resources
+// inert on /join, including when a recovery link or a saved card is opened.
+async function openWalletStaff(source) {
+    app.innerHTML='<p class="narrow" role="status">Abriendo Wallet…</p>';
+    try {
+        await Promise.all([...source.content.children].map(item => new Promise((resolve,reject) => {
+            const node = document.createElement(item.localName);
+            if (item.localName === 'script') {
+                node.async = false; // Fetch together, run in the template's dependency order.
+                node.src = item.getAttribute('src');
+            } else {
+                node.rel = 'stylesheet';
+                node.href = item.getAttribute('href');
+            }
+            node.onload = resolve;
+            node.onerror = reject;
+            source.before(node);
+        })));
+        welcome();
+    } catch {
+        app.innerHTML='<section class="panel narrow"><h1>No pudimos abrir Wallet</h1><p role="alert">Revisa tu conexión e inténtalo de nuevo.</p><button type="button">Volver a intentar</button></section>';
+        app.querySelector('button').onclick=()=>location.reload();
+    }
+}
+if (state.slug) {
+    window.addEventListener('hashchange',registrationLink);
+    if (new URLSearchParams(location.hash.slice(1)).get('restore')) registrationLink();
+    else customerStart();
+} else if (!document.querySelector('meta[name="lumina-csrf"]')) {
+    if (document.body.classList.contains('wallet-native')) document.body.classList.add('lumina-loyalty');
+    const source = document.getElementById('walletStaffAssets');
+    if (source) openWalletStaff(source);
+    else welcome();
+}
 
 function phoneCheck(ok,message){if(!ok)throw new Error(message);}
 function contactPhone(value) {

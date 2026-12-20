@@ -1,6 +1,7 @@
 // Real Chromium, fictional fixtures, all network intercepted. No customer or provider operations.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const web=path.resolve(__dirname,'../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty'),evidence=process.env.LOYALTY_UI_EVIDENCE;
+const walletPage = require('./wallet-page-fixture.cjs');
+const evidence=process.env.LOYALTY_UI_EVIDENCE;
 const config=(name,kind,extra={})=>({name,kind,active:true,unitMinor:100,pointsPerUnit:1,cashbackBps:500,stampsPerPurchase:1,minimumSpendMinor:1,branchIds:[],bonuses:[],...extra,window:{weekdays:[1,2,3,4,5,6,7],...extra.window}});
 const staff={role:'OWNER',business:{id:'fiction',name:'Café Aurora',currency:'USD',timezone:'America/Guayaquil'},branches:[{id:'c',name:'Centro'},{id:'n',name:'Norte'}],programs:[{id:'p',version:1,config:config('Momentos de café','POINTS')},{id:'s',version:1,config:config('Visitas con premio','STAMPS',{minimumSpendMinor:2000})},{id:'expired',version:1,config:config('Temporada anterior','CASHBACK',{window:{endsAt:'2000-01-01T00:00:00Z'}})},{id:'future',version:1,config:config('Próxima temporada','STAMPS',{window:{startsAt:'2099-01-01T00:00:00Z'}})}],rewards:[{id:'rp',programId:'p',name:'Un café de especialidad',cost:100,active:true,version:1},{id:'rs',programId:'s',name:'Café para compartir',cost:8,active:true,version:1}],promotionSuggestions:{category:{id:'CAFE',name:'Cafetería',source:'SELECTED'},examples:[],productExamples:['café']}};
 const member={member:{id:'m',name:'Ana de ejemplo',cardCode:'FAKE-QR',revision:1},balances:[{programId:'p',name:'Momentos de café',kind:'POINTS',available:44},{programId:'cash',name:'Saldo por volver',kind:'CASHBACK',available:725},{programId:'s',name:'Visitas con premio',kind:'STAMPS',available:7}],rewards:[{id:'rc',programId:'cash',name:'Canje de saldo',active:true,cost:500},...staff.rewards],history:[]};
@@ -24,14 +25,14 @@ const report={days:30,fromDate:'2026-10-11',throughDate:'2026-11-09',previousFro
     if(u.pathname==='/api/staff/wallet-design'){if(req.method()==='PUT'){design={...body.design};version++;}return route.fulfill({json:{version,design}});}
     if(u.pathname==='/api/staff/members/lookup')return route.fulfill({json:member});
     if(u.pathname.endsWith('/account'))return route.fulfill({json:account});
+    if(u.pathname==='/api/staff/promotion-performance'&&req.method()==='GET')
+     return route.fulfill({json:walletPage.emptyPerformance(staff.business,staff.branches,report)});
     if(u.pathname.endsWith('/metrics'))return route.fulfill({json:report});
     if(u.pathname==='/api/staff/purchases/quote')return route.fulfill({json:{grossMinor:body.amountMinor,amountMinor:body.amountMinor,discountMinor:0,currency:'USD',earningReview:'fiction-review',earnings:body.programIds.map(id=>({programId:id,name:staff.programs.find(p=>p.id===id).config.name,kind:id==='p'?'POINTS':'STAMPS',amount:id==='p'?15:0,eligiblePaidMinor:1500,minimumSpendMinor:2000,reason:id==='p'?'EARNED':'MINIMUM_SPEND'}))}});
     if(u.pathname==='/api/staff/purchases'){if(failPurchase)return route.fulfill({status:409,json:{code:'EARNING_REVIEW_CHANGED',message:'Cambió la tarjeta o una condición. Revisa de nuevo antes de guardar; no se registró esta compra.'}});return route.fulfill({json:{purchaseId:'fiction-receipt',walletReward:{name:'Canje de saldo',kind:'CASHBACK',available:'725',goal:500},amountMinor:body.amountMinor,discountMinor:0,replayed:false,earned:[{programId:'p',kind:'POINTS',amount:15}]}});}
     throw Error('Unexpected API '+u.pathname);
    }
-   const name=u.pathname==='/'?'index.html':u.pathname.slice(1);if(!/^[\w.-]+$/.test(name)||!fs.existsSync(path.join(web,name)))return route.fulfill({status:404});
-   let body=fs.readFileSync(path.join(web,name));if(name==='index.html')body=body.toString().replace('</head>','<link rel="stylesheet" href="/commercial.css"><script src="/commercial.js" defer></script><script src="/promotion-editor.js" defer></script><script src="/engagement.js" defer></script><script src="/experience.js" defer></script></head>');
-   return route.fulfill({body,contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html'});
+   return walletPage(route);
   });
   const show=async tab=>page.evaluate(({staff,tab})=>{state.data=staff;state.token='fiction';state.tab=tab;exit.hidden=false;renderMerchant();},{staff,tab});
   const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow at '+page.viewportSize().width);
@@ -93,7 +94,11 @@ const report={days:30,fromDate:'2026-10-11',throughDate:'2026-11-09',previousFro
     assert.equal(await note.inputValue(),'Pedido para la mesa 4');await page.locator('#productPurchase [name=receipt]').fill('FICTICIO-002');
     await page.locator('[data-name]').fill('Café');await page.locator('[data-group-choice]').selectOption('__custom');await page.locator('[data-group]').fill('café');await page.locator('[data-price]').fill('1.005');
     await page.locator('#addProduct').click();assert.equal(await page.locator('[data-price]').first().inputValue(),'1.005');await page.locator('[data-remove="1"]').click();
-    const quoted=calls.filter(c=>c.url==='/api/staff/purchases/quote').length;await page.locator('#productPurchase button:not([type])').click();await page.locator('#productPurchase .form-feedback:not([hidden])').waitFor();assert.equal(calls.filter(c=>c.url==='/api/staff/purchases/quote').length,quoted);
+    const quoted=calls.filter(c=>c.url==='/api/staff/purchases/quote').length;
+    assert.ok(await page.locator('#productPurchase button:not([type])').isDisabled());
+    assert.match(await page.locator('#checkoutSubtotal').innerText(),/dos decimales/);
+    assert.equal(await page.locator('#productPurchase').evaluate(f=>f.reportValidity()),false);
+    assert.equal(calls.filter(c=>c.url==='/api/staff/purchases/quote').length,quoted);
     await page.locator('[data-price]').fill('1.25');await page.locator('#productPurchase button:not([type])').click();await page.locator('.earning-forecast').waitFor();assert.match(await page.locator('.earning-forecast').textContent(),/Solo se registra la compra/);assert.equal(calls.at(-1).body.amountMinor,125);
     assert.equal(calls.at(-1).body.description,'Pedido para la mesa 4');
     assert.ok((await page.locator('#receiptReview .purchase-reference').textContent()).includes('1 × Café'));
@@ -105,7 +110,7 @@ const report={days:30,fromDate:'2026-10-11',throughDate:'2026-11-09',previousFro
     const text=await page.locator('.counter-receipt .purchase-reference').textContent();
     assert.ok(text.includes('Mesa 5')&&text.includes('1 × Café'));assert.equal(calls.at(-1).body.description,'Mesa 5');
     await page.locator('[data-tab=reports]').click();
-   }else await show('reports');await page.locator('.report-reading').waitFor();assert.match(await page.locator('.report-reading').textContent(),/66%/);assert.match(await page.locator('.report-reading').textContent(),/120 de 183/);await fit();if(width===1440||width===390)await shot(width+'-report-reading','.report-reading');
+   }else await show('reports');await page.locator('.report-reading').waitFor();await page.locator('#promotionBranch').waitFor();assert.match(await page.locator('.report-reading').textContent(),/66%/);assert.match(await page.locator('.report-reading').textContent(),/120 de 183/);await fit();if(width===1440||width===390)await shot(width+'-report-reading','.report-reading');
    await show('design');await page.locator('#walletDesign').waitFor();await page.locator('[data-studio-step="2"]').click();assert.equal(await page.locator('[name=automaticPriority]').inputValue(),'PROGRESS');await page.locator('[data-front-focus=REWARD]').click();await page.locator('[data-preview-provider=both]').click();await fit();
    if(width===1440){await page.locator('#saveDesign').click();await page.waitForFunction(()=>document.querySelector('#saveDesign').disabled);const saved=calls.filter(c=>c.url==='/api/staff/wallet-design'&&c.method==='PUT').at(-1);assert.equal(saved.body.design.automaticPriority,'PROGRESS');assert.equal(saved.body.design.featuredProgramId,null);}
   }

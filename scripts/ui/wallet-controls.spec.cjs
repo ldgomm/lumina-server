@@ -1,7 +1,8 @@
 // Fictional data and fully intercepted network; no customer account or real Wallet is contacted.
 const {chromium}=require('playwright');
+const walletPage = require('./wallet-page-fixture.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const web=path.resolve(__dirname,'../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty'),evidence=process.env.LOYALTY_UI_EVIDENCE,artifacts=process.env.LOYALTY_ARTWORK_EVIDENCE;
+const evidence=process.env.LOYALTY_UI_EVIDENCE,artifacts=process.env.LOYALTY_ARTWORK_EVIDENCE;
 const config={name:'Pizza a tu manera',kind:'STAMPS',active:true,stampsPerPurchase:1,minimumSpendMinor:100,unitMinor:100,pointsPerUnit:1,cashbackBps:500,productGroup:'pizza artesanal',countUnits:true,branchIds:['centro'],window:{startsAt:null,endsAt:null,weekdays:[2,4,6],localStart:'16:00',localEnd:'22:00'},bonuses:[{priority:3,multiplier:2,branchIds:['centro'],window:{startsAt:null,endsAt:null,weekdays:[4],localStart:'18:00',localEnd:'19:00'}}]};
 const staff={role:'OWNER',business:{id:'fiction',name:'Pizzería de ejemplo',currency:'USD',timezone:'America/Guayaquil'},branches:[{id:'centro',name:'Centro'}],programs:[{id:'promo',version:4,config:structuredClone(config)}],rewards:[{id:'reward',programId:'promo',active:true,cost:5,name:'Pizza a elección',version:1}]};
 const design={displayName:'Pizzería de ejemplo',background:'#0b1f3a',foreground:'#ffffff',label:'#ffffff',featuredProgramId:'promo',stampSymbol:'🍕',artworkStyle:'GRADIENT',welcome:'Bienvenido',usage:'Presenta el QR en caja.',birthdayMessage:'¡Feliz cumpleaños!',logoPng:null};
@@ -30,14 +31,11 @@ async function run(){
     if(u.pathname==='/api/staff/wallet/restore'){pendingRecovery=()=>route.fulfill({json:{path:'/join/demo#restore=fictitious',qrData:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='}});return;}
     throw Error('Unexpected API '+u.pathname);
    }
-   const name=u.pathname==='/'?'index.html':u.pathname.slice(1);
-   if(!/^[\w.-]+$/.test(name)||!fs.existsSync(path.join(web,name)))return route.fulfill({status:404});
-   let body=fs.readFileSync(path.join(web,name));if(name==='index.html')body=body.toString().replace('</head>','<script src="/promotion-editor.js" defer></script><script src="/engagement.js" defer></script><script src="/experience.js" defer></script></head>');
-   return route.fulfill({body,contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html'});
+   return walletPage(route);
   });
   const show=async(tab,role='OWNER')=>page.evaluate(({data,tab,role})=>{state.data={...data,role};state.token='FICTIONAL';state.tab=tab;renderMerchant();},{data:staff,tab,role});
   const wait=async fn=>{for(let i=0;i<500&&!fn();i++)await new Promise(r=>setTimeout(r,10));assert.ok(fn());};
-  const shot=async name=>{if(evidence){await page.evaluate(()=>{clearTimeout(noticeTimer);document.querySelector('#notice').style.display='none';});fs.mkdirSync(evidence,{recursive:true});await page.screenshot({path:path.join(evidence,name+'.png'),fullPage:!(await page.locator('dialog').count())});}};
+  const shot=async name=>{if(evidence){await page.evaluate(()=>{clearTimeout(noticeTimer);document.querySelector('#notice').style.display='none';});fs.mkdirSync(evidence,{recursive:true});await page.screenshot({path:path.join(evidence,name+'.png'),fullPage:!(await page.locator('dialog[open]').count())});}};
   const fit=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   await page.goto('https://loyalty.test/');await show('programs');await page.locator('[data-program-status]').waitFor();
   assert.equal(await page.locator('[data-program-status]').textContent(),'Pausar promoción');await shot('promotion-actions-desktop');

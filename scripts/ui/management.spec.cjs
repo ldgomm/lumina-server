@@ -1,6 +1,7 @@
 // Chromium with fictional fixtures only. All network is intercepted; no real users or credentials.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const web=path.resolve(__dirname,'../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty'),evidence=process.env.LOYALTY_UI_EVIDENCE;
+const walletPage = require('./wallet-page-fixture.cjs');
+const evidence=process.env.LOYALTY_UI_EVIDENCE;
 const business={id:'demo',name:'Café Aurora',currency:'USD',timezone:'America/Guayaquil',joinedAt:'2026-01-01',tenureDays:314};
 const branches=[{id:'centro',name:'Centro',code:'C'},{id:'norte',name:'Norte',code:'N'}];
 const staff={role:'OWNER',business,branches,programs:[],rewards:[]};
@@ -34,11 +35,7 @@ const movements=[{id:'p1',kind:'PURCHASE',at:'2026-11-10T15:30:00Z',actorId:'cas
     if(u.pathname.includes('/customer-workspace/'))return ok({member:{id:'carla',name:'Carla Gómez',joinedAt:'2026-09-01T12:00:00Z'},summary:{purchases:8,spentMinor:12000,claimedRewards:2,averageDaysBetweenPurchases:5.5},timeline:{items:[{...movements[0],kind:'PURCHASE'}],total:1,hasMore:false},rewardProgress:[{name:'Café de cortesía',program:'Café Club',kind:'POINTS',available:41,goal:100,remaining:59}]});
     throw Error('Unexpected API '+u.pathname);
    }
-   const name=u.pathname==='/'?'index.html':u.pathname==='/platform'?'platform.html':u.pathname.slice(1);
-   if(!/^[\w.-]+$/.test(name)||!fs.existsSync(path.join(web,name)))return route.fulfill({status:404});let data=fs.readFileSync(path.join(web,name));
-   if(name==='index.html')data=data.toString().replace('</head>','<link rel="stylesheet" href="/commercial.css"><script src="/commercial.js" defer></script><script src="/promotion-editor.js" defer></script><script src="/engagement.js" defer></script><script src="/experience.js" defer></script></head>');
-   if(name==='platform.html')data=data.toString().replace('</head>','<script src="/experience.js" defer></script></head>');
-   return route.fulfill({body:data,contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html'});
+   return walletPage(route);
   });
   const show=async(tab,role='OWNER')=>page.evaluate(({staff,tab,role})=>{state.data={...staff,role};state.token='FICTIONAL-SESSION';state.tab=tab;exit.hidden=false;renderMerchant();},{staff,tab,role});
   const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Overflow '+page.viewportSize().width);
@@ -54,11 +51,17 @@ const movements=[{id:'p1',kind:'PURCHASE',at:'2026-11-10T15:30:00Z',actorId:'cas
    await page.locator('.team-user').filter({has:page.locator('[data-user=cashier]')}).locator('.admin-more summary').click();await page.locator('[data-user=cashier][data-action=REACTIVATE]').click();await page.locator('#managementForm [name=reason]').fill('Regreso al equipo');await page.locator('#managementForm [name=confirmed]').check();await page.locator('#managementForm button[type=submit]').click();await page.locator('#issuedTeamAccess').waitFor();await page.locator('#managementDialog [data-close]').click();await page.locator('[name=teamState]').selectOption('ACTIVE');
    await page.locator('.team-user').filter({has:page.locator('[data-user=cashier]')}).locator('.admin-more summary').click();await page.locator('[data-user=cashier][data-action=ARCHIVE]').click();assert.match(await page.locator('#managementDialog').textContent(),/conservarán sus compras/);await page.locator('#managementForm [name=reason]').fill('Retiro definitivo');await page.locator('#managementForm [name=confirmed]').check();await page.locator('#managementForm button[type=submit]').click();await page.waitForSelector('#managementDialog',{state:'detached'});await page.locator('[name=teamState]').selectOption('ARCHIVED');assert.equal(await page.locator('.team-user').count(),1);assert.equal(await page.locator('[data-edit=cashier]').count(),0);
    await page.locator('[data-history=cashier]').click();await page.locator('.management-event').first().waitFor();assert.ok(calls.some(c=>c.url.endsWith('/activity')&&c.query.includes('actorId=cashier')));
-   await page.locator('.management-event summary').nth(1).click();assert.match(await page.locator('.management-event').nth(1).textContent(),/Carla Gómez/);assert.match(await page.locator('.management-event').nth(1).textContent(),/100 puntos/);await fit();if(width<=390)assert.ok(await page.locator('.management-event').first().evaluate(e=>{const a=e.querySelector('.event-main').getBoundingClientRect(),b=e.querySelector('.event-time').getBoundingClientRect();return a.bottom<=b.top&&a.width>150;}),'Activity labels overlap');if(width===1440||width===390)await shot('activity-'+width);
-   await page.locator('.management-event summary').first().click();assert.match(await page.locator('.management-event').first().textContent(),/6[,.]00/);await page.locator('#managementFilters [name=kind]').selectOption('REWARD');await page.locator('#managementFilters button').click();await page.locator('.management-event').first().waitFor();assert.equal(calls.at(-1).query.includes('kind=REWARD'),true);
+   await page.locator('.management-event > summary').nth(1).click();assert.match(await page.locator('.management-event').nth(1).textContent(),/Carla Gómez/);assert.match(await page.locator('.management-event').nth(1).textContent(),/100 puntos/);await fit();if(width<=390)assert.ok(await page.locator('.management-event').first().evaluate(e=>{const a=e.querySelector('.event-main').getBoundingClientRect(),b=e.querySelector('.event-time').getBoundingClientRect();return a.bottom<=b.top&&a.width>150;}),'Activity labels overlap');if(width===1440||width===390)await shot('activity-'+width);
+   await page.locator('.management-event > summary').first().click();assert.match(await page.locator('.management-event').first().textContent(),/6[,.]00/);await page.locator('#managementFilters [name=kind]').selectOption('REWARD');await page.locator('#managementFilters button').click();await page.locator('.management-event').first().waitFor();assert.equal(calls.at(-1).query.includes('kind=REWARD'),true);
    await show('sales','CASHIER');assert.equal(await page.locator('[data-tab=team],[data-tab=activity]').count(),0);
    await page.goto('https://loyalty.test/platform');await page.locator('#platformToken').fill('FICTIONAL-PLATFORM-ACCESS');await page.locator('#platformLogin button').click();await page.locator('.platform-business-stat').first().waitFor();await fit();if(width===1440||width===390)await shot('platform-'+width);
-   await page.locator('[data-open=demo][data-pane=clients]').click();await page.locator('[data-customer=carla]').waitFor();await page.locator('[data-customer=carla]').click();await page.locator('#adminProgress').waitFor();assert.match(await page.locator('#adminProgress').textContent(),/41 \/ 100/);await fit();
+   await page.locator('[data-open=demo][data-pane=clients]').click();await page.locator('[data-customer=carla]').waitFor();await page.locator('[data-customer=carla]').click();await page.locator('#adminProgress').waitFor();assert.match(await page.locator('#adminProgress').textContent(),/Saldo 41 puntos · Canje 100 puntos/);await fit();
+   const pager=page.locator('.commercial-pager:has([data-next])');
+   assert.match(await pager.locator('span').textContent(),/Página 1 · 1 movimiento$/);
+   assert.ok(await pager.evaluate(el=>[...el.querySelectorAll('button')].every(button=>{
+    const b=button.getBoundingClientRect(),box=el.getBoundingClientRect();
+    return b.left>=box.left-1&&b.right<=box.right+1&&b.height>=44;
+   })),'Mantener ambos controles dentro del panel');
    await page.locator('[data-commercial-pane=activity]').click();await page.locator('.management-event').first().waitFor();await page.locator('[data-commercial-pane=team]').click();await page.locator('#teamList').waitFor();await fit();
   }
   await page.goto('https://loyalty.test/');delayTeam=true;await show('team');await page.waitForFunction(()=>document.querySelector('#content')?.textContent.includes('Cargando equipo'));

@@ -1,7 +1,8 @@
 'use strict';
 // Real browser, synthetic customers and intercepted network; never touches a live business.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const web=path.resolve(__dirname,'../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty'),business={id:'demo',name:'Café Aurora',currency:'USD',timezone:'America/Guayaquil',joinedAt:'2026-01-01',tenureDays:314},staff={role:'OWNER',business,branches:[],programs:[],rewards:[]};
+const walletPage = require('./wallet-page-fixture.cjs');
+const business={id:'demo',name:'Café Aurora',currency:'USD',timezone:'America/Guayaquil',joinedAt:'2026-01-01',tenureDays:314},staff={role:'OWNER',business,branches:[],programs:[],rewards:[]};
 const at='2026-11-10T18:00:00Z';
 const initial=()=>[
  {memberId:'carla',name:'Carla Gómez',provider:'GOOGLE',state:'RETRYING',errorCode:'GOOGLE_OBJECT_503',attempts:2,canRetry:true},
@@ -36,11 +37,7 @@ const initial=()=>[
     if(u.pathname.endsWith('/customer-activity'))return ok({summary:{registeredCustomers:4,periodBuyers:3,periodSpentMinor:10000,periodClaimedRewards:2},customers:[],total:0,hasMore:false,timezone:business.timezone});
     throw Error('Unexpected API '+u.pathname);
    }
-   const name=u.pathname==='/'?'index.html':u.pathname==='/platform'?'platform.html':u.pathname.slice(1);
-   if(!/^[\w.-]+$/.test(name)||!fs.existsSync(path.join(web,name)))return route.fulfill({status:404});let data=fs.readFileSync(path.join(web,name));
-   if(name==='index.html')data=data.toString().replace('</head>','<link rel="stylesheet" href="/commercial.css"><script src="/commercial.js" defer></script><script src="/promotion-editor.js" defer></script><script src="/engagement.js" defer></script><script src="/experience.js" defer></script></head>');
-   if(name==='platform.html')data=data.toString().replace('</head>','<script src="/experience.js" defer></script></head>');
-   return route.fulfill({body:data,contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html'});
+   return walletPage(route);
   });
   const show=async(role='OWNER')=>page.evaluate(({staff,role})=>{state.data={...staff,role};state.token='FICTIONAL-OWNER';state.tab=role==='OWNER'?'walletHealth':'sales';exit.hidden=false;renderMerchant();},{staff,role});
   const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Page overflow');

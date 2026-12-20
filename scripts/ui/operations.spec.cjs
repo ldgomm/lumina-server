@@ -1,6 +1,7 @@
 // Chromium with fictional fixtures only. All network is intercepted; no real users or credentials.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const web=path.resolve(__dirname,'../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty'),evidence=process.env.LOYALTY_UI_EVIDENCE;
+const walletPage = require('./wallet-page-fixture.cjs');
+const evidence=process.env.LOYALTY_UI_EVIDENCE;
 const business={id:'demo',name:'Café Aurora',currency:'USD',timezone:'America/Guayaquil',joinedAt:'2026-01-01',tenureDays:314};
 const branches=[{id:'centro',name:'Centro',code:'C'},{id:'norte',name:'Norte',code:'N'}];
 const staff={role:'OWNER',business,branches,programs:[],rewards:[]};
@@ -37,18 +38,14 @@ const movements=[{id:'p1',kind:'PURCHASE',at:'2026-11-10T15:30:00Z',actorId:'cas
     if(u.pathname.includes('/customer-workspace/'))return ok({member:{id:'carla',name:'Carla Gómez',joinedAt:'2026-09-01T12:00:00Z'},summary:{purchases:8,spentMinor:12000,claimedRewards:2,averageDaysBetweenPurchases:5.5},timeline:{items:[{...movements[0],kind:'PURCHASE'}],total:1,hasMore:false},rewardProgress:[{name:'Café de cortesía',program:'Café Club',kind:'POINTS',available:41,goal:100,remaining:59}]});
     throw Error('Unexpected API '+u.pathname);
    }
-   const name=u.pathname==='/'?'index.html':u.pathname==='/platform'?'platform.html':u.pathname.slice(1);
-   if(!/^[\w.-]+$/.test(name)||!fs.existsSync(path.join(web,name)))return route.fulfill({status:404});let data=fs.readFileSync(path.join(web,name));
-   if(name==='index.html')data=data.toString().replace('</head>','<link rel="stylesheet" href="/commercial.css"><script src="/commercial.js" defer></script><script src="/promotion-editor.js" defer></script><script src="/engagement.js" defer></script><script src="/experience.js" defer></script></head>');
-   if(name==='platform.html')data=data.toString().replace('</head>','<script src="/experience.js" defer></script></head>');
-   return route.fulfill({body:data,contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html'});
+   return walletPage(route);
   });
   const show=async(tab,role='OWNER')=>page.evaluate(({staff,tab,role})=>{state.data={...staff,role};state.token='FICTIONAL-SESSION';state.tab=tab;exit.hidden=false;renderMerchant();},{staff,tab,role});
   const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Overflow '+page.viewportSize().width);
   const shot=async(name)=>{if(evidence){fs.mkdirSync(evidence,{recursive:true});await page.screenshot({path:path.join(evidence,name+'.png'),fullPage:true});}};
   for(const width of [1440,1024,390,320]){
     await page.setViewportSize({width,height:1080});await page.goto('https://loyalty.test/');await show('operations');await page.locator('#opsPeople').waitFor();await fit();
-    assert.equal(await page.locator('.ops-kpi').count(),4);assert.equal(await page.locator('.ops-cell').count(),168);assert.match(await page.locator('.ops-person').last().textContent(),/access retirado/);
+    assert.equal(await page.locator('.ops-kpi').count(),4);assert.equal(await page.locator('.ops-cell').count(),168);assert.match(await page.locator('.ops-person').last().textContent(),/acceso retirado/);
     if(width===1440||width===390)await shot('operations-'+width);
     await page.locator('#opsSearch').fill('perez');assert.equal(await page.locator('.ops-person').count(),1);await page.locator('#opsSearch').fill('');await page.locator('[data-group=branches]').click();assert.match(await page.locator('#opsPeople').textContent(),/Centro/);await page.locator('[data-hour="1-9"]').click();assert.match(await page.locator('#opsHourText').textContent(),/Lunes, 09:00/);
     await page.locator('[name=opsMetric]').selectOption('paidMinor');await page.locator('#opsDay').fill('0');await page.locator('#opsDay').dispatchEvent('input');assert.match(await page.locator('#opsDayText').textContent(),/12 oct/);

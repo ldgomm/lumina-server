@@ -1,7 +1,8 @@
 // Fictional, fully intercepted network. Opening the radar must never mutate a customer.
 const {chromium}=require('playwright');
+const walletPage = require('./wallet-page-fixture.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const web=path.resolve(__dirname,'../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty'),evidence=process.env.LOYALTY_UI_EVIDENCE;
+const evidence=process.env.LOYALTY_UI_EVIDENCE;
 const staff={role:'OWNER',business:{id:'fiction',name:'Café Aurora · Ejemplo',currency:'USD',timezone:'America/Guayaquil'},branches:[],programs:[],rewards:[]};
 const rows=Array.from({length:23},(_,i)=>({id:'c'+i,name:i===0?'Ana <img src=x onerror=alert(1)>':'Cliente de ejemplo '+i,cardSuffix:'0000'+i,purchases:8,spentMinor:9000,lastPurchase:'2026-10-25T17:00:00Z',daysSinceLastPurchase:14,sampleDays:8,cadenceDays:7,attentionAfterDays:11,late:i<4,readyRewards:i%2,nearRewards:1}));
 const base={summary:{total:23,late:4,ready:12,near:23,first:0,rhythmic:23},asOf:'2026-11-08T17:00:00Z',timezone:'America/Guayaquil',cohorts:[{month:'2026-10-01',starters:12,eligible:8,returned:5,rate:62.5},{month:'2026-11-01',starters:5,eligible:0,returned:0,rate:null}]};
@@ -23,11 +24,7 @@ async function run(){
     if(u.pathname.startsWith('/api/staff/customer-workspace/'))return route.fulfill({json:{member:{id:'c0',name:'Ana',cardCode:'FICTION',joinedAt:'2026-08-01'},summary:{purchases:8,spentMinor:9000,claimedRewards:0},rewardProgress:[],preferences:{marketingConsent:false},timeline:{items:[],total:0,offset:0,hasMore:false}}});
     throw new Error('Unexpected request '+u.pathname);
    }
-   const name=u.pathname==='/'?'index.html':u.pathname.slice(1);
-   if(!/^[\w.-]+$/.test(name)||!fs.existsSync(path.join(web,name)))return route.fulfill({status:404});
-   let body=fs.readFileSync(path.join(web,name));
-   if(name==='index.html')body=body.toString().replace('</head>','<link rel="stylesheet" href="/commercial.css"><script src="/commercial.js" defer></script><script src="/promotion-editor.js" defer></script><script src="/engagement.js" defer></script><script src="/experience.js" defer></script></head>');
-   return route.fulfill({body,contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html'});
+   return walletPage(route);
   });
   const show=async(role='OWNER',tab='radar')=>page.evaluate(({staff,role,tab})=>{state.token='FIXTURE';state.data={...staff,role};state.tab=tab;renderMerchant();},{staff,role,tab});
   const wait=async fn=>{for(let i=0;i<300&&!fn();i++)await new Promise(r=>setTimeout(r,10));assert.ok(fn());};

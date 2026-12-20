@@ -104,7 +104,7 @@
         });
         for(const button of shell.querySelectorAll('[data-wallet-task]'))button.onclick=()=>go(button.dataset.walletTask);
         window.scrollTo(0, 0);
-        document.title = current[0] + ' · ' + state.data.business.name + (document.querySelector('meta[name="lumina-csrf"]')?' · Wallet':' · Loyalty');
+        document.title = current[0] + ' · ' + state.data.business.name + (document.querySelector('meta[name="lumina-csrf"]')?' · Wallet':' · Lúmina Wallet');
         const toggle = shell.querySelector('#workspaceMenu');
         const closeMenu=shell.querySelector('.wallet-menu-close');
         const menuOpen=(open,restore=true)=>{
@@ -271,15 +271,15 @@
 
     const loginView = welcome;
     welcome = function () {
-        document.body.classList.remove('staff-mode'); document.title = 'Loyalty · Acceso al negocio';
+        document.body.classList.remove('staff-mode'); document.title = 'Lúmina Wallet · Acceso al negocio';
         loginView();
         app.classList.add('welcome-view');
-        const intro = app.querySelector('.intro'); intro.innerHTML = '<div class="eyebrow">LOYALTY · TU COMUNIDAD CRECE CONTIGO</div><h1>Que una visita<br>sea el principio.</h1><p>Un lugar para recibir a tus clientes, premiar sus compras y conocer qué los hace volver.</p>';
+        const intro = app.querySelector('.intro'); intro.innerHTML = '<div class="eyebrow">Lúmina Wallet · Fidelización</div><h1>Que una visita<br>sea el principio.</h1><p>Un lugar para recibir a tus clientes, premiar sus compras y conocer qué los hace volver.</p>';
         app.querySelector('#credential').setAttribute('placeholder', 'Tu credencial privada');
     };
     const oldExit = exit.onclick;
     exit.onclick = async event => { if (busy()) { notice('Espera a que termine la operación antes de salir.'); return; } return leaveDesign(async () => { window.stopComebackScanner?.(); document.body.classList.remove('staff-mode'); app.classList.remove('welcome-view'); await oldExit(event); }); };
     const enter = merchant;
     merchant = async function () { await enter(); app.classList.remove('welcome-view'); };
-    if (!state.slug && location.pathname !== '/platform' && !state.token && !document.querySelector('meta[name="lumina-csrf"]')) welcome();
+    if (!state.slug && location.pathname !== '/platform' && !state.token && !document.querySelector('meta[name="lumina-csrf"],#walletStaffAssets')) welcome();
 })();

@@ -28,6 +28,7 @@ try{
   const far=example('Café Norte','Un pan',9007199254740991n,9007199254740992n);
   const paused=example('Librería','Libreta',8,8,false);
   let cards=[ready,paused,far,close],waitForDetail=false,releaseList=null,detailCount=0;
+  let saving=false,preferenceList=false,interrupted=0;
   const all=cards.slice();
   await ctx.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
@@ -38,6 +39,10 @@ try{
       id:randomUUID(),kind:'Navegador de prueba',current:true,added:'2026-12-05T11:30:00Z',expires:'2027-03-05T11:30:00Z'
     }]}});
     if(url.pathname==='/api/pocket'){
+      if(saving){
+        await new Promise(resolve=>setTimeout(resolve,250));
+        preferenceList=true;
+      }
       if(waitForDetail){
         waitForDetail=false;
         await new Promise(resolve=>{releaseList=resolve;});
@@ -47,6 +52,13 @@ try{
     if(url.pathname.startsWith('/api/pocket/cards/')){
       const card=all.find(c=>c.id===url.pathname.split('/').at(-1));
       detailCount++;
+      if(saving){
+        if(!preferenceList)errors.push('El detalle compitió con el registro de la felicitación.');
+        if(!interrupted++){
+          return route.fulfill({status:503,json:{code:'DATABASE_BUSY'}});
+        }
+        saving=false;
+      }
       if(releaseList){releaseList();releaseList=null;}
       return route.fulfill({json:card});
     }
@@ -176,6 +188,7 @@ try{
     if(request.method()!=='POST')return route.abort();
     const body=request.postDataJSON();
     writes.push(body);
+    saving=true;
     ready.preferences={birthday:body.birthday,marketingConsent:body.marketingConsent};
     ready.revision='13';ready.snapshot=randomUUID();
     await route.fulfill({json:{ok:true}});
@@ -215,6 +228,8 @@ try{
   assert.equal(await day.inputValue(),'7');
   assert.deepEqual(writes,[]);
   await save.click();await page.getByText('Preferencias guardadas.').waitFor();
+  assert.equal(interrupted,2);
+  assert.equal(await day.inputValue(),'07');
   assert.deepEqual(writes,[{birthday:'09-07',marketingConsent:false,revision:'12'}]);
   await birthday.click();await page.locator('[data-erase]').click();
   assert.equal(await day.inputValue(),'');

@@ -1,7 +1,7 @@
 // Fictional network fixtures. No real customer, purchase, canje, Wallet or notification is contacted.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const web=path.resolve(__dirname,'../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty');
+const walletPage = require('./wallet-page-fixture.cjs');
 const evidence=process.env.LOYALTY_UI_EVIDENCE;
 const staff={role:'OWNER',business:{id:'aurora',name:'Café Aurora',currency:'USD',timezone:'America/Guayaquil'},branches:[{id:'centro',name:'Centro'},{id:'norte',name:'Norte'}],programs:[],rewards:[]};
 const summary={registeredCustomers:51,returningCustomers:12,readyCustomers:4,nearCustomers:7,inactiveCustomers:3,newCustomers:2,periodBuyers:20,periodReturningBuyers:12,periodPurchases:48,periodSpentMinor:32500,periodDiscountMinor:2500,periodClaimedRewards:9};
@@ -37,24 +37,20 @@ async function run(){
     if(u.pathname==='/api/staff/members/lookup')return route.fulfill({json:{member:{id:'ana',name:client.name,cardCode:'FAKE-CARD-000001',revision:1},balances:[],rewards:[]}});
     throw Error('Unexpected request '+u.pathname);
    }
-   const name=u.pathname==='/'?'index.html':u.pathname.slice(1);
-   if(!/^[\w.-]+$/.test(name)||!fs.existsSync(path.join(web,name)))return route.fulfill({status:404});
-   let body=fs.readFileSync(path.join(web,name));
-   if(name==='index.html')body=body.toString().replace('</head>','<link rel="stylesheet" href="/commercial.css"><script src="/commercial.js" defer></script><script src="/engagement.js" defer></script><script src="/experience.js" defer></script></head>');
-   return route.fulfill({body,contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html'});
+   return walletPage(route);
   });
   const show=async(tab='customers')=>page.evaluate(({staff,tab})=>{state.token='FICTIONAL';state.data=staff;state.tab=tab;renderMerchant();},{staff,tab});
   const waitUntil=async fn=>{for(let i=0;i<500&&!fn();i++)await new Promise(r=>setTimeout(r,10));assert.ok(fn());};
-  const shot=async name=>{if(evidence){fs.mkdirSync(evidence,{recursive:true});await page.screenshot({path:path.join(evidence,name+'.png'),fullPage:!(await page.locator('dialog').count())});}};
+  const shot=async name=>{if(evidence){fs.mkdirSync(evidence,{recursive:true});await page.screenshot({path:path.join(evidence,name+'.png'),fullPage:!(await page.locator('dialog.customer-drawer').count())});}};
   const open=async()=>{await page.locator('[data-customer=ana]').click();await page.locator('#serveCustomer').waitFor();};
-  const overflow=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('dialog')].every(d=>d.scrollWidth<=d.clientWidth+1)),true);
+  const overflow=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('dialog.customer-drawer')].every(d=>d.scrollWidth<=d.clientWidth+1)),true);
   await page.goto('https://loyalty.test/');await show();await page.locator('[data-customer=ana]').waitFor();
   await page.locator('#q').fill('Ana');await page.locator('#sort').selectOption('SPENT');await page.locator('#customerFilters>button').click();await page.locator('[data-customer=ana]').waitFor();
   assert.equal(calls.filter(x=>x.path.endsWith('customer-activity')).at(-1).query.sort,'SPENT');await shot('customers-desktop');
-  await open();assert.equal(await page.locator('dialog').getAttribute('aria-labelledby'),'profileTitle');assert.match(await page.locator('#profileBody').textContent(),/Falta 1 sello/);
+  await open();assert.equal(await page.locator('dialog.customer-drawer').getAttribute('aria-labelledby'),'profileTitle');assert.match(await page.locator('#profileBody').textContent(),/Falta 1 sello/);
   assert.equal(await page.locator('.timeline-event').count(),20);await page.locator('.timeline-event details summary').first().click();
   assert.match(await page.locator('.timeline-event details').first().textContent(),/REC-0/);assert.match(await page.locator('.receipt-totals').first().textContent(),/9.00 USD/);assert.equal(await page.locator('.timeline-event img').count(),0);await overflow();await shot('customer-profile-desktop');
-  await page.keyboard.press('Escape');await page.locator('dialog').waitFor({state:'detached'});assert.equal(await page.locator('#q').inputValue(),'Ana');assert.equal(await page.locator('#sort').inputValue(),'SPENT');assert.equal(await page.locator('[data-customer=ana]').evaluate(e=>e===document.activeElement),true);
+  await page.keyboard.press('Escape');await page.locator('dialog.customer-drawer').waitFor({state:'detached'});assert.equal(await page.locator('#q').inputValue(),'Ana');assert.equal(await page.locator('#sort').inputValue(),'SPENT');assert.equal(await page.locator('[data-customer=ana]').evaluate(e=>e===document.activeElement),true);
   checks.push('Drawer keeps list filters and focus, shows reward progress and escaped purchase detail');
   await open();await page.locator('#timelineNext').click();await page.waitForFunction(()=>document.querySelectorAll('.timeline-event').length===3);assert.match(await page.locator('#customerTimeline').textContent(),/21–23 de 23/);
   await page.locator('#timelineKind').selectOption('REWARD');await page.waitForFunction(()=>document.querySelectorAll('.timeline-event').length===1);assert.match(await page.locator('#customerTimeline').textContent(),/Descuento de la visita/);
@@ -63,19 +59,54 @@ async function run(){
   failTimeline=true;await page.locator('#timelineKind').selectOption('ALL');await page.locator('#retryTimeline').waitFor();failTimeline=false;await page.locator('#retryTimeline').click();await page.locator('.timeline-event').first().waitFor();
   checks.push('Timeline paginates and filters by branch and type; totals stay all-time; failed requests can retry');
   await page.locator('.profile-section>summary').click();await page.locator('#birthday').fill('12-01');await page.locator('#customerPreferences input[name=confirmed]').check();delayPreferences=true;await page.locator('#customerPreferences button').click();await waitUntil(()=>pendingPreferences);
-  await page.keyboard.press('Escape');assert.equal(await page.locator('dialog').isVisible(),true);await page.locator('#serveCustomer').click();assert.equal(await page.locator('#serveCustomer').isVisible(),true);assert.equal(calls.filter(x=>x.path.endsWith('/lookup')).length,0);
+  await page.keyboard.press('Escape');assert.equal(await page.locator('dialog.customer-drawer').isVisible(),true);await page.locator('#serveCustomer').click();assert.equal(await page.locator('#serveCustomer').isVisible(),true);assert.equal(calls.filter(x=>x.path.endsWith('/lookup')).length,0);
   await pendingPreferences();delayPreferences=false;await page.waitForFunction(()=>!document.querySelector('#customerPreferences').hasAttribute('aria-busy'));assert.equal(await page.locator('#customerPreferences input[name=confirmed]').isChecked(),false);
   assert.deepEqual(calls.find(x=>x.method==='PUT').body,{preferences:{birthday:'12-01',marketingConsent:false},customerConfirmed:true});
   await page.locator('#serveCustomer').click();await page.locator('.customer-counter').waitFor();assert.deepEqual(calls.find(x=>x.path.endsWith('/lookup')).body,{memberId:'ana'});assert.equal(calls.filter(x=>/purchases|redemptions|events/.test(x.path)).length,0);
   checks.push('Explicit preference consent resets after save; busy state blocks exit; Caja only loads the customer');
   await show();await page.locator('[data-customer=ana]').waitFor();await page.locator('#q').fill('An');await page.locator('#q-suggestions [role=option]').waitFor();await page.locator('#q').press('ArrowDown');await page.locator('#q').press('Enter');await page.locator('#serveCustomer').waitFor();await page.locator('#closeCustomer').click();assert.equal(await page.locator('#q').evaluate(e=>e===document.activeElement),true);
-  delayProfile=true;await page.locator('[data-customer=ana]').click();await waitUntil(()=>pendingProfile);await page.locator('#closeCustomer').click();await pendingProfile();delayProfile=false;await page.waitForTimeout(80);assert.equal(await page.locator('dialog').count(),0);
+  delayProfile=true;
+  await page.locator('[data-customer=ana]').click();
+  await waitUntil(()=>pendingProfile);
+  await page.locator('#closeCustomer').click();
+  await page.locator('dialog.customer-drawer').waitFor({state:'detached'});
+  const closedResponse=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/staff/customer-workspace/ana');
+  await pendingProfile();
+  delayProfile=false;
+  await (await closedResponse).finished();
+  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+  assert.equal(await page.locator('dialog.customer-drawer').count(),0);
   failProfile=true;await page.locator('[data-customer=ana]').click();await page.locator('#retryProfile').waitFor();failProfile=false;await page.locator('#retryProfile').click();await page.locator('#serveCustomer').waitFor();await page.locator('#closeCustomer').click();
   checks.push('Predictive keyboard selection, closed-drawer stale suppression, loading and error retry states');
   await show('overview');await page.locator('[data-client-segment=NEAR]').click();await page.locator('[data-segment=NEAR]').waitFor();assert.equal(await page.locator('[data-segment=NEAR]').getAttribute('aria-pressed'),'true');assert.equal(calls.filter(x=>x.path.endsWith('customer-activity')).at(-1).query.segment,'NEAR');
   await show('overview');await page.locator('[data-profile=ana]').click();await page.locator('#serveCustomer').waitFor();await page.locator('#closeCustomer').click();
   checks.push('Dashboard opportunities open the right group; recent customer opens their profile');
-  await show();await page.locator('[data-customer=ana]').waitFor();await page.setViewportSize({width:390,height:844});await open();await overflow();await shot('customer-profile-mobile');await page.setViewportSize({width:320,height:780});await overflow();await page.locator('#closeCustomer').click();await overflow();
+  await show();
+  await page.locator('[data-customer=ana]').waitFor();
+  await page.setViewportSize({width:390,height:844});
+  await open();
+  await overflow();
+  await shot('customer-profile-mobile');
+  await page.emulateMedia({colorScheme:'dark'});
+  await page.setViewportSize({width:320,height:780});
+  await overflow();
+  const drawer=page.locator('dialog.customer-drawer');
+  await page.waitForFunction(()=>getComputedStyle(document.documentElement).colorScheme==='dark');
+  assert.deepEqual(await drawer.evaluate(dialog=>{
+   const title=dialog.querySelector('#profileTitle'),stats=dialog.querySelector('.profile-metrics>div');
+   const box=dialog.getBoundingClientRect();
+   return [
+    getComputedStyle(title).color===getComputedStyle(dialog).color,
+    getComputedStyle(stats).backgroundColor!=='rgb(255, 255, 255)',
+    getComputedStyle(dialog.querySelector('.profile-header')).backgroundColor!=='rgb(255, 255, 255)',
+    [...dialog.querySelectorAll('.timeline-filters select,.customer-pagination button')].every(el=>
+      el.clientWidth+1>=el.scrollWidth&&el.getBoundingClientRect().height>=44),
+    box.left>=0&&box.right<=innerWidth
+   ];
+  }),[true,true,true,true,true]);
+  await page.locator('#closeCustomer').click();
+  await drawer.waitFor({state:'detached'});
+  await overflow();
   await open();await page.locator('#recoverCustomerWallet').click();await page.locator('#walletRecoveryPanel').waitFor({state:'visible'});assert.equal(await page.locator('#restoreReason').inputValue(),'CONNECTION_REPAIR');assert.equal(await page.locator('#restoreIssue input[name=identityVerified]').isChecked(),false);assert.equal(calls.filter(x=>x.path.endsWith('/wallet/restore')).length,0);checks.push('Visible profile action opens the correct customer recovery panel without authorizing recovery');
   await show();await page.locator('[data-customer=ana]').waitFor();
   delayProfile=true;pendingProfile=null;await page.locator('[data-customer=ana]').click();await waitUntil(()=>pendingProfile);await page.evaluate(()=>{state.token='OTHER-SESSION';});await pendingProfile();delayProfile=false;await page.waitForTimeout(80);assert.equal(await page.locator('#serveCustomer').count(),0);await page.locator('#closeCustomer').click();

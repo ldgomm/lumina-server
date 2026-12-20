@@ -1514,7 +1514,6 @@
     api = async function (path, body, method = 'POST', key = null, signal = undefined) {
         if (body && method === 'PUT' && /^\/api\/staff\/programs\//.test(path)) { const old = state.data?.programs.find(p => path.endsWith('/' + p.id)); if (old) body = {...body, program: {...body.program, productGroup: old.config.productGroup || '', countUnits: Boolean(old.config.countUnits)}}; }
         if (body && method === 'PUT' && /^\/api\/staff\/rewards\//.test(path)) { const old = state.data?.rewards.find(r => path.endsWith('/' + r.id)); if (old) body = {...body, reward: {...body.reward, benefit: old.benefit || null}}; }
-        if (body && /\/api\/public\/[^/]+\/join$/.test(path)) { const node = document.querySelector('#enroll'); body = {...body, preferences: {birthday: node?.elements.birthMonthDay?.value || null, marketingConsent: Boolean(node?.elements.marketingConsent?.checked)}}; }
         return previousApi(path, body, method, key, signal);
     };
     function enhance() {
@@ -1526,22 +1525,6 @@
             editor.prepend(info);
             editor.querySelector('label[for="stampsPerPurchase"]').textContent = editingProgram.config.countUnits ? 'Sellos por unidad pagada' : 'Sellos por compra registrada';
             editor.querySelector('[data-promotion-kind="STAMPS"] .small').textContent = 'Los horarios, sucursales y bonos se aplican a esta forma de acumulación.';
-        }
-        const enroll = document.querySelector('#enroll'); if (enroll && !enroll.dataset.preferencesReady) {
-            enroll.dataset.preferencesReady = 'true'; const extra = document.createElement('div');
-            extra.innerHTML = `<details class="registration-optional"><summary>Cumpleaños y novedades (opcional)</summary><div class="row"><div><label for="birthDay">Día</label><select id="birthDay"><option value="">Día</option>${Array.from({length:31},(_,i)=>`<option value="${String(i+1).padStart(2,'0')}">${i+1}</option>`).join('')}</select></div><div><label for="birthMonth">Mes</label><select id="birthMonth"><option value="">Mes</option>${['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'].map((name,i)=>`<option value="${String(i+1).padStart(2,'0')}">${name}</option>`).join('')}</select></div></div><input type="hidden" name="birthMonthDay" value=""><label class="check"><input name="marketingConsent" type="checkbox">Quiero recibir felicitaciones y novedades en mi tarjeta.</label><p class="small">Puedes pedir al negocio que las desactive.</p></details>`;
-            enroll.querySelector('button:not([type]),button[type=submit]').before(extra);
-            const day=extra.querySelector('#birthDay'),month=extra.querySelector('#birthMonth');
-            const birthday=()=>{
-                day.setCustomValidity('');month.setCustomValidity('');
-                if(!day.value&&!month.value){enroll.elements.birthMonthDay.value='';return;}
-                const limit=[31,29,31,30,31,30,31,31,30,31,30,31][Number(month.value)-1];
-                const valid=day.value&&month.value&&Number(day.value)<=limit;
-                enroll.elements.birthMonthDay.value=valid?month.value+'-'+day.value:'';
-                if(!valid)(!month.value?month:day).setCustomValidity('Elige un día y un mes válidos, o deja ambos sin seleccionar.');
-            };
-            day.onchange=birthday;month.onchange=birthday;
-            enroll.addEventListener('invalid',e=>{if(extra.contains(e.target))extra.querySelector('details').open=true;},true);
         }
     }
     new MutationObserver(enhance).observe(app, {childList: true, subtree: true}); enhance();

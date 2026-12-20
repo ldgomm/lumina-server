@@ -1,7 +1,7 @@
 // Real local artwork; fictional customers and fully intercepted API/network.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const web=path.resolve(__dirname,'../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty');
+const walletPage = require('./wallet-page-fixture.cjs');
 const evidence=process.env.LOYALTY_UI_EVIDENCE,artifacts=process.env.LOYALTY_ARTWORK_EVIDENCE;
 const design={displayName:'Café de ejemplo',background:'#0b1f3a',foreground:'#ffffff',label:'#ffffff',featuredProgramId:'stamps',stampSymbol:'★',artworkStyle:'GRADIENT',welcome:'Bienvenido a nuestro club',usage:'Presenta el QR en caja.',birthdayMessage:'¡Feliz cumpleaños!',logoPng:null};
 const staff={role:'OWNER',business:{id:'fiction',name:'Café de ejemplo',currency:'USD',timezone:'America/Guayaquil'},branches:[],programs:[
@@ -19,10 +19,12 @@ async function run(){
   await page.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url());assert.equal(u.origin,'https://loyalty.test');
    if(u.pathname.startsWith('/wallet/art/')){
+    if (await require('./wallet-artwork-fixture.cjs')(route, u)) return;
     const file=path.join(artifacts,u.pathname.slice(1)+'.'+(u.searchParams.get('layout')||'google')+'.png');
     if(!fs.existsSync(file))throw Error('Missing rendered image '+u.pathname);
     return route.fulfill({body:fs.readFileSync(file),contentType:'image/png'});
    }
+   if (u.pathname === '/api/staff/access' && route.request().method() === 'GET') return route.fulfill({json:{canOperate:true}});
    if(u.pathname.startsWith('/api/')){
     calls.push({method:req.method(),path:u.pathname,payload:req.postDataJSON()});
     if(u.pathname==='/api/staff/wallet-design'){
@@ -31,15 +33,15 @@ async function run(){
     }
     throw Error('Unexpected API '+u.pathname);
    }
-   const name=u.pathname==='/'?'index.html':u.pathname.slice(1);
-   if(!/^[\w.-]+$/.test(name)||!fs.existsSync(path.join(web,name)))return route.fulfill({status:404});
-   let body=fs.readFileSync(path.join(web,name));if(name==='index.html')body=body.toString().replace('</head>','<script src="/engagement.js" defer></script><script src="/experience.js" defer></script></head>');
-   return route.fulfill({body,contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html'});
+   return walletPage(route);
   });
   const fit=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   const rendered=async id=>page.waitForFunction(id=>{const e=document.querySelector(id);return e.complete&&e.naturalWidth>0;},id);
   const shot=async(name,selector)=>{if(evidence){fs.mkdirSync(evidence,{recursive:true});await page.locator(selector).screenshot({path:path.join(evidence,name+'.png')});}};
   await page.goto('https://loyalty.test/');await page.evaluate(data=>{state.data=data;state.tab='design';state.token='FICTION';renderMerchant();},staff);await page.locator('#walletDesign').waitFor();
+  await page.locator('#studioShowAll').click();
+  await page.locator('#walletStylesMore').click();
+  await page.locator('#studioPreviewControls > summary').click();
   assert.equal(await page.locator('#background').inputValue(),'#0b1f3a');assert.equal(await page.locator('#stampSymbol').inputValue(),'★');
   await rendered('#appleStampArtwork');await shot('v022-apple-navy','#designPreview');
   await page.locator('[data-wallet-style=coffee]').click();await rendered('#appleStampArtwork');
@@ -59,7 +61,7 @@ async function run(){
   assert.equal(await page.locator('#previewStamps').textContent(),'');checks.push('Cashback keeps cents, points keep units and proportional art never invents individual stamps');
   await page.locator('#featuredProgramId').selectOption('stamps');await page.locator('[data-wallet-style=shop]').click();await rendered('#googleStampArtwork');assert.equal(await page.locator('#saveDesign').isEnabled(),true);await shot('v022-google-light','#googleDesignPreview');
   await fit();await page.setViewportSize({width:390,height:844});await fit();await shot('v022-preview-mobile','.design-preview-wrap');
-  await page.setViewportSize({width:320,height:780});await fit();await page.locator('.wallet-preview-more summary').click();assert.match(await page.locator('.wallet-preview-more').textContent(),/Últimos consumos y canjes/);
+  await page.setViewportSize({width:320,height:780});await fit();await page.locator('.wallet-preview-more summary').click();assert.match(await page.locator('.wallet-preview-more').textContent(),/Saldo de ejemplo: 4 sellos · Canje: 5 sellos.*Los consumos reales aparecen con su fecha y sucursal/s);
   await page.locator('#saveDesign').click();await page.locator('#walletDesign').waitFor();const saved=calls.filter(x=>x.method==='PUT');assert.equal(saved.length,1);assert.equal(saved[0].payload.design.background,'#f2e9da');assert.equal(saved[0].payload.design.stampSymbol,'🛍');assert.equal(saved[0].payload.design.featuredProgramId,'stamps');assert.equal(saved[0].payload.expectedVersion,9);assert.equal(Object.hasOwn(saved[0].payload.design,'example'),false);
   assert.deepEqual(errors,[]);checks.push('Light brand contrast, keyboard-native controls, 320/390px layouts and one explicit versioned save');
   console.log(JSON.stringify({status:'WALLET_DESIGN_UI_PASS',checks},null,2));

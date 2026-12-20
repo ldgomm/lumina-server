@@ -13,7 +13,7 @@ const files=new Map([['/app','app.html'],['/app/install','app.html'],['/app/add'
 const types={'.js':'text/javascript','.html':'text/html','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
 const state={};
 function configure(changes={}){
-  Object.assign(state,{nav:'ok',script:'ok',reads:0,writes:0,opens:0,lookups:0,joins:0,postFail:false,renewal:null,mode:'ok'},changes);
+  Object.assign(state,{nav:'ok',script:'ok',reads:0,writes:0,opens:0,lookups:0,privateLookups:0,joins:0,postFail:false,renewal:null,mode:'ok'},changes);
 }
 const until='2027-03-09T14:00:00Z';
 const server=createServer(async(req,res)=>{
@@ -24,8 +24,12 @@ const server=createServer(async(req,res)=>{
     res.end(JSON.stringify(body));
   }
   if(path==='/app'){
-    if(req.headers['sec-fetch-mode']==='navigate')state.opens++;
-    else state.lookups++;
+    // Chromium can forward a navigation through the worker with mode same-origin.
+    // Only the public check explicitly asks for HTML without other formats.
+    if(req.headers.accept==='text/html'){
+      state.lookups++;
+      if(req.headers.cookie||req.headers.referer||req.url!=='/app'||req.method!=='GET')state.privateLookups++;
+    }else state.opens++;
     if(state.nav==='timeout')return;
     if(state.nav==='unavailable')return json({},503);
   }
@@ -129,16 +133,27 @@ async function run(name,origin){
     await page.locator('#wallet-delay button').click();
     await main.waitFor();
     await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    await page.context().addCookies([{name:'visit',value:'dummy',url:origin}]);
+    await page.addInitScript(()=>{
+      Object.defineProperty(navigator,'onLine',{value:false,configurable:true});
+      try{localStorage.setItem('lumina.appearance','dark');localStorage.setItem('lumina.finish','solid');}catch{}
+    });
     for(const nav of ['unavailable','timeout']){
       configure({nav});
       const started=Date.now();
       await open();await offline.waitFor();
       assert.ok(Date.now()-started<14500,'la navegación no queda en blanco');
+      assert.equal(await page.evaluate(()=>navigator.onLine),false);
+      assert.equal(await page.locator('html').getAttribute('data-material'),'solid');
+      assert.equal(await page.locator('html').getAttribute('data-appearance'),'dark');
       await capture('offline-'+nav);
       state.nav='ok';
       await done();
       assert.equal(new URL(page.url()).pathname,'/app');
       assert.equal(state.reads,1);
+      assert.ok(state.lookups>=1&&state.lookups<=3);
+      assert.ok(state.opens>=2);
+      assert.equal(state.privateLookups,0);
     }
     configure();
     await page.goto(origin+'/join/ejemplo?recovery=test');

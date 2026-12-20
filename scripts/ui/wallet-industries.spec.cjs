@@ -1,7 +1,8 @@
 // New styles, accessible progress and explicit saves. All network requests are intercepted.
 const {chromium}=require('playwright');
+const walletPage = require('./wallet-page-fixture.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const web=path.resolve(__dirname,'../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty'),artifacts=process.env.LOYALTY_ARTWORK_EVIDENCE,evidence=process.env.LOYALTY_UI_EVIDENCE;
+const artifacts=process.env.LOYALTY_ARTWORK_EVIDENCE,evidence=process.env.LOYALTY_UI_EVIDENCE;
 const design={displayName:'Mi negocio',background:'#0b1f3a',foreground:'#ffffff',label:'#b8d8ff',featuredProgramId:'stamps',stampSymbol:'★',artworkStyle:'GRADIENT',welcome:'Bienvenido',usage:'Presenta tu QR en caja.',birthdayMessage:'¡Feliz cumpleaños!',logoPng:null};
 const staff={role:'OWNER',business:{id:'fiction',name:'Mi negocio',currency:'USD',timezone:'America/Guayaquil'},branches:[],programs:[
  {id:'stamps',config:{name:'Cada visita cuenta',kind:'STAMPS',active:true}},
@@ -25,16 +26,14 @@ async function run(){
     assert.ok(fs.existsSync(file),'Missing native image '+u.pathname);
     return route.fulfill({body:fs.readFileSync(file),contentType:'image/png'});
    }
+   if (u.pathname === '/api/staff/access' && route.request().method() === 'GET') return route.fulfill({json:{canOperate:true}});
    if(u.pathname.startsWith('/api/')){
     calls.push({method:req.method(),path:u.pathname,payload:req.postDataJSON()});
     assert.equal(u.pathname,'/api/staff/wallet-design');
     if(req.method()==='PUT')Object.assign(design,req.postDataJSON().design);
     return route.fulfill({json:{design,version:9}});
    }
-   const name=u.pathname==='/'?'index.html':u.pathname.slice(1);
-   if(!/^[\w.-]+$/.test(name)||!fs.existsSync(path.join(web,name)))return route.fulfill({status:404});
-   let body=fs.readFileSync(path.join(web,name));if(name==='index.html')body=body.toString().replace('</head>','<script src="/engagement.js" defer></script><script src="/experience.js" defer></script></head>');
-   return route.fulfill({body,contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html'});
+   return walletPage(route);
   });
   const visible=()=>page.locator('[data-wallet-style]:visible');
   const rendered=async id=>{await page.locator(id).evaluate(async image=>{await image.decode();});};

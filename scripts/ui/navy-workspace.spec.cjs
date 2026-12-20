@@ -1,5 +1,6 @@
 // All network is intercepted. Fictional contacts only; never opens a real business or Wallet.
 const {chromium}=require('playwright');
+const walletPage = require('./wallet-page-fixture.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const web=path.resolve(__dirname,'../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty');
 const evidence=process.env.LOYALTY_UI_EVIDENCE;
@@ -47,12 +48,7 @@ async function run(){
     if(u.pathname==='/api/staff/customer-activity')return route.fulfill({json:{summary:{periodPurchases:183,periodSpentMinor:384050,periodBuyers:86,periodClaimedRewards:12,registeredCustomers:124,nearCustomers:8,readyCustomers:14},customers:[{name:'Ana Ejemplo',lastPurchase:'2026-11-07T12:00:00Z',purchases:8,spentMinor:12000},{name:'Carlos Ejemplo',lastPurchase:'2026-11-06T12:00:00Z',purchases:5,spentMinor:8500}],from:'2026-10-08T05:00:00Z',through:'2026-11-07T20:00:00Z',timezone:'America/Guayaquil'}});
     throw new Error('Unexpected API '+u.pathname);
    }
-   const name=u.pathname==='/'?'index.html':u.pathname==='/platform'?'platform.html':u.pathname.slice(1);
-   if(!/^[a-zA-Z0-9.-]+$/.test(name)||!fs.existsSync(path.join(web,name)))return route.fulfill({status:404});
-   let body=fs.readFileSync(path.join(web,name));
-   if(name==='index.html')body=body.toString().replace('</head>','<link rel="stylesheet" href="/commercial.css"><script src="/commercial.js" defer></script><script src="/engagement.js" defer></script><script src="/experience.js" defer></script></head>');
-   if(name==='platform.html')body=body.toString().replace('</head>','<script src="/experience.js" defer></script></head>');
-   return route.fulfill({body,contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html'});
+   return walletPage(route);
   });
   const waitUntil=async read=>{for(let i=0;i<500&&!read();i++)await new Promise(r=>setTimeout(r,10));assert.ok(read(),'Expected pending request');};
   const noOverflow=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
@@ -103,7 +99,46 @@ async function run(){
   await page.setViewportSize({width:320,height:780});await noOverflow();await page.locator('#workspaceMenu').click();await noOverflow();
   checks.push('Section finder respects existing role menu; mobile layouts fit 320 and 390 pixels');
   await page.setViewportSize({width:1440,height:1100});await showStaff('OWNER','overview');await page.locator('.overview-hero').waitFor();await shot('navy-owner-desktop');
-  assert.equal(await page.locator('.workspace-sidebar').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(11, 31, 58)');await noOverflow();
+  const side=page.locator('#workspaceSidebar');
+  for(const [color,finish] of [['light','glass'],['dark','tinted'],['light','solid'],['dark','solid']]){
+    await page.locator('.display-trigger').click();
+    for(const [group,value] of [['palette',color],['finish',finish]]){
+      await page.locator('.display-choice').filter({has:page.locator('input[name="display-'+group+'"][value="'+value+'"]')}).click();
+    }
+    await page.locator('.display-close').click();
+    await page.waitForFunction(({color,finish})=>document.documentElement.dataset.material===finish&&
+      document.documentElement.dataset.appearance===color,{color,finish});
+    const correct=await side.evaluate(nav=>{
+      const swatch=document.createElement('span');
+      nav.append(swatch);
+      const tone=token=>{swatch.style.color='var(--'+token+')';return getComputedStyle(swatch).color;};
+      const idle=getComputedStyle(nav.querySelector('.workspace-nav button:not([aria-current])'));
+      const active=getComputedStyle(nav.querySelector('[aria-current=page]'));
+      const surface=getComputedStyle(nav);
+      const color=selector=>getComputedStyle(document.querySelector(selector)).color;
+      const checked={
+        heading:color('#sectionTitle')===tone('ui-ink'),
+        search:color('#workspaceSearch')===tone('ui-ink'),
+        searchLabel:color('[for=workspaceSearch]')===tone('ui-secondary'),
+        figure:color('.overview-metric strong')===tone('ui-ink'),
+        period:color('.overview-period h2')===tone('ui-ink'),
+        metricSurface:getComputedStyle(document.querySelector('.overview-metric')).backgroundColor===tone('work-panel'),
+        identity:getComputedStyle(nav.querySelector('.workspace-business strong')).color===tone('ui-ink'),
+        label:getComputedStyle(nav.querySelector('.nav-group-label')).color===tone('ui-secondary'),
+        idle:idle.color===tone('ui-ink'), active:active.color===tone('ui-link'),
+        marker:active.backgroundColor===tone('ui-active'), hit:parseFloat(active.minHeight)>=44,
+        pane:document.documentElement.dataset.material==='solid'?
+          surface.backgroundColor===tone('ui-surface')&&surface.backdropFilter==='none':
+          surface.backgroundImage.includes('gradient')&&surface.backdropFilter.includes('blur')
+      };
+      swatch.remove();
+      return checked;
+    });
+    for(const [part,pass] of Object.entries(correct))assert.ok(pass,color+' '+finish+' '+part);
+    await noOverflow();
+    await shot('business-'+color+'-'+finish);
+  }
+  checks.push('Standalone Wallet navigation follows text and material choices, including opaque mode');
   await page.goto('https://loyalty.test/platform');await page.locator('#platformToken').fill('FICTIONAL');await page.locator('#platformLogin button').click();await page.locator('[data-manage]').click();await page.locator('#newBusiness').click();
   await page.locator('#name').fill('Otra marca de ejemplo');for(const key of ['legalName','ruc','activity'])await page.locator('#'+key).fill(profile[key]);await page.locator('#category').selectOption('CAFE');await page.locator('#registrationNext').click();;
   for(const key of ['contactName','phone','province','city','address'])await page.locator('#'+key).fill(profile[key]);await page.locator('#registrationNext').click();

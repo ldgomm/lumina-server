@@ -106,7 +106,8 @@
     const headers={'X-Lumina-Wallet':'1'};
     if(body!==undefined)headers['Content-Type']='application/json';
     const read=body===undefined;
-    // Retry only a failed read of the collection. Never replay a code, a pass request or a write.
+    // At most one retry for a collection read, or a busy card read.
+    // Never replay a code, a pass request, a QR, an activity page or a write.
     for(let attempt=0;;attempt++){
       if(signal.aborted)throw new DOMException('Consulta cancelada','AbortError');
       const request=new AbortController(),cancel=()=>request.abort();
@@ -124,7 +125,9 @@
       }catch(error){
         if(signal.aborted)throw new DOMException('Consulta cancelada','AbortError');
         const transient=error.status===undefined||error.transient;
-        if(attempt||path||!read||blob||!transient||!navigator.onLine||document.hidden){
+        const busyCard=error.status===503&&error.code==='DATABASE_BUSY'&&
+          path.startsWith('/cards/')&&idPattern.test(path.slice(7));
+        if(attempt||(path&&!busyCard)||!read||blob||!transient||(!navigator.onLine&&!error.status)||document.hidden){
           if(error.status!==undefined)throw error;
           throw Object.assign(new Error(read?'No hay conexión con Lúmina. Comprueba tu red y vuelve a intentarlo.':
             'No pudimos confirmar el resultado. Revisa tu Wallet antes de repetir la acción.'),{transient:true});
@@ -1144,7 +1147,9 @@
         // Both endpoints authorize the current device. Render nothing until
         // the current collection also confirms access to that exact card.
         let next=snapshot,detailRead;
-        if(!next&&screen==='card'&&account.connected&&byId(id)){
+        // Refresh in order after editing preferences. On the customer's birthday
+        // the first authorized read can select the greeting for this year.
+        if(!quiet&&!next&&screen==='card'&&account.connected&&byId(id)){
           [next,detailRead]=await Promise.all([api().then(normalize),api(cardPath(id))]);
         }else if(!next)next=normalize(await api());
         if(!valid(seq))return;
@@ -1353,10 +1358,13 @@
       if(!validBirthday(form))return;
       const body={birthday:day?month+'-'+day.padStart(2,'0'):null,marketingConsent:data.has('consent'),revision:current.revision};
       perform(form,async()=>{
-        await api(cardPath(current.id)+'/preferences',body);
+        const id=current.id;
+        await api(cardPath(id)+'/preferences',body);
         changed();
+        if(current?.id!==id||!form.isConnected)return;
         await render(undefined,true);
-        snack('Preferencias guardadas.');
+        if(current?.id===id)snack('Preferencias guardadas.');
+        else if(screen==='card'&&$('.empty[role=alert]'))snack('Preferencias guardadas. Vuelve a abrir la tarjeta para verlas.');
       });
     }
   });

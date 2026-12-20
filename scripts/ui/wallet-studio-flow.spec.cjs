@@ -1,6 +1,7 @@
 // Browser workflow check: actual editor, genuine local artwork, fictional records and intercepted API.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const web=path.resolve(__dirname,'../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty'),evidence=process.env.LOYALTY_UI_EVIDENCE;
+const walletPage = require('./wallet-page-fixture.cjs');
+const evidence=process.env.LOYALTY_UI_EVIDENCE;
 const initial={composition:'PANORAMA',displayName:'Café de ejemplo',background:'#0b1f3a',foreground:'#ffffff',label:'#b8d8ff',featuredProgramId:'p',stampSymbol:'☕',artworkStyle:'GRADIENT',welcome:'Bienvenido',usage:'Presenta tu QR en caja.',birthdayMessage:'Feliz cumpleaños',logoPng:null};
 const staff={role:'OWNER',business:{id:'fiction',name:'Café de ejemplo',currency:'USD',timezone:'America/Guayaquil'},branches:[],programs:[{id:'p',config:{name:'Puntos por compra',kind:'POINTS',active:true}},{id:'cash',config:{name:'Cashback',kind:'CASHBACK',active:true}}],rewards:[{id:'r',programId:'p',active:true,cost:100,name:'Café de cortesía',benefitText:'Una bebida pequeña'},{id:'c',programId:'cash',active:true,cost:500,name:'Beneficio de 5 USD'}]};
 (async()=>{
@@ -11,8 +12,9 @@ const staff={role:'OWNER',business:{id:'fiction',name:'Café de ejemplo',currenc
  await page.route('**/*',async route=>{
   const req=route.request(),u=new URL(req.url());assert.equal(u.origin,'https://loyalty.test');
   if(u.pathname.startsWith('/wallet/art/')){assert.ok(await require('./wallet-artwork-fixture.cjs')(route,u));return;}
+  if (u.pathname === '/api/staff/access' && route.request().method() === 'GET') return route.fulfill({json:{canOperate:true}});
   if(u.pathname.startsWith('/api/')){assert.equal(u.pathname,'/api/staff/wallet-design');calls.push({method:req.method(),payload:req.postDataJSON()});if(req.method()==='PUT'){if(failSave)return route.fulfill({status:409,json:{message:'Otra persona guardó cambios. Conserva tu borrador y vuelve a cargar.'}});design={...req.postDataJSON().design};version++;}return route.fulfill({json:{version,design}});}
-  const name=u.pathname==='/'?'index.html':u.pathname.slice(1);if(!/^[\w.-]+$/.test(name)||!fs.existsSync(path.join(web,name)))return route.fulfill({status:404});let body=fs.readFileSync(path.join(web,name));if(name==='index.html')body=body.toString().replace('</head>','<script src="/engagement.js" defer></script><script src="/experience.js" defer></script></head>');return route.fulfill({body,contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html'});
+  return walletPage(route);
  });
  const fit=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'horizontal overflow');
  const shot=async name=>{if(!evidence)return;fs.mkdirSync(evidence,{recursive:true});await page.screenshot({path:path.join(evidence,name+'.png')});};

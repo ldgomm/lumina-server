@@ -233,3 +233,171 @@ dialog.business-registration{width:min(800px,94vw);padding:30px;max-height:92vh;
 .promo-people li {display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--promo-edge)}
 .promo-people li span,.promo-people .promo-actions span {font-size:.86rem;color:var(--promo-sub)}
 @media print {.promotion-performance .promo-absent {display:none!important}}
+
+@media screen {
+  /* The direct sign-in and the staff tools share Wallet's portal palette.
+     Customer passes, QR artwork and receipt layouts retain their own colors. */
+  .wallet-native.lumina-loyalty #app :is(.workspace-search input,#credential,#platformToken){
+    border-radius:15px;border:1px solid var(--field-line);color:var(--ui-ink);
+    background:var(--field-lustre),var(--field-face);box-shadow:var(--field-edge);min-height:46px
+  }
+  .wallet-native.lumina-loyalty #app :is(.workspace-search label,.workspace-topline>span,
+    .workspace-heading>div>p,.overview-period label,.lookup-panel label,.lookup-panel #lookupHint,
+    .intro>.eyebrow,.narrow>.eyebrow){color:var(--ui-secondary)}
+  .wallet-native.lumina-loyalty #app :is(.workspace-heading h1,.overview-period h2,.lookup-panel h2,
+    .overview-metric strong,#platformLogin label,#staffLogin label){color:var(--ui-ink)}
+  .wallet-native.lumina-loyalty #app :is(.intro,.narrow)>a{color:var(--ui-link)}
+  .wallet-native.lumina-loyalty #app :is(.overview-period,.overview-metric,.overview-priorities,
+    .lookup-panel,.welcome-view>.grid>.panel,.narrow:has(#platformLogin)>.panel) {
+    background:var(--work-sheen),var(--work-panel);color:var(--ui-ink);border:1px solid var(--crystal-stroke);
+    border-radius:22px;box-shadow:var(--work-edge)
+  }
+  .wallet-native.lumina-loyalty #app .overview-period{padding:14px 16px;gap:12px}
+  .wallet-native.lumina-loyalty #app :is(#quickCounter,#staffLogin button,#platformLogin button) {
+    min-height:46px;border-radius:15px;background:var(--work-sheen),var(--ui-action);
+    color:var(--ui-action-text);box-shadow:var(--work-edge);border:1px solid var(--crystal-stroke)
+  }
+  .wallet-native.lumina-loyalty #app :is(#workspaceMenu,.wallet-menu-close){min-height:44px;min-width:44px}
+  .wallet-native.lumina-loyalty #app .overview-metric :is(span,small){font-size:.82rem;line-height:1.45;color:var(--ui-secondary)}
+  .wallet-native.lumina-loyalty #app :is(#staffLogin,#platformLogin) :is(label,p){font-size:.925rem;line-height:1.45}
+  .wallet-native.lumina-loyalty #app .narrow>.panel:has(#platformLogin) .commercial-note{padding:12px 14px;border-radius:14px}
+  @media(max-width:580px){
+    .wallet-native.lumina-loyalty #app.welcome-view .intro{margin-block:16px 24px}
+    .wallet-native.lumina-loyalty #app.welcome-view .intro h1,
+    .wallet-native.lumina-loyalty #app .narrow:has(#platformLogin)>h1{
+      font-size:clamp(1.7rem,8vw,2.3rem);line-height:1.12;letter-spacing:-.04em;text-wrap:balance;margin-block:12px
+    }
+    .wallet-native.lumina-loyalty #app.welcome-view .intro p,
+    .wallet-native.lumina-loyalty #app .narrow:has(#platformLogin)>p{font-size:1rem;margin-block:12px;text-wrap:pretty}
+  }
+  /* Standalone Wallet keeps its own menu. Pair its text with the same
+     palette as the pane, including the fully opaque accessibility setting. */
+  body.wallet-native .workspace-sidebar {
+    background:var(--work-sheen),var(--crystal-panel);color:var(--ui-ink);
+    border:1px solid var(--crystal-stroke);border-radius:22px;
+    box-shadow:var(--work-edge);scroll-padding-block:1rem;
+  }
+  .wallet-native #workspaceSidebar .workspace-business{border-color:var(--ui-rule)}
+  .wallet-native #workspaceSidebar .workspace-business strong{color:var(--ui-ink);font-size:.94rem}
+  .wallet-native #workspaceSidebar :is(.workspace-business small,.nav-group-label){color:var(--ui-secondary);font-size:.76rem}
+  .wallet-native #workspaceSidebar .workspace-nav button {
+    background:transparent;color:var(--ui-ink);border-radius:14px;line-height:1.35;
+    min-height:44px;font-size:.925rem;overflow-wrap:anywhere;
+  }
+  .wallet-native #workspaceSidebar .workspace-nav button .ui-icon{color:inherit;flex:none}
+  .wallet-native #workspaceSidebar .workspace-nav button:hover{background:var(--ui-raised)}
+  .wallet-native #workspaceSidebar .workspace-nav button[aria-current=page] {
+    color:var(--ui-link);background:var(--ui-active);box-shadow:inset 3px 0 currentColor; font-weight:700;
+  }
+  @media(forced-colors:active){
+    .wallet-native #workspaceSidebar .workspace-nav button[aria-current=page]{outline:2px solid Highlight;outline-offset:-2px}
+  }
+}
+
+/* Keep both actions inside the pane even when the page count wraps. */
+@media screen {
+  .lumina-loyalty .commercial-pager {
+    flex-wrap:wrap;gap:10px;min-width:0;color:var(--ui-secondary);
+    font-size:.875rem;line-height:1.4;text-align:center;font-variant-numeric:tabular-nums
+  }
+  .lumina-loyalty .commercial-pager>span {flex:1 1 6.5rem;min-width:0;overflow-wrap:anywhere}
+  .lumina-loyalty #app .commercial-pager>button {
+    min-height:44px;min-width:0;max-width:100%;margin:0;padding:10px 15px;border-radius:15px;
+    font-size:.9rem;white-space:normal;overflow-wrap:anywhere
+  }
+  .lumina-loyalty #app .commercial-pager>button:disabled {
+    opacity:1;cursor:default;color:var(--ui-secondary);background:transparent;
+    border:1px dashed var(--ui-rule);box-shadow:none
+  }
+  .lumina-loyalty #app :is(.commercial-head h1,.commercial-heading-row h2,.platform-business-stat h3) {
+    color:var(--ui-ink);overflow-wrap:anywhere
+  }
+  .lumina-loyalty #app :is(.commercial-head .eyebrow,.commercial-head p,.team-identity small,
+    .commercial-heading-row .eyebrow,.platform-business-stat p,.commercial-stat span) {color:var(--ui-secondary)}
+  .lumina-loyalty #app .overview-metric .ui-icon{color:var(--ui-link)}
+  .lumina-loyalty #app :is(.platform-business-stat,.team-user) {border-color:var(--ui-rule)}
+  .lumina-loyalty #app .commercial-account>nav {
+    background:var(--work-sheen),var(--work-panel);border:1px solid var(--crystal-stroke);
+    gap:6px;padding:7px;box-shadow:var(--work-edge);border-radius:22px
+  }
+  .lumina-loyalty #app .commercial-account>nav button {
+    background:transparent;color:var(--ui-secondary);min-height:44px;font-size:.9rem;
+    border-radius:15px;padding:10px 14px
+  }
+  .lumina-loyalty #app .commercial-account>nav button.active{
+    color:var(--ui-link);background:var(--ui-active);box-shadow:var(--field-edge)
+  }
+  @media(max-width:560px){
+    .lumina-loyalty .commercial-pager{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+    .lumina-loyalty .commercial-pager>span{grid-column:1/-1;grid-row:1}
+    .lumina-loyalty #app .commercial-pager>button{padding-inline:6px;width:100%}
+  }
+  @media(max-width:380px){
+    body.wallet-native.lumina-loyalty>header{gap:6px;padding-inline:10px;margin-block:8px}
+    body.wallet-native.lumina-loyalty>header .brand{font-size:1.08rem;gap:6px}
+    body.wallet-native.lumina-loyalty>header #exit{min-width:0;margin:0;padding-inline:10px;font-size:.9rem}
+  }
+}
+
+/* Keep the customer panel readable in its own top layer. */
+@media screen {
+  .lumina-loyalty .customer-metrics .customer-metric {overflow-wrap:anywhere}
+  body.lumina-loyalty dialog.customer-drawer[open] {
+    --drawer-gap:clamp(8px,1.5vw,18px);
+    inset:var(--drawer-gap) var(--drawer-gap) var(--drawer-gap) auto;
+    width:min(44rem,100% - 2*var(--drawer-gap));max-width:none;height:auto;max-height:none;
+    overscroll-behavior:contain;scroll-padding-block:7rem 24px;overflow-wrap:anywhere;
+    background:var(--work-sheen),var(--ui-glass-solid);border-radius:24px;
+  }
+  body.lumina-loyalty .customer-drawer .profile-header {
+    background:var(--work-sheen),var(--ui-glass-solid);z-index:4;border-color:var(--ui-rule);
+    padding:clamp(14px,3vw,24px);gap:10px;
+  }
+  body.lumina-loyalty .customer-drawer .profile-header>div{min-width:0}
+  body.lumina-loyalty .customer-drawer #closeCustomer{padding-inline:13px;min-height:44px;margin:0;border-radius:16px}
+  body.lumina-loyalty .customer-drawer :is(.eyebrow,.profile-metrics span,.timeline-event small){color:var(--ui-secondary)}
+  body.lumina-loyalty .customer-drawer :is(.profile-section,.timeline-event){border-color:var(--ui-rule)}
+  body.lumina-loyalty .customer-drawer :is(.profile-metrics>div,.customer-reward-list>div,.timeline-event details) {
+    background:var(--work-sheen),var(--ui-raised);border:1px solid var(--crystal-stroke);
+    border-radius:16px;box-shadow:var(--work-edge);color:var(--ui-ink);min-width:0;
+  }
+  body.lumina-loyalty .customer-drawer .profile-metrics>div {grid-template-columns:minmax(0,1fr);align-content:space-between}
+  body.lumina-loyalty .customer-drawer .profile-metrics strong{font-variant-numeric:tabular-nums}
+  body.lumina-loyalty .customer-drawer :is(a,summary){color:var(--ui-link)}
+  body.lumina-loyalty .customer-drawer .profile-section summary{min-height:44px;padding-block:11px;line-height:1.4}
+  body.lumina-loyalty .customer-drawer .timeline-event details {padding-block:0}
+  body.lumina-loyalty .customer-drawer .timeline-badge{color:var(--ui-link);background:var(--ui-active)}
+  body.lumina-loyalty .customer-drawer .profile-primary-actions button{border-radius:15px;overflow-wrap:anywhere}
+  body.lumina-loyalty .customer-drawer #serveCustomer{
+    background:var(--work-sheen),var(--ui-action);color:var(--ui-action-text);box-shadow:var(--work-edge)
+  }
+  body.lumina-loyalty .customer-drawer .customer-ready{color:var(--ui-good);background:var(--ui-good-bg)}
+  body.lumina-loyalty .customer-drawer .customer-near{color:var(--ui-link);background:var(--ui-active)}
+  body.lumina-loyalty .customer-drawer :is(.timeline-filters,.customer-pagination) {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end
+  }
+  body.lumina-loyalty .customer-drawer :is(.timeline-filters,.customer-pagination)>* {
+    min-width:0;max-width:100%;margin:0
+  }
+  body.lumina-loyalty .customer-drawer .customer-pagination button{
+    padding:12px;min-height:46px;white-space:normal;overflow-wrap:anywhere;border-radius:15px
+  }
+  body.lumina-loyalty .customer-drawer .customer-pagination button:disabled{
+    opacity:1;background:transparent;border:1px dashed var(--ui-rule);box-shadow:none;color:var(--ui-secondary)
+  }
+  @media(max-width:560px){
+    body.lumina-loyalty .customer-drawer :is(.timeline-filters,.customer-pagination){grid-template-columns:minmax(0,1fr);gap:8px}
+    body.lumina-loyalty .customer-drawer .profile-body{padding:14px 15px max(26px,env(safe-area-inset-bottom))}
+    body.lumina-loyalty .customer-drawer .profile-metrics{gap:8px}
+    body.lumina-loyalty .customer-drawer .profile-metrics>div{padding:12px}
+    body.lumina-loyalty .customer-drawer .profile-header #closeCustomer{font-size:.88rem}
+    body.lumina-loyalty .customer-drawer .profile-intro{gap:8px;margin-bottom:14px}
+  }
+  @media(max-width:350px){
+    .lumina-loyalty #app .customer-metrics{grid-template-columns:minmax(0,1fr)}
+    .lumina-loyalty #app .customer-metric{display:flex;flex-direction:column;gap:4px}
+  }
+  @media(forced-colors:active){
+    body.lumina-loyalty dialog.customer-drawer[open]{border:1px solid CanvasText;background:Canvas}
+  }
+}

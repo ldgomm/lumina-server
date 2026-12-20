@@ -1,5 +1,6 @@
 // Fully intercepted fictional fixtures. Never sends a real message or business operation.
 const {chromium}=require('playwright');
+const walletPage = require('./wallet-page-fixture.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const web=path.resolve(__dirname,'../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty'),evidence=process.env.LOYALTY_UI_EVIDENCE;
 const catalog=JSON.parse(fs.readFileSync(path.resolve(web,'../../businesses/business-categories.json'),'utf8'));
@@ -22,6 +23,10 @@ async function run(){
    if(u.pathname.startsWith('/api/')){
     const body=req.postDataJSON();calls.push({path:u.pathname,method:req.method(),query:Object.fromEntries(u.searchParams),body,key:req.headers()['idempotency-key']});
     if(u.pathname.endsWith('/branch-directory'))return route.fulfill({json:{business:staff.business,branchOffer:null,items:[],total:0,offset:0,hasMore:false,from:'2026-10-12T05:00:00Z',asOf:'2026-11-10T18:00:00Z'}});
+    if(u.pathname==='/api/staff/promotion-performance'&&req.method()==='GET'){
+     const period=report(Number(u.searchParams.get('days')||30));
+     return route.fulfill({json:walletPage.emptyPerformance(staff.business,staff.branches,period)});
+    }
     if(u.pathname==='/api/staff/access')return route.fulfill({json:{canOperate:true}});
     if(u.pathname==='/api/staff/dashboard')return route.fulfill({json:staff});
     if(u.pathname.endsWith('/account'))return route.fulfill({json:account});
@@ -40,11 +45,7 @@ async function run(){
     if(['/api/staff/promotion-setups','/api/staff/promotion-templates'].includes(u.pathname)){pendingPromotion=()=>route.fulfill({json:{programId:'created',rewardId:'reward'}});return;}
     throw Error('Unexpected API '+u.pathname);
    }
-   const name=u.pathname==='/'?'index.html':u.pathname==='/platform'?'platform.html':u.pathname.slice(1);
-   if(!/^[\w.-]+$/.test(name)||!fs.existsSync(path.join(web,name)))return route.fulfill({status:404});
-   let body=fs.readFileSync(path.join(web,name));
-   if(name==='index.html')body=body.toString().replace('</head>','<link rel="stylesheet" href="/commercial.css"><script src="/commercial.js" defer></script><script src="/promotion-editor.js" defer></script><script src="/engagement.js" defer></script><script src="/experience.js" defer></script></head>');
-   return route.fulfill({body,contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html'});
+   return walletPage(route);
   });
   const show=async(tab)=>page.evaluate(({staff,tab})=>{state.token='FICTIONAL';state.data=staff;state.tab=tab;renderMerchant();},{staff,tab});
   const wait=async fn=>{for(let i=0;i<500&&!fn();i++)await new Promise(r=>setTimeout(r,10));assert.ok(fn(),'Expected pending request');};
@@ -75,7 +76,7 @@ async function run(){
   const saved=calls.find(x=>x.path.endsWith('birthday-settings')&&x.method==='PUT');assert.equal(saved.body.settings.templates.length,2);assert.equal(saved.body.settings.templates[1].title,'Un saludo de Aurora');
   birthdayConflict=true;await page.locator('#greetingTitle1').fill('Edición por conservar');await page.locator('#birthdayForm>button:not([type])').click();await page.locator('#reloadBirthdays').waitFor();assert.equal(await page.locator('#greetingTitle1').inputValue(),'Edición por conservar');
   checks.push('Birthday suggestions, editable random pool, minimum two distinct choices and preserved edits on version conflict');
-  await page.setViewportSize({width:1440,height:1050});await show('reports');await page.locator('#reportChart svg').waitFor();await fit();await shot('reports-owner-desktop');
+  await page.setViewportSize({width:1440,height:1050});await show('reports');await page.locator('#reportChart svg').waitFor();await page.locator('#promotionBranch').waitFor();await fit();await shot('reports-owner-desktop');
   assert.match(await page.locator('.report-kpis').textContent(),/183/);await page.locator('#reportDay').fill('1');await page.locator('#reportDay').dispatchEvent('input');assert.match(await page.locator('#reportDayDetail').textContent(),/0 compras/);
   await page.locator('#reportMetric').selectOption('purchases');assert.equal(await page.locator('#reportChart svg').getAttribute('aria-label'),'Compras por día');
   const download=page.waitForEvent('download');await page.locator('#exportReport').click();const file=await download;const csv=fs.readFileSync(await file.path(),'utf8');assert.equal(csv.split('\r\n').length,31);assert.match(csv,/2026-11-07,171,82,3595.50,USD/);

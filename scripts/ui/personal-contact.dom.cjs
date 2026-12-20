@@ -9,12 +9,13 @@ w.fetch=async(url,init={})=>{calls.push({url,method:init.method,body:init.body?J
  if(url==='/api/public/demo')return ok({business:{id:'fictional',name:'Café Aurora',currency:'USD'},programs:[]});
  if(url==='/api/public/demo/join')return ok({token:'fictional-session'});
  if(url==='/api/me'){if(failedCard)return {ok:false,status:503,json:async()=>({message:'No pudimos abrir la tarjeta.'})};return ok({member:{id:'member',name:'Ana'},balances:[]});}
+ if(url==='/api/me/access'&&init.method==='GET')return ok({canOperate:false});
  if(url==='/api/me/qr')return {ok:true,blob:async()=>new w.Blob()};
  if(url==='/api/me/wallet-status')return ok({apple:true,google:true});
  if(url.includes('/wallet/')&&url.endsWith('/link'))return ok({url:'https://wallet.test/wallet/apple/download/'+'A'.repeat(43),expiresIn:120});
  throw Error('Unexpected request '+url);
 };
-for(const name of ['app.js','engagement.js','wallet-ui.js']){const script=w.document.createElement('script');script.textContent=fs.readFileSync(path.join(web,name),'utf8');w.document.head.append(script);}
+for(const name of ['app.js','wallet-ui.js']){const script=w.document.createElement('script');script.textContent=fs.readFileSync(path.join(web,name),'utf8');w.document.head.append(script);}
 const q=s=>w.document.querySelector(s),settle=async f=>{for(let n=0;n<200;n++){if(f())return;await new Promise(r=>setTimeout(r,5));}throw Error('Timeout '+errors.join('; '));};
 (async()=>{try{
  await settle(()=>q('#enroll')&&q('[name=birthMonthDay]'));
@@ -27,6 +28,7 @@ const q=s=>w.document.querySelector(s),settle=async f=>{for(let n=0;n<200;n++){i
  day.value='29';day.dispatchEvent(new w.Event('change'));assert.equal(day.checkValidity(),true);
  f.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle(()=>q('#retryRegisteredCard'));
  const join=calls.find(c=>c.url.endsWith('/join'));assert.equal(join.body.phone,'+593991234567');assert.equal(join.body.preferences.birthday,'02-29');assert.equal(join.body.preferences.marketingConsent,false);assert.equal(q('#enroll'),null);
- failedCard=false;q('#retryRegisteredCard').click();await settle(()=>q('#walletLink a'));assert.equal(calls.filter(c=>c.url.endsWith('/join')).length,1);assert.equal(q('[aria-current=step]').textContent.includes('Guardar en Wallet'),true);
+ failedCard=false;q('#retryRegisteredCard').click();await settle(()=>q('#walletLink a'));
+ assert.match(q('.commercial-alert').textContent,/pausadas.*conservan/);assert.equal(calls.filter(c=>c.url.endsWith('/join')).length,1);assert.equal(q('[aria-current=step]').textContent.includes('Guardar en Wallet'),true);
  assert.deepEqual(errors,[]);console.log('PERSONAL_CONTACT_DOM_PASS');
 }finally{w.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

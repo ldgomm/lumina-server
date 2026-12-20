@@ -1,5 +1,6 @@
 // All network is intercepted. This suite never creates a real business, promotion or Wallet.
 const {chromium}=require('playwright');
+const walletPage = require('./wallet-page-fixture.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const web=path.resolve(__dirname,'../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty'),evidence=process.env.LOYALTY_UI_EVIDENCE;
 const catalog=JSON.parse(fs.readFileSync(path.resolve(web,'../../businesses/business-categories.json'),'utf8'));
@@ -29,11 +30,7 @@ async function run(){
     if(['/api/staff/promotion-templates','/api/staff/promotion-setups'].includes(u.pathname))return route.fulfill({status:201,json:{programId:'fictional-program',rewardId:'fictional-reward'}});
     throw Error('Unexpected API '+u.pathname);
    }
-   const name=u.pathname==='/'?'index.html':u.pathname==='/platform'?'platform.html':u.pathname.slice(1);
-   if(!/^[\w.-]+$/.test(name)||!fs.existsSync(path.join(web,name)))return route.fulfill({status:404});
-   let body=fs.readFileSync(path.join(web,name));
-   if(name==='index.html')body=body.toString().replace('</head>','<link rel="stylesheet" href="/commercial.css"><script src="/commercial.js" defer></script><script src="/promotion-editor.js" defer></script><script src="/engagement.js" defer></script><script src="/experience.js" defer></script></head>');
-   return route.fulfill({body,contentType:name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':'text/html'});
+   return walletPage(route);
   });
   const wait=async fn=>{for(let i=0;i<400&&!fn();i++)await new Promise(r=>setTimeout(r,10));assert.ok(fn(),'Expected intercepted request');};
   const fit=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
@@ -94,7 +91,7 @@ async function run(){
   assert.equal(await page.locator('#category option').count(),43);assert.equal(await page.locator('#category').getAttribute('required'),'');
   await page.locator('#name').fill('Nombre de marca');for(const key of ['legalName','ruc','activity'])await page.locator('#'+key).fill(profile[key]);await page.locator('#registrationNext').click();
   assert.equal(await page.locator('[data-registration-panel="0"]').isVisible(),true);assert.equal(await page.locator('#category').evaluate(e=>e.validity.valueMissing),true);
-  await page.locator('#category').selectOption('CAFE');await page.locator('#registrationNext').click();for(const key of ['contactName','email','phone','province','city','address'])await page.locator('#'+key).fill(profile[key]);await page.locator('#registrationNext').click();
+  await page.locator('#category').selectOption('CAFE');await page.locator('#registrationNext').click();assert.equal(await page.locator('#businessRegistration input[type=hidden][name=email]').inputValue(),'');for(const key of ['contactName','phone','province','city','address'])await page.locator('#'+key).fill(profile[key]);await page.locator('#registrationNext').click();
   assert.match(await page.locator('#registrationSummary').textContent(),/Cafetería/);assert.equal(writes().length,3);
   await page.locator('#registrationBack').click();await page.locator('#registrationBack').click();assert.equal(await page.locator('#activity').inputValue(),'Venta de alimentos');assert.equal(await page.locator('#category').inputValue(),'CAFE');
   await page.setViewportSize({width:390,height:844});await fit();await shot('categories-registration-mobile');await page.locator('#closeRegistration').click();

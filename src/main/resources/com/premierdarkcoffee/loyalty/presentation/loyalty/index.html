@@ -12,14 +12,16 @@
   <script src="/app/join.js" defer></script>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
-  <link rel="stylesheet" href="/commercial.css">
-  <script src="/commercial.js" defer></script>
-  <script src="/promotion-editor.js" defer></script>
-  <script src="/jsqr.js" defer></script>
-  <script src="/scanner.js" defer></script>
   <script src="/wallet-ui.js" defer></script>
-  <script src="/engagement.js" defer></script>
-  <script src="/experience.js" defer></script>
+  <template id="walletStaffAssets">
+    <link rel="stylesheet" href="/commercial.css">
+    <script src="/commercial.js" defer></script>
+    <script src="/promotion-editor.js" defer></script>
+    <script src="/jsqr.js" defer></script>
+    <script src="/scanner.js" defer></script>
+    <script src="/engagement.js" defer></script>
+    <script src="/experience.js" defer></script>
+  </template>
 
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef3fa">
@@ -42,7 +44,7 @@
 </label>
   <button id="exit" class="quiet" hidden>Salir</button>
 </header>
-<main id="app"></main>
+<main id="app"><noscript>Activa JavaScript en tu navegador para abrir Lúmina Wallet.</noscript></main>
 <p id="notice" role="status" aria-live="polite"></p>
 <footer>Una tarjeta. Todas tus sucursales.<nav class="legal-links" aria-label="Información legal"><a href="https://lumina.premierdarkcoffee.com/privacy">Privacidad</a><a href="https://lumina.premierdarkcoffee.com/terms">Términos de servicio</a><a href="https://lumina.premierdarkcoffee.com/deletion">Eliminación de datos</a></nav></footer>
 </body>

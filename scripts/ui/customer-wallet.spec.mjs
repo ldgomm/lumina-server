@@ -1036,7 +1036,12 @@ try{
   await page.locator('[name=day]').fill(day);await page.locator('[name=month]').selectOption(month);
   await page.locator('#preferences button[type=submit]').click();
   await page.getByText('Preferencias guardadas.').waitFor();
+  assert.equal(await page.locator('#main [role=alert]').count(),0);
   assert.equal(await page.locator('[name=consent]').isChecked(),true);
+  const updatedBirthday=await pocket(page,'/cards/'+first.id);
+  assert.equal(updatedBirthday.preferences.birthday,month+'-'+day);
+  assert.equal(updatedBirthday.preferences.marketingConsent,true);
+  assert.equal(updatedBirthday.announcements.filter(item=>item.id?.startsWith('birthday-')).length,1);
   await shot(page,'preferencias',true);
   await show(page,'news');
   await page.getByText('Una tarde para compartir').waitFor();

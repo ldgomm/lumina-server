@@ -4,7 +4,7 @@ const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const web = path.resolve(__dirname, '../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty');
+const walletPage = require('./wallet-page-fixture.cjs');
 const evidence = process.env.LOYALTY_UI_EVIDENCE;
 const android = 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36';
 const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile Safari/604.1';
@@ -20,6 +20,7 @@ async function run() {
                 const u = new URL(route.request().url());
                 assert.equal(u.origin, 'http://loyalty.test', 'No live provider or service may be called');
                 if (u.pathname === '/api/me') return route.fulfill({json: {member: {name: 'Ana Ejemplo'}, balances: []}});
+                if (u.pathname === '/api/me/access' && route.request().method()==='GET') return route.fulfill({json:{canOperate:true}});
                 if (u.pathname === '/api/me/qr') return route.fulfill({body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxq0AAAAASUVORK5CYII=', 'base64'), contentType: 'image/png'});
                 if (u.pathname === '/api/me/wallet-status') return route.fulfill(statusFailure ? {status: 503, json: {message: 'Unavailable'}} : {json: {apple: true, google: true}});
                 if (/^\/api\/me\/wallet\/(apple|google)\/link$/.test(u.pathname)) {
@@ -31,11 +32,7 @@ async function run() {
                     return route.fulfill(response);
                 }
                 if (u.pathname.startsWith('/api/')) throw new Error('Unexpected mutation: ' + u.pathname);
-                const name = u.pathname === '/' ? 'index.html' : u.pathname.slice(1);
-                if (!/^[a-zA-Z0-9.-]+$/.test(name) || !fs.existsSync(path.join(web, name))) return route.fulfill({status:404});
-                let body = fs.readFileSync(path.join(web, name));
-                if (name === 'index.html') body = body.toString().replace('</head>', '<script src="/wallet-ui.js" defer></script></head>');
-                return route.fulfill({body, contentType: name.endsWith('.js') ? 'application/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html'});
+                return walletPage(route);
             });
             await page.goto('http://loyalty.test/');
             await page.evaluate(async () => {state.token = 'fictitious-session'; state.business = {name:'Taller Aurora', currency:'USD'}; await customerCard();});
