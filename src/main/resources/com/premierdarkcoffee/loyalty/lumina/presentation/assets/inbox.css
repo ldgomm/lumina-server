@@ -339,3 +339,21 @@ html[data-material="solid"] .case-inbox .inbox-response { background: var(--ui-r
   #content .inbox-case-actions .inbox-file {margin-inline-start:0}
   #content .inbox-case-actions :is(.btn,.inbox-reply) {flex:auto;text-align:center;justify-content:center}
 }
+
+/* The recent requests on the dashboard have the same reply actions as the inbox. */
+@media screen {
+  #content .card:not(.inbox-list)>.inbox-records .inbox-row {border-color:var(--ui-rule)}
+  #content .card:not(.inbox-list)>.inbox-records .inbox-row-actions {align-items:center;gap:6px 14px}
+  #content .card:not(.inbox-list)>.inbox-records .inbox-row-actions a {
+    align-items:center;min-height:44px;color:var(--ui-link);text-underline-offset:.22em
+  }
+  #content .card:not(.inbox-list)>.inbox-records .inbox-reply {
+    display:inline-flex;justify-content:center;padding:8px 16px;border-radius:28px;
+    border:1px solid var(--field-line);background:var(--field-lustre),var(--ui-active);
+    box-shadow:var(--field-edge);text-decoration:none
+  }
+  #content .card:not(.inbox-list)>.inbox-records .inbox-reply:is(:hover,:focus-visible){text-decoration:underline}
+  @media(max-width:380px){
+    #content .card:not(.inbox-list)>.inbox-records .inbox-row-actions time{flex-basis:100%}
+  }
+}

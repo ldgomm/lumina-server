@@ -181,6 +181,32 @@
   body.lumina-loyalty .setup-step :is(.step-mark,.task-dot),
   body.lumina-loyalty .priority-task .task-dot { color: var(--ui-link); background: var(--ui-active); }
 
+  body:is(.lumina-loyalty,.wallet-native) .setup-step .setup-action {
+    color:var(--ui-link);font-size:.86rem;font-weight:650
+  }
+  body:is(.lumina-loyalty,.wallet-native) .setup-step .setup-number {
+    color:var(--ui-link);background:var(--ui-active);border-radius:50%
+  }
+  body:is(.lumina-loyalty,.wallet-native) .setup-step.is-complete .setup-number {
+    color:light-dark(#146543,#9cf0d6);background:light-dark(#dcf3ea,#153d38)
+  }
+  body:is(.lumina-loyalty,.wallet-native) .studio-preview-controls>summary {
+    color:var(--ui-ink);font-size:.92rem;line-height:1.34;gap:4px 9px
+  }
+  body:is(.lumina-loyalty,.wallet-native) .studio-preview-controls>summary::after {border-color:var(--ui-link)}
+  body:is(.lumina-loyalty,.wallet-native) .studio-preview-controls>summary>strong {color:var(--ui-secondary);font-size:.83rem}
+  body:is(.lumina-loyalty,.lumina-cashier,.wallet-native) .counter-steps li>span {
+    color:var(--ui-secondary);background:var(--ui-surface);border:1px solid var(--ui-field-edge)
+  }
+  body:is(.lumina-loyalty,.lumina-cashier,.wallet-native) .counter-steps li.current>span {
+    color:var(--ui-action-text);background:var(--ui-action);border-color:transparent
+  }
+  body:is(.lumina-loyalty,.lumina-cashier,.wallet-native) .counter-steps li.complete>span {
+    color:var(--ui-link);background:var(--ui-active)
+  }
+  body:is(.lumina-loyalty,.lumina-cashier,.wallet-native) .counter-steps li:not(:last-child)::after {background:var(--ui-rule)}
+  body.signed-in #content .work-record .request-record-meta {color:var(--ui-secondary);font-size:.85rem}
+
   /* Agency business details and the reports inside management use the same reading surface. */
   .signed-in :is(.service-impact,.business-work-grid > div,.business-state-choices .business-state-option),
   .lumina-embedded :is(.report-reading-grid > article,.commercial-definition) {

@@ -34,7 +34,7 @@ export function contentPage({actor,company,url,data,metricsHtml='',calendar=null
   const context=company?hidden('company',company.id):'';
   const listFilter=data.filter||'all';
   const filter=`<form action="${esc(url('/content').split('?')[0])}" class="workspace-filter content-filter">${context}${hidden('view',view)}${view==='requests'?hidden('filter',listFilter):''}
-    ${input('q','Buscar contenido','search','maxlength="100" placeholder="Nombre de la solicitud o de la pieza…"',data.q)}
+    ${input('q','Buscar contenido','search','maxlength="100" placeholder="Solicitud o pieza…" enterkeyhint="search"',data.q)}
     ${view==='publications'?select('network','Plataforma',[['','Todas las autorizadas'],...data.platforms.map(p=>[p,label(p)])],data.platform):''}
     ${button('Buscar','secondary')}${data.q?localLink(url('/content',{view,filter:listFilter,network:data.platform}),'Limpiar','btn secondary'):''}</form>`;
   const pagination=paging({url,path:'/content',params:{view,q:data.q,filter:listFilter,network:data.platform},page:data.page,total:data.total});
