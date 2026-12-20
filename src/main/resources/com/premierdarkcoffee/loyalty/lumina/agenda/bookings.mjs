@@ -27,6 +27,11 @@ export function minutes(time,end=false) {
 }
 const count=(n,min,max)=>integer(String(n),'unidades',{min,max});
 const field=(n,min,max)=>text(n,'nombre o contacto',min,max).replace(/\s+/g,' ');
+export function pendingReservations(db,company,now=clock(),filter=''){
+  return db.get(`SELECT count(*) AS n FROM agenda_bookings
+    WHERE company_id=? AND status='pending' AND end_at>?`+(filter?' AND resource_id=?':''),
+    company,now,...(filter?[filter]:[])).n;
+}
 export const resources=(db,c)=>db.all('SELECT * FROM agenda_resources WHERE company_id=? ORDER BY name COLLATE NOCASE,id',c);
 export const availableResources=(db,c)=>resources(db,c).filter(a=>['auto','review'].includes(a.mode));
 export function resource(db,c,r) {

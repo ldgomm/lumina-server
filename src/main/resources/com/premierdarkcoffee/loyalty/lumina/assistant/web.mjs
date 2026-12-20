@@ -168,16 +168,19 @@ export function webFilters(query){
   const status=choice(query.get('status')||'all',['all','team','ai','closed'],'el filtro');
   return {page,status};
 }
-export function webInbox(db,company,site,filters,chat){
-  const now=seconds();
-  const args=[site.enabled?site.version:-1,now,company];
-  const scope=`WITH scoped AS (
+const webScope=`WITH scoped AS (
     SELECT t.id,t.last_at,t.human,t.revision,t.expires,t.web_version,t.lease_until,
       CASE WHEN t.web_version<>? OR t.expires<=? OR t.revision>=60 THEN 'closed'
         WHEN t.human=1 THEN 'team' ELSE 'ai' END AS mode
     FROM assistant_web_threads t WHERE t.company_id=? AND t.revision>0) `;
-  const counts=db.get(scope+`SELECT count(*) AS "all",count(*) FILTER (WHERE mode='team') AS team,
-    count(*) FILTER (WHERE mode='ai') AS ai,count(*) FILTER (WHERE mode='closed') AS closed FROM scoped`,...args);
+export function webCounts(db,company,site,now=seconds()){
+  return db.get(webScope+`SELECT count(*) AS "all",count(*) FILTER (WHERE mode='team') AS team,
+    count(*) FILTER (WHERE mode='ai') AS ai,count(*) FILTER (WHERE mode='closed') AS closed FROM scoped`,site.enabled?site.version:-1,now,company);
+}
+export function webInbox(db,company,site,filters,chat){
+  const now=seconds(),scope=webScope;
+  const args=[site.enabled?site.version:-1,now,company];
+  const counts=webCounts(db,company,site,now);
   const {status}=filters;
   const page=Math.min(filters.page,Math.max(0,Math.ceil(counts[status]/25)-1));
   const rows=db.all(scope+`SELECT t.*,

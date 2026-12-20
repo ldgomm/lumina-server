@@ -1,4 +1,5 @@
 import { planLink } from './assistant-plan.mjs';
+import { attentionStrip } from './attention-strip.mjs';
 import { icon } from './icons.mjs';
 import { seconds } from '../../assistant/profile.mjs';
 import { assistantPrice } from '../../memberships/rates.mjs';
@@ -168,7 +169,7 @@ function channelLinks(profile,web,conversation) {
     (conversation?link(conversation,'inbox','Conversación de la solicitud'):'')+'</nav>';
 }
 
-export function assistantPage({actor,offer=null,plan=null,profile,platform,web={},google={},bookings=[],prefs=defaults,threads,pageNo,more,preview,notice,values,error,attempt,edit=false,conversation=null,
+export function assistantPage({actor,offer=null,plan=null,attention=null,profile,platform,web={},google={},bookings=[],prefs=defaults,threads,pageNo,more,preview,notice,values,error,attempt,edit=false,conversation=null,
   canReply=false,teamTimer={minutes:0,version:0},teamSaved='',teamError=''}) {
   const owner = actor.kind === 'OWNER';
   const inbox=teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,teamError});
@@ -195,9 +196,10 @@ export function assistantPage({actor,offer=null,plan=null,profile,platform,web={
     columns=approved?`<div class="ai-grid ai-approved"><div>${line}${integrated}${review}</div><div>${booking}${trial}</div></div><p class="ai-plan">${esc(assistantPrice)}</p>`
       :`<div class="ai-grid"><div>${review}${editor}</div><div>${line}${trial}</div></div>`;
   }
-  const controls=channelLinks(profile,web,conversation);
+  const controls=attention?attentionStrip(attention):channelLinks(profile,web,conversation);
+  const related=attention&&conversation?localLink(conversation,'Conversación de la solicitud','ai-back ai-case-link'):'';
   return {title:'Lúmina IA',notice,omitCourtesy:true,body:`<div class="ai-workspace">
-    <div class="ai-top">${controls}${shortcut}</div>${selection}${alert}${columns}
+    <div class="ai-top">${controls}${shortcut}${related}</div>${selection}${alert}${columns}
     ${profile.phone_id||threads.length?inbox:''}
     <div class="actions">${pageNo?localLink('/assistant?page='+(pageNo-1)+'#atencion-personal','← Anterior'):''}${more?localLink('/assistant?page='+(pageNo+1)+'#atencion-personal','Siguiente →'):''}</div></div>${script}`};
 }

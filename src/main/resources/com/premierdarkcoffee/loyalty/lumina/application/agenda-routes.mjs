@@ -5,7 +5,7 @@ import {requireThat as need,integer,Problem} from '../shared/domain.mjs';
 import {send} from '../presentation/pages/http.mjs';
 import {agendaPage,adminPage,consentPage} from '../presentation/pages/agenda-page.mjs';
 import {notify} from '../agenda/chat.mjs';
-import {clock,resources,day,dateAt,midnight,dow,saveResource,change,availabilityForDay,minutes} from '../agenda/bookings.mjs';
+import {clock,pendingReservations,resources,day,dateAt,midnight,dow,saveResource,change,availabilityForDay,minutes} from '../agenda/bookings.mjs';
 import {authorize,callback,clientInfo,disconnect,finish,googleStatus,receive,saveClient,sessionFor} from '../agenda/google.mjs';
 
 export function googleReturn(db,key,query,res){
@@ -32,7 +32,7 @@ function view(db,actor,query,edit,platform){
   need(!filter||list.some(x=>x.id===filter),'Recurso desconocido.',404);
   const values=[c,filter,filter];
   const filterExpr=" b.company_id=? AND (?='' OR b.resource_id=?) ";
-  const count=db.get("SELECT COUNT(*) AS n FROM agenda_bookings b WHERE "+filterExpr+"AND b.status='pending' AND b.end_at>?",...values,now).n;
+  const count=pendingReservations(db,c,now,filter);
   const wa=db.get('SELECT connected,enabled_since,review_state FROM assistant_profiles WHERE company_id=?',c);
   const frame={actor,edit,date,tab,list,filter,kind,count,offset,now,saved:query.get('saved'),google:googleStatus(db,c),
     wa:Boolean(wa?.connected&&wa.enabled_since!==null&&wa.review_state==='APPROVED'&&platform.metaReady&&platform.aiReady)};
@@ -47,19 +47,22 @@ function view(db,actor,query,edit,platform){
     return agendaPage({...frame,r,units,nights,time,availability});
   }
 
-  const days=Array.from({length:7},(_,i)=>start+i*day);
-  const totals=db.get('SELECT '+days.map((_,i)=>'count(*) FILTER (WHERE start_at<? AND end_at>?) AS d'+i).join(',')+
+  const timeline=tab==='next'||tab==='pending';
+  const confirmed=tab==='next'&&query.get('only')==='confirmed';
+  const days=timeline?[]:Array.from({length:7},(_,i)=>start+i*day);
+  const totals=timeline?null:db.get('SELECT '+days.map((_,i)=>'count(*) FILTER (WHERE start_at<? AND end_at>?) AS d'+i).join(',')+
     " FROM agenda_bookings b WHERE "+filterExpr+" AND status!='cancelled' AND start_at<? AND end_at>?",
     ...days.flatMap(at=>[at+day,at]),...values,start+7*day,start);
   const dates=days.map((at,i)=>({date:dateAt(at),n:totals['d'+i]}));
   const condition=tab==='pending'?["AND b.status='pending' AND b.end_at>?",now]:
+    confirmed?["AND b.status='confirmed' AND b.source!='block' AND b.start_at>=?",now]:
     tab==='next'?["AND b.status!='cancelled' AND b.end_at>?",now]:['AND b.start_at<? AND b.end_at>?',begin+day,begin];
   const rows=db.all(`SELECT b.*,t.peer,x.synced AS exported,x.dirty AS waiting
     FROM agenda_bookings b LEFT JOIN agenda_exports x ON x.company_id=b.company_id AND x.booking_id=b.id
     LEFT JOIN assistant_threads t ON t.id=b.thread_id AND t.company_id=b.company_id
     WHERE `+filterExpr+condition[0]+' ORDER BY b.start_at,b.created_at,b.id LIMIT 26 OFFSET ?',...values,...condition.slice(1),offset);
   const busy=tab==='day'?db.all('SELECT * FROM agenda_busy WHERE company_id=? AND start_at<? AND end_at>? ORDER BY start_at LIMIT 100',c,begin+day,begin):[];
-  return agendaPage({...frame,dates,rows,busy});
+  return agendaPage({...frame,dates,rows,busy,confirmed});
 }
 export async function agendaRoutes({db,key,actor,getActor,method,path,query,data,render,redirect,origin,google,queue,transport,platform}){
   if(path==='/admin/agenda-google'){

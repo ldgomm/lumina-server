@@ -45,15 +45,20 @@ function history(db,p,f) {
   return {selected:describe(t,p),messages,older:rows.length>historySize?messages[0].seq:null};
 }
 
+export function threadCounts(db,company,phone,q=''){
+  const total=db.get(`SELECT count(*) AS n,count(*) FILTER(WHERE t.human=1) AS team
+    FROM assistant_threads t WHERE t.company_id=? AND t.phone_id=?`+
+    (q?' AND instr(search_text(t.peer),?)':''),company,phone,...(q?[q]:[]));
+  return {all:total.n,team:total.team,ai:total.n-total.team};
+}
+
 // The caller supplies an authorized profile. Neither query parameters nor posted
 // contact details may select a different company or WhatsApp receiver.
 export function threadHistory(db,profile,filters) {
   const q=phoneQuery(filters.q)||searchText(filters.q);
   const condition=q?' AND instr(search_text(t.peer),?)':'';
   const args=[profile.company_id,profile.phone_id,...(q?[q]:[])];
-  const total=db.get(`SELECT count(*) AS n,count(*) FILTER(WHERE t.human=1) AS team
-    FROM assistant_threads t WHERE t.company_id=? AND t.phone_id=?`+condition,...args);
-  const counts={all:total.n,team:total.team,ai:total.n-total.team};
+  const counts=threadCounts(db,profile.company_id,profile.phone_id,q);
   const n=counts[filters.status];
   const page=Math.min(filters.page,Math.max(0,Math.ceil(n/batchSize)-1));
   const f={...filters,page};

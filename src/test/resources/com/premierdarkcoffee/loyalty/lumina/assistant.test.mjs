@@ -1496,3 +1496,44 @@ test('chat web · filtros aislados, borrador en conflicto y sesiones cerradas si
   assert.match(expired.body,/Sesión cerrada/);assert.doesNotMatch(expired.body,/Enviar respuesta/);
   assert.equal((await a.client.post(webPath,{...data,chat:closed})).status,409);
 });
+
+test('atención del negocio · filtros de la línea y el sitio actual, por cuenta y sin mensajes privados',async t=>{
+  const w=await world(t),a=await business(w,1,'Café en grano'),b=await business(w,2,'Bicicletas');
+  await enable(a);
+  assert.equal((await setupWeb(a)).status,303);
+  const now=stamp();
+  for(const [phone,contact,human] of [['401','593099188221',1],['401','593099188222',0],['402','593099188223',1]]){
+    w.db.run('INSERT INTO assistant_threads(company_id,phone_id,peer,last_in,human) VALUES(?,?,?,?,?)',a.id,phone,contact,now,human);
+  }
+  for(const [version,rev,mins,human] of [[1,1,10,1],[1,2,15,1],[1,1,-5,1],[1,60,20,1],[2,1,10,1],[1,0,10,1],[1,3,10,0]]){
+    w.db.run('INSERT INTO assistant_web_threads(id,company_id,web_version,revision,expires,last_at,human) VALUES(?,?,?,?,?,?,?)',
+      randomUUID(),a.id,version,rev,now+mins*60,now,human);
+  }
+  const employee=await colleague(w,a.client,{name:'Atención',document:documentFor('today-viewer'),'AI.VIEW':'yes'});
+  const editor=await colleague(w,a.client,{name:'Contenido',document:documentFor('today-content'),'SOCIAL.VIEW':'yes'});
+  const hub=async(client,path='/home')=>{
+    const res=await client.get(path);
+    assert.equal(res.status,200,path);
+    return res.body.match(/<section class="today-strip"[\s\S]*?<\/section>/)?.[0]||'';
+  };
+  const count=w.db.get('SELECT count(*) n FROM audit').n;
+  for(const client of [a.client,employee.session]){
+    for(const url of ['/home','/assistant']){
+      const strip=await hub(client,url);
+      assert.match(strip,/href="\/assistant\/threads\?status=team"[^>]*>[^]*?<b>1<\/b>/);
+      assert.match(strip,/href="\/assistant\/web\?status=team"[^>]*>[^]*?<b>2<\/b>/);
+      assert.doesNotMatch(strip,/593099|Café en grano|private-|<form|example\.test/);
+      assert.equal(strip.includes('tab=settings'),client===a.client);
+    }
+    assert.equal((await client.get('/assistant/threads?status=team')).status,200);
+    assert.equal((await client.get('/assistant/web?status=team')).status,200);
+  }
+  for(const client of [b.client,editor.session])assert.equal(await hub(client),'');
+  assert.doesNotMatch((await w.admin.get('/dashboard')).body,/data-queue="whatsapp"/);
+  assert.equal(w.db.get('SELECT count(*) n FROM audit').n,count);
+  assert.equal(w.f.sends.length,0);
+  assert.equal((await a.client.post(webPath,{action:'pause',version:'1'})).status,303);
+  assert.doesNotMatch(await hub(employee.session),/data-queue="web"/);
+  assert.equal((await a.post('replies',{mode:'off'})).status,303);
+  assert.equal(await hub(employee.session),'');
+});

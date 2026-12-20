@@ -61,7 +61,10 @@
 .ia-desk .ia-resume{border-top:1px solid var(--ia-edge);padding-top:1rem;margin-top:.5rem}
 .ia-desk .ia-history :is(.ia-answer,.ia-resume) button{min-height:2.75rem}
 @media(max-width:570px) {
-  .ia-desk .ia-filters label{flex-basis:100%}
+  .ia-desk .ia-filters{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:.45rem}
+  .ia-desk .ia-filters label{margin:0;font-size:.82rem}
+  .ia-desk .ia-filters :is(input,button){margin-block:0;min-height:46px}
+  .ia-desk .ia-filters a{grid-column:1/-1;justify-self:end}
   .ia-desk .ia-history :is(.ia-answer,.ia-resume) button{width:100%}
   .ia-desk .ia-history .ia-row h2{font-size:1.15rem}
 }

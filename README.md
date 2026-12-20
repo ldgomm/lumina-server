@@ -1,4 +1,4 @@
-# Lúmina 5.3.0
+# Lúmina 5.4.0
 
 En **Paquetes y servicios** puedes [probar Lúmina IA en WhatsApp](docs/lumina-ia.md#canales-y-tarifas) un mes gratis desde que activas las respuestas y continuar por USD 5 al mes. El combo de WhatsApp y chat web cuesta USD 25 al mes en total.
 

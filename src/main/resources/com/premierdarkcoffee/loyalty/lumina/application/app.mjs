@@ -29,6 +29,7 @@ import { caseRoute, inboxRoutes } from './inbox-routes.mjs';
 import { caseFolder, casePath, inboxSummary, recentCases } from '../production/inbox.mjs';
 import { inboxNotice, inboxRows } from '../presentation/pages/inbox-pages.mjs';
 import { ownerAssistantStatus } from '../assistant/status.mjs';
+import { attentionToday } from '../assistant/attention.mjs';
 import {agendaRoutes,googleReturn} from './agenda-routes.mjs';
 import {googleWorker,callback as googleCallback} from '../agenda/google.mjs';
 import { assistantQueue } from '../assistant/messages.mjs';
@@ -1236,10 +1237,11 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const recent=summary?inboxRows(recentCases(db,actor,company.id),actor,company,url):'';
         const aiFolder=actor.kind==='OWNER'?caseFolder(db,actor,company.id,'ai',company.id):null;
         const overview=actor.kind==='AGENCY'?null:businessOverview(db,actor,company.id);
-        const day=overview?{visits,...dayActivity(db,actor,company.id,overview),
-          ...(actor.kind==='OWNER'?{model:ownerServiceModel(db,actor,ownerWallet),walletRead}:{})}:null;
+        const progress=ownerAssistantStatus(db,actor,assistant);
+        const day=overview?{visits,...dayActivity(db,actor,company.id,overview),attention:attentionToday(db,actor),
+          ...(actor.kind==='OWNER'?{model:ownerServiceModel(db,actor,ownerWallet,progress),walletRead}:{})}:null;
         return render({title:actor.kind==='AGENCY'?'Información del negocio':'Mi negocio',salutation:day?greeting(actor.name):'',
-          assistantStatus:!aiFolder||aiFolder==='inbox'?ownerAssistantStatus(db,actor,assistant):null,requestSummary:summary,
+          assistantStatus:!aiFolder||aiFolder==='inbox'?progress:null,requestSummary:summary,
           body:homePage({actor,company,url,groups,recent,summary,upcoming,cash:counterAvailable?cash:null,walletEntry:actor.kind==='OWNER'?{...walletHomeEntry(db,company),counterAvailable,...(ownerWallet?{hasStatus:true,statusKey:ownerWallet.key}: {})}:null,overview,day,
             transfers:homeTransferNotices(db,actor,walletRead?.account),pinned:catalog?.pinned,
             videoRequested:videos.reduce((sum,row)=>sum+row.quantity,0),videoDelivered:videos.reduce((sum,row)=>sum+row.delivered,0)})});

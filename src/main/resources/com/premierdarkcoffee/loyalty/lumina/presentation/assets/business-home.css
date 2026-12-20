@@ -58,8 +58,8 @@
   #content .db-board .daybook .task-panel[data-area] {
     display:grid;align-items:center;position:relative;isolation:isolate;overflow:hidden;min-height:240px;margin:0;
     padding:clamp(21px,2.6cqi,34px);border:1px solid #cedeff80;border-radius:28px;color:white;
-    background:linear-gradient(100deg,#091e43fc 2%,#0d2e65ed 42%,#153f9259 88%),
-      radial-gradient(ellipse at 96% 10%,#1bc6fb66,transparent 58%),url("/assets/crystal-night.webp") center 48%/cover #113770;
+    background:linear-gradient(100deg,#091e43fc 2%,#0d2e65f2 42%,#12397980 88%),
+      radial-gradient(ellipse at 96% 10%,#1bc6fb70,transparent 58%),var(--crystal-art,none) center 48%/cover #113770;
     box-shadow:inset 0 1px 1px #fff6,inset 0 -1px 1px #609dff88,0 18px 34px -20px #082f77a3;
   }
   #content .db-board .daybook .task-panel[data-area]::before,
@@ -372,4 +372,15 @@
 }
 @media print {
   .db-pop {display:none!important}
+}
+
+@media screen {
+  #content .db-board .today-strip+.reply-lane {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.7rem;margin:0;padding:12px 16px}
+  #content .db-board .today-strip+.reply-lane .btn {grid-column:auto;width:auto;padding-inline:.9rem}
+  #content .db-board .today-strip+.reply-lane small {font-size:.81rem}
+  #content .db-board .today-strip+.reply-lane strong {font-size:1rem}
+  @container board (max-width:21rem) {
+    #content .db-board .today-strip+.reply-lane {grid-template-columns:minmax(0,1fr)}
+    #content .db-board .today-strip+.reply-lane .btn {justify-content:center}
+  }
 }

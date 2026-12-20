@@ -125,7 +125,12 @@ export function listCases(db,actor,companyId,filters) {
   const folders=group('folder'),responses=group('reply'),counts=group('stage');
   counts.total=counts.all;
   const total=counts[view],page=Math.min(filters.page,Math.max(0,Math.ceil(total/30)-1));
-  const order=waiting==='mine'?replyOrder:'overdue DESC,CASE WHEN overdue THEN waiting_since END ASC,activity DESC,kind,id';
+  // Keep the 24-hour escalation first on both sides. Within the regular
+  // inbox, show actionable turns before newer records waiting on someone else.
+  const priority=folder==='inbox'&&!waiting?
+    `CASE WHEN ${replies.mine} THEN 0 ELSE 1 END,CASE WHEN ${replies.mine} THEN waiting_since END ASC,`:'';
+  const order=waiting==='mine'?replyOrder:
+    'overdue DESC,CASE WHEN overdue THEN waiting_since END ASC,'+priority+'activity DESC,kind,id';
   const rows=db.all(sql+'SELECT *'+from+' AND '+predicate()+' ORDER BY '+order+' LIMIT 30 OFFSET ?',...params,...values,page*30);
   attachWorkProgress(db,rows);
   return {rows,page,total,counts,folders,responses};

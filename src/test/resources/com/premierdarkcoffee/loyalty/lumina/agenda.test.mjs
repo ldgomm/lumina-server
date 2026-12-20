@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 import {randomBytes} from 'node:crypto';
 import {provider} from './calendar-fixture.mjs';
+import {attentionToday} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/attention.mjs';
 import {portal,agency,owner} from './helpers.mjs';
 import {dateAt,plus,day,midnight,saveResource,change,interval,resource,remaining,clock,suggest,availabilityForDay,human} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/agenda/bookings.mjs';
 import {syncGoogle,disconnect} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/agenda/google.mjs';
@@ -220,4 +221,48 @@ test('disponibilidad · WhatsApp revisa una vez por día y al mover excluye solo
   assert.equal(reads,2);
   const moving=suggest(db,r,{date},own);
   assert.match(moving[0],/09:00$/);assert.match(moving[1],/10:00$/);
+});
+
+test('atención del negocio · reservas de hoy, cupos pendientes y límites del día local',async t=>{
+  const {db,r,a}=await sample(t),start=midnight(tomorrow),now=start+3600;
+  const owner={company_id:a.id,kind:'OWNER'},read=at=>attentionToday(db,owner,at);
+  const booking=(code,status,source,from,to)=>db.run(
+    'INSERT INTO agenda_bookings(id,company_id,resource_id,code,name,contact,start_at,end_at,units,status,source,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,1,?,?,?,?)',
+    randomBytes(16).toString('hex'),a.id,r,code,'Nombre privado','Dato privado',from,to,status,source,now,now);
+  booking('noche','confirmed','portal',start-3600,now+100);
+  booking('curso','confirmed','portal',now+1800,now+2700);
+  booking('fuera','confirmed','portal',start+day,start+day+3600);
+  booking('bloqueo','confirmed','block',now+200,now+300);
+  booking('cancelada','cancelled','portal',now+350,now+390);
+  booking('aprobar','pending','whatsapp',now+900,now+1100);
+  booking('vencida','pending','whatsapp',start,now);
+  assert.deepEqual({...read(now).agenda},{today:2,next:now+1800,pending:1});
+  assert.deepEqual({...read(now+2700).agenda},{today:0,next:null,pending:0});
+  assert.deepEqual({...read(start+day).agenda},{today:1,next:start+day,pending:0});
+  assert.equal(attentionToday(db,{...owner,kind:'AGENCY'},now),null);
+  assert.equal(attentionToday(db,{...owner,businessBlocked:true},now),null);
+  const home=await a.client.get('/home');
+  assert.match(home.body,/data-queue="agenda" href="\/bookings\?tab=pending"/);
+  assert.doesNotMatch(home.body,/Nombre privado|Dato privado|data-queue="whatsapp"/);
+});
+
+test('atención del negocio · el acceso a la próxima reserva omite bloqueos y conserva su filtro al paginar',async t=>{
+  const {a,db,r}=await sample(t);
+  const from=midnight(tomorrow);
+  for(let i=0;i<30;i++){
+    db.run("INSERT INTO agenda_bookings(id,company_id,resource_id,code,name,contact,start_at,end_at,units,status,source,created_at,updated_at) VALUES(?,?,?,?,?,'',?,?,1,?,?,?,?)",
+      randomBytes(16).toString('hex'),a.id,r,'Q'+i,'Turno número '+i,from+i*600,from+i*600+600,
+      i===0?'pending':i===1?'cancelled':'confirmed',i===2?'block':'portal',clock(),clock());
+  }
+  const address='/bookings?tab=next&only=confirmed';
+  const page=await a.client.get(address);
+  assert.equal(page.status,200);
+  assert.match(page.body,/Turno número 3<\/h3>/);
+  assert.doesNotMatch(page.body,/Turno número (0|1|2|28)<\/h3>|class="ag-week"/);
+  assert.match(page.body,/page=1&amp;only=confirmed/);
+  assert.match((await a.client.get(address+'&page=1')).body,/Turno número 28<\/h3>/);
+  const pending=(await a.client.get('/bookings?tab=pending')).body;
+  assert.doesNotMatch(pending,/class="ag-week"|Turno número 1<\/h3>/);
+  assert.match(pending,/Turno número 0<\/h3>/);
+  assert.match(pending,/Aprobar reserva/);
 });

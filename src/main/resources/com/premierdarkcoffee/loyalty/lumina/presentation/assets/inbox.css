@@ -203,7 +203,44 @@ html[data-material="solid"] .case-inbox .inbox-response { background: var(--ui-r
   #content .case-inbox .inbox-message {font-size:.95rem;padding:.75rem}
 }
 @media(max-width:370px) {
-  #content .case-inbox .inbox-heading>.btn {flex:1}
+  #content .case-inbox .inbox-heading>.btn {flex:0 0 auto;white-space:nowrap;font-size:.81rem;padding-inline:.72rem}
+  #content .case-inbox .inbox-compact {flex:1 1 min(8rem,100%)}
+  #content .case-inbox .inbox-compact summary {font-size:.83rem;gap:.3rem}
   #content .case-inbox .inbox-compact summary {padding-inline:.65rem}
   #content .inbox-compact summary svg:first-child {display:none}
+}
+
+/* Search, response priorities and the first action fit together on a phone. */
+#content .case-inbox .inbox-more summary .icon {display:none}
+#content .case-inbox .inbox-response[data-mine] a:not([aria-current]):nth-child(2) b {
+  background:var(--ui-action);color:var(--ui-action-text)
+}
+#content .inbox-list .inbox-row[data-needs-reply] {
+  border-inline-start:3px solid var(--ui-link);padding-inline-start:.85rem;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--ui-active) 50%,transparent),transparent 90%);
+}
+@media(max-width:768px) {
+  #content:has(.inbox-list) .page-title {margin-bottom:.72rem;padding-block:.9rem}
+  #content .case-inbox .inbox-filters {grid-template-columns:minmax(0,1fr) auto;gap:.38rem;align-items:center;margin-block:.6rem}
+  #content .case-inbox .inbox-search {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.35rem}
+  #content .case-inbox .inbox-search label {min-width:0}
+  #content .case-inbox .inbox-search button {padding-inline:.9rem}
+  #content .case-inbox .inbox-more:not([open]) summary {
+    justify-content:center;min-width:44px;border:1px solid var(--ui-rule);border-radius:50%;background:var(--ui-surface);
+  }
+  #content .case-inbox .inbox-more:not([open]) summary:before {display:none}
+  #content .case-inbox .inbox-more:not([open]) summary span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #content .case-inbox .inbox-more:not([open]) summary .icon {display:block;width:20px;height:20px}
+  #content .case-inbox .inbox-response {margin-bottom:.5rem}
+  #content .case-inbox .inbox-list .inbox-row-actions {gap:.18rem .48rem}
+  #content .case-inbox .inbox-row-main .mail-excerpt {font-size:.87rem}
+  #content .inbox-list .inbox-row-actions .inbox-file summary,#content .inbox-list .inbox-row-actions .inbox-work-action {font-size:.83rem}
+  #content .case-inbox .inbox-records {margin-top:.35rem}
+  #content .inbox-list .inbox-row[data-needs-reply] {padding:.72rem 0 .55rem .64rem;gap:.25rem}
+  #content .inbox-list .inbox-row-main {gap:.25rem}
+  #content .inbox-list .inbox-meta time {font-size:.75rem}
+}
+@media(max-width:360px){
+  #content .case-inbox .inbox-search button{padding-inline:.62rem}
+  #content .case-inbox .inbox-search input{padding-inline:.6rem}
 }

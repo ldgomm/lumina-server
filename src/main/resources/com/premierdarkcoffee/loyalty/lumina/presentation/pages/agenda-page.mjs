@@ -121,17 +121,29 @@ function item(v,b){
 }
 function calendar(v){
   const {date,filter,tab,list,offset,rows}=v;
+  const pagePath=i=>path(tab,date,filter,i)+(v.confirmed?'&only=confirmed':'');
+  const nav=bar((offset?localLink(pagePath(offset/25-1),'← Anterior'):'')+(rows.length>25?localLink(pagePath(offset/25+1),'Siguiente →'):''));
+  const entries=rows.length?rows.slice(0,25).map(b=>item(v,b)).join('')+nav:
+    help(tab==='pending'?'No hay solicitudes por confirmar.':v.confirmed?'No hay reservas confirmadas por iniciar.':'Sin reservas para esta selección.');
+  const add=v.edit?jump('new','+ Registrar o bloquear',v):'';
+  if(tab==='pending'||tab==='next'){
+    const title=tab==='pending'?'Por confirmar':v.confirmed?'Reservas confirmadas':'Próximas reservas';
+    const toggle=tab==='next'?localLink(path('next',date,filter)+(v.confirmed?'':'&only=confirmed')+'#upcoming',
+      v.confirmed?'Ver también bloqueos, pendientes y reservas en curso':'Solo confirmadas por iniciar'):'';
+    const fields=list.length>1||filter?'<form method="get" action="/bookings#upcoming" class="ag-form ag-by-resource">'+
+      hidden('tab',tab)+(v.confirmed?hidden('only','confirmed'):'')+
+      select('resource','Recurso',[['','Todos'],...list.map(a=>[a.id,a.name])],filter)+button('Filtrar','secondary')+'</form>':'';
+    return '<section class="ag-panel ag-timeline" id="upcoming" tabindex="-1"><h2>'+title+'</h2>'+toggle+fields+entries+add+'</section>';
+  }
   const jumpDay=(d,title)=>localLink(path('day',d,filter),title,'ag-link');
   const week=bar(jumpDay(plus(date,-7),'← 7 días')+jumpDay(dateAt(),'Hoy')+jumpDay(plus(date,7),'7 días →'))+
     '<nav class="ag-week" aria-label="Semana">'+v.dates.map(x=>'<a href="'+esc(path('day',x.date,filter))+'" '+
     (x.date===date&&tab==='day'?'aria-current="date"':'')+'><span>'+days[dow(x.date)].slice(0,3)+'</span><b>'+x.date.slice(-2)+'</b><small>'+ (x.n||'·')+'</small></a>').join('')+'</nav>'+
     '<form method="get" action="/bookings" class="ag-form">'+hidden('tab',tab)+when('date','Fecha',date)+
     select('resource','Recurso',[['','Todos'],...list.map(a=>[a.id,a.name])],filter)+button('Aplicar filtro','secondary')+'</form>';
-  const title=tab==='pending'?'Por confirmar':tab==='next'?'Próximas reservas':humanDate(date);
+  const title=humanDate(date);
   const busy=tab==='day'?v.busy.map(a=>note('Google Calendar · ocupado desde '+human(a.start_at)+' hasta '+human(a.end_at))).join(''):'';
-  const nav=bar((offset?localLink(path(tab,date,filter,offset/25-1),'← Anterior'):'')+(rows.length>25?localLink(path(tab,date,filter,offset/25+1),'Siguiente →'):''));
-  return '<div class="ag-layout">'+panel('Semana',week)+panel(title,busy+(rows.length?rows.slice(0,25).map(b=>item(v,b)).join('')+nav:
-     help(tab==='pending'?'No hay solicitudes por confirmar.':'Sin reservas para esta selección.'))+(v.edit?jump('new','+ Registrar o bloquear',v):''))+'</div>';
+  return '<div class="ag-layout">'+panel('Semana',week)+panel(title,busy+entries+add)+'</div>';
 }
 export function agendaPage(v){
   const owner=v.actor.kind==='OWNER';

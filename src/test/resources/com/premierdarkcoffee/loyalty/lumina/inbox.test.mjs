@@ -398,3 +398,21 @@ test('los contadores por respuesta conservan carpeta, alcance, texto y estado al
   assert.deepEqual(await counters(w.admin,q),[2,1,1,1]);
   assert.deepEqual(await counters(w.admin,q+'&company='+w.id),[2,0,1,1]);
 });
+
+test('atención del negocio · la bandeja prioriza mi turno antes de novedades ajenas a la respuesta',async t=>{
+  const w=await setup(t),first=await job(w.client,'Fotos para el jueves');
+  await reply(w.admin,first.path,'¿Te sirve a las 10?');
+  const newer=await job(w.client,'Otro pedido posterior');
+  const older=new Date(Date.now()-1200000).toISOString();
+  w.db.run('UPDATE inbox_messages SET waiting_since=?,sent_at=? WHERE item_id=?',older,older,first.id);
+  const list=async session=>records((await session.get('/requests')).body);
+  const mine=await list(w.client),theirs=await list(w.admin);
+  for(const page of [mine,theirs])assert.ok(page.includes(first.path)&&page.includes(newer.path));
+  assert.ok(mine.indexOf(first.path)<mine.indexOf(newer.path));
+  assert.ok(theirs.indexOf(newer.path)<theirs.indexOf(first.path));
+  const late=new Date(Date.now()-90000000).toISOString();
+  w.db.run("UPDATE audit SET happened_at=? WHERE subject='REQUEST' AND subject_id=?",late,newer.id);
+  const escalation=await list(w.client);
+  assert.ok(escalation.indexOf(newer.path)<escalation.indexOf(first.path));
+  assert.equal(records((await w.client.get('/requests?waiting=mine')).body).includes(newer.path),false);
+});

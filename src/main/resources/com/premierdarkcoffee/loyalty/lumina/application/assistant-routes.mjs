@@ -1,5 +1,6 @@
 import { assistantPlan } from '../memberships/assistant-plan.mjs';
 import { googleStatus } from '../agenda/google.mjs';
+import { attentionToday } from '../assistant/attention.mjs';
 import { threadHistory } from '../assistant/whatsapp-history.mjs';
 import { whatsappPage, threadUrl } from '../presentation/pages/whatsapp-history.mjs';
 import {previewBooking} from '../agenda/chat.mjs';
@@ -72,7 +73,7 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
       profile:p.review_state==='APPROVED'?'Tu ficha aprobada sigue vigente.':null,linked:'Número autorizado. Completa la conexión de WhatsApp.',connected:'Conexión confirmada. Ya puedes activar las respuestas.',replies:'Estado de las respuestas actualizado.',disconnected:'Número desvinculado.'};
     const saved = query.get('saved');
     const conversation=actor.kind==='OWNER'&&p.review_state!=='DRAFT'&&caseFolder(db,actor,p.company_id,'ai',p.company_id)!=='removed'?casePath('ai',p.company_id):null;
-    return render(assistantPage({actor,offer,profile:p,web,canReply,plan:actor.kind==='OWNER'?assistantPlan(db,p.company_id):null,
+    return render(assistantPage({actor,offer,profile:p,web,canReply,attention:attentionToday(db,actor),plan:actor.kind==='OWNER'?assistantPlan(db,p.company_id):null,
       ...(actor.kind==='OWNER'&&p.review_state==='APPROVED'?{bookings:resources(db,p.company_id),google:googleStatus(db,p.company_id)}:{}),
       teamTimer,teamSaved:query.get('saved'),prefs:optionsFor(db,p.company_id),platform,conversation,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,edit:query.get('edit')==='1',notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
   };

@@ -76,3 +76,14 @@
   .ai-grid.ai-approved #whatsapp-line { order:-2; }
   .ai-grid.ai-approved .ai-booking { order:-1; }
 }
+
+#content .ai-top .today-strip {flex:1 1 100%}
+#content .ai-top .ai-case-link,#content .ai-top .ai-inbox-link {
+  margin:0;display:inline-flex;align-items:center;min-height:44px;padding:.25rem 0;
+  font-size:.86rem;font-weight:650;color:var(--ui-link);text-underline-offset:.2em
+}
+#content .ai-top:has(.today-strip) {gap:.2rem .65rem;margin-block:0 .75rem}
+@media (max-width:530px) {
+  #content .ai-top:has(.today-strip) .ai-back {flex:1 1 42%;padding-inline:.4rem;font-size:.82rem;line-height:1.32;text-wrap:balance}
+  #content .ai-top .ai-case-link {text-align:end;justify-content:flex-end}
+}

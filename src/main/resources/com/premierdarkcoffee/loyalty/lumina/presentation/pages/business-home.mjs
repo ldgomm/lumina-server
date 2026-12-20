@@ -1,5 +1,6 @@
 import { balanceCard, recentBoard, serviceTiles, workQueue } from './day-panels.mjs';
 import { replyLane } from './inbox-pages.mjs';
+import { attentionStrip } from './attention-strip.mjs';
 import { personalShortcuts } from './task-directory.mjs';
 import { taskPanel } from './task-panel.mjs';
 import { attentionRows, attentionKinds, attentionDestination } from '../../production/overview.mjs';
@@ -79,11 +80,13 @@ export function businessHome({actor,url,groups,upcoming,videoRequested,videoDeli
   return `${walletEntry?.checkPayment&&!walletEntry?.hasStatus?'<aside class="card notice" data-wallet-reminder="home" role="status" aria-label="Pago de Wallet" hidden></aside><script defer src="/assets/wallet-subscription.js"></script>':''}
     <div class="db-board">
       ${update?.priority===0?payment:''}
+      ${attentionStrip(day.attention,{home:true})}
+      ${day.attention?replyLane(summary,url):''}
       <div class="daybook">
         ${focus?taskPanel({...focus,ornament:artwork}):'<section class="db-glass db-empty"><h2>Acceso pendiente</h2><p>El dueño debe asignarte una tarea en un servicio activo.</p></section>'}
         ${balanceCard(day)}
       </div>
-      ${replyLane(summary,url)}
+      ${day.attention?'':replyLane(summary,url)}
       ${update?.priority===0?'':payment}
       ${shortcutsBar}
       ${personalShortcuts(pinned)}
