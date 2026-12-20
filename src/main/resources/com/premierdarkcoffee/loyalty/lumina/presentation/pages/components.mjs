@@ -117,6 +117,8 @@ const enhancements = [
 function pageScripts(body) {
   const scripts=enhancements.filter(([,uses])=>uses.test(body))
     .map(([name])=>'<script defer src="/assets/'+name+'.js"></script>');
+  if(/class="(?:inbox-messages|ia-transcript|web-transcript)"/.test(body))
+    scripts.push('<link rel="stylesheet" href="/assets/message-search.css"><script defer src="/assets/message-search.js"></script>');
   if(body.includes('data-report-period')) scripts.push('<link rel="stylesheet" href="/assets/report-period.css"><script defer src="/assets/report-period.js"></script>');
   if(/data-identity|type="password"/.test(body))scripts.push('<link rel="modulepreload" href="/assets/identity-rules.mjs"><script type="module" src="/assets/identity.js"></script>');
   return scripts.join('');
