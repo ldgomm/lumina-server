@@ -84,15 +84,25 @@ export function saveResource(db,c,data){
   });
 }
 
+// Work from one immutable rule set within a single synchronous scan. Each
+// transaction starts again with the resource it has just read from the DB.
+function rulesForDate(r,date,now){
+  const start=midnight(date),night=r.kind==='night',h=JSON.parse(r.hours);
+  const spans=night?[[h.arrival,h.arrival+1440]]:h[dow(date)];
+  return {start,night,h,spans,until:midnight(dateAt(now))+(r.horizon+1)*day};
+}
 export function interval(r,data,now=clock()) {
-  const h=JSON.parse(r.hours), start=midnight(data.date);
-  const night=r.kind==='night', nights=night?count(data.nights,1,90):1;
+  return slotInterval(r,data,now,rulesForDate(r,data.date,now));
+}
+function slotInterval(r,data,now,rules) {
+  const {night,h,start,spans}=rules;
+  const nights=night?count(data.nights,1,90):1;
   const m=night?h.arrival:minutes(data.time);
   const units=r.kind==='party'?count(data.units,1,100000):1;
   const from=start+m*60, until=night?start+nights*day+h.departure*60:from+r.duration*60;
   need(from>now && from>=now+r.notice*60,'Esa hora ya pasó o no cumple la anticipación mínima.',409);
-  need(until<=midnight(dateAt(now))+(r.horizon+1)*day,'La fecha supera el período disponible para reservar.',409);
-  if(!night)need(h[dow(data.date)].some(([a,b])=>m>=a && m+r.duration<=b && (m-a)%r.step===0),
+  need(until<=rules.until,'La fecha supera el período disponible para reservar.',409);
+  if(!night)need(spans.some(([a,b])=>m>=a && m+r.duration<=b && (m-a)%r.step===0),
     'Ese turno queda fuera de los horarios disponibles.',409);
   return {start_at:from,end_at:until,units,nights};
 }
@@ -105,6 +115,7 @@ function reservations(db,r,start,end,except=''){
 // A departure and an arrival at the same instant do not overlap. Calculate
 // peak demand once per interval, including requests that still await approval.
 function freeUnits(r,rows,start,end){
+  if(!rows.length)return r.capacity;
   const changes=new Map();
   function add(at,n){changes.set(at,(changes.get(at)||0)+n);}
   for(const a of rows){
@@ -145,8 +156,7 @@ export function availabilityForDay(db,r,date,units,nights,now=clock(),except='')
   return day;
 }
 function scanDay(db,r,date,units,nights,now,search){
-  const start=midnight(date),night=r.kind==='night',hours=JSON.parse(r.hours);
-  const spans=night?[[hours.arrival,hours.arrival+1440]]:hours[dow(date)];
+  const rules=rulesForDate(r,date,now),{start,night,spans}=rules;
   const slots=[];
   if(r.mode==='closed')return {slots,reason:'El servicio está en pausa.'};
   if(!spans.length)return {slots,reason:'El negocio no tiene horarios para ese día.'};
@@ -158,6 +168,10 @@ function scanDay(db,r,date,units,nights,now,search){
   let rows=reservations(db,r,start,end,search?.except);
   if(linked)rows=rows.concat(db.all(`SELECT start_at,end_at,'block' AS source FROM agenda_busy
     WHERE company_id=? AND start_at<? AND end_at>?`,r.company_id,end,start));
+  // A full-day closure must not consume the whole chat budget in 5-minute
+  // increments. Partial closures still use the same overlap check as writes.
+  if(search?.limit!==undefined&&!night&&rows.some(b=>b.source==='block'&&
+      b.start_at<=start+spans[0][0]*60&&b.end_at>=start+spans.at(-1)[1]*60))return {slots};
   let checked=false,reason='';
   periods: for(const [a,b] of spans)for(let t=a;t+r.duration<=b;t+=r.step){
     if(search?.limit!==undefined){
@@ -168,7 +182,7 @@ function scanDay(db,r,date,units,nights,now,search){
     }
     try{
       const time=minute(t);
-      const value=interval(r,{date,time,units,nights},now);
+      const value=slotInterval(r,{time,units,nights},now,rules);
       checked=true;
       const free=freeUnits(r,rows,value.start_at,value.end_at);
       if(free>=value.units)slots.push({time,free,...value});

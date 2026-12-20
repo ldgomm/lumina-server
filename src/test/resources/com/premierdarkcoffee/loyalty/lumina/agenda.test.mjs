@@ -326,6 +326,15 @@ test('disponibilidad · WhatsApp revisa una vez por día y al mover excluye solo
     assert.deepEqual(suggest(db,{...selected,horizon:notice-1},{date},'',now),[]);
     assert.match(suggest(db,selected,{date:plus(next,1)},'',now)[0],/00:00$/);
   }
+  const reopening=plus(date,3);
+  run('block',row(always.id,{time:'00:00',until:reopening,end:'00:00'}));
+  const choices=suggest(db,always,{date},'',now);
+  assert.deepEqual(choices,[0,5,10].map(n=>human(midnight(reopening)+n*60)));
+  assert.deepEqual(availabilityForDay(db,always,date,1,1,now).alternatives.map(s=>human(s.start_at)),choices);
+  assert.deepEqual(suggest(db,{...always,horizon:2},{date},'',now),[]);
+  run('block',row(always.id,{date:reopening,time:'00:00',until:reopening,end:'00:11'}));
+  assert.match(suggest(db,always,{date},'',now)[0],/00:15$/);
+  assert.equal(db.get("SELECT count(*) n FROM agenda_bookings WHERE source!='block' AND resource_id=?",always.id).n,0);
 });
 
 test('atención del negocio · reservas de hoy, cupos pendientes y límites del día local',async t=>{
