@@ -1464,6 +1464,11 @@ test('chat web · el dueño puede ofrecer la línea verificada solo en el códig
   const config=(await a.client.get(webPath)).body;
   const tag=config.match(/\?whatsapp=([\w-]{43})&quot;/)[1];
   assert.match(config,/Esta versión hace público el número/);
+  const sample=config.match(/<template id="web-sample">([\s\S]*?)<\/template>/)?.[1];
+  assert.ok(sample);
+  assert.match(sample,/class="chat-sample"/);
+  assert.doesNotMatch(config,/\/assets\/inbox\.css/);
+  assert.doesNotMatch(sample,/data-session|<script|<form|wa\.me|1202555010|whatsapp=|_csrf|fake-code/);
   const v=await visitor(w,a);
   assert.doesNotMatch(v.html,/wa\.me|12025550101|Abrir WhatsApp/);
   const widget=(base,referer,value=tag)=>fetch(base+'?whatsapp='+value,{headers:{referer:referer+'/'}});
@@ -1483,7 +1488,7 @@ test('chat web · el dueño puede ofrecer la línea verificada solo en el códig
   assert.doesNotMatch(await (await widget(second.url,siteB)).text(),/wa\.me|1202555010/);
   const viewer=await colleague(w,a.client,{name:'Web',document:documentFor('web-code'),'AI.VIEW':'yes'});
   for(const page of [await viewer.session.get(webPath),await w.admin.get('/admin'+webPath+'?business='+a.id)]){
-    assert.equal(page.status,200);assert.doesNotMatch(page.body,/widget-code|widget-whatsapp|\?whatsapp=/);
+    assert.equal(page.status,200);assert.doesNotMatch(page.body,/widget-code|widget-whatsapp|\?whatsapp=|web-sample|web-demo/);
   }
   await a.post('replies',{mode:'off'});
   assert.doesNotMatch(await (await widget(v.url,siteA)).text(),/wa\.me|12025550101/);

@@ -2,26 +2,53 @@ import { assistantConsent,planLink } from './assistant-plan.mjs';
 import { assistantPrice,assistantOffer } from '../../memberships/rates.mjs';
 import { badge, button, card, esc, form, hidden, input, localLink, message, textarea, timestamp } from './components.mjs';
 
-export function widget({name,token,whatsapp}){
-  const jump=whatsapp?`<a class="jump" href="${esc(whatsapp)}" target="_blank" rel="noopener noreferrer"
-      aria-label="Abrir WhatsApp en otra ventana, sin compartir el historial">WhatsApp ↗<small>Chat aparte</small></a>`:'';
+export function widget(model){
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
-    <title>Chat · ${esc(name)}</title><link rel="stylesheet" href="/assets/chat-widget.css">
+    <title>Chat · ${esc(model.name)}</title><link rel="stylesheet" href="/assets/chat-widget.css">
     <script defer src="/assets/chat-widget.js"></script></head><body>
-    <header><span aria-hidden="true">${esc(Array.from(name.trim())[0]||'L')}</span><div><h1>${esc(name)}</h1><small>Asistente virtual · Lúmina IA</small></div>${jump}</header>
-    <main id="conversation" role="log" aria-label="Conversación" aria-live="polite" tabindex="0"><p class="ai">¡Hola! ¿En qué te puedo ayudar?</p>
-      <div class="starters" hidden>
+    ${chatBody(model)}</body></html>`;
+}
+
+// The owner sees the same initial layout. Preview markup has no visitor
+// session, navigation, submission target or chat client.
+function chatBody({name,token,whatsapp},preview=false){
+  const action='WhatsApp ↗<small>Chat aparte</small>';
+  const jump=!whatsapp?'':preview?`<a class="jump" hidden>${action}</a>`:
+    `<a class="jump" href="${esc(whatsapp)}" target="_blank" rel="noopener noreferrer"
+      aria-label="Abrir WhatsApp en otra ventana, sin compartir el historial">${action}</a>`;
+  return `<header><span aria-hidden="true">${esc(Array.from(name.trim())[0]||'L')}</span><div><h1>${esc(name)}</h1><small>Asistente virtual · Lúmina IA</small></div>${jump}</header>
+    <main${preview?'':' id="conversation" role="log" aria-label="Conversación" aria-live="polite" tabindex="0"'}><p class="ai">¡Hola! ¿En qué te puedo ayudar?</p>
+      <div class="starters"${preview?'':' hidden'}>
         <button type="button" data-question="¿Cuáles son sus precios?">Precios</button>
         <button type="button" data-question="¿Qué horarios tienen?">Horarios</button>
         <button type="button" data-question="Quiero hablar con una persona">Hablar con el equipo</button>
       </div></main>
-    <footer><button type="button" data-latest aria-controls="conversation" hidden></button>
+    <footer>${preview?'':'<button type="button" data-latest aria-controls="conversation" hidden></button>'}
     <p role="status">Evita datos sensibles. Recargar inicia otro chat.</p>
-    <form data-session="${esc(token)}" autocomplete="off"><label for="consulta">Tu mensaje</label>
+    ${preview?'<div class="chat-composer">':`<form data-session="${esc(token)}" autocomplete="off">`}<label for="consulta">Tu mensaje</label>
       <textarea id="consulta" rows="1" maxlength="1000" placeholder="Escribe aquí…" enterkeyhint="send" aria-describedby="limit" required></textarea>
       <button type="submit">Enviar</button>
-    </form><div class="disclosure"><small>El negocio y Lúmina procesan este chat. <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacidad</a></small>
-      <small id="limit"><span data-count>0</span>/1000<span class="sr"> caracteres</span></small></div></footer></body></html>`;
+    ${preview?'</div>':'</form>'}<div class="disclosure"><small>El negocio y Lúmina procesan este chat. ${preview?'<a>Privacidad</a>':'<a href="/privacy" target="_blank" rel="noopener noreferrer">Privacidad</a>'}</small>
+      <small id="limit"><span data-count>0</span>/1000<span class="sr"> caracteres</span></small></div></footer>`;
+}
+
+function widgetPreview(name,linked) {
+  return `<dialog class="web-demo" id="web-demo" aria-labelledby="demo-name" aria-describedby="demo-note">
+    <div class="web-demo-top"><div><small>Vista previa</small><h3 id="demo-name">Solo chat</h3></div>
+      <button type="button" class="secondary" data-demo-close>Cerrar</button></div>
+    <div class="web-demo-scroll" tabindex="0" role="region" aria-label="Muestra del chat">
+      <p id="demo-note">Así se verá el chat en tu página. La muestra no envía mensajes ni abre enlaces.</p>
+      <div class="web-size" role="group" aria-label="Ancho de la vista previa">
+        <button type="button" data-size="wide" aria-pressed="true">Ancho completo</button>
+        <button type="button" data-size="mobile" aria-pressed="false">Móvil</button>
+      </div>
+      <div class="web-sample" inert></div>
+      <p role="status" data-preview-status></p>
+    </div>
+  </dialog>
+  <template id="web-sample"><link rel="stylesheet" href="/assets/chat-widget.css">
+    <div class="chat-sample">${chatBody({name,whatsapp:linked},true)}</div>
+  </template>`;
 }
 const path='/assistant/web';
 const time=value=>timestamp(new Date(value*1000).toISOString());
@@ -39,9 +66,12 @@ function snippet(url,withPhone=false){
   const id=withPhone?'widget-whatsapp':'widget-code';
   const embed=`<iframe src="${url}" title="Chat con el negocio" width="100%" height="520" loading="lazy" referrerpolicy="origin" style="border:0;max-width:460px;border-radius:20px"></iframe>`;
   return textarea(id,withPhone?'Código con botón de WhatsApp':'Código para tu web',`id="${id}" rows="4" readonly spellcheck="false"`,embed)+
-    `<button type="button" data-copy-widget="${id}" hidden>${withPhone?'Copiar con WhatsApp':'Copiar código'}</button>`;
+    `<div class="web-install-actions">
+      <button type="button" data-copy-widget="${id}" aria-live="polite" hidden>${withPhone?'Copiar con WhatsApp':'Copiar código'}</button>
+      <button type="button" class="secondary" data-open-preview aria-haspopup="dialog" aria-controls="web-demo" hidden>Vista previa</button>
+    </div>`;
 }
-function settings(actor,site,origin,whatsapp,plan,quote,setup) {
+function settings(actor,site,origin,whatsapp,plan,quote,setup,name) {
   const version=hidden('version',site.version);
   const field=input('origin','Dominio autorizado','url','placeholder="https://www.tunegocio.com" required maxlength="260" inputmode="url" aria-describedby="web-domain-hint" autocapitalize="none" spellcheck="false" autocomplete="url"',setup?.origin??site.origin);
   const url=origin+'/chat/'+site.embed_id;
@@ -49,7 +79,7 @@ function settings(actor,site,origin,whatsapp,plan,quote,setup) {
     <p>Esta versión hace público el número <strong>${esc(whatsapp.phone)}</strong>. WhatsApp abre otro chat sin compartir el historial web.</p>
     ${snippet(url+'?whatsapp='+whatsapp.tag,true)}
     <p class="muted">Si reactivas el sitio o cambias de línea, vuelve a copiar esta versión.</p></div>`:
-    '<p>'+localLink('/assistant#whatsapp-line','Activa tu línea de WhatsApp')+' para ofrecer también ese canal en tu página.</p>';
+    '<p class="web-connect">'+localLink('/assistant#whatsapp-line','Activar WhatsApp')+'<span>Al vincular tu línea podrás ofrecer también ese canal en tu página.</span></p>';
   const combo=assistantOffer('AI_WEB');
   const offer=plan?.web?'':`<div class="web-price"><strong>${esc(combo.label)}</strong><span><b>${esc(combo.price)}</b> al mes en total</span></div>
     <details class="web-add web-compare"><summary>Comparar los dos planes</summary><p>${esc(assistantPrice)}</p>
@@ -70,6 +100,7 @@ function settings(actor,site,origin,whatsapp,plan,quote,setup) {
       </div>`:''}
       <div data-code="chat">${snippet(url)}</div>${extra}
       <p class="web-instructions">Pega un solo bloque en el HTML donde quieras mostrar el chat. Publica los cambios y envía una consulta desde ese dominio.</p>
+      ${widgetPreview(name,Boolean(whatsapp))}
     </div>
     <details class="web-add" ${setup?'open':''}><summary>Cambiar el dominio</summary>${entry}</details>
     <details class="web-add"><summary>Pausar el chat web</summary>
@@ -115,7 +146,7 @@ export function webChatPage({actor,company,name,site,inbox,origin,agency,query,c
     '<div class="web-rows">'+(items||message(counts.all?'No hay chats en este filtro.':'Aquí verás las preguntas que lleguen desde tu sitio.'))+'</div>'+
     '<div class="actions">'+(page?localLink(open(null,page-1),'← Anterior'):'')+localLink(open(chat?.id),'Actualizar')+
     (more?localLink(open(null,page+1),'Siguiente →'):'')+'</div>');
-  const config=actor.kind==='OWNER'?settings(actor,site,origin,whatsapp,plan,quote,setup):'';
+  const config=actor.kind==='OWNER'?settings(actor,site,origin,whatsapp,plan,quote,setup,name):'';
   const detail=chat?conversation({actor,inbox,canReply,error,draft,open}):'';
   const second=detail||config||card('Mensajes',message(agency?'Abre una conversación para consultar su historial. La agencia tiene acceso de lectura.':'Abre una conversación para revisar sus mensajes.'));
   const notice=query.get('saved')==='site'?'Configuración web guardada.':query.get('saved')==='chat'?'Conversación actualizada.':'';

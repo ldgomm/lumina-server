@@ -180,7 +180,34 @@ try{
   assert.ok(!(await page.locator('#widget-code').inputValue()).includes('whatsapp='));
   assert.ok(await page.locator('#widget-whatsapp').isHidden());
   assert.equal(db.get('SELECT version FROM assistant_web_sites').version,1);
+  const launch=page.locator('[data-open-preview]:visible');
+  const demo=page.locator('#web-demo');
+  const sample=demo.locator('.chat-sample');
+  const openDemo=async (both)=>{
+    await launch.click();
+    await sample.waitFor();
+    assert.equal(await demo.locator('#demo-name').textContent(),both?'Chat + WhatsApp':'Solo chat');
+    assert.equal(await demo.locator('.jump').isVisible(),both);
+    assert.ok(await demo.locator('.web-sample').evaluate(el=>el.inert));
+    assert.ok(await demo.locator('[data-demo-close]').evaluate(button=>{
+      const range=document.createRange();range.selectNodeContents(button);
+      return range.getClientRects().length===1 && button.clientWidth>=button.scrollWidth;
+    }));
+    assert.equal(await demo.locator('a[href],script,form,[data-session],iframe').count(),0);
+    assert.equal(await sample.locator('.starters button').count(),3);
+    assert.equal(await sample.evaluate(el=>el.clientWidth),await sample.evaluate(el=>el.scrollWidth));
+    await shot('preview-'+(both?'both':'chat'));
+    await page.keyboard.press('Escape');
+    await demo.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.activeElement.hasAttribute('data-open-preview'));
+  };
+  assert.equal(db.get('SELECT COUNT(*) AS n FROM assistant_web_messages').n,0);
+  await openDemo(false);
   await page.getByRole('button',{name:'Chat + WhatsApp',exact:true}).click();
+  await page.setViewportSize({width:320,height:568});
+  await openDemo(true);
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(db.get('SELECT COUNT(*) AS n FROM assistant_web_messages').n,0);
   assert.ok(await page.locator('#widget-code').isHidden());
   assert.ok(await page.locator('#widget-whatsapp').isVisible());
   embed=await page.locator('#widget-whatsapp').inputValue();

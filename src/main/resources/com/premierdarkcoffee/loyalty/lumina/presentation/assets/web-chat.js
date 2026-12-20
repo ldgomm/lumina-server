@@ -2,7 +2,9 @@
   const history=document.querySelector('.web-transcript');
   if(history)history.scrollTop=history.scrollHeight;
   const choices=document.querySelector('.web-switch');
+  let copyVersion=0;
   function clearCopy(){
+    copyVersion++;
     for(const b of document.querySelectorAll('[data-copy-widget]'))b.textContent=b.dataset.caption;
   }
   if(choices){
@@ -23,15 +25,58 @@
     button.dataset.caption=button.textContent;
     button.hidden=false;
     button.addEventListener('click',async()=>{
+      const ticket=++copyVersion;
+      const current=()=>ticket===copyVersion && button.getClientRects().length;
       try {
         await navigator.clipboard.writeText(code.value);
-        if(button.getClientRects().length)button.textContent='Código copiado';
+        if(current())button.textContent='Código copiado';
       }
       catch {
-        if(!button.getClientRects().length)return;
+        if(!current())return;
         code.focus();code.select();button.textContent='Copia el texto seleccionado';
       }
     });
+  }
+  const demo=document.querySelector('#web-demo');
+  if(demo && typeof demo.showModal==='function' && 'attachShadow' in Element.prototype && 'inert' in HTMLElement.prototype){
+    const area=demo.querySelector('.web-sample');
+    const shadow=area.attachShadow({mode:'open'});
+    const note=demo.querySelector('[data-preview-status]');
+    let trigger;
+    function mount(){
+      if(shadow.firstElementChild)return;
+      area.hidden=true;
+      note.textContent='Preparando la vista previa…';
+      const copy=document.querySelector('#web-sample').content.cloneNode(true);
+      const sheet=copy.querySelector('link');
+      sheet.onload=()=>{area.hidden=false;note.textContent='';};
+      sheet.onerror=()=>{
+        shadow.replaceChildren();
+        note.textContent='No pudimos cargar la muestra. Cierra esta vista y vuelve a intentarlo.';
+      };
+      shadow.append(copy);
+    }
+    for(const button of document.querySelectorAll('[data-open-preview]')){
+      button.hidden=false;
+      button.addEventListener('click',()=>{
+        trigger=button;
+        const both=button.closest('[data-code]').dataset.code==='both';
+        mount();
+        const link=shadow.querySelector('.jump');
+        if(link)link.hidden=!both;
+        demo.querySelector('#demo-name').textContent=both?'Chat + WhatsApp':'Solo chat';
+        demo.showModal();
+        demo.querySelector('.web-demo-scroll').scrollTop=0;
+        demo.querySelector('[data-demo-close]').focus();
+      });
+    }
+    const widths=demo.querySelectorAll('[data-size]');
+    for(const button of widths)button.addEventListener('click',()=>{
+      area.dataset.width=button.dataset.size;
+      for(const item of widths)item.setAttribute('aria-pressed',String(button===item));
+    });
+    demo.querySelector('[data-demo-close]').onclick=()=>demo.close();
+    demo.addEventListener('close',()=>{if(trigger?.isConnected)trigger.focus({preventScroll:true});});
   }
   const field=document.querySelector('.site-config [name=origin]');
   if(!field)return;
