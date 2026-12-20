@@ -602,7 +602,7 @@
                 root.innerHTML = `<section class="panel wallet-design-panel"><div class="wallet-studio-heading"><div><span class="eyebrow">ESTUDIO DE TARJETAS</span><h2>Diseña tu tarjeta</h2><p>Elige su estructura, dale tu identidad y revisa Apple y Google antes de guardar.</p></div><div class="wallet-studio-navigation"><button type="button" class="quiet" id="jumpToDesign">Diseñar</button><button type="button" class="quiet" id="jumpToPreview">Ver tarjeta</button></div></div><div class="wallet-design-layout"><form id="walletDesign" novalidate><div class="studio-steps" role="group" aria-label="Pasos para diseñar la tarjeta">${['Diseño','Marca','Promoción y textos'].map((name,i) => `<button type="button" data-studio-step="${i}" aria-controls="studioStep${i}" aria-expanded="${i===0}"><span aria-hidden="true">${i+1}</span><strong>${name}</strong></button>`).join('')}</div><div class="studio-step-toolbar"><p id="studioStepStatus" role="status">Paso 1 de 3 · Elige una estructura</p><button type="button" id="studioShowAll" class="text-button" aria-expanded="false">Ver todo</button></div><fieldset id="designFields"><section class="studio-step-panel" id="studioStep0" aria-labelledby="studioStep0Title">
             <h3 class="design-colors-heading" id="studioStep0Title" tabindex="-1">Elige una estructura</h3>
             <section class="studio-stamp-card" aria-labelledby="stampCardTitle">
-                <figure><img id="stampCardCover" src="${neutralCover('STAMPBOOK')}" width="516" height="406" alt=""><figcaption id="stampCardCaption">Ejemplo · 4 de 7 sellos</figcaption></figure>
+                <figure><img id="stampCardCover" loading="lazy" width="516" height="406" alt=""><figcaption id="stampCardCaption">Ejemplo · 4 de 7 sellos</figcaption></figure>
                 <div><h4 id="stampCardTitle">Tarjeta de sellos</h4><p>Cada visita o producto puede llenar una casilla. Configura el diseño de cada promoción desde Promociones.</p>
                 <p class="design-help" id="stampCardHint"></p><button type="button" class="text-button" id="stampCardPromotions" hidden>Ir a Promociones</button></div>
             </section>
@@ -816,6 +816,60 @@
             return program;
         }
         const comparison = setupWalletComparison(root.querySelector('#studioComparison'),availablePrograms(),rewardsFor,state.data.business.currency,update);
+        // Keep the same resource while editing text, including after a failed
+        // download. Retrying a preview never submits or rebuilds the draft.
+        function previewArtwork(provider, panel) {
+            const art=panel.querySelector('.stamp-artwork');
+            const recovery=document.createElement('div'), description=document.createElement('span'), retry=document.createElement('button');
+            recovery.className='studio-art-recovery';
+            recovery.hidden=true;
+            description.setAttribute('role','status');
+            retry.type='button';
+            retry.className='quiet';
+            retry.textContent='Reintentar imagen';
+            retry.setAttribute('aria-label','Reintentar imagen de '+provider);
+            retry.setAttribute('aria-controls',art.id);
+            recovery.append(description,retry);
+            panel.before(recovery);
+            function clear() {
+                const restore = document.activeElement===retry;
+                recovery.hidden=true;
+                retry.removeAttribute('aria-disabled');
+                delete art.dataset.artFailed;
+                if(restore){
+                    panel.tabIndex=-1;
+                    panel.focus({preventScroll:true});
+                }
+            }
+            art.onload=()=>{
+                if(art.isConnected && art.complete && art.naturalWidth)clear();
+            };
+            art.onerror=()=>{
+                if(!art.isConnected || !art.complete || art.naturalWidth || !art.getAttribute('src'))return;
+                art.dataset.artFailed='true';
+                description.textContent='No se cargó la ilustración de '+provider+'.';
+                recovery.hidden=false;
+                retry.removeAttribute('aria-disabled');
+            };
+            retry.onclick=()=>{
+                if(!art.isConnected || recovery.hidden || retry.hasAttribute('aria-disabled'))return;
+                retry.setAttribute('aria-disabled','true');
+                description.textContent='Cargando la ilustración de '+provider+'…';
+                art.src=art.getAttribute('src');
+            };
+            return (url,alt,visible)=>{
+                art.hidden=false;
+                art.alt=alt;
+                const loading=visible?'eager':'lazy';
+                if(art.getAttribute('src')!==url){
+                    clear();
+                    art.loading=loading;
+                    art.src=url;
+                }else if(art.loading!==loading)art.loading=loading;
+            };
+        }
+        const appleArt=previewArtwork('Apple Wallet',preview);
+        const googleArt=previewArtwork('Google Wallet',googlePreview);
         function update() {
             syncRewardChoices();
             syncSteps();
@@ -871,7 +925,8 @@
             root.querySelector('#studioSampleProgram').hidden = !!sampleComparison || availablePrograms().length < 2;
             const singleControls = root.querySelector('#studioPreviewControls');
             singleControls.hidden = !!sampleComparison && previewProvider === 'google';
-            singleControls.querySelector('summary span').textContent = sampleComparison ? 'Formato de Apple' : 'Probar avance y canjes';
+            singleControls.querySelector('summary span').textContent = sampleComparison ? 'Formato de Apple' :
+                previewProvider==='google' ? 'Probar avance y canjes' : reward ? 'Formato, avance y canjes' : 'Formato de Apple y vista de ejemplo';
             root.querySelector('#studioSimulationStatus').hidden=!!sampleComparison;
             singleControls.querySelector('.wallet-preview-modes').hidden=!!sampleComparison;
             singleControls.querySelector('.studio-simulator').hidden=!!sampleComparison;
@@ -947,12 +1002,10 @@
                 ? 'Promociones con libreta: ' + stampPrograms.map(p=>p.config.name).join(', ') + '.'
                 : 'La libreta está disponible para premios de 1 a 20 sellos.';
             root.querySelector('#stampCardPromotions').hidden = !document.querySelector('[data-tab="programs"]');
-            for (const [id, suffix] of [['appleStampArtwork', appleLayout === 'poster' ? '?layout=poster' : '?layout=apple'], ['googleStampArtwork', '']]) {
-                const art = root.querySelector('#' + id); art.hidden = false;
-                { art.src = artworkPath + suffix; art.alt = artworkGoal ? `Ejemplo: ${unit(amount)} de ${unit(artworkGoal)}. Caja confirma el canje.` : 'Diseño sin meta activa.'; }
-                art.onerror = () => { if (f.isConnected) { root.querySelector('#compositionStatus').textContent = 'No se pudo cargar la ilustración. Revisa la conexión del servidor antes de guardar.'; } };
-            }
-                        preview.classList.toggle('with-stamp-artwork', !!artworkGoal);
+            const description=artworkGoal ? `Ejemplo: ${unit(amount)} de ${unit(artworkGoal)}. Caja confirma el canje.` : 'Diseño sin meta activa.';
+            appleArt(artworkPath+(appleLayout==='poster'?'?layout=poster':'?layout=apple'),description,previewProvider!=='google');
+            googleArt(artworkPath,description,previewProvider!=='apple');
+            preview.classList.toggle('with-stamp-artwork', !!artworkGoal);
             preview.dataset.composition = composition; googlePreview.dataset.composition = composition;
             const selection = compositions.find(c => c[0] === composition);
             root.querySelector('#compositionStatus').textContent = selection ? `${selection[1]}: ${selection[2]} Cambiar la composición conserva tus colores, logo y promoción.` : '';

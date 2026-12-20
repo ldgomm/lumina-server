@@ -889,3 +889,35 @@ input[data-money]{appearance:textfield;-moz-appearance:textfield}input[data-mone
     }
     #programV7 .program-window .gp-field[data-seconds] input:focus::-webkit-calendar-picker-indicator {display:none}
 }
+
+/* Keep the native artwork area and the editable card in place during a failed download. */
+#studioPreview .studio-art-recovery:not([hidden]) {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px 14px;
+  margin:10px 0 16px;
+  padding:14px;
+  border:1px solid var(--field-line,#bea469);
+  border-radius:20px;
+  background:var(--ui-warn-bg,#fff4d5);
+  color:var(--ui-warn,#653f09);
+  font-size:14px;
+  line-height:1.46;
+  overflow-wrap:anywhere;
+}
+#studioPreview .studio-art-recovery span {flex:1 1 160px}
+#studioPreview .studio-art-recovery button {
+  min-height:44px;
+  margin:0;
+  padding:10px 15px;
+  font-size:14px;
+  color:var(--ui-link,#254e87);
+  background:var(--field-face,var(--ui-surface,white));
+  border:1px solid var(--field-line,#7389a3);
+  border-radius:18px;
+  box-shadow:var(--field-edge,none);
+}
+#studioPreview .studio-art-recovery button[aria-disabled=true] {cursor:progress}
+#studioPreview .studio-art-recovery button:focus-visible {outline:3px solid var(--ui-focus,#1764ad);outline-offset:3px}
+#studioPreview .stamp-artwork[data-art-failed] {visibility:hidden}
