@@ -636,7 +636,7 @@ function renderSales() {
                     <input id="value" name="value" type="text" enterkeyhint="search" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="lookupHint">
                     <small id="lookupHint"></small></div>
                     <div class="lookup-actions">
-                      <button id="findCustomer" type="submit" disabled>Buscar cliente</button>
+                      <button id="findCustomer" disabled>Buscar cliente</button>
                       <button id="clearLookup" type="button" class="quiet" aria-label="Limpiar búsqueda" hidden>Limpiar</button>
                     </div>
                 </form>

@@ -838,3 +838,54 @@ input[data-money]{appearance:textfield;-moz-appearance:textfield}input[data-mone
         body #app .predictive-search .predictive-results button[role=option][aria-selected=true] {outline:2px solid Highlight;outline-offset:-3px}
     }
 }
+
+@media screen {
+    #programV7 .program-window {min-width:0;display:grid;gap:.48rem;container:reward-window / inline-size}
+    #programV7 .program-window > label {margin:.68rem 0 .08rem}
+    #programV7 .program-window :is(fieldset,.row,.row>div) {min-width:0}
+    #programV7 .program-window fieldset.window-days {margin:.55rem 0;padding:.6rem;border:1px solid var(--ui-rule,#bdcfe2);border-radius:1.1rem}
+    #programV7 .window-week,#programV7 .window-presets {
+        display:grid;gap:.34rem;grid-template-columns:repeat(7,minmax(0,1fr));margin:0
+    }
+    #programV7 .window-presets {grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:.55rem}
+    #programV7 .window-presets button,#programV7 .window-week label.check{
+        display:flex;align-items:center;justify-content:center;min-width:0;min-height:44px;gap:.3rem;
+        cursor:pointer;color:var(--ui-ink,#12314c);background:var(--field-face,#f4f7fb);
+        box-shadow:var(--field-edge,none);border:1px solid var(--field-line,#acc0d6);border-radius:.85rem;
+        text-align:center;text-wrap:balance;line-height:1.22;font-weight:610;font-size:.86rem;
+        padding:.47rem .32rem;margin:0
+    }
+    #programV7 .window-week label.check input[type=checkbox] {margin:0;flex:none}
+    #programV7 .window-week label.check:has(:checked){background:var(--field-accent,#deedff);color:var(--ui-link,#133e68)}
+    #programV7 .window-presets button[aria-pressed=true]{background:var(--ui-action,#153754);color:var(--ui-action-text,white)}
+    #programV7 .window-week label.check:has(input:focus-visible){outline:2px solid var(--ui-focus,#144d97);outline-offset:1px}
+    #programV7 .program-window .window-summary,#programV7 .window-warning{
+        font-size:.9rem;line-height:1.4;padding:.65rem .8rem;border-radius:.9rem;
+        font-weight:650;margin:.45rem 0 0;background:var(--field-accent,#e8f3ff);color:var(--ui-ink,#142f47)
+    }
+    #programV7 .program-window .window-summary[data-warning=true],#programV7 .window-warning{
+        border-inline-start:4px solid var(--ui-bad,#b53032)
+    }
+    #programV7 .program-window .small {margin:0 0 .85rem}
+    #programV7 #restoreBonus {margin:0 .5rem .4rem 0;scroll-margin-block:6rem}
+    #programV7 .program-window input {scroll-margin-block:6rem}
+    @container reward-window (max-width:590px) {
+      #programV7 .window-week {grid-template-columns:repeat(4,minmax(0,1fr))}
+      #programV7 .window-week label.check {flex-direction:column;font-size:.8rem;gap:.32rem}
+    }
+    @container reward-window (max-width:310px) {
+      #programV7 .program-window fieldset.window-days {padding:.4rem}
+      #programV7 .window-presets button {font-size:.8rem;padding:.35rem .21rem}
+    }
+    @media (forced-colors:active){
+      #programV7 .window-presets button[aria-pressed=true] {outline:2px solid Highlight;outline-offset:-4px}
+    }
+}
+
+@media screen {
+    @container reward-window (max-width:250px) {
+        #programV7 .program-window .row {display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem}
+        #programV7 .program-window .row>div {width:100%}
+    }
+    #programV7 .program-window .gp-field[data-seconds] input:focus::-webkit-calendar-picker-indicator {display:none}
+}

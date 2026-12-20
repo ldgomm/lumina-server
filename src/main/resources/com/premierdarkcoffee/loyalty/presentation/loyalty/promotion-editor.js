@@ -3,11 +3,105 @@
     const days = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
     const emptyWindow = () => ({startsAt: null, endsAt: null, weekdays: [1, 2, 3, 4, 5, 6, 7], localStart: null, localEnd: null});
     const branchFields = (prefix, selected) => `<fieldset><legend>Sucursales</legend><p class="small">Sin marcar: todas las sucursales actuales y futuras.</p>${state.data.branches.map(b => `<label class="check"><input type="checkbox" name="${prefix}branch" value="${esc(b.id)}" ${selected.includes(b.id) ? 'checked' : ''}>${esc(b.name)}</label>`).join('')}</fieldset>`;
-    const windowFields = (prefix, w) => `${field(prefix + 'start', 'Fecha y hora de inicio', 'datetime-local', localDateTime(w.startsAt), 'data-original="' + esc(w.startsAt || '') + '" data-display="' + esc(localDateTime(w.startsAt)) + '"')}${field(prefix + 'end', 'Fecha y hora final', 'datetime-local', localDateTime(w.endsAt), 'data-original="' + esc(w.endsAt || '') + '" data-display="' + esc(localDateTime(w.endsAt)) + '"')}<fieldset><legend>Días de la semana</legend><div class="row">${days.map((name, i) => `<label class="check"><input type="checkbox" name="${prefix}day" value="${i + 1}" ${w.weekdays.includes(i + 1) ? 'checked' : ''}>${name}</label>`).join('')}</div></fieldset><div class="row"><div>${field(prefix + 'from', 'Hora de inicio diaria', 'time', w.localStart || '', 'step="1"')}</div><div>${field(prefix + 'until', 'Hora final diaria', 'time', w.localEnd || '', 'step="1"')}</div></div><p class="small">Deja ambas horas vacías para todo el día. Un horario de 22:00 a 02:00 termina al día siguiente.</p>`;
+    const weeks = [
+        ['Todos','1234567','Todos los días'], ['Lun a vie','12345','Lunes a viernes'], ['Sáb y dom','67','Sábado y domingo']
+    ];
+    const windowFields = (prefix, w) => `<section class="program-window" data-window="${prefix}">
+        ${field(prefix+'start','Fecha y hora de inicio','datetime-local',localDateTime(w.startsAt),
+            'data-original="'+esc(w.startsAt||'')+'" data-display="'+esc(localDateTime(w.startsAt))+'"')}
+        ${field(prefix+'end','Fecha y hora final','datetime-local',localDateTime(w.endsAt),
+            'data-original="'+esc(w.endsAt||'')+'" data-display="'+esc(localDateTime(w.endsAt))+'"')}
+        <fieldset class="window-days"><legend>Días de la semana</legend>
+            <div class="window-presets" role="group" aria-label="Grupos de días">
+              ${weeks.map(([name,keys])=>`<button type="button" class="quiet" data-week="${keys}">${name}</button>`).join('')}
+            </div>
+            <div class="window-week">${days.map((name,i)=>`<label class="check"><input type="checkbox"
+              name="${prefix}day" value="${i+1}" ${w.weekdays.includes(i+1)?'checked':''}><span>${name}</span></label>`).join('')}</div>
+        </fieldset>
+        <div class="row"><div>${field(prefix+'from','Hora de inicio diaria','time',w.localStart||'','step="1"')}</div>
+          <div>${field(prefix+'until','Hora final diaria','time',w.localEnd||'','step="1"')}</div></div>
+        <p class="window-summary" role="status" id="${prefix}Summary"></p>
+        <p class="small">Para todo el día, deja vacías las dos horas. Si el turno cruza medianoche, marca el día de inicio.</p>
+      </section>`;
     const values = (form, name) => [...form.querySelectorAll(`input[name="${name}"]:checked`)].map(x => x.value);
     const readMoment = input => input.value === input.dataset.display ? (input.dataset.original || null) : utcDateTime(input.value);
     const readWindow = (form, prefix) => ({startsAt: readMoment(form.elements[prefix + 'start']), endsAt: readMoment(form.elements[prefix + 'end']), weekdays: values(form, prefix + 'day').map(Number), localStart: form.elements[prefix + 'from'].value || null, localEnd: form.elements[prefix + 'until'].value || null});
-        async function showProgramRemoval(programId) {
+    function bindWindow(section) {
+        const form=section.closest('form'), prefix=section.dataset.window;
+        const [start,end,from,until]=['start','end','from','until'].map(key=>form.elements[prefix+key]);
+        const choices=[...section.querySelectorAll('.window-week input')];
+        const presets=[...section.querySelectorAll('[data-week]')];
+        const summary=section.querySelector('.window-summary');
+        for (const input of [start,end,from,until,...choices]) input.setAttribute('aria-describedby',summary.id);
+        function sync() {
+            const selected=choices.filter(c=>c.checked);
+            const keys=selected.map(c=>c.value).join('');
+            const group=weeks.find(([,ids])=>ids===keys);
+            const dayText=group?group[2]:selected.map(c=>days[Number(c.value)-1]).join(', ');
+            presets.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.week===keys)));
+            const invalid=new Map(),moments=[];
+            for(const input of [start,end]){
+                try{if(input.value)moments.push(Date.parse(readMoment(input)));}
+                catch{invalid.set(input,'Comprueba la hora en la zona del negocio.');}
+            }
+            if(moments.length===2&&moments[1]<=moments[0])
+                invalid.set(end,'El final debe ser posterior al inicio.');
+            if(!keys)invalid.set(choices[0],'Marca al menos un día de la semana.');
+            if(Boolean(from.value)!==Boolean(until.value))
+                invalid.set(from.value?until:from,from.value?'Falta la hora final.':'Falta la hora de inicio.');
+            else if(from.value&&from.valueAsNumber===until.valueAsNumber)
+                invalid.set(until,'Elige dos horas distintas o deja ambas vacías.');
+            for(const input of [start,end,from,until,choices[0]]){
+                const message=invalid.get(input)||'';
+                input.setCustomValidity(message);
+                if(message)input.setAttribute('aria-invalid','true');
+                else input.removeAttribute('aria-invalid');
+            }
+            const overnight=from.valueAsNumber>until.valueAsNumber;
+            const clock=value=>value.length===8&&value.endsWith(':00')?value.slice(0,5):value;
+            const detail=!from.value?'Todo el día':clock(from.value)+' a '+clock(until.value)+(overnight?' del día siguiente':'');
+            const text=invalid.size?invalid.values().next().value:dayText+' · '+detail;
+            if(summary.textContent!==text)summary.textContent=text;
+            summary.dataset.warning=String(invalid.size>0);
+        }
+        for(const button of presets)button.onclick=()=>{
+            if(button.disabled||form.getAttribute('aria-busy')==='true')return;
+            const changed=choices.filter(c=>!c.disabled&&c.checked!==button.dataset.week.includes(c.value));
+            if(!changed.length)return;
+            for(const input of changed)input.checked=!input.checked;
+            changed[0].dispatchEvent(new Event('change',{bubbles:true}));
+        };
+        section.addEventListener('input',sync);
+        section.addEventListener('change',sync);
+        sync();
+    }
+    function bindPriorities(form) {
+        const priorities=[...form.querySelectorAll('[name^=bonus][name$=priority]')];
+        if(priorities.length<2)return;
+        const hints=priorities.map(input=>{
+            const hint=document.createElement('p');
+            hint.className='window-warning';
+            hint.id=input.id+'Warning';
+            hint.setAttribute('role','status');
+            input.after(hint);
+            input.setAttribute('aria-describedby',hint.id);
+            return hint;
+        });
+        function sync(){
+            priorities.forEach((input,index)=>{
+                const other=priorities.findIndex(p=>p!==input&&p.valueAsNumber===input.valueAsNumber);
+                const message=other<0?'':'Esta prioridad ya está en el bono '+(other+1)+'. Elige otra.';
+                input.setCustomValidity(message);
+                if(message)input.setAttribute('aria-invalid','true');
+                else input.removeAttribute('aria-invalid');
+                hints[index].textContent=message;
+                hints[index].hidden=!message;
+            });
+        }
+        priorities.forEach(p=>p.addEventListener('input',sync));
+        sync();
+    }
+    async function showProgramRemoval(programId) {
         document.querySelector('#removePromotionDialog')?.remove();
         const dialog = document.createElement('dialog'); dialog.id = 'removePromotionDialog'; dialog.className = 'promotion-removal';
         dialog.setAttribute('aria-labelledby', 'removePromotionTitle'); document.body.append(dialog);
@@ -347,7 +441,7 @@
     renderPrograms = function (edit = null, create = false) {
         if (!edit && !create) { programList(); return; }
         let current = edit ? JSON.parse(JSON.stringify(edit.config)) : {name: '', kind: 'POINTS', active: true, unitMinor: 100, pointsPerUnit: 1, cashbackBps: 500, stampsPerPurchase: 1, minimumSpendMinor: 1, branchIds: [], window: emptyWindow(), bonuses: []};
-        let advancedOpen = Boolean(edit), pendingDraft = false;
+        let advancedOpen = Boolean(edit), pendingDraft = false, removed=null;
         const read = form => {
             const type = edit ? edit.config.kind : form.elements.kind.value;
             return {...current, name: form.elements.name.value, kind: type, active: form.elements.active.checked,
@@ -360,9 +454,15 @@
         const render = () => {
             const content = document.querySelector('#content'), currency = esc(state.data.business.currency), p = current;
             if (!content) return;
-                                                content.innerHTML = `<button type="button" class="quiet promotion-back" id="backToPromotions">← Volver a promociones</button>${edit ? rewardGoals(edit) : ''}<section class="panel promotion-editor-panel"><h2>${edit ? 'Editar promoción' : 'Crear promoción'}</h2><p>Define cuánto acumula el cliente en cada compra. Puedes editar las metas de canje en Metas y premios.</p>${edit ? '' : '<div class="row"><button type="button" class="quiet" data-preset="POINTS">Puntos por compra</button><button type="button" class="quiet" data-preset="STAMPS">Compras y premio gratis</button><button type="button" class="quiet" data-preset="CASHBACK">Cashback</button></div>'}<form id="programV7">${field('name', 'Nombre de la promoción', 'text', p.name, 'required maxlength="120"')}<label for="promotionKind">Qué acumula el cliente</label><select id="promotionKind" name="kind" ${edit ? 'disabled' : ''}>${Object.entries(kinds).map(([key, label]) => `<option value="${key}" ${p.kind === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>${edit ? '<p class="small">Para cambiar el tipo de acumulación, crea otra promoción. Así cada saldo conserva su unidad.</p>' : ''}<div data-promotion-kind="POINTS" class="row"><div>${field('unitAmount', 'Por cada monto de compra (' + currency + ')', 'number', p.unitMinor / 100, 'required min="0.01" step="any" data-money')}</div><div>${field('pointsPerUnit', 'Puntos que acumula', 'number', p.pointsPerUnit, 'required min="1" max="1000000"')}</div></div><div data-promotion-kind="CASHBACK">${field('cashback', 'Porcentaje de cashback promocional', 'number', p.cashbackBps / 100, 'required min="0.01" max="100" step="0.01"')}</div><div data-promotion-kind="STAMPS"><label for="programWalletMode">Diseño en Wallet</label><select name="walletProgressMode" id="programWalletMode"><option value="AUTOMATIC">Libreta de sellos</option><option value="BAR" ${p.walletProgressMode === 'BAR' ? 'selected' : ''}>Progreso continuo</option></select><p class="small">La libreta muestra una casilla por sello en metas de hasta 20. Las metas mayores muestran el porcentaje de avance.</p>${field('stampsPerPurchase', 'Sellos por compra registrada', 'number', p.stampsPerPurchase, 'required min="1" max="100"')}<p class="small">Define cuántos sellos acumula y ajusta la meta en Metas y premios. Cada comprobante único cuenta una vez.</p></div>${field('minimumAmount', 'Compra mínima (' + currency + ')', 'number', p.minimumSpendMinor / 100, 'required min="0.01" step="any" data-money')}<p class="small">El cashback es saldo promocional para canjear. Todas las sucursales comparten la tarjeta del cliente.</p><details id="promotionAdvanced" ${advancedOpen ? 'open' : ''}><summary>Fechas, horarios, sucursales y bonos</summary><p>Zona horaria: ${esc(state.data.business.timezone)}.</p>${windowFields('main', p.window)}${branchFields('main', p.branchIds).replaceAll('name="mainbranch"', 'name="mainBranch"')}<h3>Bonos adicionales</h3><p class="small">Ejemplo: doble acumulación los viernes de 18:00 a 20:00. Si coinciden bonos, se aplica el de mayor prioridad; no se multiplican entre sí. Cada bono también debe estar dentro del horario general de la promoción.</p>${p.bonuses.map((b, i) => `<fieldset><legend>Bono ${i + 1}</legend><div class="row"><div>${field('bonus' + i + 'priority', 'Prioridad (distinta en cada bono)', 'number', b.priority, 'required')}</div><div>${field('bonus' + i + 'multiplier', 'Multiplica la acumulación por', 'number', b.multiplier, 'required min="1" max="10"')}</div></div>${windowFields('bonus' + i, b.window)}${branchFields('bonus' + i, b.branchIds)}<button type="button" class="quiet" data-remove-bonus="${i}">Quitar este bono</button></fieldset>`).join('')}<button type="button" id="addBonus" class="quiet" ${p.bonuses.length >= 30 ? 'disabled' : ''}>Añadir bono por horario o fecha</button></details><label class="check"><input name="active" type="checkbox" ${p.active ? 'checked' : ''}>Promoción activa</label><p class="small">Al pausar, dejará de aparecer en Wallet y en el registro. No permitirá acumular ni canjear hasta reactivarla; sus saldos se conservan.</p><button>${edit ? 'Guardar cambios' : 'Crear promoción'}</button></form></section>`;;;;
+                                                content.innerHTML = `<button type="button" class="quiet promotion-back" id="backToPromotions">← Volver a promociones</button>${edit ? rewardGoals(edit) : ''}<section class="panel promotion-editor-panel"><h2>${edit ? 'Editar promoción' : 'Crear promoción'}</h2><p>Define cuánto acumula el cliente en cada compra. Puedes editar las metas de canje en Metas y premios.</p>${edit ? '' : '<div class="row"><button type="button" class="quiet" data-preset="POINTS">Puntos por compra</button><button type="button" class="quiet" data-preset="STAMPS">Compras y premio gratis</button><button type="button" class="quiet" data-preset="CASHBACK">Cashback</button></div>'}<form id="programV7">${field('name', 'Nombre de la promoción', 'text', p.name, 'required maxlength="120"')}<label for="promotionKind">Qué acumula el cliente</label><select id="promotionKind" name="kind" ${edit ? 'disabled' : ''}>${Object.entries(kinds).map(([key, label]) => `<option value="${key}" ${p.kind === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>${edit ? '<p class="small">Para cambiar el tipo de acumulación, crea otra promoción. Así cada saldo conserva su unidad.</p>' : ''}<div data-promotion-kind="POINTS" class="row"><div>${field('unitAmount', 'Por cada monto de compra (' + currency + ')', 'number', p.unitMinor / 100, 'required min="0.01" step="any" data-money')}</div><div>${field('pointsPerUnit', 'Puntos que acumula', 'number', p.pointsPerUnit, 'required min="1" max="1000000"')}</div></div><div data-promotion-kind="CASHBACK">${field('cashback', 'Porcentaje de cashback promocional', 'number', p.cashbackBps / 100, 'required min="0.01" max="100" step="0.01"')}</div><div data-promotion-kind="STAMPS"><label for="programWalletMode">Diseño en Wallet</label><select name="walletProgressMode" id="programWalletMode"><option value="AUTOMATIC">Libreta de sellos</option><option value="BAR" ${p.walletProgressMode === 'BAR' ? 'selected' : ''}>Progreso continuo</option></select><p class="small">La libreta muestra una casilla por sello en metas de hasta 20. Las metas mayores muestran el porcentaje de avance.</p>${field('stampsPerPurchase', 'Sellos por compra registrada', 'number', p.stampsPerPurchase, 'required min="1" max="100"')}<p class="small">Define cuántos sellos acumula y ajusta la meta en Metas y premios. Cada comprobante único cuenta una vez.</p></div>${field('minimumAmount', 'Compra mínima (' + currency + ')', 'number', p.minimumSpendMinor / 100, 'required min="0.01" step="any" data-money')}<p class="small">El cashback es saldo promocional para canjear. Todas las sucursales comparten la tarjeta del cliente.</p><details id="promotionAdvanced" ${advancedOpen ? 'open' : ''}><summary>Fechas, horarios, sucursales y bonos</summary><p>Zona horaria: ${esc(state.data.business.timezone)}.</p>${windowFields('main', p.window)}${branchFields('main', p.branchIds).replaceAll('name="mainbranch"', 'name="mainBranch"')}<h3>Bonos adicionales</h3><p class="small">Puedes dar el doble los viernes de 18:00 a 20:00. Si coinciden bonos, solo se aplica el que tenga el número de prioridad más alto. Todos respetan el horario de la promoción.</p>${p.bonuses.map((b, i) => `<fieldset><legend>Bono ${i + 1}</legend><div class="row"><div>${field('bonus' + i + 'priority', 'Prioridad (distinta en cada bono)', 'number', b.priority, 'required')}</div><div>${field('bonus' + i + 'multiplier', 'Multiplica la acumulación por', 'number', b.multiplier, 'required min="1" max="10"')}</div></div>${windowFields('bonus' + i, b.window)}${branchFields('bonus' + i, b.branchIds)}<button type="button" class="quiet" data-remove-bonus="${i}">Quitar este bono</button></fieldset>`).join('')}<button type="button" id="addBonus" class="quiet" ${p.bonuses.length >= 30 ? 'disabled' : ''}>Añadir bono por horario o fecha</button></details><label class="check"><input name="active" type="checkbox" ${p.active ? 'checked' : ''}>Promoción activa</label><p class="small">Al pausar, dejará de aparecer en Wallet y en el registro. No permitirá acumular ni canjear hasta reactivarla; sus saldos se conservan.</p><button>${edit ? 'Guardar cambios' : 'Crear promoción'}</button></form></section>`;;;;
                         bindRewardGoals(content);
-            const formNode = document.querySelector('#programV7');;
+            const formNode = document.querySelector('#programV7');
+            formNode.querySelectorAll('.program-window').forEach(bindWindow);
+            bindPriorities(formNode);
+            formNode.addEventListener('invalid',event=>{
+                const details=event.target.closest('details');
+                if(details)details.open=true;
+            },true);
             const kind = formNode.elements.kind;;
             formNode.addEventListener('input',()=>{pendingDraft=true;});
             formNode.addEventListener('change',()=>{pendingDraft=true;});
@@ -383,8 +483,45 @@
                 });
             };
             content.querySelectorAll('[data-preset]').forEach(button => button.onclick = () => { kind.value = button.dataset.preset; if (!formNode.elements.name.value.trim()) formNode.elements.name.value = button.textContent; renderKind(); formNode.dispatchEvent(new Event('change',{bubbles:true})); });
-            document.querySelector('#addBonus').onclick = () => { current = read(formNode); current.bonuses.push({priority: Math.max(0, ...current.bonuses.map(b => b.priority)) + 1, multiplier: 2, window: emptyWindow(), branchIds: []}); advancedOpen = true; pendingDraft = true; render(); };
-            content.querySelectorAll('[data-remove-bonus]').forEach(button => button.onclick = () => { current = read(formNode); current.bonuses.splice(Number(button.dataset.removeBonus), 1); advancedOpen = true; pendingDraft = true; render(); });
+            const add=formNode.querySelector('#addBonus');
+            const redraw=(mutate,focus)=>{
+                if(formNode.getAttribute('aria-busy')==='true')return;
+                const incomplete=[...formNode.querySelectorAll('input')].find(input=>input.validity.badInput);
+                if(incomplete){incomplete.reportValidity();return;}
+                let next;
+                try {next=read(formNode);}
+                catch(issue){notice(issue.message);return;}
+                mutate(next.bonuses);
+                current=next;
+                advancedOpen=true;
+                pendingDraft=true;
+                render();
+                const target=content.querySelector(focus());
+                target?.focus({preventScroll:true});
+                target?.scrollIntoView({block:'center'});
+            };
+            add.onclick = () => redraw(bonuses=>{
+                removed=null;
+                bonuses.push({priority:Math.max(0,...bonuses.map(b=>b.priority))+1,multiplier:2,window:emptyWindow(),branchIds:[]});
+            },()=>'#bonus'+(current.bonuses.length-1)+'priority');
+            content.querySelectorAll('[data-remove-bonus]').forEach(button => {
+                button.onclick=()=>redraw(bonuses=>{
+                    const index=Number(button.dataset.removeBonus);
+                    removed={index,bonus:bonuses.splice(index,1)[0]};
+                },()=>'#restoreBonus');
+            });
+            if(removed){
+                const undo=document.createElement('button'),index=removed.index;
+                undo.type='button';
+                undo.id='restoreBonus';
+                undo.className='quiet';
+                undo.textContent='Restaurar bono '+(index+1);
+                add.before(undo);
+                undo.onclick=()=>redraw(bonuses=>{
+                    bonuses.splice(index,0,removed.bonus);
+                    removed=null;
+                },()=>'#bonus'+index+'priority');
+            }
             content.querySelector('#backToPromotions').onclick = () => renderPrograms();
             form('programV7', async (_, f) => {
                 const program = read(f);
