@@ -1221,7 +1221,9 @@ test('revisión · borradores privados, solicitudes sucesivas y decisiones sobre
 });
 
 const explicitTable='Hola, quiero reservar una mesa para mañana domingo a las 13:00 para 4 personas, a nombre de Rosa Pérez.';
-const saturday=t=>t.mock.method(Date,'now',()=>Date.parse('2026-12-19T18:26:00-05:00'));
+// La caducidad se calcula con Date.now() y se comprueba con new Date().
+// Usa el mismo sábado para ambos sin detener los temporizadores de las colas.
+const saturday=t=>t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-19T18:26:00-05:00')});
 async function bookingWithCalendar(t,mode){
   saturday(t);
   const g=fakeGoogle(),{w,b,send,rows}=await automated(t,'party',mode,{googleTransport:g.transport});
