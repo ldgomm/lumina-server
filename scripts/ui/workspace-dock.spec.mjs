@@ -35,6 +35,26 @@ await workspaceBrowser(async({page,actor,business,agencyUser,visit,theme,resize,
     await page.evaluate(()=>document.documentElement.style.fontSize='120%');
     await check(320,path+' texto grande');
   }
+  await resize(320,690);
+  await actor(agencyUser);
+  await visit('/dashboard');
+  for(const target of ['/businesses','/requests','/production','/agency-calendar','/dashboard']){
+    await nav.locator('a[href="'+target+'"]').click();
+    await page.waitForURL(url=>url.pathname===target);
+    assert.equal(await nav.locator('[aria-current="page"]').getAttribute('href'),target);
+    await check(320,target);
+  }
+  const company=business.id;
+  await visit('/requests?company='+company);
+  assert.equal(await nav.count(),0);
+  await visit('/admin/businesses/'+company);
+  assert.equal(await nav.locator('[aria-current="location"]').getAttribute('href'),'/businesses');
+  await actor(business.client);
+  for(const [target,tab] of [['/requests/new','/requests'],['/plans/combine?pick=1-100-0','/services']]){
+    await visit(target);
+    assert.equal(await nav.locator('[aria-current="location"]').getAttribute('href'),tab);
+    await check(320,target);
+  }
   await visit('/wallet');
   const steps=page.locator('.setup-checklist .setup-step');
   await steps.first().waitFor();

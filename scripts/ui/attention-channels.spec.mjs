@@ -129,11 +129,14 @@ try{
   assert.equal(await page.locator('[action="/bookings/create"] [name=units]').inputValue(),'4');
   assert.equal(db.get('SELECT count(*) n FROM agenda_bookings').n,0);
   await open('/assistant/threads');
+  const shortcut=page.locator('.mobile-shortcuts [aria-current="location"]');
+  assert.equal(await shortcut.getAttribute('href'),'/services');
   await page.locator('[name=q]').fill('593 00');
   await page.locator('.ia-filters').getByRole('button',{name:'Buscar'}).click();
   await page.locator('.ia-peer').click();
   await page.locator('.ia-answer').waitFor();
   await shot('whatsapp');
+  assert.equal(await shortcut.getAttribute('href'),'/services');
   assert.ok(!await page.locator('.ia-list').isVisible());
   assert.match(await page.locator('[data-ia-until]').innerText(),/Tiempo para responder/);
   await page.locator('.ia-up').click();

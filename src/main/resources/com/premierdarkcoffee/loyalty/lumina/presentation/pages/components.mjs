@@ -156,20 +156,26 @@ export function page({actor,company,path='/',title,description='',body,cash=fals
   const navBase=href=>href.split('?')[0].replace(/^\/agency(?=\/)/,'');
   const activePath=sectionPath||(actor?.kind==='AGENCY'&&company&&path==='/teams'?'/admin/businesses/'+company.id+'/team':path);
   const activeBase=links.map(([href])=>navBase(href)).filter(base=>activePath===base||activePath.startsWith(base+'/')).sort((a,b)=>b.length-a.length)[0];
-  const shortcutPages=['/home','/dashboard','/requests','/services','/services/web','/services/maps','/services/brand'];
-  const inServices=actor&&actor.kind!=='AGENCY'&&!actor.businessBlocked&&
-    ['/assistant','/assistant/web','/bookings','/plans','/plans/assistant','/plans/wallet'].includes(path);
+  const sheetReview=actor?.kind==='AGENCY' && /^\/admin\/businesses\/[^/]+\/assistant$/.test(path);
   const isOverview = Boolean(actor && ['/home','/dashboard'].includes(path));
   let shortcuts='';
-  if(actor&&(sectionPath||inServices||shortcutPages.includes(path))&&!(actor.kind==='AGENCY'&&company&&path==='/requests')) {
-    const routes=actor.kind==='AGENCY'?['/dashboard','/businesses','/requests','/production','/agency-calendar']:['/home','/wallet','/requests','/content','/services'];
+  const agency=actor?.kind==='AGENCY';
+  // The global agency inbox is not a substitute for a company's scoped inbox.
+  if(actor&&!(agency&&company&&activeBase==='/requests')){
+    const routes=agency?['/dashboard','/businesses','/requests','/production','/agency-calendar']:['/home','/wallet','/requests','/content','/services'];
     const names={'/requests':'Bandeja','/dashboard':'Inicio','/home':'Inicio','/businesses':'Clientes','/production':'Producción','/agency-calendar':'Agenda','/wallet':'Wallet','/content':'Contenido','/services':'Servicios'};
     const items=routes.map(route=>links.find(([href])=>navBase(href)===route)).filter(Boolean);
-    const current=inServices?'/services':activePath;
-    const selected=items.find(([href])=>current===navBase(href)||current.startsWith(navBase(href)+'/'));
-    shortcuts=mobileShortcuts(items.map(([href,,mark])=>[href,names[navBase(href)],mark]),selected?.[0],inServices);
+    let current=activeBase;
+    if(agency) {
+      if(sheetReview)current='/requests';
+      else if(company&&(path==='/home'||path.startsWith('/admin/businesses/')||path==='/teams'))current='/businesses';
+    } else if(!actor.businessBlocked) {
+      if(['/assistant','/bookings','/plans','/maps'].includes(activeBase)||activeBase?.startsWith('/services/'))current='/services';
+      if(activeBase==='/management/reports')current='/wallet';
+    }
+    const selected=items.find(([href])=>navBase(href)===current);
+    if(selected||sectionPath)shortcuts=mobileShortcuts(items.map(([href,,mark])=>[href,names[navBase(href)],mark]),selected?.[0],current!==path);
   }
-  const sheetReview=actor?.kind==='AGENCY' && /^\/admin\/businesses\/[^/]+\/assistant$/.test(path);
   const menu=actor?links.map(([href,name,mark,group])=>{
     const active=sheetReview ? href==='/requests' : navBase(href)===activeBase;
     return `${group?`<p class="nav-label">${esc(group)}</p>`:''}<a href="${esc(href)}"${active?' aria-current="page"':''}>${icon(mark)}<span>${esc(name)}</span>${mark==='wallet'?'<span class="nav-dot" aria-hidden="true"></span>':''}</a>`;
