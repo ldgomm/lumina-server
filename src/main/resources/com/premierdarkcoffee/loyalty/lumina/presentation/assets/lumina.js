@@ -41,7 +41,7 @@ if(navigationButton){
   };
   navigationButton.addEventListener('click',()=>setOpen(navigationButton.getAttribute('aria-expanded')!=='true'));
   close?.addEventListener('click',()=>setOpen(false));backdrop?.addEventListener('click',()=>setOpen(false));
-  nav?.addEventListener('click',event=>{if(event.target.closest('a')&&document.body.classList.contains('nav-open'))setOpen(false,false);});
+  nav?.addEventListener('click',event=>{if(event.target.closest('a')&&document.body.classList.contains('nav-open'))setOpen(false);});
   document.addEventListener('keydown',event=>{
     if(!document.body.classList.contains('nav-open'))return;
     if(event.key==='Escape'){event.preventDefault();setOpen(false);}
@@ -102,7 +102,7 @@ for(const form of document.querySelectorAll('form.wallet-trial-pause')){
 // Drafts stay in the current page only; never persist customer details in storage.
 const draftForms = new Map();
 const draftSignature = form => JSON.stringify([...new FormData(form)].filter(([name,value]) =>
-  name !== '_csrf' && !name.startsWith('catalog_') && !(name === 'moment' && value === '')));
+  name !== '_csrf' && !name.startsWith('catalog_') && !((name === 'moment' || name === 'preferred') && value === '')));
 for (const form of document.querySelectorAll('form[method="post"]')) {
   if (form.matches('[data-team-form],#assistant-preview') || form.querySelector('input[type="password"]')) continue;
   if (!form.matches('.correction-form') && !form.querySelector('textarea,[data-request-composer],[data-package-quantity]')) continue;
@@ -115,18 +115,54 @@ for (const form of document.querySelectorAll('form[method="post"]')) {
   form.addEventListener('input', mark);
   form.addEventListener('change', mark);
 }
-const hasDrafts = () => [...draftForms].some(([form,original]) =>
-  form.dataset.busy !== 'yes' && draftSignature(form) !== original);
-window.addEventListener('beforeunload', event => {
-  if (hasDrafts()) { event.preventDefault(); event.returnValue = ''; }
+const otherDrafts=new Set();
+const hasDrafts=()=>[...draftForms].some(([form,original])=>
+  form.isConnected && form.dataset.busy!=='yes' && draftSignature(form)!==original) ||
+  [...otherDrafts].some(changed=>changed());
+function draftDestination(event) {
+  if(event.defaultPrevented || event.button!==0 || event.ctrlKey || event.metaKey ||
+      event.shiftKey || event.altKey)return null;
+  const link=event.target.closest?.('a[href]');
+  if(!link || link.hasAttribute('download') || (link.target && link.target!=='_self') ||
+      link.matches('[aria-haspopup="dialog"]') ||
+      (link.matches('.personal-tasks .personal-edit') && document.querySelector('[data-task-entry][aria-haspopup="dialog"]')))return null;
+  const url=new URL(link.href,location.href);
+  if(url.origin!==location.origin || !['https:','http:'].includes(url.protocol))return null;
+  if(url.pathname===location.pathname && url.search===location.search && link.getAttribute('href').includes('#'))return null;
+  return url;
+}
+let checkingDrafts=false,approvedDeparture=false;
+window.addEventListener('beforeunload',event=>{
+  if(approvedDeparture){approvedDeparture=false;return;}
+  if(hasDrafts()){event.preventDefault();event.returnValue='';}
 });
-document.addEventListener('click', event => {
-  const link = event.target.closest('a[href]');
-  if (event.defaultPrevented || !link || !hasDrafts() || link.target === '_blank' || link.hasAttribute('download') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-  const destination = new URL(link.href, location.href);
-  if (destination.pathname === location.pathname && destination.search === location.search && destination.origin === location.origin) return;
-  if (!window.confirm('Tienes cambios sin enviar. ¿Quieres salir y descartarlos?')) event.preventDefault();
-  else draftForms.clear();
+window.addEventListener('pageshow',()=>{approvedDeparture=false;checkingDrafts=false;});
+async function leaveWithDrafts(url,reason='',depart) {
+  if(checkingDrafts||url.origin!==location.origin||!['https:','http:'].includes(url.protocol))return;
+  checkingDrafts=true;
+  try {
+    if(reason || hasDrafts()){
+      const message=reason||'Los cambios que aún no guardaste se perderán si sales de esta página.';
+      const discard=window.luminaConfirmDiscard ?
+        await window.luminaConfirmDiscard(message) : window.confirm(message+' ¿Descartar y salir?');
+      if(!discard)return;
+      // Let this navigation through once. Retain the draft in case the
+      // browser cancels navigation or restores the page from its history.
+      approvedDeparture=true;
+    }
+    depart?.();
+    location.assign(url.href);
+  } finally {
+    checkingDrafts=false;
+    setTimeout(()=>{approvedDeparture=false;},0);
+  }
+}
+window.luminaDraftExit={destination:draftDestination,leave:leaveWithDrafts,track:check=>otherDrafts.add(check)};
+document.addEventListener('click',event=>{
+  const url=draftDestination(event);
+  if(!url||!hasDrafts())return;
+  event.preventDefault();
+  leaveWithDrafts(url);
 });
 
 for(const form of document.querySelectorAll('form:has([name="term"])')) {

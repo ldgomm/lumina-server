@@ -736,3 +736,38 @@
     background:var(--ui-surface);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
   }
 }
+
+@media screen {
+  html body dialog.discard-sheet[open]{
+    --sheet-fill:var(--ui-glass-solid);width:min(26rem,calc(100vw - 24px));
+    max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);
+    margin:auto;padding:clamp(19px,4vw,29px);border-radius:27px;overflow:auto;
+    overscroll-behavior:contain;text-align:start;overflow-wrap:anywhere;
+    -webkit-backdrop-filter:none;backdrop-filter:none;
+    background:var(--work-sheen),var(--sheet-fill);color:var(--ui-ink)
+  }
+  html body dialog.discard-sheet h2{font-size:clamp(1.28rem,4vw,1.62rem);line-height:1.16;letter-spacing:-.026em;margin:0}
+  html body dialog.discard-sheet p{font-size:.96rem;line-height:1.5;margin:.7rem 0 1.2rem}
+  html body dialog.discard-sheet div{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+  html body dialog.discard-sheet button[type=button]{
+    display:flex;align-items:center;justify-content:center;min-width:0;max-width:100%;min-height:48px;
+    border:1px solid transparent;border-radius:16px;font:inherit;font-size:.98rem;font-weight:680;
+    padding:.7rem .9rem;margin:0;line-height:1.24;white-space:normal;text-align:center;
+    background:var(--ui-action);color:var(--ui-action-text);box-shadow:var(--field-edge)
+  }
+  html body dialog.discard-sheet button[data-confirm-discard]{
+    background:var(--ui-bad-bg);color:var(--ui-bad);border-color:color-mix(in srgb,var(--ui-bad) 30%,transparent);box-shadow:none
+  }
+  html body dialog.discard-sheet button[type=button]:hover{border-color:currentColor}
+  html body dialog.discard-sheet button[type=button]:focus-visible{outline:3px solid var(--work-focus);outline-offset:2px}
+  @supports (backdrop-filter:blur(8px)){
+    html:is([data-material=glass],[data-material=tinted]) body dialog.discard-sheet[open]{
+      --sheet-fill:color-mix(in srgb,var(--ui-glass-solid) 94%,transparent);
+      backdrop-filter:blur(22px) saturate(140%);-webkit-backdrop-filter:blur(22px) saturate(140%)
+    }
+  }
+  @media(forced-colors:active){
+    html body dialog.discard-sheet[open]{background:Canvas;border:1px solid CanvasText}
+    html body dialog.discard-sheet button[type=button]{border:1px solid ButtonText}
+  }
+}

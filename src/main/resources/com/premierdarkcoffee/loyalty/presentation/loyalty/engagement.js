@@ -1428,32 +1428,75 @@
         action('refreshCustomers', () => customersPage(offset));
         action('customersPrev', () => customersPage(Math.max(0, offset - 50))); action('customersNext', () => customersPage(offset + 50));
         root.querySelectorAll('[data-segment]').forEach(b => b.onclick = safe(async () => { customerFilters.segment = b.dataset.segment; await customersPage(); }));
-        root.querySelectorAll('[data-customer]').forEach(b => b.onclick = () => window.openCustomerWorkspace(b.dataset.customer, b));
+        root.querySelectorAll('[data-customer]').forEach(b => b.onclick = () => window.openCustomerWorkspace(b.dataset.customer, b, offset));
         const search = root.querySelector('#q');
         attachPredictiveSearch(search, {
             load: async (q,signal) => (await api('/api/staff/customer-suggestions?q=' + encodeURIComponent(q),undefined,'GET',null,signal)).items,
             label: row => row.name, description: row => 'Tarjeta · ' + row.cardSuffix,
-            choose: row => window.openCustomerWorkspace(row.id, search)
+            choose: row => window.openCustomerWorkspace(row.id, search, offset)
         });
     }
     let customerDrawer = null;
     const customerBusy = () => Boolean(document.querySelector('form[aria-busy="true"]'));
-    function closeCustomerDrawer() {
-        if (customerBusy()) { const status = customerDrawer?.querySelector('#customerDrawerStatus'); if (status) status.textContent = 'Guardando datos. Espera a que termine para continuar.'; else notice('Espera a que termine la operación.'); return false; }
-        const contact=customerDrawer?.querySelector('#customerContact');
-        if(contact && contact.dataset.customerContactDraft!==JSON.stringify([contact.elements.contactPhone.value,contact.elements.confirmed.checked]) && !window.confirm('Hay un teléfono sin guardar. ¿Cerrar la ficha y descartar el cambio?'))return false;
-        customerDrawer?.close(); return true;
+    const customerDrafts=new WeakMap();
+    const draftFields='#customerContact,#customerProfileEdit,#customerPreferences';
+    function customerSignature(form) {
+        return JSON.stringify([...form.querySelectorAll('input:not([type=hidden]),select,textarea')].map(field=>
+            field.type==='checkbox'?field.checked:field.value));
     }
-    window.openCustomerWorkspace = async function (memberId, trigger = document.activeElement) {
-        if (!closeCustomerDrawer()) return;
+    const rememberCustomer=form=>customerDrafts.set(form,customerSignature(form));
+    const unsavedCustomer=drawer=>Boolean(drawer?.open && [...drawer.querySelectorAll(draftFields)].some(form=>
+        customerDrafts.has(form) && customerDrafts.get(form)!==customerSignature(form)));
+    window.addEventListener('beforeunload',event=>{
+        if(unsavedCustomer(customerDrawer)){event.preventDefault();event.returnValue='';}
+    });
+    async function closeCustomerDrawer(){
+        const drawer=customerDrawer;
+        if(customerBusy()){
+            const status=drawer?.querySelector('#customerDrawerStatus');
+            if(status)status.textContent='Guardando datos. Espera a que termine para continuar.';
+            else notice('Espera a que termine la operación.');
+            return false;
+        }
+        if(!drawer?.open)return true;
+        if(unsavedCustomer(drawer)){
+            const message='Los cambios de esta ficha que no hayas guardado se perderán.';
+            const discard=window.luminaConfirmDiscard ?
+                await window.luminaConfirmDiscard(message,'¿Cerrar la ficha?','Descartar y cerrar') :
+                window.confirm(message+' ¿Cerrar la ficha?');
+            if(!discard||drawer!==customerDrawer||!drawer.open||customerBusy())return false;
+        }
+        drawer.close();
+        return true;
+    }
+    window.openCustomerWorkspace = async function (memberId, trigger = document.activeElement, listOffset = 0) {
         const session = state.token, tenant = state.data.business.id;
+        if(customerDrawer){
+            if(!(await closeCustomerDrawer())||customerDrawer?.open)return;
+        }else if(customerBusy()){
+            notice('Espera a que termine la operación.');
+            return;
+        }
+        if(state.token!==session||state.data?.business?.id!==tenant)return;
         const dialog = document.createElement('dialog'); customerDrawer = dialog;
         dialog.className = 'customer-drawer'; dialog.setAttribute('aria-labelledby', 'profileTitle');
         dialog.innerHTML = '<header class="profile-header"><div><span class="eyebrow">MIS CLIENTES</span><h2 id="profileTitle" tabindex="-1">Ficha del cliente</h2></div><button type="button" class="quiet" id="closeCustomer" aria-label="Cerrar ficha del cliente">Cerrar ×</button></header><p id="customerDrawerStatus" class="small profile-status" role="status"></p><div class="profile-body" id="profileBody" role="status">Cargando la ficha…</div>';
         document.body.append(dialog); dialog.showModal(); document.body.classList.add('customer-drawer-open');
         dialog.querySelector('#closeCustomer').onclick = closeCustomerDrawer;
         dialog.addEventListener('cancel', e => { e.preventDefault(); closeCustomerDrawer(); });
-        dialog.addEventListener('close', () => { dialog.remove(); if (customerDrawer === dialog) { customerDrawer = null; document.body.classList.remove('customer-drawer-open'); } if (trigger?.isConnected) trigger.focus({preventScroll: true}); }, {once: true});
+        dialog.addEventListener('close',()=>{
+            dialog.remove();
+            if(customerDrawer!==dialog)return;
+            customerDrawer=null;
+            document.body.classList.remove('customer-drawer-open');
+            if(trigger?.isConnected)trigger.focus({preventScroll:true});
+            else if(state.tab==='customers'&&state.token===session&&state.data?.business?.id===tenant){
+                const root=document.querySelector('#content');
+                if(!root)return;
+                const updated=[...root.querySelectorAll('[data-customer]')].find(b=>b.dataset.customer===memberId);
+                (updated||root.querySelector('#q'))?.focus({preventScroll:true});
+            }
+        },{once:true});
         const valid = () => dialog.open && dialog.isConnected && state.token === session && state.data?.business.id === tenant;
         const body = dialog.querySelector('#profileBody');
         let timelineRequest = 0, timelineKind = 'ALL', timelineBranch = '';
@@ -1491,7 +1534,7 @@
                    ${field('profileDocument','Nueva cédula (solo si necesitas corregirla)','text','','inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="off"')}
                    <label class="check"><input type="checkbox" name="confirmed" required>Verifiqué los datos con el titular.</label><button>Guardar cambios</button></form></details>
                    <details class="customer-removal"><summary>Eliminar cliente</summary><form id="customerRemoval"><p>Su tarjeta dejará de funcionar. Sus compras quedarán en el historial del negocio.</p>
-                   <label class="check"><input type="checkbox" name="confirmed" required>Quiero eliminar a ${esc(d.member.name)}.</label><button class="danger">Eliminar cliente</button></form></details></section>` : '';
+                   <label class="check"><input type="checkbox" name="confirmed" required><span>Quiero eliminar a <strong data-remove-customer-name>${esc(d.member.name)}</strong>.</span></label><button class="danger">Eliminar cliente</button></form></details></section>` : '';
                 const metric = (label, value) => `<div><span>${label}</span><strong>${esc(value)}</strong></div>`;
                 body.removeAttribute('role');
                 body.innerHTML = `<div class="profile-intro"><p>Cliente desde ${esc(date(d.member.joinedAt))}</p><div class="profile-primary-actions"><button type="button" id="serveCustomer">Atender en Caja →</button><button type="button" class="quiet" id="recoverCustomerWallet">Actualizar o recuperar tarjeta</button></div></div><div class="profile-metrics">${metric('Compras', s.purchases)}${metric('Total pagado', money(s.spentMinor))}${metric('Premios reclamados', s.claimedRewards)}${metric('Frecuencia media', s.averageDaysBetweenPurchases === null ? 'Aún sin calcular' : Number(s.averageDaysBetweenPurchases).toFixed(1) + ' días')}</div>${contact}${profileActions}<p class="small">Todo el historial · Última compra: ${esc(date(s.lastPurchase))}. Descuentos registrados: ${esc(money(s.discountMinor))}.</p><section class="profile-section"><h3>Sus próximos premios</h3><div class="customer-reward-list">${d.rewardProgress.map(r => `<div><strong>${esc(r.name)}</strong><p>${esc(r.program)}</p><span class="${r.remaining === 0 ? 'customer-ready' : 'customer-near'}">${esc(rewardText(r))}</span></div>`).join('') || '<p>Aún no tiene saldo en promociones activas con premios.</p>'}</div><p class="small">Hasta 100 premios activos con saldo. Los de una misma promoción son alternativas. Caja comprueba identidad, condiciones y saldo vigente.</p></section><section class="profile-section"><h3>Historial de movimientos</h3><div class="row timeline-filters"><div>${select('timelineKind', 'Tipo de movimiento', [['ALL', 'Todos'], ['PURCHASE', 'Compras'], ['REWARD', 'Canjes']])}</div><div>${select('timelineBranch', 'Sucursal', [['', 'Todas las sucursales'], ...state.data.branches.map(b => [b.id, b.name])])}</div></div><div id="customerTimeline" aria-live="polite"></div><p class="small">El historial conserva las operaciones confirmadas aunque su promoción haya terminado. Filtrar movimientos no cambia los totales de la ficha.</p></section><details class="profile-section"><summary>Cumpleaños y preferencias</summary><form id="customerPreferences"><h4>Cumpleaños <small>(opcional)</small></h4>${birthdayFields({staff:true,value:p.birthday})}<label class="check"><input name="marketingConsent" type="checkbox" ${checked(p.marketingConsent)}>El cliente quiere recibir felicitaciones y anuncios del negocio.</label><label class="check"><input name="confirmed" type="checkbox" required>El cliente autorizó estas preferencias.</label><button type="submit">Guardar preferencias</button></form></details>`;
@@ -1508,17 +1551,20 @@
                         preferences.elements.confirmed.checked=false;
                     });
                 }
-                let contactDraft='';
+                for(const edit of dialog.querySelectorAll(draftFields)){
+                    rememberCustomer(edit);
+                    if(edit.id!=='customerPreferences')edit.addEventListener('input',event=>{
+                        if(event.target!==edit.elements.confirmed)edit.elements.confirmed.checked=false;
+                    });
+                }
                 const phoneForm=dialog.querySelector('#customerContact');
                 if(phoneForm){
-                    contactDraft=JSON.stringify([phoneForm.elements.contactPhone.value,false]);
-                    phoneForm.dataset.customerContactDraft=contactDraft;
                     form('customerContact',async v=>{
                         const phone=contactPhone(v.contactPhone);
                         const result=await api('/api/staff/customer-workspace/'+encodeURIComponent(memberId)+'/contact',{phone,expectedVersion:contactVersion,customerConfirmed:v.confirmed==='on'},'PUT');
                         if(!valid())return;
                         contactVersion=result.version;phoneForm.elements.contactPhone.value=result.phone;phoneForm.elements.confirmed.checked=false;
-                        phoneForm.dataset.customerContactDraft=JSON.stringify([result.phone,false]);
+                        rememberCustomer(phoneForm);
                         const value=dialog.querySelector('#customerPhoneValue');value.replaceChildren();const link=document.createElement('a');link.href='tel:'+result.phone;link.textContent=result.phone;value.append(link);
                         dialog.querySelector('#customerDrawerStatus').textContent='Teléfono guardado.';
                     });
@@ -1527,20 +1573,36 @@
                     const path = '/api/staff/customer-workspace/' + encodeURIComponent(memberId);
                     form('customerProfileEdit', async (v, f) => {
                         const data = {name:v.profileName, document:v.profileDocument || null, expectedVersion:contactVersion, confirmed:v.confirmed==='on'};
-                        await api(path+'/profile', data, 'PUT', operationKey(f,data));
-                        if (valid()) { await load(); if (state.tab === 'customers') await customersPage(); notice('Datos del cliente guardados.'); }
+                        const result=await api(path+'/profile',data,'PUT',operationKey(f,data));
+                        if(!valid())return;
+                        if(result?.version!==contactVersion+1)throw new Error('Vuelve a abrir la ficha para comprobar los cambios.');
+                        // This edit changes only the holder and the contact revision.
+                        // Preserve work in the other forms and require fresh confirmation.
+                        contactVersion=result.version;
+                        const name=data.name.trim();
+                        dialog.querySelector('#profileTitle').textContent=name;
+                        dialog.querySelector('[data-remove-customer-name]').textContent=name;
+                        f.elements.profileDocument.value='';
+                        f.elements.profileName.value=name;
+                        for(const check of dialog.querySelectorAll('input[name="confirmed"]'))check.checked=false;
+                        rememberCustomer(f);
+                        dialog.querySelector('#customerDrawerStatus').textContent='Datos del cliente guardados.';
+                        if(state.tab==='customers')await customersPage(listOffset);
                     });
                     form('customerRemoval', async (v, f) => {
                         const data = {expectedVersion:contactVersion, confirmed:v.confirmed==='on'};
                         await api(path, data, 'DELETE', operationKey(f,data));
-                        if (valid()) { dialog.close(); if (state.tab === 'customers') await customersPage(); notice('Cliente eliminado.'); }
+                        if(valid()){
+                            if(state.tab==='customers')await customersPage(listOffset);
+                            if(valid()){dialog.close();notice('Cliente eliminado.');}
+                        }
                     });
                 }
                 drawTimeline(d.timeline);
                 dialog.querySelector('#timelineKind').onchange = e => { timelineKind = e.target.value; loadTimeline(0); };
                 dialog.querySelector('#timelineBranch').onchange = e => { timelineBranch = e.target.value; loadTimeline(0); };
-                const serve = recovery => {
-                    if (!valid() || !closeCustomerDrawer()) return;
+                const serve = async recovery => {
+                    if (!valid() || !(await closeCustomerDrawer()) || state.token!==session || state.data?.business?.id!==tenant)return;
                     state.tab = 'sales'; renderMerchant();
                     const lookup = document.querySelector('#lookup');
                     const option=document.createElement('option');option.value='memberId';option.hidden=true;option.textContent='Cliente seleccionado';lookup.elements.kind.append(option);lookup.elements.kind.value='memberId';lookup.elements.value.value=memberId;
@@ -1552,7 +1614,11 @@
                 form('customerPreferences', async v => {
                     try { await api('/api/staff/customer-insights/' + encodeURIComponent(memberId) + '/preferences', {preferences: {birthday: v.birthday || null, marketingConsent: v.marketingConsent === 'on'}, customerConfirmed: v.confirmed === 'on'}, 'PUT'); }
                     finally { if (valid()) dialog.querySelector('#customerDrawerStatus').textContent = ''; }
-                    if (valid()) { dialog.querySelector('#customerPreferences').elements.confirmed.checked = false; dialog.querySelector('#customerDrawerStatus').textContent = 'Preferencias guardadas.'; }
+                    if (valid()) {
+                        preferences.elements.confirmed.checked=false;
+                        rememberCustomer(preferences);
+                        dialog.querySelector('#customerDrawerStatus').textContent='Preferencias guardadas.';
+                    }
                 });
             } catch (e) { if (!valid()) return; body.innerHTML = `<p role="alert">${esc(e.message)}</p><button type="button" id="retryProfile">Volver a intentar</button>`; body.querySelector('button').onclick = load; }
         };

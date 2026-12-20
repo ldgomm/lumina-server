@@ -8,6 +8,52 @@
   const controls = document.querySelectorAll('.appearance-control');
   if (!sheet) return;
 
+  // Only an explicit choice can discard a draft. Escape, a second request
+  // and leaving the page all keep it. Never put the draft in the dialog.
+  let checkingExit=false;
+  window.luminaConfirmDiscard=async (message,title='¿Salir sin guardar?',action='Descartar y salir')=>{
+    if(checkingExit)return false;
+    const panel=document.createElement('dialog');
+    if(typeof panel.showModal!=='function')return window.confirm(message+' '+title);
+    const trigger=document.activeElement;
+    panel.className='discard-sheet';
+    panel.setAttribute('aria-labelledby','discardHeading');
+    panel.setAttribute('aria-describedby','discardDetail');
+    panel.innerHTML='<h2 id="discardHeading"></h2><p id="discardDetail"></p>'+
+      '<div><button type="button" data-keep-editing autofocus>Seguir editando</button>'+
+      '<button type="button" data-confirm-discard class="danger"></button></div>';
+    panel.querySelector('h2').textContent=title;
+    panel.querySelector('p').textContent=message;
+    const keep=panel.querySelector('[data-keep-editing]'),discard=panel.querySelector('[data-confirm-discard]');
+    discard.textContent=action;
+    checkingExit=true;
+    document.body.append(panel);
+    try {
+      panel.showModal();
+      keep.focus({preventScroll:true});
+    } catch {
+      panel.remove();
+      checkingExit=false;
+      return window.confirm(message+' '+title);
+    }
+    return new Promise(resolve=>{
+      const close=()=>{
+        window.removeEventListener('pagehide',stay);
+        const confirmed=panel.returnValue==='discard';
+        panel.remove();
+        checkingExit=false;
+        if(!confirmed&&trigger?.isConnected)trigger.focus?.({preventScroll:true});
+        resolve(confirmed);
+      };
+      const stay=()=>panel.close('stay');
+      panel.addEventListener('keydown',event=>{if(event.key==='Escape')event.stopPropagation();});
+      panel.addEventListener('close',close,{once:true});
+      window.addEventListener('pagehide',stay,{once:true});
+      keep.addEventListener('click',stay);
+      discard.addEventListener('click',()=>panel.close('discard'));
+    });
+  };
+
   // The embedded management document follows its visible parent control, even if
   // storage is unavailable. No preference or tenant information crosses origins.
   const host = window.frameElement?.matches('iframe[data-management-frame]') ? window.parent.document : null;

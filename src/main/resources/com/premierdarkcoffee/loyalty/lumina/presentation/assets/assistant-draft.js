@@ -39,7 +39,9 @@
     report('saved','Borrador guardado.');
     form.dispatchEvent(new Event('lumina-draft-saved'));
   }
+  let discarded=null;
   function change() {
+    discarded=null;
     clearTimeout(timer);
     if(conflict||submitting)return;
     if(!pending&&saved===signature()){acknowledge();return;}
@@ -104,18 +106,31 @@
   form.addEventListener('input',event=>{if(keys.includes(event.target.name))change();});
   if(saved===null)change();
   else if(status.textContent)line.dataset.stage='saved';
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)save();});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden&&!navigating&&signature()!==discarded)save();
+  });
   document.addEventListener('click',async event=>{
-    const link=event.target.closest('a[href]');
-    if(event.defaultPrevented||!link||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||
-        link.target==='_blank'||link.hasAttribute('download')||submitting||(!pending&&saved===signature()))return;
-    const url=new URL(link.href,location.href);
-    if(url.origin!==location.origin||url.pathname===location.pathname&&url.search===location.search)return;
+    if(submitting||(!pending&&saved===signature()))return;
+    let url;
+    if(window.luminaDraftExit)url=window.luminaDraftExit.destination(event);
+    else {
+      const link=event.target.closest('a[href]');
+      if(event.defaultPrevented||!link||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||
+          link.target==='_blank'||link.hasAttribute('download')||link.matches('[aria-haspopup="dialog"]'))return;
+      url=new URL(link.href,location.href);
+      if(url.origin!==location.origin||url.pathname===location.pathname&&url.search===location.search&&url.hash)return;
+    }
+    if(!url)return;
     event.preventDefault();
     if(navigating||waitingSubmit)return;
     navigating=true;
     try {
-      if(await flush()||window.confirm('El borrador sigue sin guardarse. ¿Quieres salir igualmente?'))location.assign(url.href);
+      const savedNow=await flush();
+      const reason=savedNow?'':conflict?'La ficha cambió en otra pestaña. Si sales, perderás la versión que escribiste aquí.':
+        'No pudimos confirmar el guardado de tu ficha. Puedes seguir editando para revisarla y volver a intentarlo.';
+      const depart=()=>{if(!savedNow){discarded=signature();clearTimeout(timer);}};
+      if(window.luminaDraftExit)await window.luminaDraftExit.leave(url,reason,depart);
+      else if(savedNow||await (window.luminaConfirmDiscard?.(reason)??window.confirm(reason+' ¿Descartar y salir?'))){depart();location.assign(url.href);}
     }finally{navigating=false;}
   },true);
   form.addEventListener('submit',async event=>{
@@ -130,5 +145,5 @@
     if(conflict){compare.focus();return;}
     if(submitter)form.requestSubmit(submitter);else form.requestSubmit();
   });
-  window.addEventListener('pageshow',()=>{submitting=false;waitingSubmit=false;navigating=false;});
+  window.addEventListener('pageshow',()=>{discarded=null;submitting=false;waitingSubmit=false;navigating=false;});
 })();

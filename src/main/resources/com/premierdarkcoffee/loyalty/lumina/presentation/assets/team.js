@@ -87,11 +87,9 @@ for(const form of document.querySelectorAll('[data-team-form]')){
   form.addEventListener('change',mark);
   form.addEventListener('submit',event=>{if(!event.defaultPrevented){edited.delete(form);}});
 }
-window.addEventListener('beforeunload',event=>{if(edited.size){event.preventDefault();event.returnValue='';}});
-document.addEventListener('click',event=>{
-  const link=event.target.closest('a[href]');
-  if(!edited.size||!link||link.getAttribute('href').startsWith('#')||link.target==='_blank'||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
-  if(!window.confirm('Hay cambios sin guardar. ¿Quieres salir y descartarlos?'))event.preventDefault();else edited.clear();
+if(window.luminaDraftExit)window.luminaDraftExit.track(()=>[...edited].some(form=>form.isConnected));
+else window.addEventListener('beforeunload',event=>{
+  if(edited.size){event.preventDefault();event.returnValue='';}
 });
 for(const button of document.querySelectorAll('[data-copy-activation]'))button.addEventListener('click',async()=>{
   const code=button.parentElement.querySelector('.secret');const status=document.querySelector('[data-copy-status]');
