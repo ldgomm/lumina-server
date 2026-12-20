@@ -358,6 +358,26 @@ test('atención del negocio · el acceso a la próxima reserva omite bloqueos y 
   assert.match(planner.body,/29 registros · 1 por confirmar/);
   assert.match(planner.body,/page=1&amp;span=month#agenda-day/);
   assert.match((await a.client.get(month+'&page=1')).body,/Turno número 28<\/h3>/);
+  assert.match((await a.client.get(month+'&page=100000')).body,/Turno número 28<\/h3>/);
+  assert.equal((await a.client.get(month+'&page=100001')).status,400);
+  assert.match(planner.body,/name="after" value="month"/);
+  const created=await a.client.post('/bookings/create',row(r,{after:'month',after_scope:'same',after_page:'91'}));
+  assert.equal(created.status,303);
+  const saved=new URL(created.location,'https://example.test');
+  assert.equal(saved.pathname,'/bookings');
+  assert.equal(saved.searchParams.get('page'),'1');
+  assert.equal(saved.searchParams.get('span'),'month');
+  assert.equal(saved.searchParams.get('resource'),r);
+  assert.match(saved.hash,/^#booking-[a-f0-9]{32}$/);
+  assert.ok((await a.client.get(saved.pathname+saved.search)).body.includes('id="'+saved.hash.slice(1)+'"'));
+  const cancel=await a.client.post('/bookings/cancel',{booking:saved.hash.slice(9),revision:1,confirm:'yes',
+    after:'confirmed',after_scope:'same',after_page:'1',url:'https://outside.example/'});
+  assert.equal(cancel.status,303);
+  assert.equal(cancel.location,'/bookings?tab=next&date='+tomorrow+'&saved=cancel&resource='+r+'&only=confirmed&page=1#agenda-result');
+  const unknown=await a.client.post('/bookings/create',row(r,{after:'https://outside.example/',after_scope:'other',after_page:'-42'}));
+  assert.equal(unknown.status,303);
+  assert.match(unknown.location,/^\/bookings\?tab=day&date=/);
+  assert.doesNotMatch(unknown.location,/resource=|other|outside|Cliente/);
 });
 
 test('horarios · conserva el intento rechazado sin aplicar cambios ni reciclar una revisión vencida',async t=>{

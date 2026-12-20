@@ -15,7 +15,9 @@ const modes=[['manual','Solo equipo'],['review','WhatsApp con aprobación'],['au
 const types=[['slot','Turnos o citas'],['party','Cupos por persona'],['night','Estancias por noche']];
 const path=(tab,date,resource='',index=0)=>base+'?'+new URLSearchParams({tab,date,resource,page:String(index)});
 const tabLink=(url,label,active)=>'<a class="ag-link'+(active?' is-current':'')+'"'+(active?' aria-current="page"':'')+' href="'+esc(url)+'">'+esc(label)+'</a>';
-const jump=(tab,label,v,resource=v.filter)=>tabLink(path(tab,v.date,resource),label,tab===v.tab);
+const span=v=>v.monthly?'&span=month':'';
+const jump=(tab,label,v,resource=v.filter)=>tabLink(path(tab,v.date,resource)+
+  (['day','new','availability'].includes(tab)?span(v):''),label,tab===v.tab);
 const num=(key,title,value,min,max)=>input(key,title,'number','required min="'+min+'" max="'+max+'"',value);
 const when=(name,title,value)=>input(name,title,'date','required',value);
 const time=(key,title,value='')=>input(key,title,'time','required',value);
@@ -95,8 +97,13 @@ function googleSettings(v) {
   return '<div class="ag-columns ag-google">'+
     (configured?sync+'<div class="ag-group">'+config+receiptPanel+'</div>':config+sync)+'</div>';
 }
-function entryForm(action,actor,r,date,b=null,choice={}){
-  const ids=b?hidden('booking',b.id)+hidden('revision',b.revision):hidden('resource',r.id);
+function returnFields(v){
+  const view=v.tab==='pending'?'pending':v.tab==='next'?(v.confirmed?'confirmed':'next'):v.monthly?'month':'day';
+  return (view!=='day'?hidden('after',view):'')+(v.filter?hidden('after_scope','same'):'')+
+    (v.offset&&['pending','next'].includes(v.tab)?hidden('after_page',v.offset/25):'');
+}
+function entryForm(action,actor,r,date,b=null,choice={},origin=choice){
+  const ids=returnFields(origin)+(b?hidden('booking',b.id)+hidden('revision',b.revision):hidden('resource',r.id));
   if(action==='cancel')return form(base+'/cancel',actor,ids+
     check('confirm','Confirmo que quiero liberar este horario',false,true)+
     button('Liberar horario','secondary'),'ag-form');
@@ -122,11 +129,14 @@ function entryForm(action,actor,r,date,b=null,choice={}){
 
 // This is a response to an unsuccessful POST. Never put contact data in a
 // link and never lend a newer revision to a stale edit or confirmation.
-export function bookingIssue({actor,action,resource:r,booking:b,draft,issue,stale}){
+export function bookingIssue({actor,action,resource:r,booking:b,draft,issue,stale,origin}){
   const title={create:'No se registró la reserva',block:'No se aplicó el bloqueo',
     move:'No se cambió el horario',cancel:'No se liberó el horario',approve:'No se aprobó la reserva'}[action];
   const date=b?dateAt(b.start_at):draft.date||dateAt();
-  const back=localLink(path('day',date,r.id)+'#agenda-day','Volver al día en la Agenda','ag-link');
+  const timeline=origin.tab!=='day';
+  const back=localLink(path(origin.tab,date,origin.filter,origin.offset/25)+span(origin)+
+    (origin.confirmed?'&only=confirmed':'')+(timeline?'#upcoming':'#agenda-day'),
+    timeline?'Volver a la lista':'Volver al día en la Agenda','ag-link');
   const alert='<p class="ag-note ag-error" role="alert">'+esc(issue)+'</p>';
   if(stale)return page('Agenda',panel('La reserva cambió',alert+
     help('Consulta su estado actual antes de hacer otro cambio.')+bar(back),'ag-small'));
@@ -135,7 +145,7 @@ export function bookingIssue({actor,action,resource:r,booking:b,draft,issue,stal
   // using the same revision, with an explicit confirmation of the new time.
   const movePending=action==='approve'&&b.status==='pending';
   const caption=movePending?help('La solicitud sigue pendiente. Al guardar un nuevo horario también confirmarás la reserva.'):'';
-  const change=entryForm(movePending?'move':action,actor,r,draft.date??date,b,draft);
+  const change=entryForm(movePending?'move':action,actor,r,draft.date??date,b,draft,origin);
   const hint=action==='create'||action==='move'||movePending?help('El cupo se vuelve a comprobar al guardar.'):'';
   return page('Agenda',panel(title,alert+'<h3>'+esc(r.name)+'</h3>'+original+caption+
     change+hint+bar(back),'ag-small ag-recovery'));
@@ -143,11 +153,11 @@ export function bookingIssue({actor,action,resource:r,booking:b,draft,issue,stal
 function openings(v) {
   const {r,units,nights,date,availability:{slots,reason,alternatives=[]}}=v;
   const today=dateAt(v.now),last=plus(today,r.horizon);
-  const tabs=v.list.length>1?bar(v.list.map(x=>tabLink(path('availability',date,x.id),x.name,x===r)).join('')):'';
+  const tabs=v.list.length>1?bar(v.list.map(x=>tabLink(path('availability',date,x.id)+span(v),x.name,x===r)).join('')):'';
   const night=r.kind==='night',party=r.kind==='party';
   const mode=modes.find(x=>x[0]===r.mode)[1];
   const settings=v.actor.kind==='OWNER'?localLink('/bookings?tab=settings&resource='+r.id,'Editar horarios y cupos'):'';
-  const query='<form action="/bookings#openings" method="get" class="ag-form ag-query'+(night||party?' ag-quantity':'')+'">'+hidden('tab','availability')+
+  const query='<form action="/bookings#openings" method="get" class="ag-form ag-query'+(night||party?' ag-quantity':'')+'">'+hidden('tab','availability')+(v.monthly?hidden('span','month'):'')+
     hidden('resource',r.id)+input('date',night?'Llegada':'Fecha','date','required min="'+today+'" max="'+last+'"',date)+
     (night?num('nights','Noches',nights,1,90):party?num('units','Personas',units,1,r.capacity):'')+
     button('Consultar cupos')+'</form>';
@@ -155,13 +165,13 @@ function openings(v) {
   const details=help(mode+' · '+r.capacity+' '+unit+' a la vez'+(night?'':' · '+r.duration+' min'))+
     (!v.wa&&['auto','review'].includes(r.mode)?help('Activa WhatsApp para recibir reservas por ese canal.'):'');
   const criteria=night?{nights}:party?{units}:{};
-  const consult=day=>'/bookings?'+new URLSearchParams({tab:'availability',resource:r.id,date:day,...criteria})+'#openings';
+  const consult=day=>'/bookings?'+new URLSearchParams({tab:'availability',resource:r.id,date:day,...criteria})+span(v)+'#openings';
   const links=[[plus(date,-1),'Anterior'],[today,'Hoy'],[plus(date,1),'Siguiente']];
   const navigation='<nav class="ag-switch-day" aria-label="Cambiar fecha de consulta">'+links.map(([day,label],i)=>
     day<today||day>last||day===today&&i!==1?'':
       '<a href="'+esc(consult(day))+'"'+(day===date?' aria-current="date"':'')+'>'+label+'</a>').join('')+'</nav>';
   const slotLink=s=>{
-    const href=path('new',date,r.id)+'&'+new URLSearchParams(night?criteria:{time:s.time,...criteria});
+    const href=path('new',date,r.id)+span(v)+'&'+new URLSearchParams(night?criteria:{time:s.time,...criteria});
     const text='<b>'+esc(s.time)+'</b><small>'+s.free+(s.free===1?' libre':' libres')+'</small>';
     return v.edit?'<a href="'+esc(href)+'">'+text+'</a>':'<span>'+text+'</span>';
   };
@@ -190,7 +200,7 @@ function openings(v) {
 }
 function create(v){
   const {actor,date,r,list}=v;
-  const tabs=list.map(x=>localLink(path('new',date,x.id),x.name,'ag-link'+(r===x?' is-current':''))).join('');
+  const tabs=list.map(x=>localLink(path('new',date,x.id)+span(v),x.name,'ag-link'+(r===x?' is-current':''))).join('');
   if(!r)return note('Configura un recurso antes de registrar una reserva.');
   const hints=help(types.find(x=>x[0]===r.kind)[1]+' · capacidad '+r.capacity+' · '+modes.find(x=>x[0]===r.mode)[1]);
   const hours=JSON.parse(r.hours);
@@ -199,7 +209,7 @@ function create(v){
     (hours[dow(date)].map(([a,b])=>minute(a)+'–'+minute(b)).join(' / ')||'Cerrado')+' · '+r.duration+' min, cada '+r.step+' min')+
     entryForm('create',actor,r,date,null,v))+
     panel('Bloquear un período',help('Impide nuevas reservas en '+r.name+' por vacaciones, feriados o mantenimiento. No reemplaza reservas existentes.')+
-      entryForm('block',actor,r,date))+'</div>';
+      entryForm('block',actor,r,date,null,{},v))+'</div>';
 }
 const awaitingGoogle=b=>b.status==='confirmed'&&b.exported!==null&&(b.exported!==b.revision||b.waiting);
 function googleReceipt(v,b){
@@ -215,7 +225,7 @@ function item(v,b){
   const mark=b.status==='cancelled'?'':icon(b.status==='pending'?'clock':block?'lock':'check');
   let actions='';
   if(v.edit&&b.end_at>v.now&&b.status!=='cancelled'){
-    const edit=action=>entryForm(action,v.actor,r,dateAt(b.start_at),b);
+    const edit=action=>entryForm(action,v.actor,r,dateAt(b.start_at),b,{},v);
     if(b.status==='pending'&&b.start_at>v.now)actions+=edit('approve');
     if(!block)actions+='<details><summary>Cambiar horario</summary>'+edit('move')+'</details>';
     actions+='<details><summary>'+(block?'Retirar bloqueo':'Cancelar reserva')+'</summary>'+edit('cancel')+'</details>';
@@ -223,7 +233,9 @@ function item(v,b){
   const diff=dateAt(b.start_at)!==dateAt(b.end_at);
   const text=(v.tab!=='day'||diff?human(b.start_at):timeAt(b.start_at))+' – '+(diff?human(b.end_at):timeAt(b.end_at));
   const peer=b.peer?localLink('/assistant/threads/'+b.thread_id,'WhatsApp · '+b.peer):esc(b.contact);
-  return '<article class="ag-item '+b.status+'"'+(block?' data-block':'')+'><div class="ag-head"><strong>'+esc(text)+'</strong><span>'+mark+status+'</span></div>'+
+  const result=v.tab==='day'&&Object.hasOwn(dictionary,v.saved)?
+    '<p class="ag-target-note" role="status">'+esc(dictionary[v.saved])+'</p>':'';
+  return '<article class="ag-item '+b.status+'" id="booking-'+esc(b.id)+'" tabindex="-1"'+(block?' data-block':'')+'>'+result+'<div class="ag-head"><strong>'+esc(text)+'</strong><span>'+mark+status+'</span></div>'+
     '<h3>'+esc(b.name)+'</h3>'+help(r.name+' · #'+b.code+(r.kind==='party'?' · '+b.units+' personas':''))+
     googleReceipt(v,b)+
     (peer?'<p>'+peer+'</p>':'')+(actions?'<div class="ag-actions">'+actions+'</div>':'')+'</article>';
@@ -314,7 +326,9 @@ export function agendaPage(v){
   const tabs=jump('day','Por día',v)+(v.list.length?jump('availability','Disponibilidad',v):'')+jump('next','Próximas',v)+jump('pending','Por confirmar · '+v.count,v)+
     (v.edit&&v.list.length?jump('new','+ Nueva reserva',v):'')+(owner?jump('settings','Configurar reservas',v,'')+jump('google','Google Calendar',v):'');
   const g=v.google;
-  const alerts=(Object.hasOwn(dictionary,v.saved)?note(dictionary[v.saved]):'')+
+  const result=Object.hasOwn(dictionary,v.saved)?'<p class="ag-note" role="status" id="agenda-result" tabindex="-1">'+
+    esc(dictionary[v.saved])+(['pending','next'].includes(v.tab)?' '+localLink(dayPath(v.date,v.filter,false)+'#agenda-day','Ver el día'):'')+'</p>':'';
+  const alerts=result+
     (owner&&v.tab==='settings'&&!v.list.length&&g.connected?note('Google Calendar está vinculado. Define los horarios y la capacidad para empezar a recibir reservas.'):'')+
     (g.connected&&g.error?note(g.error):'')+(g.connected&&g.busy?note(g.busy+' reservas o bloqueos coinciden con eventos de Google. Revisa los horarios.'):'');
   const follow=g.connected&&v.rows?.slice(0,25).some(awaitingGoogle);

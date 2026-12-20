@@ -393,3 +393,15 @@
 @media(max-height:420px){
   #content .ag-choices .ag-time-grid{max-height:50vh}
 }
+
+#content :is(.ag-item,#agenda-result){scroll-margin-block:7rem}
+#content .ag-item .ag-target-note{display:none}
+#content .ag-item:target{
+  border:1px solid var(--ui-focus);border-radius:1rem;padding:.9rem;margin-block:1rem;
+  background:color-mix(in srgb,var(--ui-focus) 6%,transparent)
+}
+#content .ag-item:target .ag-target-note{
+  display:block;padding-block:0 .6rem;margin:0 0 .9rem;
+  border-bottom:1px solid var(--ui-rule);font-weight:680
+}
+#content #agenda-result a{display:inline-flex;min-height:44px;align-items:center;padding-inline:.35rem}

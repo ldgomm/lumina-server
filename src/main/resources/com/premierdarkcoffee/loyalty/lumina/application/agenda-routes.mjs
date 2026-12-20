@@ -91,7 +91,7 @@ function view(db,actor,query,edit,platform,recovery={}){
   const filterExpr=" b.company_id=? AND (?='' OR b.resource_id=?) ";
   const count=pendingReservations(db,c,now,filter);
   const wa=db.get('SELECT connected,enabled_since,review_state FROM assistant_profiles WHERE company_id=?',c);
-  const frame={actor,edit,date,tab,list,filter,kind,count,offset,now,...recovery,saved:query.get('saved'),google:googleStatus(db,c),
+  const frame={actor,edit,date,tab,list,filter,kind,count,offset,now,monthly:query.get('span')==='month',...recovery,saved:query.get('saved'),google:googleStatus(db,c),
     wa:Boolean(wa?.connected&&wa.enabled_since!==null&&wa.review_state==='APPROVED'&&platform.metaReady&&platform.aiReady&&assistantPlan(db,c).whatsapp)};
   // Count current revisions only. A previously exported time does not acknowledge a move.
   if(tab==='google') {
@@ -123,13 +123,50 @@ function view(db,actor,query,edit,platform,recovery={}){
   const condition=tab==='pending'?["AND b.status='pending' AND b.end_at>?",now]:
     confirmed?["AND b.status='confirmed' AND b.source!='block' AND b.start_at>=?",now]:
     tab==='next'?["AND b.status!='cancelled' AND b.end_at>?",now]:['AND b.start_at<? AND b.end_at>?',begin+day,begin];
+  // A cancellation or approval can empty the last page of a queue.
+  if(offset){
+    const total=db.get('SELECT COUNT(*) AS n FROM agenda_bookings b WHERE '+filterExpr+condition[0],
+      ...values,...condition.slice(1)).n;
+    frame.offset=Math.min(offset,Math.max(0,Math.floor((total-1)/25))*25);
+  }
   const rows=db.all(`SELECT b.*,t.peer,x.synced AS exported,x.dirty AS waiting
     FROM agenda_bookings b LEFT JOIN agenda_exports x ON x.company_id=b.company_id AND x.booking_id=b.id
     LEFT JOIN assistant_threads t ON t.id=b.thread_id AND t.company_id=b.company_id
-    WHERE `+filterExpr+condition[0]+' ORDER BY b.start_at,b.created_at,b.id LIMIT 26 OFFSET ?',...values,...condition.slice(1),offset);
+    WHERE `+filterExpr+condition[0]+' ORDER BY b.start_at,b.created_at,b.id LIMIT 26 OFFSET ?',...values,...condition.slice(1),frame.offset);
   const busy=tab==='day'?db.all('SELECT * FROM agenda_busy WHERE company_id=? AND start_at<? AND end_at>? ORDER BY start_at LIMIT 100',c,begin+day,begin):[];
   return agendaPage({...frame,dates,rows,busy,confirmed,monthly});
 }
+// Only fixed, local views can be restored. Never accept a client-supplied
+// destination, business, service id or free text for the return address.
+function afterView(data,resourceId){
+  const view=data.after;
+  const tab=view==='pending'?'pending':view==='next'||view==='confirmed'?'next':'day';
+  const page=tab!=='day'&&/^\d{1,5}$/.test(data.after_page||'')?Number(data.after_page):0;
+  return {tab,monthly:view==='month',confirmed:view==='confirmed',
+    offset:page*25,filter:data.after_scope==='same'?resourceId:''};
+}
+function bookingReturn(db,b,data,saved){
+  const v=afterView(data,b.resource_id);
+  const date=dateAt(b.start_at);
+  const query=new URLSearchParams({tab:v.tab,date,saved});
+  if(v.filter)query.set('resource',v.filter);
+  if(v.confirmed)query.set('only','confirmed');
+  if(v.tab!=='day'){
+    if(v.offset)query.set('page',String(v.offset/25));
+    return root+'?'+query+'#agenda-result';
+  }
+  if(v.monthly)query.set('span','month');
+  // The exact ordering of the day view, including cancelled rows and stays
+  // already in progress. The saved reservation may be beyond the first page.
+  const begin=midnight(date);
+  const {n}=db.get(`SELECT COUNT(*) AS n FROM agenda_bookings b
+    WHERE b.company_id=? AND (?='' OR b.resource_id=?) AND b.start_at<? AND b.end_at>?
+      AND (b.start_at,b.created_at,b.id)<(?,?,?)`,b.company_id,v.filter,v.filter,
+    begin+day,begin,b.start_at,b.created_at,b.id);
+  if(n>=25)query.set('page',String(Math.floor(n/25)));
+  return root+'?'+query+'#booking-'+encodeURIComponent(b.id);
+}
+
 // Recover only the expected fields of the failed form. Do not reflect
 // arbitrary POST fields, confirmation, scope or revision into a retry.
 function recoverBooking(db,actor,action,data,issue) {
@@ -160,7 +197,7 @@ function recoverBooking(db,actor,action,data,issue) {
       if(r.kind==='night')draft.nights=clean('nights',2);
     }
   }
-  return bookingIssue({actor,action,resource:r,booking,draft,issue,stale});
+  return bookingIssue({actor,action,resource:r,booking,draft,issue,stale,origin:afterView(data,r.id)});
 }
 
 export async function agendaRoutes({db,key,res,actor,getActor,method,path,query,data,render,redirect,origin,google,queue,transport,platform}){
@@ -226,15 +263,15 @@ export async function agendaRoutes({db,key,res,actor,getActor,method,path,query,
     if(action==='cancel')need(data.confirm==='yes','Confirma la cancelación.');
     saved=db.transaction(()=>{
       const b=change(db,c,{actor:actor.id},action,data);
-      return {b,alert:notify(db,b,action)};
+      const alert=notify(db,b,action);
+      return {alert,destination:bookingReturn(db,b,data,alert?'queued':b.thread_id?'manual':action)};
     });
   }catch(error){
     if(!(error instanceof Problem)||![400,409].includes(error.status)||
       !['create','block','approve','move','cancel'].includes(action))throw error;
     return render(db.readSnapshot(()=>recoverBooking(db,actor,action,data,error.message)),error.status);
   }
-  const {b,alert}=saved;
-  if(alert)queue.wake();
+  if(saved.alert)queue.wake();
   google.wake();
-  return redirect(root+'?date='+dateAt(b.start_at)+'&saved='+(alert?'queued':b.thread_id?'manual':action));
+  return redirect(saved.destination);
 }
