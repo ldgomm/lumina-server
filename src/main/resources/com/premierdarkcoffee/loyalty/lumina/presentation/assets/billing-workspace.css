@@ -186,3 +186,32 @@
 .transfer-breakdown dt { color: #405a50; font-size: .85rem; }
 .transfer-breakdown dd { margin: .2rem 0 0; color: #193c31; font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 #mis-cargos { scroll-margin-top: 5rem; }
+
+/* The same foregrounds apply to agency forms, business records and recent receipts. */
+@media screen {
+  #content :is(.billing-action,.billing-charge,.control-state-editor,.control-history,.directory-options,.transfer-review details)>summary{
+    color:var(--ui-link);min-height:44px;line-height:1.45;padding-block:11px;overflow-wrap:anywhere
+  }
+  #content .billing-action.secondary-action>summary{color:var(--ui-secondary);font-size:.92rem}
+  #content .billing-workspace :is(.billing-record p,.billing-amounts dt,.billing-recent small,.account-pagination,.billing-footnote,.transfer-meta dt),
+  #content :is(.directory-caption,.business-directory-name p,.business-directory-state small,.business-state-option [data-state-effect],.business-work-grid small,.business-work-grid>div>span){
+    color:var(--ui-secondary)
+  }
+  #content .billing-workspace :is(.billing-branch-calculation,.transfer-review,.billing-branch-calculation strong){
+    background:var(--ui-active);color:var(--ui-ink)
+  }
+  #content .billing-workspace .billing-branch-calculation strong{background:none}
+  #content :is(.business-work-grid>div>strong,.business-state-option:has(input:checked) strong){color:var(--ui-ink)}
+  #content .billing-workspace .billing-amounts{flex-wrap:wrap;max-width:100%}
+  #content .billing-workspace .billing-amounts dd{white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+  #content .billing-workspace .billing-record .split{flex-wrap:wrap;gap:9px}
+  #content .billing-workspace :is(.billing-record,.billing-recent>a,.account-pagination){border-color:var(--ui-rule)}
+  #content .billing-workspace .billing-records .billing-record{padding-block:17px 7px}
+  #content .billing-workspace .billing-records .billing-record :is(p,dt){font-size:.9rem}
+  #content .billing-workspace .billing-records .billing-action[open]{
+    background:var(--field-face);border:1px solid var(--field-line);border-radius:19px;
+    padding:2px clamp(10px,1.8vw,20px) 17px;box-shadow:var(--field-edge)
+  }
+  #content .billing-workspace .billing-records .billing-action form{margin-top:4px;min-width:0}
+  #content .billing-workspace .billing-records .billing-action form>*{min-width:0}
+}

@@ -1,28 +1,56 @@
 (() => {
   document.querySelector('[data-print-receipt]')?.addEventListener('click', () => window.print());
   // Search is confined to this server-rendered page. Never send bank references to a URL or storage.
-  const normal=value=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+  const normal=value=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+    .replace(/(\d)\.(?=\d{3}(?:\.\d{3})*,\d{2}\b)/g,'$1').replace(/(\d),(?=\d)/g,'$1.')
+    .replace(/\$\s*(?=\d)/g,'').replace(/\s+/g,' ').trim();
+  const month=new Intl.DateTimeFormat('es-EC',{month:'long',timeZone:'UTC'});
+  function searchable(item){
+    // Keep the search independent from action labels, drafts, confirmation forms and picker options.
+    const words=[];
+    const nodes=document.createTreeWalker(item,NodeFilter.SHOW_TEXT);
+    const times=(item.dataset.dates||'').split(' ').filter(Boolean);
+    for(let node=nodes.nextNode();node;node=nodes.nextNode()){
+      if(!node.parentElement.closest('form,summary,a:not([data-entry]),[data-ledger-action]'))words.push(node.data);
+    }
+    for(const iso of times){
+      const [y,m,d]=iso.split('-');
+      words.push(iso,d+'/'+m+'/'+y,Number(d)+'/'+Number(m)+'/'+y,month.format(new Date(iso)));
+    }
+    return normal(words.join(' '));
+  }
   for(const region of document.querySelectorAll('[data-ledger]')){
     const tools=region.querySelector('[data-ledger-tools]');
     if(!tools)continue;
-    const list=Array.from(region.querySelectorAll('[data-entry]'),item=>{
-      const text=normal(item.textContent);
-      return {item,text};
-    });
+    const list=Array.from(region.querySelectorAll('[data-entry]'),item=>({item,kind:item.dataset.entry}));
     const filters=Array.from(tools.querySelectorAll('[data-filter]'));
     const clear=tools.querySelector('[data-clear]'),search=tools.querySelector('input');
     const result=tools.querySelector('[data-match]'),hint=result.textContent;
     let state='all';
     function match(){
       const words=normal(search.value).split(' ').filter(Boolean);
-      let count=0;
-      for(const {item,text} of list){
-        item.hidden=(state!=='all'&&state!==item.dataset.entry)||words.some(word=>!text.includes(word));
-        if(!item.hidden)count++;
+      const counts=new Map();
+      let count=0,all=0;
+      for(const row of list){
+        if(words.length)row.text??=searchable(row.item);
+        const matches=words.every(word=>/^\d+\.\d\d$/.test(word)
+          ? (' '+row.text+' ').includes(' '+word+' ') : row.text.includes(word));
+        if(matches){
+          all++;
+          counts.set(row.kind,(counts.get(row.kind)||0)+1);
+        }
+        const hide=!matches||(state!=='all'&&state!==row.kind);
+        if(row.item.hidden!==hide)row.item.hidden=hide;
+        if(!hide)count++;
       }
-      for(const f of filters)f.setAttribute('aria-pressed',String(state===f.dataset.filter));
+      for(const f of filters){
+        const key=f.dataset.filter;
+        f.setAttribute('aria-pressed',String(state===key));
+        f.querySelector('span').textContent=key==='all'?all:(counts.get(key)||0);
+      }
       clear.hidden=!words.length&&state==='all';
-      const message=count?count+' de '+list.length+' en esta página':'Sin coincidencias en esta página.';
+      const message=count?count+' de '+list.length+' en esta página':
+        all?'Sin coincidencias con este estado. Prueba con «Todo».':'Sin coincidencias en esta página.';
       result.textContent=clear.hidden?hint:message;
     }
     for(const f of filters)f.addEventListener('click',()=>{state=f.dataset.filter;match();});

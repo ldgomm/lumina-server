@@ -3,7 +3,7 @@ import { isId } from '../../shared/domain.mjs';
 import { maximumPaymentMinor } from '../../billing/payment-input.mjs';
 import { newTransferUrl, transferUrl, transferUpdates, transferCoverage } from '../../billing/transfer-updates.mjs';
 import { button, card, check, displayAmount, esc, form, hidden, input, localLink, textarea } from './components.mjs';
-import { ledgerTools } from './ledger-tools.mjs';
+import { ledgerDates, ledgerTools } from './ledger-tools.mjs';
 import { icon } from './icons.mjs';
 import { accountNavigation, billingDate } from './billing-account-pages.mjs';
 
@@ -115,7 +115,7 @@ export function reportForm(actor,quote,values={},error='') {
 export function transferHistory(actor,base,result,{offset=0,sent='',focus='',error='',target='',values={}}={}) {
   const agency=actor.kind==='AGENCY',path=base+'/transfers';
   const type=row=>isId(row.replacementId)?'replaced':row.state;
-  const tools=agency||focus?'':ledgerTools('Buscar en las transferencias','Referencia, servicio o fecha',
+  const tools=focus||error?'':ledgerTools('Buscar en las transferencias','Referencia, fecha…',
     {PENDING:'En revisión',CONFIRMED:'Confirmadas',DECLINED:'Por corregir',REVERSED:'Revertidas',replaced:'Corregidas'},
     result.rows.map(type),offset||result.hasMore);
   const rows=result.rows.map(row=>{
@@ -139,7 +139,7 @@ export function transferHistory(actor,base,result,{offset=0,sent='',focus='',err
     else if(isId(row.paymentId))actions=localLink(base+'/payments/'+row.paymentId,'Ver comprobante');
     if(isId(row.previousId))actions+='<p>'+localLink(transferUrl(row.previousId,base),'Ver aviso original')+'</p>';
     const status=isId(row.replacementId)?'<span class="transfer-state confirmed">Corrección enviada</span>':pill(row.state);
-    return `<li class="transfer-item" id="transfer-${esc(row.id)}" data-entry="${esc(type(row))}"><div class="transfer-item-head"><strong>${amount(row.amountMinor,row.currency)}</strong>${status}</div>
+    return `<li class="transfer-item" id="transfer-${esc(row.id)}" data-entry="${esc(type(row))}" ${ledgerDates(row.paidOn)}><div class="transfer-item-head"><strong>${amount(row.amountMinor,row.currency)}</strong>${status}</div>
       <h3>${esc(due(row))}</h3><dl class="transfer-meta"><div><dt>Referencia bancaria</dt><dd>${esc(row.reference)}</dd></div>
       <div><dt>Fecha de transferencia</dt><dd>${esc(billingDate(row.paidOn))}</dd></div></dl>${reason}${actions}</li>`;
   }).join('');
@@ -147,7 +147,7 @@ export function transferHistory(actor,base,result,{offset=0,sent='',focus='',err
   const pages=(offset || result.hasMore)?'<nav class="account-pagination" aria-label="Páginas de transferencias">'+
     (offset?localLink(path+'?offset='+Math.max(0,offset-20),'← Anterior'):'')+
     (result.hasMore?localLink(path+'?offset='+(offset+20),'Siguiente →'):'')+'</nav>':'';
-  return `<div class="billing-workspace transfer-workspace"${agency?'':' data-ledger data-owner-transfers'}>${agency?localLink('/businesses/wallet-collections?view=transfers','← Negocios con transferencias por revisar'):''}
+  return `<div class="billing-workspace transfer-workspace" data-ledger${agency?'':' data-owner-transfers'}>${agency?localLink('/businesses/wallet-collections?view=transfers','← Negocios con transferencias por revisar'):''}
     ${accountNavigation(base,'transfers')}${delivered?'<p class="notice" role="status">'+(isId(delivered.previousId)?'Corrección recibida.':'Aviso recibido.')+' Puedes seguir su estado aquí.</p>':''}
     ${error?'<p class="notice" role="alert">'+esc(error)+'</p>':''}<section class="card transfer-history">
     ${focus?localLink(path,agency?'Ver todas las transferencias del negocio':'Ver todas mis transferencias'):''}

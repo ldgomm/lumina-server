@@ -1,6 +1,6 @@
 import { firstWalletCut, upcomingCut } from '../../memberships/cut-outlook.mjs';
 import { scheduledFirstCharge, scheduledTrialPlan } from '../../memberships/calendar.mjs';
-import { ledgerTools, chargeKind, chargeMeter } from './ledger-tools.mjs';
+import { ledgerTools, ledgerDates, chargeKind, chargeMeter } from './ledger-tools.mjs';
 import { icon } from './icons.mjs';
 import { walletStatusPanel } from './subscription-status.mjs';
 import { walletDues } from '../../memberships/wallet-balance.mjs';
@@ -241,6 +241,11 @@ function ownerWallet(account, options) {
     return '';
   return card('Wallet', '<p>Tu negocio puede activar un plan mensual o anual cuando lo necesite.</p>' + chargeDate + action('Ver opciones de Wallet'));
 }
+function chargeDates(row){
+  return row.periodStart && row.periodEnd
+    ? ledgerDates(row.dueOn,row.periodStart,inclusiveEnd(row.periodEnd))
+    : ledgerDates(row.dueOn);
+}
 function ownerCharges(account, base) {
   const outstanding = row => row.remainingMinor > 0 && row.status !== 'VOID';
   const invoices = [...account.invoices].sort((a,b) =>
@@ -252,20 +257,37 @@ function ownerCharges(account, base) {
     const cutLink=cut && cut>=firstWalletCut && cut<=latest ? '<p>'+localLink(walletCutUrl(cut),'Ver el corte de Wallet de este cargo')+'</p>' : '';
     const period = row.periodStart && row.periodEnd ? `<p>Período del ${esc(billingDate(row.periodStart))} al ${esc(billingDate(inclusiveEnd(row.periodEnd)))}.</p>` : '';
     const meter=chargeMeter(row,row.currency||account.business?.currency);
-    return `<article class="billing-record owner-invoice" data-entry="${chargeKind(row)}"><div class="split"><div><h3>${esc(row.description)}</h3><p>${row.walletDue ? 'Wallet · ' : ''}${row.status === 'OVERDUE' ? 'Venció el ' : coverage?.available===0 ? 'Vencimiento del cargo el ' : outstanding(row) ? 'Pagar hasta el ' : 'Fecha de vencimiento: '}${esc(billingDate(row.dueOn))}</p></div>${chargeKind(row)==='review'?badge('En revisión'):invoiceStatus(row)}</div>
+    return `<article class="billing-record owner-invoice" data-entry="${chargeKind(row)}" ${chargeDates(row)}><div class="split"><div><h3>${esc(row.description)}</h3><p>${row.walletDue ? 'Wallet · ' : ''}${row.status === 'OVERDUE' ? 'Venció el ' : coverage?.available===0 ? 'Vencimiento del cargo el ' : outstanding(row) ? 'Pagar hasta el ' : 'Fecha de vencimiento: '}${esc(billingDate(row.dueOn))}</p></div>${chargeKind(row)==='review'?badge('En revisión'):invoiceStatus(row)}</div>
       <p class="owner-invoice-amount">${outstanding(row) ? coverage?.pending?'Saldo del cargo':'Por pagar' : 'Importe del cargo'} <strong>${money(outstanding(row) ? row.remainingMinor : row.amountMinor,row.currency||account.business?.currency)}</strong></p>
       ${meter||transferBreakdown(coverage,row.currency||account.business?.currency)}
       ${outstanding(row) && isId(row.id) ? coverage?.available===0 ? localLink('/billing/transfers','Ver mis transferencias') : localLink(newTransferUrl(row.id),coverage?.pending?'Informar otro abono':'Informar transferencia de este cargo') : ''}
       <details class="billing-action"><summary>Ver detalle del cargo</summary>${period}<dl class="billing-amounts"><div><dt>Total</dt><dd>${money(row.amountMinor,row.currency||account.business?.currency)}</dd></div><div><dt>Pagado</dt><dd>${money(row.paidMinor,row.currency||account.business?.currency)}</dd></div><div><dt>Pendiente</dt><dd>${money(row.remainingMinor,row.currency||account.business?.currency)}</dd></div></dl>${row.status === 'VOID' ? `<p>${esc(row.voidReason || 'Cargo anulado')}</p>` : ''}${cutLink}</details></article>`;
   }).join('');
-  const tools=ledgerTools('Buscar en los cargos','Servicio, fecha o importe',{late:'Vencidos',due:'Por pagar',review:'En revisión',closed:'Cerrados'},
+  const tools=ledgerTools('Buscar en los cargos','Importe, fecha…',{late:'Vencidos',due:'Por pagar',review:'En revisión',closed:'Cerrados'},
     invoices.map(chargeKind),account.summary.invoiceCount>100||account.offset);
   return '<div id="mis-cargos" data-ledger tabindex="-1">'+card('Cargos del negocio',tools+(rows || '<p>Todavía no hay cargos en esta página.</p>') + (account.summary.invoiceCount > 100 || account.offset ? pagination(base, 'charges', account, account.summary.invoiceCount) : ''))+'</div>';
 }
-function ownerPayments(payments, base) {
+function paymentRows(payments, base) {
   return `<div class="billing-recent owner-payments">${payments.map(row =>
-    `<a href="${esc(receiptPath(base, row.id))}" data-entry="${row.reversed?'reversed':'paid'}"><span><strong>${esc(row.reference)}</strong><small>${esc(billingDate(row.paidOn))} · ${esc(paymentMethods[row.method] || row.method)} · ${row.reversed ? 'Revertido' : 'Confirmado'}</small>${row.invoiceDescription ? `<small>${esc(row.invoiceDescription)}</small>` : ''}</span><span><strong>${money(row.amountMinor)}</strong><small>Ver comprobante</small></span></a>`
+    `<a href="${esc(receiptPath(base,row.id))}" data-entry="${row.reversed?'reversed':'paid'}" ${ledgerDates(row.paidOn)}>
+      <span><strong>${esc(row.reference)}</strong>
+        <small>${esc(billingDate(row.paidOn))} · ${esc(paymentMethods[row.method] || row.method)}</small>
+        ${row.invoiceDescription ? `<small>${esc(row.invoiceDescription)}</small>` : ''}
+      </span><span class="pay-figure"><strong>${money(row.amountMinor)}</strong>
+        ${badge(row.reversed?'Revertido':'Confirmado',row.reversed?'warning':'success')}
+        <small data-ledger-action>Ver comprobante</small>
+      </span>
+    </a>`
   ).join('')}</div>`;
+}
+function paymentHistory(account,base,agency){
+  const paged=account.paymentCount>100||account.offset;
+  const tools=ledgerTools('Buscar en los pagos','Referencia, fecha…',{paid:'Confirmados',reversed:'Revertidos'},
+    account.payments.map(row=>row.reversed?'reversed':'paid'),paged);
+  const empty=agency?'Los pagos confirmados por Lúmina aparecerán aquí.':'Cuando Lúmina registre un pago, podrás abrir su comprobante aquí.';
+  const rows=account.payments.length?paymentRows(account.payments,base):'<p>'+empty+'</p>';
+  const nav=agency||paged?pagination(base,'payments',account,account.paymentCount):'';
+  return '<div class="pay-history" data-ledger>'+card('Pagos registrados',tools+rows+nav)+'</div>';
 }
 function ownerAccount(account, base, error, options) {
   const view = options.view || 'overview';
@@ -275,16 +297,12 @@ function ownerAccount(account, base, error, options) {
     const alsoShowBalance = account.summary.balanceMinor > (account.walletBilling?.nextCut?.remainingMinor || 0);
     content = walletPayment(account) + (alsoShowBalance ? ownerBalance(account, base, view) : '') + ownerCharges(account, base);
   } else if (view === 'payments') {
-    const payments = account.payments.length ? ownerPayments(account.payments, base) : '<p>Cuando Lúmina registre un pago, podrás abrir su comprobante aquí.</p>';
-    const tools=ledgerTools('Buscar en los pagos','Referencia, servicio o fecha',{paid:'Confirmados',reversed:'Revertidos'},
-      account.payments.map(row=>row.reversed?'reversed':'paid'),account.paymentCount>100||account.offset);
-    content = '<div class="pay-history" data-ledger>'+card('Pagos registrados',tools+payments+
-      (account.paymentCount>100||account.offset?pagination(base,view,account,account.paymentCount):''))+'</div>';
+    content = paymentHistory(account,base,false);
   } else {
     const wallet=ownerWallet(account,options);
     content = `<div class="billing-overview-grid">${ownerBalance(account, base, view)}${wallet?`<div class="me-wallet">${wallet}</div>`:''}</div>
       ${options.schedule||''}`;
-    if (account.payments.length) content += card('Últimos pagos', ownerPayments(account.payments.slice(0, 3), base) + localLink(base + '?view=payments', 'Ver todos los pagos'));
+    if (account.payments.length) content += card('Últimos pagos', paymentRows(account.payments.slice(0, 3), base) + localLink(base + '?view=payments', 'Ver todos los pagos'));
     if (contracts.length) content += contractSummary(contracts, account.today, true, {omitEmpty:true});
   }
   return `<div class="billing-workspace owner-account">${error ? `<p role="alert" class="notice">${esc(error)}</p>` : ''}${accountNavigation(base, view)}${transferActivityCard(account.transferActivity,base,account)}${content}<div class="me-bill-foot"><p class="billing-footnote">Los cargos no se debitan de una tarjeta bancaria. Lúmina actualiza el saldo al confirmar el pago.</p>
@@ -296,11 +314,13 @@ export function accountPage(actor, account, base = '/billing', error = '', value
   const view = options.view || 'overview', action = options.action || '';
   const stats = `<section class="stat-grid billing-stats" aria-label="Saldo de la cuenta"><a class="stat" href="${esc(base + '?view=charges')}"><span>Pendiente de pago</span><strong>${money(summary.balanceMinor)}</strong></a><div class="stat"><span>Saldo vencido</span><strong>${money(summary.overdueMinor)}</strong></div><div class="stat"><span>Próximo vencimiento pendiente</span><strong class="billing-stat-date">${esc(billingDate(summary.nextDueOn))}</strong></div></section>`;
   let content;
-  if (view === 'charges') content = `<section class="card"><div class="split"><h2>Cargos del negocio</h2><span class="muted">${number(summary.invoiceCount)} en total</span></div><div class="billing-records">${account.invoices.map(row => `<article class="billing-record"><div class="split"><div><h3>${esc(row.description)}</h3><p>${row.periodStart && row.periodEnd ? esc(billingDate(row.periodStart) + ' → ' + billingDate(inclusiveEnd(row.periodEnd))) : 'Cargo individual'} · Vence ${esc(billingDate(row.dueOn))}</p></div>${invoiceStatus(row)}</div><dl class="billing-amounts"><div><dt>Total</dt><dd>${money(row.amountMinor)}</dd></div><div><dt>Pagado</dt><dd>${money(row.paidMinor)}</dd></div><div><dt>Pendiente</dt><dd>${money(row.remainingMinor)}</dd></div></dl>${row.status === 'VOID' ? `<p class="muted">${esc(row.voidReason || 'Cargo anulado')}</p>` : ''}
+  if (view === 'charges') content = `<section class="card" data-ledger><div class="split"><h2>Cargos del negocio</h2><span class="muted">${number(summary.invoiceCount)} en total</span></div>
+      ${ledgerTools('Buscar en los cargos','Importe, fecha…',invoiceStates,account.invoices.map(row=>row.status),summary.invoiceCount>100||account.offset)}
+      <div class="billing-records">${account.invoices.map(row => `<article class="billing-record" data-entry="${esc(row.status)}" ${chargeDates(row)}><div class="split"><div><h3>${esc(row.description)}</h3><p>${row.periodStart && row.periodEnd ? esc(billingDate(row.periodStart) + ' → ' + billingDate(inclusiveEnd(row.periodEnd))) : 'Cargo individual'} · Vence ${esc(billingDate(row.dueOn))}</p></div>${invoiceStatus(row)}</div><dl class="billing-amounts"><div><dt>Total</dt><dd>${money(row.amountMinor)}</dd></div><div><dt>Pagado</dt><dd>${money(row.paidMinor)}</dd></div><div><dt>Pendiente</dt><dd>${money(row.remainingMinor)}</dd></div></dl>${row.status === 'VOID' ? `<p class="muted">${esc(row.voidReason || 'Cargo anulado')}</p>` : ''}
       ${row.remainingMinor > 0 ? `<details class="billing-action"><summary>Registrar pago</summary>${paymentForm(actor, account, base, row)}</details>` : ''}
       ${row.walletDue && row.remainingMinor>0 && row.walletCutMinor>row.remainingMinor ? `<details class="billing-action"><summary>Registrar todo el corte de Wallet · ${money(row.walletCutMinor)}</summary>${paymentForm(actor,account,base,row,{walletCut:'yes'})}</details>` : ''}
       ${row.paidMinor === 0 && row.status !== 'VOID' ? `<details class="billing-action secondary-action"><summary>Anular cargo</summary>${correctionForm(actor, base, 'void', row.id)}</details>` : ''}</article>`).join('') || '<div class="empty">Todavía no hay cargos en esta página.</div>'}</div>${pagination(base, view, account, summary.invoiceCount)}</section>${action !== 'charge' ? chargeForm(actor, account, base) : ''}`;
-  else if (view === 'payments') content = card('Pagos registrados', table(['Fecha', 'Referencia / concepto', 'Medio', 'Importe', 'Estado', 'Comprobante'], account.payments.map(row => [esc(billingDate(row.paidOn)), `<strong>${esc(row.reference)}</strong>${row.invoiceDescription ? '<br><small>' + esc(row.invoiceDescription) + '</small>' : ''}`, esc(paymentMethods[row.method] || row.method), money(row.amountMinor), badge(row.reversed ? 'Revertido' : 'Confirmado', row.reversed ? 'warning' : 'success'), localLink(receiptPath(base, row.id), 'Ver comprobante')]), 'Los pagos confirmados por Lúmina aparecerán aquí.') + pagination(base, view, account, account.paymentCount));
+  else if (view === 'payments') content = paymentHistory(account,base,true);
   else content = `<div class="billing-overview-grid">${agencySubscriptionSummary(account, base,options.scheduledPlan)}${card(summary.balanceMinor > 0 ? 'Cuenta con saldo pendiente' : 'Cuenta al día', `<p>${summary.balanceMinor > 0 ? 'Pendiente: <strong>' + money(summary.balanceMinor) + '</strong>.' : 'El negocio no tiene cargos pendientes de pago.'}</p>${summary.overdueMinor > 0 ? '<p class="billing-warning">Hay pagos vencidos. Revisa los cargos o contacta a Lúmina.</p>' : ''}<div class="actions">${localLink(base + '?view=charges', 'Revisar y registrar pagos', 'btn')}</div>`)}</div>
     ${contractSummary(options.contracts||[],account.today,false)}
     ${card('Últimos pagos', account.payments.length ? `<div class="billing-recent">${account.payments.slice(0, 3).map(row => `<a href="${esc(receiptPath(base, row.id))}"><span><strong>${esc(row.reference)}</strong><small>${esc(billingDate(row.paidOn))} · ${row.reversed ? 'Revertido' : 'Confirmado'}</small></span><strong>${money(row.amountMinor)}</strong><span aria-hidden="true">→</span></a>`).join('')}</div>${localLink(base + '?view=payments', 'Ver todos los pagos')}` : '<p>Los pagos confirmados por Lúmina aparecerán aquí.</p>')}`;

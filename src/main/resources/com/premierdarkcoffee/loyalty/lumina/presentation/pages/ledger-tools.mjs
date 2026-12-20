@@ -1,6 +1,12 @@
 import { esc, displayAmount } from './components.mjs';
+import { isBillingDate } from '../../shared/domain.mjs';
 import { icon } from './icons.mjs';
 import { transferCoverage } from '../../billing/transfer-updates.mjs';
+
+// Only include alternate representations of dates already shown on each row.
+export function ledgerDates(...dates){
+  return 'data-dates="'+dates.filter(isBillingDate).join(' ')+'"';
+}
 
 // A filter always describes the rows on this page. Pagination is owned by the server.
 export function ledgerTools(label,placeholder,options,states,paged=false) {
@@ -8,7 +14,7 @@ export function ledgerTools(label,placeholder,options,states,paged=false) {
   const groups=Object.entries(options).map(([key,name])=>[key,name,states.filter(s=>s===key).length]).filter(([, ,n])=>n);
   const parts=groups.length>1?[['all','Todo',states.length],...groups]:[];
   return `<div class="pay-tools" data-ledger-tools hidden>
-    <label class="pay-search">${icon('search')}<input type="search" autocomplete="off" aria-label="${esc(label)}" placeholder="${esc(placeholder)}"></label>
+    <label class="pay-search">${icon('search')}<input type="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" enterkeyhint="search" aria-label="${esc(label)}" aria-description="Combina varias palabras, fechas o importes de esta página" placeholder="${esc(placeholder)}"></label>
     ${parts.length?`<div class="pay-segments" role="group" aria-label="Filtrar por estado">${parts.map(([key,name,n])=>
       `<button type="button" data-filter="${key}" aria-pressed="${key==='all'}">${name} <span>${n}</span></button>`).join('')}</div>`:''}
     <div class="pay-result"><small role="status" aria-live="polite" aria-atomic="true" data-match>${paged?'Busca y filtra en esta página.':''}</small>

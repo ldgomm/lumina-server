@@ -1,6 +1,6 @@
 /* Owner account, payments and bank notices. The receipt keeps the print rules of billing-workspace.css. */
 @media screen {
-  #content :is(.me-hub,.owner-account,.pay-report,[data-payment-proof],[data-owner-transfers]){
+  #content :is(.me-hub,.owner-account,.pay-report,[data-payment-proof],[data-ledger]){
     --pay-pane:linear-gradient(132deg,#ffffff13,transparent 62%),color-mix(in srgb,var(--ui-surface) 62%,var(--ui-glass));
     --pay-tint:color-mix(in srgb,var(--ui-ink) 6%,transparent);
     --pay-edge:color-mix(in srgb,var(--ui-ink) 13%,transparent);
@@ -63,7 +63,8 @@
   #content .owner-account>.owner-balance h2 .icon{color:var(--ui-link)}
   #content .owner-account>.owner-balance p{margin:0;font-size:.94rem}
   #content .owner-account>.owner-balance .owner-balance-total{display:flex;align-items:center;gap:14px;margin-right:auto;flex-wrap:wrap}
-  #content .owner-account>.owner-balance .owner-balance-total strong{font-size:1.6rem;letter-spacing:-.045em}
+  #content .owner-account>.owner-balance .owner-balance-total span{color:var(--ui-secondary)}
+  #content .owner-account>.owner-balance .owner-balance-total strong{color:var(--ui-ink);font-size:1.6rem;letter-spacing:-.045em}
   #content .owner-account>.owner-balance .transfer-breakdown{display:flex;gap:12px 28px;flex-wrap:wrap;margin:0;align-items:center;padding:8px 16px;border-radius:14px}
   #content .owner-account>.owner-balance>a{margin-left:auto}
   #content .owner-account :is(#mis-cargos,.pay-history)>.card,
@@ -296,5 +297,45 @@
   @container(max-width:740px){
     #content .pay-report .pay-inline{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px 10px;margin:0;padding:11px 13px;background:var(--pay-tint);border-radius:12px;font-size:.94rem}
     #content .pay-report .pay-inline b{color:var(--mint)}
+  }
+}
+
+/* A payment stays one link at every width, with its status visible before opening the receipt. */
+@media screen {
+  #content .billing-workspace .owner-payments{display:grid;gap:11px;container:payments / inline-size}
+  #content .billing-workspace .owner-payments>a{
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px;min-width:0;
+    color:var(--ui-ink);background:var(--pay-pane);border:1px solid var(--pay-edge);border-radius:17px;
+    padding:16px 18px;box-shadow:var(--pay-inset);text-decoration:none
+  }
+  #content .billing-workspace .owner-payments>a:hover{border-color:var(--ui-link)}
+  #content .billing-workspace .owner-payments>a>span{display:grid;gap:5px;min-width:0;max-width:100%;overflow-wrap:anywhere}
+  #content .billing-workspace .owner-payments>a small{margin:0;font-size:.9rem;line-height:1.4;color:var(--ui-secondary);font-weight:480}
+  #content .billing-workspace .owner-payments>a .pay-figure{justify-items:end;text-align:right}
+  #content .billing-workspace .owner-payments>a .pay-figure strong{font-size:1.22rem;line-height:1.24;letter-spacing:-.025em}
+  #content .billing-workspace .owner-payments>a .pay-figure .badge{border-radius:30px;padding:5px 10px;font-size:.83rem}
+  #content .billing-workspace .owner-payments>a [data-ledger-action]{color:var(--ui-link);font-weight:640;text-decoration:underline;text-underline-offset:3px}
+  #content [data-ledger] .pay-tools .pay-search input{font-weight:475}
+  #content .billing-workspace:not(.owner-account) [data-ledger] .pay-tools{row-gap:8px}
+  #content .billing-workspace:not(.owner-account) [data-ledger] .pay-result:has([data-match]:empty){display:none}
+  #content [data-ledger] .pay-segments button[aria-pressed=true],#content .transfer-workspace[data-ledger] .pay-segments button[aria-pressed=true]{
+    background:var(--field-lustre),var(--ui-active);box-shadow:var(--field-edge);border-color:var(--field-line)
+  }
+  @container payments (max-width:410px){
+    #content .billing-workspace .owner-payments>a{grid-template-columns:minmax(0,1fr);padding:14px;gap:12px}
+    #content .billing-workspace .owner-payments>a .pay-figure{
+      display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;
+      text-align:start;border-top:1px solid var(--ui-rule);padding-top:10px
+    }
+    #content .billing-workspace .owner-payments>a [data-ledger-action]{flex-basis:100%}
+  }
+  @media(max-width:420px){
+    #content [data-ledger] .pay-segments{display:flex;align-items:stretch;width:100%;gap:4px}
+    #content [data-ledger] .pay-segments button{
+      flex:1 1 auto;max-width:100%;padding:6px 8px;justify-content:space-between;
+      font-size:.85rem;line-height:1.24;overflow-wrap:anywhere
+    }
+    #content [data-ledger] .pay-segments button span{flex:none}
+    #content [data-ledger] .pay-search input::placeholder{font-size:.88rem}
   }
 }

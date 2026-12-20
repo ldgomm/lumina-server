@@ -21,11 +21,21 @@ try {
     walletBilling,
     invoices: [invoice, { ...invoice, id: secondId, description: 'Wallet de octubre', amountMinor: 500, paidMinor: 0, remainingMinor: 500, dueOn: '2026-11-01', status: 'OVERDUE',walletDue:true },
       { ...invoice,id:branchInvoiceId,description:'Alta de sucursal',amountMinor:161,paidMinor:0,remainingMinor:161,dueOn:'2026-12-15',status:'OPEN',walletDue:true }],
-    payments: [payment], paymentCount: 1,
+    payments: [payment,{...payment,id:branchInvoiceId,reference:'REVISIÓN-PA-802',paidOn:'2026-10-05',
+      amountMinor: 800, reversed:true,invoiceDescription:'Primera sucursal'}], paymentCount: 2,
     membership: { branchMonthlyMinor: 998, nextChargeOn: '2027-01-01', plan: { name: 'Wallet mensual', feeMinor: 499, intervalMonths: 1, recurring: true, walletAgreement: { ownerName: 'Responsable de prueba' } } },
   });
   const receipt = id => ({ business: account(id).business, today: '2026-11-14', payment, invoice });
   native = await fakeLoyalty(t, null, {
+    transfers:({tenant,method})=>{
+      assert.equal(method,'GET');
+      const common={invoiceId,walletCut:false,description:payment.invoiceDescription,dueOn:invoice.dueOn,
+        currency:'USD',paidOn:payment.paidOn,method:'TRANSFER'};
+      return {body:{tenant,hasMore:false,rows:[
+        {...common,id:paymentId,amountMinor:499,reference:'RECIBO-001',state:'CONFIRMED',paymentId},
+        {...common,id:secondId,amountMinor:900,reference:'SEÑAL-092',state:'PENDING'}
+      ]}};
+    },
     collections: tenants=>tenants.map(tenant=>({tenant,currency:'USD',today:'2026-11-14',walletBilling})),
     account: (company, url) => account(company.id, Number(url.searchParams.get('offset') || 0)),
     receipt: company => ({ body: receipt(company.id) }),
@@ -53,7 +63,65 @@ try {
       for (const [name, path] of [...(role === 'agency' ? [['directory', '/businesses'],['collections','/businesses/wallet-collections']] : []), ['overview', accountPath], ['invoices', accountPath + '?view=charges'], ['payments', accountPath + '?view=payments'], ['receipt', accountPath + '/payments/' + paymentId]]) {
         const response = await page.goto(world.origin + path); assert.equal(response.status(), 200); await fit();
         if (output && [390, 1440].includes(width)) await page.screenshot({ path: resolve(output, `${role}-${name}-${width}.png`), fullPage: true });
+        if(name==='invoices' && width===320){
+          const find=page.getByRole('searchbox',{name:'Buscar en los cargos'});
+          const entries=page.locator('[data-ledger] [data-entry]:visible');
+          const originalUrl=page.url();
+          for(const q of ['45.01 noviembre','45,01 30/11/2026','2026-11-30 parcial']){
+            await find.fill(q);
+            assert.equal(await entries.count(),1,q);
+            assert.match(await entries.first().innerText(),/Contenido mensual/);
+          }
+          await find.fill('efectivo');
+          assert.equal(await entries.count(),0);
+          await find.press('Escape');
+          assert.equal(await entries.count(),3);
+          await page.locator('[data-filter]').filter({hasText:'Vencido'}).click();
+          await find.fill('45.01');
+          assert.equal(await entries.count(),0);
+          assert.match(await page.locator('[data-match]').innerText(),/Prueba con/);
+          await page.locator('[data-filter=all]').click();
+          assert.equal(await entries.count(),1);
+          assert.equal(page.url(),originalUrl);
+          await page.locator('[data-ledger] [data-clear]').click();
+          assert.equal(await entries.count(),3);
+          await fit();
+        }
+        if(name==='payments'){
+          const find=page.getByRole('searchbox',{name:'Buscar en los pagos'});
+          await find.fill('revisIon-pa-802 8.00');
+          const only=page.locator('[data-ledger] [data-entry]:visible');
+          assert.equal(await only.count(),1);
+          assert.equal(await only.getAttribute('data-entry'),'reversed');
+          assert.equal(await page.locator('[data-filter=paid] span').innerText(),'0');
+          assert.equal(await only.locator('[data-ledger-action]').evaluate(el=>{
+            const rect=el.getBoundingClientRect();
+            return rect.width>0&&rect.left>=0&&rect.right<=innerWidth;
+          }),true);
+          assert.ok(!page.url().includes('802'));
+          assert.equal(await page.evaluate(()=>[localStorage,sessionStorage].some(store=>JSON.stringify(store).includes('pa-802'))),false);
+          await fit();
+          await find.press('Escape');
+          assert.equal(await page.locator('[data-entry=paid]').getAttribute('href'),accountPath+'/payments/'+paymentId);
+        }
         if (role === 'owner') assert.equal(await page.locator('form[action*="/admin/"]').count(), 0);
+      }
+      if(width===320){
+        const transfers=await page.goto(world.origin+accountPath+'/transfers');
+        assert.equal(transfers.status(),200);
+        const find=page.getByRole('searchbox',{name:'Buscar en las transferencias'});
+        await find.fill('senal 13/11/2026 9.00');
+        const visible=page.locator('.transfer-item:visible');
+        assert.equal(await visible.count(),1);
+        assert.equal(await visible.getAttribute('data-entry'),'PENDING');
+        if(role==='agency'){
+          assert.ok(await visible.locator('[name=confirm]').isVisible());
+          assert.equal(await visible.locator('[name=confirm]').isChecked(),false);
+          await find.fill('verifiqué');
+          assert.equal(await visible.count(),0);
+        }else assert.equal(await visible.locator('.transfer-review').count(),0);
+        await find.press('Escape');assert.equal(await visible.count(),2);
+        await fit();
       }
       if (role === 'agency') {
         await page.goto(world.origin + base + '?view=charges');
@@ -88,6 +156,11 @@ try {
       await page.locator('.billing-action').first().locator('summary').click();
       const requestKey = await form.locator('[name=requestKey]').inputValue();
       await form.getByLabel('Referencia o comprobante').fill('BORRADOR-CONSERVADO');
+      const find=page.getByRole('searchbox',{name:'Buscar en los cargos'});
+      await find.fill('BORRADOR-CONSERVADO');
+      assert.equal(await form.isVisible(),false);
+      await find.press('Escape');
+      assert.equal(await form.getByLabel('Referencia o comprobante').inputValue(),'BORRADOR-CONSERVADO');
       await form.getByLabel('Verifiqué que el pago fue recibido.').check();
       await form.getByRole('button', { name: 'Guardar pago', exact: true }).click();
       await page.getByRole('heading', { name: 'Revisa el pago enviado' }).waitFor();
@@ -119,5 +192,6 @@ try {
   console.log('RESULTADO=LUMINA_BILLING_BROWSER_PASS');
 } catch (error) {
   if (output) { await mkdir(output, { recursive: true }); await writeFile(resolve(output, 'error.txt'), String(error.stack || error)); }
+  console.error(error.message?.slice(0,600),error.stack?.split('\n').find(x=>x.includes('billing.spec')));
   console.log('RESULTADO=LUMINA_BILLING_BROWSER_FAILED'); process.exitCode = 1;
 } finally { if (browser) await browser.close(); for (const close of cleanup.reverse()) await close(); }
