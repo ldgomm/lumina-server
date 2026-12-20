@@ -938,7 +938,31 @@
         const sample = root.querySelector('#walletSampleProgress');
         const specs = [{input: foreground, name: 'Texto', field: 'Color del texto', min: 4.5}, {input: labels, name: 'Etiquetas', field: 'Color de las etiquetas', min: 3}];
         const invalidColors = () => specs.filter(s => walletColorContrast(background.value, s.input.value) < s.min);
-        const recommended = () => walletColorContrast(background.value, '#000000') >= walletColorContrast(background.value, '#ffffff') ? '#000000' : '#ffffff';
+        const readableOn = color => walletColorContrast(color,'#000000')>=walletColorContrast(color,'#ffffff')?'#000000':'#ffffff';
+        const recommended = () => readableOn(background.value);
+        // Preview the same adjustments made on input, without touching form
+        // values, validity, the draft or the generated card.
+        f.previewWalletColors = (field,color) => {
+            const base=field===background?color:background.value;
+            const sample={background:base,foreground:foreground.value,label:labels.value};
+            const adjusted=[],failed=[];
+            for(const spec of specs){
+                let value=spec.input===field?color:spec.input.value;
+                if(walletColorContrast(base,value)<spec.min){
+                    if(field===background&&color!==background.value&&auto.checked){
+                        value=readableOn(base);
+                        adjusted.push(spec.name.toLowerCase());
+                    }else failed.push(spec.name.toLowerCase());
+                }
+                sample[spec.input.name]=value;
+            }
+            const accent=field===f.elements.artworkAccent?illustrationColor(color,base,null):null;
+            const note=failed.length?'Falta contraste en '+failed.join(' y ')+'.':
+                adjusted.length?'Se ajustará el color de '+adjusted.join(' y ')+'.':
+                accent&&accent!==color?'La ilustración usará '+accent.toUpperCase()+' para conservar el contraste.':
+                'El texto y las etiquetas se distinguen.';
+            return {...sample,accent,note,warning:Boolean(failed.length)};
+        };
         const clearError = () => { error.hidden = true; error.textContent = ''; };
         function correctColors() {
             const failed = invalidColors(), color = recommended();

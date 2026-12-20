@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import {workspaceBrowser} from './workspace-browser.mjs';
+
+await workspaceBrowser(async({page,resize,theme,visit,fit})=>{
+  let writes=0;
+  page.on('request',req=>{
+    if(req.url().includes('/wallet-design')&&req.method()!=='GET')writes++;
+  });
+  await visit('/wallet?section=design');
+  await page.locator('#studioNext').click();
+  const bg=page.locator('#background'),fg=page.locator('#foreground');
+  const initial=await bg.inputValue();
+  const dialog=page.getByRole('dialog',{name:'Color de fondo'});
+  const box=page.locator('#gp-dialog');
+  const hex=box.getByRole('textbox',{name:'Código de color HEX'});
+  const confirm=box.getByRole('button',{name:'Aplicar color'});
+  await bg.focus();
+  await bg.press('Enter');
+  assert.ok(await dialog.isVisible());
+  assert.equal(await hex.inputValue(),initial.toUpperCase());
+  await hex.fill('abcde');
+  assert.ok(await confirm.isDisabled());
+  await hex.fill('#fff');
+  assert.match(await box.getByRole('status').innerText(),/ajustará/);
+  assert.equal(await bg.inputValue(),initial);
+  assert.equal(await fg.inputValue(),'#ffffff');
+  await hex.press('Escape');
+  assert.equal(await bg.inputValue(),initial);
+  assert.ok(await bg.evaluate(el=>el===document.activeElement));
+  await bg.click();
+  await hex.fill('fff');
+  await hex.press('Enter');
+  assert.equal(await bg.inputValue(),'#ffffff');
+  assert.equal(await fg.inputValue(),'#000000');
+  assert.equal(await page.locator('#label').inputValue(),'#000000');
+  await resize(320,646);
+  await theme('dark','tinted');
+  await page.locator('#autoContrast').uncheck();
+  await bg.click();
+  await hex.fill('000000');
+  assert.match(await dialog.innerText(),/Falta contraste/);
+  await box.getByRole('button',{name:/Restaurar color inicial/}).click();
+  assert.equal(await hex.inputValue(),'#FFFFFF');
+  await hex.fill('#ff0000');
+  await box.getByRole('slider',{name:'Tono'}).press('ArrowRight');
+  assert.equal(await hex.inputValue(),'#FF0400');
+  assert.equal(await bg.inputValue(),'#ffffff');
+  await box.getByRole('button',{name:'Cancelar'}).click();
+  await fg.click();
+  await hex.fill('#254');
+  await confirm.click();
+  assert.equal(await fg.inputValue(),'#225544');
+  assert.equal(await fg.getAttribute('aria-invalid'),'false');
+  const accent=page.locator('#artworkAccent');
+  assert.ok(await accent.isDisabled());
+  await page.locator('#autoArtworkAccent').uncheck();
+  await accent.click();
+  await hex.fill('#fff');
+  assert.match(await box.getByRole('status').innerText(),/ilustración usará/i);
+  for(const [width,height] of [[320,640],[770,318],[1320,790]]){
+    await resize(width,height);
+    await fit();
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    assert.ok(await box.evaluate(el=>{
+      const rect=el.getBoundingClientRect(),action=el.querySelector('.gp-apply').getBoundingClientRect();
+      return rect.left>=0&&rect.top>=0&&rect.right<=innerWidth+1&&rect.bottom<=innerHeight+1&&
+        action.bottom<=innerHeight&&el.scrollWidth<=el.clientWidth+1;
+    }));
+  }
+  await confirm.click();
+  assert.equal(await accent.inputValue(),'#ffffff');
+  assert.notEqual(await page.locator('#artworkAccentApplied').innerText(),'#FFFFFF');
+  await theme('light','solid');
+  await bg.click();
+  await box.locator('.gp-color-native').fill('#041234');
+  assert.equal(await hex.inputValue(),'#041234');
+  await box.getByRole('button',{name:'Cerrar sin cambiar'}).click();
+  assert.equal(await bg.inputValue(),'#ffffff');
+  assert.equal(writes,0);
+});
+console.log('RESULTADO=WALLET_COLORS_BROWSER_PASS');

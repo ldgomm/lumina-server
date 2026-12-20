@@ -57,12 +57,13 @@ export function loyaltyWorkspaceHtml(actor,section='design',sections=null,compan
     .filter(([,scope])=>can(actor,scope,'EDIT')).map(([section])=>section);
   const metadata=`<meta name="lumina-wallet-owner" content="${owner?'yes':'no'}"><meta name="lumina-wallet-agency" content="no"><meta name="lumina-wallet-team" content="${owner?'/team':'/home'}"><meta name="lumina-wallet-company" content="${esc(company?.id||actor.company_id||'')}"><meta name="lumina-wallet-back" content="${embedded?'/management':'/home'}"><meta name="lumina-wallet-mode" content="owner"><meta name="lumina-wallet-section" content="${esc(section)}">
     <meta name="lumina-wallet-cash" content="${cash?'yes':'no'}"><meta name="lumina-wallet-editable" content="${esc(JSON.stringify(editable))}"><meta name="lumina-wallet-sections" content="${esc(JSON.stringify(sections))}">`;
+  const colors=editable?.includes('design')?'<link rel="stylesheet" href="/assets/color-tools.css"><script type="module" src="/assets/color-tools.mjs"></script>':'';
   if(embedded)return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="application-name" content="Lúmina ${portalVersion}"><meta name="lumina-csrf" content="${esc(actor.csrf)}"><meta name="lumina-management" content="yes">${metadata}
     <title>Administración · Lúmina Digital</title>${walletAssets(false)}<link rel="stylesheet" href="/assets/central.css"><link rel="stylesheet" href="/assets/practical.css"><link rel="stylesheet" href="/assets/lumina-2.css">
-    <script defer src="/assets/management-launch.js"></script>${pickerAssets()}${appearanceAssets}</head>
+    <script defer src="/assets/management-launch.js"></script>${pickerAssets()}${colors}${appearanceAssets}</head>
     <body class="lumina-loyalty lumina-embedded"><button type="button" id="exit" hidden>Administración</button><main id="app"></main><p id="notice" role="status"></p></body></html>`;
-  const assets=metadata+walletAssets(false,section==='sales')+(owner&&!status?'<script defer src="/assets/wallet-subscription.js"></script>':'')+
+  const assets=metadata+walletAssets(false,section==='sales')+colors+(owner&&!status?'<script defer src="/assets/wallet-subscription.js"></script>':'')+
     '<script defer src="/assets/loyalty-launch.js"></script>';
   const subscription=owner&&!status?`<a class="wallet-plan-link" href="/plans/wallet">Mi suscripción</a><aside class="wallet-subscription-note" data-wallet-reminder="overview" role="status" aria-label="Aviso de Wallet" hidden></aside>`:'';
   return walletSurface(actor,company,'wallet',assets,'Abriendo tu espacio de Wallet…',status,Boolean(cash),subscription);
