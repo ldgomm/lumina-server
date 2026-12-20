@@ -218,6 +218,35 @@ test('Solicitudes y Agenda no esperan el saldo de Wallet, pero la consulta del d
   assert.ok(reads.length>=2);
   assert.equal((await admin.get('/plans/wallet/status')).status,403);
   assert.doesNotMatch((await admin.get('/requests')).body,/data-wallet-status="DEFERRED"/);
+  // A slow Wallet account may not block the other owner shortcuts. The
+  // limited response never supplies a way to manage passes or edit pins.
+  const quick='/actions?view=quick',headers={Accept:'application/json'};
+  const core={...headers,'X-Lumina-Tasks':'core'};
+  const beforeQuick=reads.length;
+  assert.equal((await client.get(quick,{headers:{...core,'X-Lumina-CSRF':'bad'}})).status,403);
+  assert.equal((await client.get(quick+'&company='+id,{headers:core})).status,403);
+  const early=await client.get(quick,{headers:core});
+  assert.equal(early.status,200);
+  assert.equal(early.headers.get('cache-control'),'no-store');
+  const fast=JSON.parse(early.body);
+  assert.ok(fast.partial&&!fast.canPin);
+  assert.ok(fast.tasks.some(t=>t.key==='hours'));
+  assert.ok(!fast.tasks.some(t=>t.group==='wallet'));
+  assert.equal(reads.length,beforeQuick);
+  const all=JSON.parse((await client.get(quick,{headers})).body);
+  assert.ok(!all.partial&&all.canPin&&all.tasks.some(t=>t.key==='counter'));
+  assert.equal(reads.length,beforeQuick+1);
+  native.beforeRequest(({path})=>{
+    if(!path.endsWith('/account'))return;
+    reads.push(path);
+    w.db.run("UPDATE company_services SET status='SETUP' WHERE company_id=? AND service='WALLET'",id);
+  });
+  const changed=JSON.parse((await client.get(quick,{headers})).body);
+  assert.ok(!changed.tasks.some(t=>t.group==='wallet'));
+  assert.equal(reads.length,beforeQuick+2);
+  const inactive=JSON.parse((await client.get(quick,{headers})).body);
+  assert.ok(inactive.canPin&&inactive.tasks.some(t=>t.key==='team')&&!inactive.tasks.some(t=>t.group==='wallet'));
+  assert.equal(reads.length,beforeQuick+2);
   await client.post('/logout');
   assert.equal((await client.get('/plans/wallet/status')).status,401);
 });

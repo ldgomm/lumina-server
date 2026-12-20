@@ -27,7 +27,7 @@ export function initQuickTasks(window) {
   const body=sheet.querySelector('.qt-body'),status=sheet.querySelector('.qt-status');
   const retry=sheet.querySelector('.qt-retry');
   const clear=sheet.querySelector('.qt-reset'),myPins=sheet.querySelector('.qt-saved');
-  let pinnedOnly=false,round=0;
+  let pinnedOnly=false,round=0,partial=false,navigated=false;
   const nodes=(tag,cls,text)=>{
     const el=document.createElement(tag);
     if(cls)el.className=cls;
@@ -104,6 +104,7 @@ export function initQuickTasks(window) {
     if(!current)return;
     current.dataset.selected='';
     if(announce) {
+      navigated=true;
       current.scrollIntoView({block:'nearest'});
       status.textContent=current.querySelector('strong').textContent+' · '+(index+1)+' de '+count();
     }
@@ -111,25 +112,26 @@ export function initQuickTasks(window) {
   function render() {
     if(!tasks.length)return;
     if(!pins.size)pinnedOnly=false;
-    myPins.hidden=!pins.size;
+    myPins.hidden=partial||!pins.size;
     myPins.textContent='Mis atajos ('+pins.size+')';
     myPins.setAttribute('aria-pressed',String(pinnedOnly));
     const found=rankTasks(tasks,input.value,pinnedOnly?'pinned':'',pins);
     if(!input.value.trim())found.sort((a,b)=>Number(pins.has(b.key))-Number(pins.has(a.key)));
     const explain=!!input.value.trim()&&found.length<=3;
     list.replaceChildren(...found.map(t=>row(t,false,explain)));
-    clear.hidden=found.length>0;
+    clear.hidden=partial||found.length>0;
     body.scrollTop=0;
     select(found.length?0:-1);
-    status.textContent=!found.length?(pinnedOnly?'No hay coincidencias en tus atajos.':'Sin resultados. Prueba con otra palabra.'):
+    navigated=false;
+    status.textContent=partial?'Consultando las tareas de Wallet…':!found.length?(pinnedOnly?'No hay coincidencias en tus atajos.':'Sin resultados. Prueba con otra palabra.'):
       pinnedOnly?found.length+(found.length===1?' atajo':' atajos'):
       input.value.trim()?found.length+(found.length===1?' resultado':' resultados'):
       pins.size?'Tus atajos aparecen primero':'Tareas de tu espacio';
   }
-  async function request(init={}) {
+  async function request(init={},core=false) {
     const url=(init.method?'/actions/pins':'/actions')+'?view=quick';
     const response=await window.fetch(url,{...init,credentials:'same-origin',cache:'no-store',redirect:'error',
-      headers:{Accept:'application/json','X-Lumina-CSRF':csrf}});
+      headers:{Accept:'application/json','X-Lumina-CSRF':csrf,...(core?{'X-Lumina-Tasks':'core'}:{})}});
     if(!response.ok)throw new Error('tasks');
     const model=await response.json();
     for(const t of model.tasks) {
@@ -138,12 +140,26 @@ export function initQuickTasks(window) {
     return model;
   }
   function update(model) {
+    const restore=partial&&sheet.open;
+    const link=restore&&document.activeElement?.closest?.('#qt-items li');
+    const previous=link||(restore&&navigated&&list.children[active]);
+    const top=previous?previous.getBoundingClientRect().top:0;
+    partial=Boolean(model.partial);
     tasks=model.tasks;
     pins=new Set(model.pins);
     icons=model.icons;
-    canPin=model.canPin;
-    refreshHome();
-    if(sheet.open)render();
+    canPin=model.canPin&&!partial;
+    if(!partial)refreshHome();
+    if(!sheet.open)return;
+    render();
+    if(previous){
+      const index=Array.from(list.children).findIndex(row=>row.dataset.key===previous.dataset.key);
+      if(index<0){if(link)input.focus({preventScroll:true});return;}
+      select(index);
+      const next=list.children[index];
+      body.scrollTop+=next.getBoundingClientRect().top-top;
+      if(link)next.querySelector('a').focus({preventScroll:true});
+    }
   }
   async function load() {
     loading?.abort();
@@ -154,13 +170,30 @@ export function initQuickTasks(window) {
     retry.textContent='Volver a intentar';
     input.focus({preventScroll:true});
     status.textContent='Buscando tus tareas…';
+    // Fast responses need just one request. While Wallet is slow, ask the
+    // server for fresh, read-only navigation to the other services.
+    let preview;
+    const timer=entry.hasAttribute('data-check-wallet')&&!tasks.length?window.setTimeout(async()=>{
+      if(loading!==controller||controller.signal.aborted||!sheet.open)return;
+      preview=new window.AbortController();
+      controller.signal.addEventListener('abort',()=>preview.abort(),{once:true});
+      try{
+        const model=await request({signal:preview.signal},true);
+        if(model.partial&&loading===controller&&!controller.signal.aborted&&sheet.open)update(model);
+      }catch{/* The full request owns errors and retries. */}
+    },240):null;
     try {
       const model=await request({signal:controller.signal});
       if(!controller.signal.aborted && sheet.open)update(model);
     } catch {
       if(controller.signal.aborted || !sheet.open)return;
+      tasks=[];partial=false;list.replaceChildren();myPins.hidden=true;clear.hidden=true;
       status.textContent='No se pudieron cargar tus tareas. Revisa tu sesión o vuelve a intentarlo.';
       retry.hidden=false;
+    }finally{
+      if(timer!==null)window.clearTimeout(timer);
+      preview?.abort();
+      if(loading===controller)loading=null;
     }
   }
   async function pin(task,saved) {
@@ -211,9 +244,13 @@ export function initQuickTasks(window) {
     pinnedOnly=false;
     myPins.hidden=true;
     input.value='';
-    tasks=[];
+    tasks=[];partial=false;navigated=false;
     list.replaceChildren();
     fit();
+    // Ctrl+K invokes the link without focusing it. Give the dialog a
+    // visible return target so another shortcut works immediately on Escape.
+    if(document.activeElement===document.body||sheet.contains(document.activeElement))
+      entry.focus({preventScroll:true});
     sheet.showModal();
     window.visualViewport?.addEventListener('resize',fit);
     window.visualViewport?.addEventListener('scroll',fit);

@@ -114,7 +114,8 @@ export function mobileShortcuts(items,current,parent=false) {
 export const taskAssets='<link rel="modulepreload" href="/assets/quick-tasks.mjs"><link rel="modulepreload" href="/assets/task-search.mjs"><script type="module" src="/assets/workspace-tasks.mjs"></script>';
 export function taskEntry(actor) {
   const label=actor.kind==='AGENCY'?'Buscar tareas de la agencia':'Buscar tareas';
-  return `<a class="task-entry" href="/actions#task-query" data-task-entry aria-label="${label}" aria-keyshortcuts="Control+K Meta+K" title="${label}">${icon('search')}<span>Buscar tareas</span><kbd hidden></kbd></a>${actor.businessBlocked?'':`<a class="al-bell" href="/notifications" aria-label="Avisos" title="Centro de avisos" data-alert-bell>${icon('bell')}<b data-alert-count hidden></b></a>`}`;
+  const wallet=actor.kind==='OWNER'&&!actor.businessBlocked&&actor.services?.includes('WALLET');
+  return `<a class="task-entry" href="/actions#task-query" data-task-entry${wallet?' data-check-wallet':''} aria-label="${label}" aria-keyshortcuts="Control+K Meta+K" title="${label}">${icon('search')}<span>Buscar tareas</span><kbd hidden></kbd></a>${actor.businessBlocked?'':`<a class="al-bell" href="/notifications" aria-label="Avisos" title="Centro de avisos" data-alert-bell>${icon('bell')}<b data-alert-count hidden></b></a>`}`;
 }
 export function navigationSearch(placeholder='Equipo, pagos…') {
   return `<div class="navigation-find" hidden><label>Filtrar este menú<input type="search" data-nav-search autocomplete="off" placeholder="${esc(placeholder)}"></label><button type="button" data-nav-clear hidden>Limpiar</button><p data-nav-result role="status" aria-live="polite"></p></div>`;

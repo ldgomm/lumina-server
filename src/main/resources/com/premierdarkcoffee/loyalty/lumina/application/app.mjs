@@ -461,7 +461,10 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         }
         ownerWallet=subscriptionStatus(db,own.id,walletRead);
       };
-      if(method==='GET' && actor.kind==='OWNER' && ownerScreen){
+      const quickRequest=target.searchParams.get('view')==='quick'&&req.headers.accept==='application/json';
+      // The command palette validates its session and scope before deciding
+      // whether it even needs a live Wallet check.
+      if(method==='GET' && actor.kind==='OWNER' && ownerScreen && !(path==='/actions'&&quickRequest)){
         // These pages use Wallet only for the optional notice below the main task.
         // Never feed a deferred display value to access, billing, consent or cashier decisions.
         // Keep the full overview, active offers, and checkout synchronous. The
@@ -684,7 +687,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       const tasksFor=(viewer,grant=cash)=>workspaceTasks(db,viewer,{cash:grant,wallet:ownerWallet});
       if(path==='/actions'||path==='/actions/pins') {
         const mutation=path==='/actions/pins';
-        const quick=target.searchParams.get('view')==='quick' && req.headers.accept==='application/json';
+        const quick=quickRequest;
         if(quick) {
           api=true;
           requireThat(equal(actor.csrf,req.headers['x-lumina-csrf']),'Tu sesión cambió. Vuelve a abrir las tareas.',403);
@@ -709,7 +712,23 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           dest.searchParams.set('task',data.key);
           return redirect(res,dest.pathname+dest.search);
         }
-        if(quick)return json(res,200,quickTasks(actor,tasksFor(actor)));
+        if(quick){
+          if(actor.kind==='OWNER'){
+            // A slow account response must not block work in other services.
+            // Null Wallet state excludes all operational Wallet actions.
+            if(req.headers['x-lumina-tasks']==='core')
+              return json(res,200,{...quickTasks(actor,tasksFor(actor)),partial:true,canPin:false});
+            if(!actor.businessBlocked&&actor.services?.includes('WALLET')){
+              await readOwnerWallet();
+              const fresh=getSession(db,cookie);
+              requireThat(fresh?.kind==='OWNER'&&fresh.id===actor.id&&fresh.company_id===actor.company_id&&
+                fresh.revision===actor.revision&&equal(fresh.csrf,req.headers['x-lumina-csrf']),'Tu sesión cambió. Vuelve a abrir las tareas.',403);
+              const state=operationState(db,fresh.company_id);
+              actor={...actor,...fresh,businessState:state,businessBlocked:state!=='ACTIVE'};
+            }
+          }
+          return json(res,200,quickTasks(actor,tasksFor(actor)));
+        }
         return render({title:'Buscar tareas',omitCourtesy:true,body:taskDirectory(actor,tasksFor(actor),target.searchParams,ownerWallet)});
       }
       if (path==='/logout' && method==='POST') {
