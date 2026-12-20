@@ -225,6 +225,7 @@ const assets = {
   '/assets/lumina-logo.png': ['lumina-logo.png','image/png'],
   '/assets/central.css': ['central.css','text/css; charset=utf-8'],
   '/assets/offers.js': ['offers.js','text/javascript; charset=utf-8'],
+  '/assets/offers.css': ['offers.css','text/css; charset=utf-8'],
   '/assets/management-frame.js': ['management-frame.js','text/javascript; charset=utf-8'],
   '/assets/experience.css': ['experience.css','text/css; charset=utf-8'],
   '/assets/message-search.css':[['message-search.css','conversation-head.css'],'text/css; charset=utf-8'],

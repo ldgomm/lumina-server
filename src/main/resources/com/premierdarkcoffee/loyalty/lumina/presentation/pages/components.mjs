@@ -133,6 +133,7 @@ const enhancements = [
 // Match the server-rendered components, including mixed dashboards, never a URL
 // from the request. Optional modules keep their order before the appearance layer.
 const workspaceStyles = [
+  ['offers', /(?:^| )offer-editor(?: |$)/],
   ['deliveries', /(?:^| )(?:request-detail|detail-|delivery-|video-(?:time-link|review-nav)|correction-timing)/],
   ['team', /(?:^| )(?:team-|(?:permissions|details|history)(?: |$))/],
   ['billing-workspace', /(?:^| )(?:directory-|business-(?:directory|monogram|control|state|contact|work)|billing-|account-(?:tabs|pagination)|control-(?:state|history|pending)|payment-receipt|receipt-|first-wallet-charge|contract-account|owner-(?:account|invoice|payments)|wallet-(?:cut|collection)|transfer-|notification-card|plan-(?:compare|rates)|cut-summary|follow-up-row|outlook-|collection-|closing-totals|mis-cargos)/],

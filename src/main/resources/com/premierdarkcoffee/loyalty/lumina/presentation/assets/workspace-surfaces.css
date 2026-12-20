@@ -653,26 +653,26 @@
   }
 }
 @media screen and (forced-colors:none) {
-  html:root body :is(.check,.team-permission,.registration-consent,.wallet-opt-in,.business-state-option) input:is([type=checkbox],[type=radio]) {
+  html:root body :is(.check,.team-permission,.registration-consent,.wallet-opt-in,.business-state-option,.offer-frequency) input:is([type=checkbox],[type=radio]) {
     -webkit-appearance:none;appearance:none;display:inline-grid;place-content:center;
     width:1.35rem;min-width:1.35rem;min-height:1.35rem;height:1.35rem;padding:0;margin:0;flex:none;
     border:1.5px solid var(--ui-field-edge);border-radius:7px;cursor:pointer;
     background:var(--field-lustre),var(--field-face);box-shadow:var(--field-edge);
   }
-  html:root body .business-state-option input[type=radio] {border-radius:50%}
-  html:root body :is(.check,.team-permission,.registration-consent,.wallet-opt-in,.business-state-option)
+  html:root body :is(.business-state-option,.check,.offer-frequency) input[type=radio] {border-radius:50%}
+  html:root body :is(.check,.team-permission,.registration-consent,.wallet-opt-in,.business-state-option,.offer-frequency)
     input:is([type=checkbox],[type=radio]):is(:checked,[type=checkbox]:indeterminate) {
     background:var(--choice-ink);border-color:var(--choice-ink);box-shadow:inset 0 1px 2px var(--lens-spark);
   }
-  :is(.check,.team-permission,.registration-consent,.wallet-opt-in,.business-state-option) input[type=checkbox]:checked::after {
+  :is(.check,.team-permission,.registration-consent,.wallet-opt-in,.business-state-option,.offer-frequency) input[type=checkbox]:checked::after {
     content:"";width:.33rem;height:.64rem;transform:translateY(-.06rem) rotate(45deg);
     border:solid var(--choice-on);border-width:0 .15rem .15rem 0;
   }
-  :is(.check,.team-permission,.registration-consent,.wallet-opt-in,.business-state-option) input[type=checkbox]:indeterminate::after {
+  :is(.check,.team-permission,.registration-consent,.wallet-opt-in,.business-state-option,.offer-frequency) input[type=checkbox]:indeterminate::after {
     content:"";width:.62rem;height:.13rem;background:var(--choice-on);transform:none;border:0;
   }
-  .business-state-option input[type=radio]:checked::after {content:"";width:.55rem;height:.55rem;border-radius:50%;background:var(--choice-on)}
-  html:root body :is(.check,.team-permission,.registration-consent,.wallet-opt-in,.business-state-option) input:disabled {opacity:.68;cursor:not-allowed}
+  :is(.business-state-option,.check,.offer-frequency) input[type=radio]:checked::after {content:"";width:.55rem;height:.55rem;border-radius:50%;background:var(--choice-on)}
+  html:root body :is(.check,.team-permission,.registration-consent,.wallet-opt-in,.business-state-option,.offer-frequency) input:disabled {opacity:.68;cursor:not-allowed}
   html:root body input[type=range] {background:none;box-shadow:none;border:none;padding-inline:0}
   html:root body input[type=range]::-webkit-slider-thumb {
     border-radius:100%;outline:2px solid var(--ui-surface);box-shadow:0 1px 5px var(--crystal-shadow);
