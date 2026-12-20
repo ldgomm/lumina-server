@@ -5,7 +5,7 @@ import {requireThat as need,integer,Problem} from '../shared/domain.mjs';
 import {send} from '../presentation/pages/http.mjs';
 import {agendaPage,adminPage,consentPage} from '../presentation/pages/agenda-page.mjs';
 import {notify} from '../agenda/chat.mjs';
-import {clock,resources,day,dateAt,midnight,dow,saveResource,change} from '../agenda/bookings.mjs';
+import {clock,resources,day,dateAt,midnight,dow,saveResource,change,availabilityForDay,minutes} from '../agenda/bookings.mjs';
 import {authorize,callback,clientInfo,disconnect,finish,googleStatus,receive,saveClient,sessionFor} from '../agenda/google.mjs';
 
 export function googleReturn(db,key,query,res){
@@ -16,7 +16,7 @@ export function googleReturn(db,key,query,res){
   return send(res,state?200:400,'<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lúmina · Google Calendar</title><link rel="stylesheet" href="/assets/agenda.css"></head><body class="ag-return"><main><h1>Google Calendar</h1><p>'+message+'</p><a href="'+path+'">Continuar en Lúmina</a></main></body></html>');
 }
 const root='/bookings';
-function view(db,actor,query,edit){
+function view(db,actor,query,edit,platform){
   const c=actor.company_id,now=clock();
   const date=query.get('date')||dateAt(),begin=midnight(date);
   need(date>='2001-01-01'&&date<='2098-12-31','Fecha fuera de rango.');
@@ -24,7 +24,7 @@ function view(db,actor,query,edit){
   const tab=query.get('tab')||'day',offset=integer(query.get('page')||'0','página',{min:0,max:100000})*25;
   if(['settings','google'].includes(tab))need(actor.kind==='OWNER','Esta sección es para el dueño.',403);
   const list=resources(db,c),newItem=tab==='settings'&&query.get('new')==='1';
-  const filter=query.get('resource')||(tab==='settings'&&!newItem?list[0]?.id||'':'');
+  const filter=query.get('resource')||((tab==='settings'&&!newItem||tab==='availability')?list[0]?.id||'':'');
   const category=db.get('SELECT category FROM companies WHERE id=?',c)?.category;
   const preset=query.get('preset');
   const kind=['party','night','slot'].includes(preset)?preset:
@@ -33,23 +33,35 @@ function view(db,actor,query,edit){
   const values=[c,filter,filter];
   const filterExpr=" b.company_id=? AND (?='' OR b.resource_id=?) ";
   const count=db.get("SELECT COUNT(*) AS n FROM agenda_bookings b WHERE "+filterExpr+"AND b.status='pending' AND b.end_at>?",...values,now).n;
-  const dates=Array.from({length:7},(_,i)=>{
-    const at=start+i*day;
-    const n=db.get("SELECT COUNT(*) AS n FROM agenda_bookings b WHERE "+filterExpr+"AND status!='cancelled' AND start_at<? AND end_at>?",...values,at+day,at).n;
-    return {date:dateAt(at),n};
-  });
+  const wa=db.get('SELECT connected,enabled_since,review_state FROM assistant_profiles WHERE company_id=?',c);
+  const frame={actor,edit,date,tab,list,filter,kind,count,offset,now,saved:query.get('saved'),google:googleStatus(db,c),
+    wa:Boolean(wa?.connected&&wa.enabled_since!==null&&wa.review_state==='APPROVED'&&platform.metaReady&&platform.aiReady)};
+  if(!list.length||tab==='settings'||tab==='google')return agendaPage(frame);
+  if(tab==='availability'||tab==='new'&&edit){
+    const r=list.find(x=>x.id===filter)||list[0];
+    const units=r.kind==='party'?integer(query.get('units')||'1','personas',{min:1,max:100000}):1;
+    const nights=r.kind==='night'?integer(query.get('nights')||'1','noches',{min:1,max:90}):1;
+    const time=query.get('time')||'';
+    if(time)minutes(time);
+    const availability=tab==='availability'?availabilityForDay(db,r,date,units,nights,now):null;
+    return agendaPage({...frame,r,units,nights,time,availability});
+  }
+
+  const days=Array.from({length:7},(_,i)=>start+i*day);
+  const totals=db.get('SELECT '+days.map((_,i)=>'count(*) FILTER (WHERE start_at<? AND end_at>?) AS d'+i).join(',')+
+    " FROM agenda_bookings b WHERE "+filterExpr+" AND status!='cancelled' AND start_at<? AND end_at>?",
+    ...days.flatMap(at=>[at+day,at]),...values,start+7*day,start);
+  const dates=days.map((at,i)=>({date:dateAt(at),n:totals['d'+i]}));
   const condition=tab==='pending'?["AND b.status='pending' AND b.end_at>?",now]:
     tab==='next'?["AND b.status!='cancelled' AND b.end_at>?",now]:['AND b.start_at<? AND b.end_at>?',begin+day,begin];
   const rows=db.all(`SELECT b.*,t.peer,x.synced AS exported,x.dirty AS waiting
     FROM agenda_bookings b LEFT JOIN agenda_exports x ON x.company_id=b.company_id AND x.booking_id=b.id
     LEFT JOIN assistant_threads t ON t.id=b.thread_id AND t.company_id=b.company_id
     WHERE `+filterExpr+condition[0]+' ORDER BY b.start_at,b.created_at,b.id LIMIT 26 OFFSET ?',...values,...condition.slice(1),offset);
-  const busy=db.all('SELECT * FROM agenda_busy WHERE company_id=? AND start_at<? AND end_at>? ORDER BY start_at LIMIT 100',c,begin+day,begin);
-  const wa=db.get('SELECT connected,enabled_since,review_state FROM assistant_profiles WHERE company_id=?',c);
-  return agendaPage({actor,edit,date,tab,list,filter,kind,count,dates,rows,offset,busy,now,saved:query.get('saved'),
-    wa:Boolean(wa?.connected&&wa.enabled_since!==null&&wa.review_state==='APPROVED'),google:googleStatus(db,c)});
+  const busy=tab==='day'?db.all('SELECT * FROM agenda_busy WHERE company_id=? AND start_at<? AND end_at>? ORDER BY start_at LIMIT 100',c,begin+day,begin):[];
+  return agendaPage({...frame,dates,rows,busy});
 }
-export async function agendaRoutes({db,key,actor,getActor,method,path,query,data,render,redirect,origin,google,queue,transport}){
+export async function agendaRoutes({db,key,actor,getActor,method,path,query,data,render,redirect,origin,google,queue,transport,platform}){
   if(path==='/admin/agenda-google'){
     requireAgency(actor);
     if(method==='GET')return render(adminPage(actor,origin+callback,clientInfo(db),query.get('saved')));
@@ -60,7 +72,7 @@ export async function agendaRoutes({db,key,actor,getActor,method,path,query,data
   const c=actor.company_id,owner=actor.kind==='OWNER',edit=owner||can(actor,'AI','EDIT');
   need(c&&(owner||actor.kind==='COLLABORATOR'&&can(actor,'AI')),'Tu cuenta no tiene acceso a esta agenda.',403);
   requireOperating(db,c);
-  if(method==='GET'&&path===root)return render(view(db,actor,query,edit));
+  if(method==='GET'&&path===root)return render(db.readSnapshot(()=>view(db,actor,query,edit,platform)));
   if(path.startsWith(root+'/google/')){
     need(owner,'Solo el dueño puede vincular Google Calendar.',403);
     const googlePage=root+'?tab=google';

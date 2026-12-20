@@ -236,7 +236,7 @@ for(const field of document.querySelectorAll('[data-video-quantity]')){
 (() => {
   const update=field=>{
     const meter=field?.nextElementSibling;
-    if(!meter?.matches('small.field-counter'))return;
+    if(!meter?.matches('small.field-counter')||typeof field.value!=='string')return;
     meter.querySelector('[data-paste-feedback]')?.remove();
     const used=field.value.length;
     meter.firstElementChild.textContent=String(used);

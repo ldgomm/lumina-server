@@ -102,9 +102,6 @@ export function listCases(db,actor,companyId,filters) {
     values.push(needle);
   } else if (q) where.push('0');
   if(state){where.push('state=?');values.push(state);}
-  if(waiting==='late')where.push('overdue=1');
-  if(waiting==='mine'){where.push("reply_allowed=1 AND waiting_for=?");values.push(inboxSide(actor));}
-  if(waiting==='theirs'){where.push("business_state='ACTIVE' AND waiting_for<>?");values.push(inboxSide(actor));}
   // The two sides file their copies independently. Virtual folders only project the active copy.
   const from=' FROM '+(needle?'matching_cases':'cases')+' c WHERE '+(where.join(' AND ')||'1');
   const own=inboxSide(actor),other=own==='AGENCY'?'BUSINESS':'AGENCY';
@@ -113,15 +110,25 @@ export function listCases(db,actor,companyId,filters) {
   const foldersSql={inbox:"folder='inbox'",received:`folder='inbox' AND ${hasMail(other)}`,
     replies:`folder='inbox' AND side='${other}' AND source_mark=mark`,
     sent:`folder='inbox' AND ${hasMail(own)}`,archive:"folder='archive'",trash:"folder='trash'"};
-  const base=from+' AND '+foldersSql[folder];
-  const counts=db.get(sql+"SELECT count(*) AS total,count(*) FILTER(WHERE closed=0 AND business_state='ACTIVE') AS open,count(*) FILTER(WHERE closed=0 AND business_state<>'ACTIVE') AS blocked,count(*) FILTER(WHERE closed=1) AS closed"+base,...params,...values);
-  const stages={all:'',open:" AND closed=0 AND business_state='ACTIVE'",blocked:" AND closed=0 AND business_state<>'ACTIVE'",closed:' AND closed=1'};
-  const folders=db.get(sql+'SELECT '+Object.entries(foldersSql).map(([key,where])=>`count(*) FILTER(WHERE ${where}) AS ${key}`).join(',')+from+stages[view],...params,...values);
-  const total=view==='all'?counts.total:counts[view],page=Math.min(filters.page,Math.max(0,Math.ceil(total/30)-1));
+  const stages={all:'1',open:"closed=0 AND business_state='ACTIVE'",blocked:"closed=0 AND business_state<>'ACTIVE'",closed:'closed=1'};
+  const replies={all:'1',mine:`reply_allowed=1 AND waiting_for='${own}'`,
+    theirs:`business_state='ACTIVE' AND waiting_for='${other}'`,late:'overdue=1'};
+  const scope={folder:foldersSql,stage:stages,reply:replies};
+  const chosen={folder,stage:view,reply:waiting||'all'};
+  // One aggregate pass. Each counter holds the other two filters constant.
+  const predicate=(change={})=>Object.entries({...chosen,...change})
+    .map(([key,value])=>'('+scope[key][value]+')').join(' AND ');
+  const columns=Object.entries(scope).flatMap(([key,choices])=>Object.keys(choices).map(value=>
+    `count(*) FILTER(WHERE ${predicate({[key]:value})}) AS ${key}_${value}`));
+  const aggregate=db.get(sql+'SELECT '+columns.join(',')+from,...params,...values);
+  const group=key=>Object.fromEntries(Object.keys(scope[key]).map(value=>[value,aggregate[key+'_'+value]]));
+  const folders=group('folder'),responses=group('reply'),counts=group('stage');
+  counts.total=counts.all;
+  const total=counts[view],page=Math.min(filters.page,Math.max(0,Math.ceil(total/30)-1));
   const order=waiting==='mine'?replyOrder:'overdue DESC,CASE WHEN overdue THEN waiting_since END ASC,activity DESC,kind,id';
-  const rows=db.all(sql+'SELECT *'+base+stages[view]+' ORDER BY '+order+' LIMIT 30 OFFSET ?',...params,...values,page*30);
+  const rows=db.all(sql+'SELECT *'+from+' AND '+predicate()+' ORDER BY '+order+' LIMIT 30 OFFSET ?',...params,...values,page*30);
   attachWorkProgress(db,rows);
-  return {rows,page,total,counts,folders};
+  return {rows,page,total,counts,folders,responses};
 }
 
 function attachWorkProgress(db,rows) {

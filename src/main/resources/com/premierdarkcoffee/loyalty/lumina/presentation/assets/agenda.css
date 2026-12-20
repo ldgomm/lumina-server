@@ -75,3 +75,20 @@
 .bs-sr{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
 .bs-form select option{background:var(--crystal-panel,Canvas);color:var(--ui-ink,CanvasText)}
 @container(max-width:38rem){.bs-form .bs-kinds{gap:.3rem}.bs-form .bs-kinds label>span{font-size:.82rem}}
+
+.ag-availability #openings{scroll-margin-top:6rem}
+.ag-space .ag-query{gap:.65rem;margin:.6rem 0}
+.ag-space .ag-query.ag-quantity{grid-template-columns:minmax(0,1.8fr) minmax(4.7rem,1fr)}
+.ag-space .ag-query button{width:100%}
+@media(max-width:580px){
+  .ag-space .ag-availability h2,.ag-space .ag-availability .ag-detail{margin:0 0 .42rem}
+  .ag-space .ag-query label:not(.check){gap:.15rem}
+  .ag-space .ag-query input:is([type=date],[type=number]){padding:.42rem}
+  .ag-space .ag-tabs{gap:.3rem;margin-bottom:.7rem;padding-bottom:.7rem}
+  .ag-space .ag-tabs .ag-link{font-size:.83rem;padding:.36rem .45rem}
+  .ag-space .ag-availability{gap:.7rem}
+}
+@media(max-width:314px){.ag-space .ag-query.ag-quantity{grid-template-columns:minmax(0,1fr)}}
+.ag-openings{display:grid;grid-template-columns:repeat(auto-fill,minmax(6rem,1fr));gap:.65rem;margin-block:1rem}
+.ag-space .ag-openings>*{display:grid;justify-items:center;align-content:center;min-height:4rem;gap:.12rem;border:1px solid var(--edge);background:color-mix(in srgb,#35927c 10%,transparent);border-radius:1rem;color:inherit;text-decoration:none;font-variant-numeric:tabular-nums}
+.ag-space .ag-openings a:is(:focus-visible,:hover){outline:2px solid var(--blue);outline-offset:1px;background:color-mix(in srgb,#35927c 18%,transparent)}

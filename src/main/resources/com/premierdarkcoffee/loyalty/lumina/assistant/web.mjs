@@ -3,7 +3,7 @@ import { isIP } from 'node:net';
 import { can, limit } from '../access/accounts.mjs';
 import { equal } from '../access/security.mjs';
 import { operationState } from '../businesses/operation-state.mjs';
-import { event, integer, isId, requireThat, text, uuid } from '../shared/domain.mjs';
+import { choice, event, integer, isId, requireThat, text, uuid } from '../shared/domain.mjs';
 import { seconds } from './profile.mjs';
 import { optionsFor } from './followup.mjs';
 import { proposeReply } from './messages.mjs';
@@ -64,14 +64,27 @@ function published(db,embed) {
   requireThat(site,'Chat no disponible.',404);
   return {site,profile:webBusiness(db,site.company_id)};
 }
-export function openWeb(db,key,embed,referer) {
+// Only the owner's optional embed opts in to publishing the verified line.
+// A copied tag cannot select a number or grant access to either conversation.
+export function widgetWhatsApp(db,key,site,platform){
+  if(!site.enabled||!platform.metaReady||!platform.aiReady)return null;
+  const line=db.get(`SELECT phone_id,waba_id,display_phone,linked_at FROM assistant_profiles
+    WHERE company_id=? AND connected=1 AND enabled_since IS NOT NULL AND review_state='APPROVED'`,site.company_id);
+  if(!line?.phone_id||!line.waba_id||!/^\+[1-9]\d{5,14}$/.test(line.display_phone))return null;
+  const tag=createHmac('sha256',key).update(JSON.stringify(['lumina/web/whatsapp/1',site.company_id,
+    site.embed_id,site.origin,site.version,line.phone_id,line.waba_id,line.linked_at,line.display_phone])).digest('base64url');
+  return {tag,phone:line.display_phone};
+}
+export function openWeb(db,key,embed,referer,platform,tag) {
   const {site,profile}=published(db,embed);
   let from;
   try {from=new URL(referer).origin;} catch {}
   requireThat(from===site.origin,'Sitio sin autorización para mostrar el chat.',403);
   limit(db,'chat:open:'+embed,1200,10);
   const value=uuid()+'.'+(seconds()+3600);
-  return {name:profile.name,origin:site.origin,token:value+'.'+sign(key,site,value)};
+  const line=tag&&widgetWhatsApp(db,key,site,platform);
+  const whatsapp=line&&equal(tag,line.tag)?'https://wa.me/'+line.phone.slice(1):'';
+  return {name:profile.name,origin:site.origin,token:value+'.'+sign(key,site,value),whatsapp};
 }
 function visibleMessages(db,id,after) {
   return db.all('SELECT seq,author,body,sent FROM assistant_web_messages WHERE thread_id=? AND seq>? ORDER BY seq LIMIT 150',id,after);
@@ -83,7 +96,10 @@ export async function webTurn(db,key,platform,embed,data) {
   const {site,profile}=published(db,embed),company=site.company_id;
   const {id,expires}=session(key,site,data.token);
   const after=integer(data.after??'0','último mensaje',{max:Number.MAX_SAFE_INTEGER});
-  const snapshot=()=>({messages:visibleMessages(db,id,after),human:Boolean(threadFor(db,id,company)?.human)});
+  const snapshot=()=>{
+    const current=threadFor(db,id,company);
+    return {messages:visibleMessages(db,id,after),human:Boolean(current?.human),closed:current?.revision>=60};
+  };
   if(data.action==='updates'){
     limit(db,'chat:read:'+embed,3000,1);
     return snapshot();
@@ -142,15 +158,29 @@ export async function webTurn(db,key,platform,embed,data) {
   }
 }
 
-export function webInbox(db,company,query) {
+export function webFilters(query){
   const page=integer(query.get('page')||'0','página',{max:100000});
-  const rows=db.all(`SELECT t.id,t.last_at,t.human,t.revision,t.expires,t.web_version,
+  const status=choice(query.get('status')||'all',['all','team','ai','closed'],'el filtro');
+  return {page,status};
+}
+export function webInbox(db,company,site,filters,chat){
+  const now=seconds();
+  const args=[site.enabled?site.version:-1,now,company];
+  const scope=`WITH scoped AS (
+    SELECT t.id,t.last_at,t.human,t.revision,t.expires,t.web_version,t.lease_until,
+      CASE WHEN t.web_version<>? OR t.expires<=? OR t.revision>=60 THEN 'closed'
+        WHEN t.human=1 THEN 'team' ELSE 'ai' END AS mode
+    FROM assistant_web_threads t WHERE t.company_id=? AND t.revision>0) `;
+  const counts=db.get(scope+`SELECT count(*) AS "all",count(*) FILTER (WHERE mode='team') AS team,
+    count(*) FILTER (WHERE mode='ai') AS ai,count(*) FILTER (WHERE mode='closed') AS closed FROM scoped`,...args);
+  const {status}=filters;
+  const page=Math.min(filters.page,Math.max(0,Math.ceil(counts[status]/25)-1));
+  const rows=db.all(scope+`SELECT t.*,
     (SELECT substr(m.body,1,112) FROM assistant_web_messages m WHERE m.thread_id=t.id ORDER BY seq DESC LIMIT 1) AS preview
-    FROM assistant_web_threads t WHERE company_id=? AND revision>0 ORDER BY last_at DESC,id LIMIT 26 OFFSET ?`,company,page*25);
-  const chat=query.get('chat');
-  const selected=chat&&isId(chat)?threadFor(db,chat,company):null;
-  requireThat(!query.has('chat')||selected?.revision,'Conversación no encontrada.',404);
-  return {page,rows:rows.slice(0,25),more:rows.length>25,selected,messages:selected?visibleMessages(db,chat,0):[]};
+    FROM scoped t WHERE (?='all' OR mode=?) ORDER BY last_at DESC,id LIMIT 25 OFFSET ?`,...args,status,status,page*25);
+  const selected=chat&&isId(chat)?db.get(scope+'SELECT * FROM scoped WHERE id=?',...args,chat):null;
+  requireThat(chat==null||selected,'Conversación no encontrada.',404);
+  return {page,status,counts,rows,now,more:counts[status]>(page+1)*25,selected,messages:selected?visibleMessages(db,chat,0):[]};
 }
 export function webWrite(db,actor,data) {
   requireThat(actor.kind!=='AGENCY' && can(actor,'AI','EDIT'),'Sin permiso para responder.',403);

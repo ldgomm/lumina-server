@@ -55,9 +55,14 @@ export function personalInbox(db,profile,page) {
   return items.map(t=>({...t,stamp:snapshot(t),due:due(t),waiting:t.through_seq<t.seq}));
 }
 
+export function inboxStamp(db,id) {
+  const current=db.get(row+' WHERE t.id=? AND t.human=1',id);
+  return current?snapshot(current):null;
+}
+
 export function checkInboxRow(db,thread,data) {
-  const current=db.get(row+' WHERE t.id=? AND t.human=1',thread.id);
-  requireThat(current && data.stamp===snapshot(current),'El chat cambió. Revisa el último mensaje antes de reactivar la IA.',409);
+  const current=inboxStamp(db,thread.id);
+  requireThat(current && data.stamp===current,'El chat cambió. Revisa el último mensaje antes de continuar.',409);
 }
 
 export function busySending(db,id) {

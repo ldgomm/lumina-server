@@ -18,6 +18,10 @@ En **Mis servicios → Lúmina IA → Configurar chat web**, el dueño escribe e
 
 Los canales comparten la ficha aprobada y tienen conversaciones independientes. En **Ver conversaciones web**, el equipo puede responder al visitante y devolver el chat a la IA. La agencia puede consultar los chats por negocio. Actualiza la lista para ver los nuevos. El visitante recibe las respuestas mientras la página sigue abierta. Al recargar comienza una sesión nueva. Cada sesión dura como máximo una hora y admite 60 intervenciones entre el visitante y el equipo. Los límites iniciales por negocio son 100 envíos de visitantes cada 10 minutos y 600 al día. Las reservas automáticas de Agenda y el temporizador de WhatsApp permanecen en ese canal.
 
+El código estándar mantiene el número fuera de la página. Para ofrecer también WhatsApp, el dueño puede abrir **Añadir un botón de WhatsApp** y elegir **Copiar con WhatsApp** con la línea activa. Sustituye el bloque anterior por este. El botón hace público el número verificado y abre otra conversación. El historial y los datos que el visitante haya escrito en la web se quedan en ese chat. Si cambias de línea, de dominio o reactivas el sitio, copia el bloque actualizado.
+
+En **Lúmina IA → WhatsApp**, busca por número o identificador y filtra por **IA** o **Equipo**. El historial muestra la última intervención y el tiempo para responder. Si llega un mensaje mientras escribes, revisa la conversación actualizada antes de reenviar tu borrador. En **Chat web** puedes filtrar también por **Cerradas**. Los permisos para leer y responder se asignan al equipo por separado de la configuración del dueño.
+
 ## Reservas por WhatsApp
 
 El dueño abre **Agenda → Configurar reservas** en el espacio de su negocio. Si ya existe un servicio, se abre para editarlo. Usa **Otro servicio** únicamente si necesitas un cupo independiente.
@@ -28,7 +32,9 @@ El dueño abre **Agenda → Configurar reservas** en el espacio de su negocio. S
 
 Con WhatsApp activo, una petición directa y completa puede confirmarse en el mismo mensaje. Si falta un dato, hay que elegir entre opciones o se trata de un cambio o cancelación, Lúmina pide al cliente que revise y confirme. Un horario completo ofrece alternativas cuando existen. La confirmación lleva un código que también aparece en **Agenda → Próximas**. El mismo cliente puede escribir «Mis reservas».
 
-Para practicar, usa **Lúmina IA → Probar una consulta**. La simulación consulta la disponibilidad y no crea eventos. Con Google vinculado, cada reserva confirmada muestra el estado del envío al calendario del negocio. Si los bloqueos llevan más de cinco minutos sin actualizarse, revisa **Agenda → Google Calendar → Sincronizar ahora**.
+Tras guardar, abre **Ver disponibilidad guardada** o **Agenda → Disponibilidad**. Selecciona el servicio, la fecha y, si corresponde, las personas o noches. Cada hora muestra cuántos cupos siguen libres durante todo el intervalo. Se descuentan las reservas confirmadas, las pendientes de aprobación y los bloqueos. Elegir un horario solo abre el formulario con esos datos. Al guardarlo se vuelve a comprobar el cupo. Cada servicio tiene capacidad propia. Si varias actividades comparten al mismo profesional, usa una agenda común para evitar ofrecer su tiempo dos veces.
+
+Para practicar, usa **Lúmina IA → Probar una consulta** y elige el canal. La simulación de WhatsApp consulta la disponibilidad sin crear eventos. El chat web responde a preguntas y puede ofrecer el paso a WhatsApp. Con Google vinculado, cada reserva confirmada se envía automáticamente al calendario del negocio. Las solicitudes con aprobación esperan la decisión del equipo. Revisa el estado de envío en la reserva. Si los bloqueos llevan más de cinco minutos sin actualizarse, revisa **Agenda → Google Calendar → Sincronizar ahora**. Vincular un calendario no establece los días de atención ni los cupos.
 
 Los chats ya entregados al equipo se conservan. Verifica si alguien registró la reserva antes de retomarlos. Desde **Atención personal** puedes elegir **Devolver a la IA** para que responda al siguiente mensaje. Las solicitudes anteriores no se procesan otra vez.
 

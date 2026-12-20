@@ -1,15 +1,18 @@
 import { can, requireAgency } from '../access/accounts.mjs';
-import { configureWeb, openWeb, webBusiness, webInbox, webSite, webTurn, webWrite } from '../assistant/web.mjs';
-import { webChatPage, widget } from '../presentation/pages/web-chat.mjs';
+import { configureWeb, openWeb, webBusiness, webFilters, webInbox, webSite, webTurn, webWrite, widgetWhatsApp } from '../assistant/web.mjs';
+import { webChatPage, webUrl, widget } from '../presentation/pages/web-chat.mjs';
 import { json, readJson, send } from '../presentation/pages/http.mjs';
-import { isId, requireThat } from '../shared/domain.mjs';
+import { versionedPage } from './public-assets.mjs';
+import { isId, Problem, requireThat } from '../shared/domain.mjs';
 
-export async function publicChat({db,key,platform,req,res,target}) {
+export async function publicChat({db,key,platform,req,res,target,sourceAssets}) {
   const embed=target.pathname.slice('/chat/'.length);
-  requireThat(isId(embed)&&!target.search,'Chat no disponible.',404);
+  const tag=target.searchParams.get('whatsapp');
+  const validTag=req.method==='GET'&&tag&&/^[a-zA-Z0-9_-]{43}$/.test(tag)&&target.searchParams.size===1;
+  requireThat(isId(embed)&&(!target.search||validTag),'Chat no disponible.',404);
   if(req.method==='GET'){
-    const model=openWeb(db,key,embed,req.headers.referer);
-    const html=widget(model);
+    const model=openWeb(db,key,embed,req.headers.referer,platform,tag);
+    const html=versionedPage(widget(model),sourceAssets);
     res.removeHeader('X-Frame-Options');
     res.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors ${model.origin}`);
     return send(res,200,html);
@@ -18,7 +21,7 @@ export async function publicChat({db,key,platform,req,res,target}) {
   return json(res,200,await webTurn(db,key,platform,embed,data));
 }
 
-export function webChatRoutes({db,actor,path,method,query,data,origin,platform,render,redirect}) {
+export function webChatRoutes({db,key,actor,path,method,query,data,origin,platform,render,redirect}) {
   const agency=path==='/admin/assistant/web';
   if(agency){
     requireAgency(actor);
@@ -29,15 +32,25 @@ export function webChatRoutes({db,actor,path,method,query,data,origin,platform,r
   const profile=webBusiness(db,company);
   const site=webSite(db,company);
   requireThat(actor.kind!=='COLLABORATOR'||site.enabled,'Chat web en pausa.',403);
+  const filters=webFilters(query);
+  function view(chat,error=null){
+    const inbox=db.readSnapshot(()=>webInbox(db,company,site,filters,chat));
+    const whatsapp=actor.kind==='OWNER'?widgetWhatsApp(db,key,site,platform):null;
+    return render(webChatPage({actor,company,name:profile.name,site,inbox,origin,agency,query,whatsapp,
+      error:error?.message,draft:error&&data.action==='reply'?data.body||'':'',
+      canReply:!agency && can(actor,'AI','EDIT')}),error?.status||200);
+  }
   if(method==='POST'){
     if(['enable','pause'].includes(data.action)){
       configureWeb(db,actor,data,origin,platform);
       return redirect(path+'?saved=site');
     }
-    webWrite(db,actor,data);
-    return redirect(path+'?chat='+data.chat+'&saved=chat#mensajes');
+    try{webWrite(db,actor,data);}
+    catch(e){
+      if(e instanceof Problem&&[400,409].includes(e.status)&&isId(data.chat))return view(data.chat,e);
+      throw e;
+    }
+    return redirect(webUrl({...filters,chat:data.chat,saved:'chat'})+'#mensajes');
   }
-  const inbox=webInbox(db,company,query);
-  return render(webChatPage({actor,company,name:profile.name,site,inbox,origin,agency,query,
-    canReply:!agency && can(actor,'AI','EDIT')}));
+  return view(query.get('chat'));
 }

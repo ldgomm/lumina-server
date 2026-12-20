@@ -1222,9 +1222,9 @@ test('revisión · borradores privados, solicitudes sucesivas y decisiones sobre
 
 const explicitTable='Hola, quiero reservar una mesa para mañana domingo a las 13:00 para 4 personas, a nombre de Rosa Pérez.';
 const saturday=t=>t.mock.method(Date,'now',()=>Date.parse('2026-12-19T18:26:00-05:00'));
-test('agenda · una orden completa guarda una reserva y un evento de Google aunque WhatsApp repita el mensaje',async t=>{
+async function bookingWithCalendar(t,mode){
   saturday(t);
-  const g=fakeGoogle(),{w,b,send,rows}=await automated(t,'party','auto',{googleTransport:g.transport});
+  const g=fakeGoogle(),{w,b,send,rows}=await automated(t,'party',mode,{googleTransport:g.transport});
   const {db,admin}=w;
   const settings={client:'example.apps.googleusercontent.com',secret:'fictional-secret-abcdef',rev:'0'};
   assert.equal((await admin.post('/admin/agenda-google',settings)).status,303);
@@ -1234,6 +1234,39 @@ test('agenda · una orden completa guarda una reserva y un evento de Google aunq
   assert.equal((await w.session().get('/bookings/google/callback?state='+state+'&code=example')).status,200);
   assert.equal((await b.client.post('/bookings/google/finish',{state})).status,303);
   await until(()=>db.get('SELECT last_sync FROM agenda_google').last_sync>0);
+  return {w,db,b,g,send,rows};
+}
+
+test('agenda · la aprobación crea un solo evento, moverlo conserva su ID y cancelar devuelve el cupo',async t=>{
+  const {db,b,g,send,rows}=await bookingWithCalendar(t,'review');
+  assert.match(await send(explicitTable),/Requiere aprobación/);
+  assert.match(await send('CONFIRMO'),/Solicitud registrada/);
+  assert.equal(rows().length,1);
+  const [pending]=rows(), event='la'+pending.id;
+  const command=async(action,row,values={})=>b.client.post('/bookings/'+action,{booking:row.id,revision:String(row.revision),...values});
+  const synced=()=>db.get('SELECT dirty FROM agenda_exports WHERE booking_id=?',pending.id)?.dirty===0;
+  assert.equal(pending.status,'pending');assert.equal(g.events.size,0);
+  assert.equal(db.get('SELECT count(*) n FROM agenda_exports').n,0);
+  const openings=async()=> (await b.client.get('/bookings?tab=availability&date=2026-12-20&units=4')).body;
+  assert.doesNotMatch(await openings(),/<b>13:00<\/b>/);
+  assert.equal((await command('approve',pending)).status,303);
+  await until(()=>synced()&&g.events.size===1);
+  const [confirmed]=rows();
+  assert.equal(confirmed.status,'confirmed');assert.equal(Date.parse(g.events.get(event).start.dateTime),pending.start_at*1000);
+  assert.equal((await command('approve',pending)).status,409);
+  assert.equal((await command('move',confirmed,{date:'2026-12-20',time:'15:00',units:'4'})).status,303);
+  const [moved]=rows();
+  assert.equal(moved.start_at-pending.start_at,7200);
+  await until(()=>synced()&&Date.parse(g.events.get(event).start.dateTime)===moved.start_at*1000);
+  assert.equal(g.events.size,1);assert.match(await openings(),/<b>13:00<\/b>/);assert.doesNotMatch(await openings(),/<b>15:00<\/b>/);
+  assert.equal((await command('cancel',moved,{confirm:'yes'})).status,303);
+  await until(()=>synced()&&g.events.size===0);
+  assert.match(await openings(),/<b>15:00<\/b>/);
+  assert.equal(rows()[0].status,'cancelled');
+});
+
+test('agenda · una orden completa guarda una reserva y un evento de Google aunque WhatsApp repita el mensaje',async t=>{
+  const {w,db,b,g,send,rows}=await bookingWithCalendar(t,'auto');
   const trial=await b.post('preview',{source:'approved',question:explicitTable});
   assert.equal(trial.status,200);assert.match(trial.body,/Lúmina confirmaría la reserva/);
   assert.equal(rows().length,0);assert.equal(g.events.size,0);
@@ -1319,4 +1352,145 @@ test('agenda · una cita individual y una estancia también admiten una petició
   assert.equal(clinic.rows()[0].units,1);
   assert.match(await hotel.send('Deseo reservar una habitación mañana por dos noches a nombre de Emilia.'),/¡Reserva confirmada!/);
   assert.equal(hotel.rows()[0].nights,2);
+});
+
+test('WhatsApp del negocio · filtros, permisos y respuesta conservada si llegó otro mensaje',async t=>{
+  const {w,a,thread}=await pausedExample(t),other=await business(w,2,'Taller');
+  await enable(other);
+  const read=await colleague(w,a.client,{name:'Lector',document:documentFor('read-chats'),'AI.VIEW':'yes'});
+  const edit=await colleague(w,a.client,{name:'Operador',document:documentFor('edit-chats'),'AI.VIEW':'yes','AI.EDIT':'yes'});
+  const query='?status=team&q=59300',list='/assistant/threads',detail=list+'/'+thread+query;
+  const first=await edit.session.get(list+query+'&page=999');
+  assert.equal(first.status,200);assert.match(first.body,/Equipo <b>1<\/b>/);
+  assert.ok(first.body.includes('href="'+list+'/'+thread+'?status=team&amp;q=59300#mensajes"'));
+  assert.doesNotMatch((await a.client.get(list+'?status=ai')).body,/Quiero un asesor/);
+  assert.equal((await other.client.get(detail)).status,404);
+  assert.equal((await w.admin.get(detail)).status,403);
+  assert.equal((await a.client.get(list+'?before=2')).status,400);
+  assert.equal((await a.client.get(list+'?status=other')).status,400);
+  const view=await read.session.get(detail);
+  assert.match(view.body,/Quiero un asesor/);
+  assert.doesNotMatch(view.body,/name="stamp"|Enviar por WhatsApp|Devolver a la IA/);
+  const html=(await edit.session.get(detail)).body;
+  const stampOf=body=>body.match(/name="stamp" value="([^"]+)"/)[1];
+  const form={thread,answer:'¿Te sirve el martes? <b>hola</b>',key:randomUUID(),action:'reply',stamp:stampOf(html)};
+  const path='/assistant/thread'+query;
+  assert.equal((await read.session.post(path,form)).status,403);
+  assert.equal((await other.client.post(path,form)).status,404);
+  await webhook(w,batch('401',[message('another','¿Me atienden el jueves?')]));
+  const conflict=await edit.session.post(path,form);
+  assert.equal(conflict.status,409);
+  assert.match(conflict.body,/El chat cambió/);assert.match(conflict.body,/jueves/);
+  assert.match(conflict.body,/martes\? &lt;b&gt;hola&lt;\/b&gt;<\/textarea>/);
+  assert.equal(w.f.sends.length,1);
+  const checked={...form,stamp:stampOf(conflict.body)};
+  assert.equal((await edit.session.post(path,checked)).location,detail+'#mensajes');
+  await until(()=>w.f.sends.length===2);
+  assert.equal((await edit.session.post(path,checked)).status,303);
+  assert.equal((await edit.session.post(path,{...checked,answer:'Otro texto'})).status,409);
+  assert.equal(w.db.get("SELECT count(*) n FROM assistant_messages WHERE source='TEAM'").n,1);
+});
+
+test('WhatsApp del negocio · historial por páginas, ventana vencida y línea en pausa',async t=>{
+  const {w,a,thread}=await pausedExample(t);
+  for(let i=0;i<43;i++)w.db.run("INSERT INTO assistant_messages(thread_id,external_id,source,body,received,state) VALUES(?,?,'CUSTOMER',?,?,'HELD')",
+    thread,'m-'+i,'Pregunta '+i,stamp());
+  const path='/assistant/threads/'+thread;
+  const body=(await a.client.get(path)).body;
+  assert.match(body,/Pregunta 42/);assert.doesNotMatch(body,/Pregunta 0</);
+  const before=body.match(/before=(\d+)#mensajes">Ver mensajes anteriores/)[1];
+  const prior=(await a.client.get(path+'?before='+before)).body;
+  assert.match(prior,/Pregunta 0</);assert.doesNotMatch(prior.split('class="ia-transcript"')[1],/Pregunta 42|Enviar por WhatsApp/);
+  assert.match(prior,/Volver al chat actual/);
+  makeHumanOlder(w.db,thread,90000);
+  const expired=(await a.client.get(path)).body;
+  assert.match(expired,/ventana de respuesta de WhatsApp se cerró/);assert.doesNotMatch(expired,/Enviar por WhatsApp/);
+  assert.equal((await a.post('replies',{mode:'off'})).status,303);
+  assert.doesNotMatch((await a.client.get(path)).body,/Enviar por WhatsApp|Devolver a la IA|Atiende la IA/);
+});
+
+test('agenda · solo simula confirmaciones en WhatsApp y refleja el estado de sincronización del negocio',async t=>{
+  saturday(t);
+  const {w,b,rows}=await automated(t,'party');
+  const entry=(await b.client.get('/assistant')).body;
+  assert.match(entry,/Automáticas · 1 de 1/);assert.match(entry,/4 personas a la vez/);
+  assert.match(entry,/Editar horarios y cupos/);
+  const page=await b.post('preview',{source:'approved',channel:'web',question:explicitTable});
+  assert.equal(page.status,200);assert.match(page.body,/option value="web" selected/);
+  assert.doesNotMatch(page.body,/Lúmina confirmaría la reserva|Reserva confirmada|Simulación de Agenda/);
+  assert.equal((await b.post('preview',{source:'approved',channel:'abc',question:explicitTable})).status,400);
+  w.db.run('INSERT INTO agenda_google(company_id,calendar,token,generation,last_sync,next_sync) VALUES(?,?,?,?,?,?)',
+    b.id,'test-only','fake-token','fake-generation',stamp()-305,stamp()+600);
+  const blocked=(await b.client.get('/assistant')).body;
+  assert.match(blocked,/Falta sincronizar/);assert.doesNotMatch(blocked,/Google Calendar al día|fake-token/);
+  assert.equal(rows().length,0);assert.equal(w.f.sends.length,0);
+  assert.equal(w.db.get('SELECT COUNT(*) n FROM agenda_exports').n,0);
+});
+
+test('chat web · el dueño puede ofrecer la línea verificada solo en el código que lo solicita',async t=>{
+  const w=await world(t),a=await business(w,1,'Taller'),b=await business(w,2,'Clases');
+  const siteB='https://dos.example.com';
+  await setupWeb(a);await setupWeb(b,siteB);
+  assert.doesNotMatch((await a.client.get(webPath)).body,/id="widget-whatsapp"/);
+  await enable(a);await enable(b);
+  const config=(await a.client.get(webPath)).body;
+  const tag=config.match(/\?whatsapp=([\w-]{43})&quot;/)[1];
+  assert.match(config,/Esta versión hace público el número/);
+  const v=await visitor(w,a);
+  assert.doesNotMatch(v.html,/wa\.me|12025550101|Abrir WhatsApp/);
+  const widget=(base,referer,value=tag)=>fetch(base+'?whatsapp='+value,{headers:{referer:referer+'/'}});
+  const linked=await widget(v.url,siteA);
+  assert.equal(linked.status,200);
+  assert.equal(linked.headers.get('cache-control'),'no-store');
+  assert.ok(linked.headers.get('content-security-policy').endsWith('frame-ancestors '+siteA));
+  const markup=await linked.text();
+  assert.ok(markup.includes('href="https://wa.me/12025550101" target="_blank" rel="noopener noreferrer"'));
+  assert.doesNotMatch(markup,/12025550102|sealed_token|_csrf|fake-code-A/);
+  assert.equal((await widget(v.url,siteB)).status,403);
+  assert.equal((await widget(v.url,siteA,tag+'&whatsapp='+tag)).status,404);
+  assert.equal((await widget(v.url,siteA,'+12025550102')).status,404);
+  const forged=(tag[0]==='a'?'b':'a')+tag.slice(1);
+  assert.doesNotMatch(await (await widget(v.url,siteA,forged)).text(),/wa\.me|12025550101/);
+  const second=await visitor(w,b,siteB);
+  assert.doesNotMatch(await (await widget(second.url,siteB)).text(),/wa\.me|1202555010/);
+  const viewer=await colleague(w,a.client,{name:'Web',document:documentFor('web-code'),'AI.VIEW':'yes'});
+  for(const page of [await viewer.session.get(webPath),await w.admin.get('/admin'+webPath+'?business='+a.id)]){
+    assert.equal(page.status,200);assert.doesNotMatch(page.body,/widget-code|widget-whatsapp|\?whatsapp=/);
+  }
+  await a.post('replies',{mode:'off'});
+  assert.doesNotMatch(await (await widget(v.url,siteA)).text(),/wa\.me|12025550101/);
+  await a.post('replies',{mode:'on'});
+  await a.client.post(webPath,{version:'1',action:'pause'});
+  await setupWeb(a,siteA,'2');
+  assert.doesNotMatch(await (await widget(v.url,siteA)).text(),/wa\.me|12025550101/);
+  assert.equal(w.f.sends.length,0);
+});
+
+test('chat web · filtros aislados, borrador en conflicto y sesiones cerradas sin acciones',async t=>{
+  const w=await world(t),a=await business(w,1,'Lavado | $20'),b=await business(w,2,'Taller');
+  await setupWeb(a);await setupWeb(b,'https://dos.example.com');
+  const first=await visitor(w,a),second=await visitor(w,a),third=await visitor(w,a);
+  await first.send('Quiero un asesor');await second.send('Precio del lavado');await third.send('Hola');
+  const [live,closed]=[first,third].map(v=>v.token.split('.')[0]);
+  w.db.run('UPDATE assistant_web_threads SET expires=? WHERE id=?',stamp()-5,closed);
+  const filtered=webPath+'?status=team';
+  const list=await a.client.get(filtered+'&page=300');
+  assert.match(list.body,/Todas <b>3<\/b>/);
+  assert.match(list.body,/Equipo <b>1<\/b>/);assert.match(list.body,/Cerradas <b>1<\/b>/);
+  assert.ok(list.body.includes('status=team&amp;chat='+live));
+  assert.doesNotMatch(list.body,/Precio del lavado/);
+  assert.match((await b.client.get(filtered)).body,/Todas <b>0<\/b>/);
+  assert.equal((await a.client.get(webPath+'?status=foobar')).status,400);
+  await first.send('Tengo otra pregunta');
+  const data={chat:live,action:'reply',revision:'1',body:'Texto <pendiente>'};
+  const failed=await a.client.post(filtered,data);
+  assert.equal(failed.status,409);assert.match(failed.body,/El chat cambió/);
+  assert.match(failed.body,/Texto &lt;pendiente&gt;<\/textarea>/);
+  assert.match(failed.body,/Tengo otra pregunta/);
+  assert.equal(w.db.get("SELECT count(*) n FROM assistant_web_messages WHERE author='team'").n,0);
+  const ok=await a.client.post(filtered,{...data,revision:'2'});
+  assert.equal(ok.location,filtered+'&chat='+live+'&saved=chat#mensajes');
+  const expired=await a.client.get(webPath+'?status=closed&chat='+closed);
+  assert.match(expired.body,/Sesión cerrada/);assert.doesNotMatch(expired.body,/Enviar respuesta/);
+  assert.equal((await a.client.post(webPath,{...data,chat:closed})).status,409);
 });

@@ -1,3 +1,6 @@
+import { googleStatus } from '../agenda/google.mjs';
+import { threadHistory } from '../assistant/whatsapp-history.mjs';
+import { whatsappPage, threadUrl } from '../presentation/pages/whatsapp-history.mjs';
 import {previewBooking} from '../agenda/chat.mjs';
 import {resources} from '../agenda/bookings.mjs';
 import { assistantOffer } from '../memberships/rates.mjs';
@@ -8,19 +11,19 @@ import { catalogView } from '../assistant/catalog.mjs';
 import { createHmac } from 'node:crypto';
 import { can, limit, requireOwner } from '../access/accounts.mjs';
 import { equal } from '../access/security.mjs';
-import { personalInbox, setTeamTimer, teamSettings } from '../assistant/team-return.mjs';
+import { busySending, inboxStamp, personalInbox, setTeamTimer, teamSettings } from '../assistant/team-return.mjs';
 import { optionsFor, saveOptions } from '../assistant/followup.mjs';
-import { ingest, proposeReply, teamAction, threadFor } from '../assistant/messages.mjs';
-import { checkRevision, completeConnection, disconnectPhone, linkPhone, ownerCheck, profileFor, setReplies } from '../assistant/profile.mjs';
+import { ingest, inWindow, proposeReply, teamAction } from '../assistant/messages.mjs';
+import { checkRevision, completeConnection, disconnectPhone, linkPhone, ownerCheck, profileFor, setReplies, seconds } from '../assistant/profile.mjs';
 import { caseFolder, casePath } from '../production/inbox.mjs';
 import { decideReview, editableProfile, editorSheet, requireApproved, saveAssistantSheet, submittedSheet } from '../assistant/review.mjs';
 import { requireOperating } from '../businesses/control.mjs';
 import { operationState } from '../businesses/operation-state.mjs';
-import { assistantPage, conversationPage, signupPage } from '../presentation/pages/assistant-page.mjs';
+import { assistantPage, signupPage } from '../presentation/pages/assistant-page.mjs';
 import { reviewDetailPage, reviewPath } from '../presentation/pages/assistant-review-pages.mjs';
 import { json, readBytes, send } from '../presentation/pages/http.mjs';
 import { assistantStart, inactiveServicePage } from '../presentation/pages/welcome-pages.mjs';
-import { integer, Problem, requireThat, text } from '../shared/domain.mjs';
+import { choice, integer, Problem, requireThat, text } from '../shared/domain.mjs';
 
 export async function assistantWebhook({db,platform,queue,req,res,target}) {
   requireThat(platform.secret && platform.verifyToken,'La conexión con WhatsApp está pendiente.',503);
@@ -68,21 +71,43 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
       profile:p.review_state==='APPROVED'?'Tu ficha aprobada sigue vigente.':null,linked:'Número autorizado. Completa la conexión de WhatsApp.',connected:'Conexión confirmada. Ya puedes activar las respuestas.',replies:'Estado de las respuestas actualizado.',disconnected:'Número desvinculado.'};
     const saved = query.get('saved');
     const conversation=actor.kind==='OWNER'&&p.review_state!=='DRAFT'&&caseFolder(db,actor,p.company_id,'ai',p.company_id)!=='removed'?casePath('ai',p.company_id):null;
-    return render(assistantPage({actor,offer,profile:p,web,canReply,bookings:actor.kind==='OWNER'?resources(db,p.company_id):[],teamTimer,teamSaved:query.get('saved'),prefs:optionsFor(db,p.company_id),platform,conversation,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,edit:query.get('edit')==='1',notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
+    return render(assistantPage({actor,offer,profile:p,web,canReply,
+      ...(actor.kind==='OWNER'&&p.review_state==='APPROVED'?{bookings:resources(db,p.company_id),google:googleStatus(db,p.company_id)}:{}),
+      teamTimer,teamSaved:query.get('saved'),prefs:optionsFor(db,p.company_id),platform,conversation,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,edit:query.get('edit')==='1',notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
   };
   if (method === 'GET' && path === '/assistant') return view();
-  const threadPath = /^\/assistant\/threads\/(\d+)$/.exec(path);
-  if (method === 'GET' && threadPath) {
-    const thread = threadFor(db,p,threadPath[1]);
-    const messages = db.all('SELECT source,body,state,response,received FROM assistant_messages WHERE thread_id=? ORDER BY seq DESC LIMIT 40',thread.id).reverse();
-    return render(conversationPage(actor,p,thread,messages,can(actor,'AI','EDIT')));
+  const threadPath = /^\/assistant\/threads(?:\/(\d+))?$/.exec(path);
+  const filters=()=>({
+    status:choice(query.get('status')||'all',['all','team','ai'],'el filtro'),
+    q:text(query.get('q')||'','búsqueda',0,80),page:pageNo,
+  });
+  function conversations(id,error='',status=200) {
+    requireThat(p.review_state==='APPROVED'&&p.phone_id&&p.connected,'Vincula primero la línea de WhatsApp.',409);
+    const thread=id?integer(String(id),'conversación',{min:1}):null;
+    const before=query.has('before')?integer(query.get('before'),'mensaje',{min:1}):null;
+    requireThat(!before||thread,'Elige una conversación.');
+    const model=db.readSnapshot(()=>{
+      const profile={company_id:p.company_id,phone_id:p.phone_id,display_phone:p.display_phone,
+        active:p.enabled_since!==null&&platform.metaReady&&platform.aiReady,
+        team_minutes:teamSettings(db,p.company_id).minutes,auto_minutes:optionsFor(db,p.company_id).minutes};
+      const chats=threadHistory(db,profile,{...filters(),thread,before});
+      return {actor,profile,web:web.enabled,now:seconds(),...chats,canReply:can(actor,'AI','EDIT'),
+        windowOpen:inWindow(chats.selected?.last_in),busy:thread&&busySending(db,thread),
+        stamp:chats.selected?.human?inboxStamp(db,thread):null,
+        draft:error&&data?.action==='reply'?(data.answer||''):'',error};
+    });
+    return render(whatsappPage(model),status);
   }
+  if (method==='GET' && threadPath)return conversations(threadPath[1]);
   if (method === 'POST' && path === '/assistant/thread') {
     requireThat(can(actor,'AI','EDIT'),'Necesitas permiso para responder conversaciones.',403);
     const quick=data.action==='resume-inbox';
+    const selection=filters();
     try { teamAction(db,p,data); }
     catch(e) {
       if(quick && e instanceof Problem && e.status===409)return view(null,{teamError:e.message},409);
+      if(!quick&&data.stamp!==undefined&&e instanceof Problem&&[400,409].includes(e.status))
+        return conversations(data.thread,e.message,e.status);
       throw e;
     }
     if(quick) {
@@ -90,7 +115,7 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
       return redirect('/assistant?saved=resumed&page='+back+'#atencion-personal');
     }
     queue.wake();
-    return redirect('/assistant/threads/'+encodeURIComponent(data.thread));
+    return redirect(threadUrl(selection,encodeURIComponent(data.thread))+'#mensajes');
   }
   requireOwner(actor);
   if (method === 'GET' && path === '/assistant/connect') {
@@ -144,11 +169,12 @@ export async function assistantRoutes({db,key,platform,queue,getActor,actor,meth
       requireThat(sheet.offering.trim(),'Guarda la información del negocio antes de probar la respuesta.',409);
       const question=text(data.question,'pregunta',1,1000);
       limit(db,'assistant-preview:'+actor.id,25);
-      const simulated=db.readSnapshot(()=>previewBooking(db,p.company_id,question));
-      const result=simulated||await proposeReply(platform,{...p,...sheet,...optionsFor(db,p.company_id)},[],question);
+      const channel=choice(data.channel||'whatsapp',['whatsapp','web'],'el canal de prueba');
+      const simulated=channel==='whatsapp'&&db.readSnapshot(()=>previewBooking(db,p.company_id,question));
+      const result=simulated||await proposeReply(platform,{...p,...sheet,...optionsFor(db,p.company_id),channel,...(channel==='web'?{display_phone:undefined}:{})},[],question);
       current();const latest=profileFor(db,actor.company_id);checkRevision(latest,data.revision);
       if (useDraft) requireThat(latest.sheet_revision===p.sheet_revision,'La ficha cambió. Vuelve a probar tu consulta.',409);
-      return view({question,...result},{edit:useDraft&&p.review_state==='APPROVED'});
+      return view({question,channel,...result},{edit:useDraft&&p.review_state==='APPROVED'});
     }
     default: throw new Problem('Acción de Lúmina IA no encontrada.',404);
   }

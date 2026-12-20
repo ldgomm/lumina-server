@@ -1,7 +1,10 @@
 import { documentNumber, rucNumber, whatsappNumber, contactPhone } from './identity-rules.mjs';
 let sequence=0;
 for(const input of document.querySelectorAll('[data-identity]')) {
- const note=document.createElement('span');note.className='identity-feedback';note.id='identity-check-'+(++sequence);note.setAttribute('aria-live','polite');input.after(note);
+ const note=document.createElement('span');note.className='identity-feedback';note.id='identity-check-'+(++sequence);note.setAttribute('aria-live','polite');
+ // Keep maxlength feedback adjacent to its field for paste, reset and page restoration.
+ const counter=input.nextElementSibling;
+ (counter?.matches('small.field-counter')?counter:input).after(note);
  input.setAttribute('aria-describedby',[input.getAttribute('aria-describedby'),note.id].filter(Boolean).join(' '));
  const validate=()=>{
    input.setCustomValidity('');note.textContent='';delete note.dataset.error;input.removeAttribute('aria-invalid');

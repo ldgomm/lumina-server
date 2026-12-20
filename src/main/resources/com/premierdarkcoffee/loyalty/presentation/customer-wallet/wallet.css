@@ -532,3 +532,12 @@ dialog p b {color:var(--text)}
   [aria-current],[aria-pressed=true] {outline:2px solid Highlight}
 }
 #device-notices {width:100%}
+
+.search-results {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  color:var(--muted);font-size:.9rem;font-variant-numeric:tabular-nums;margin:-5px 0 12px}
+.search-results button {min-height:44px}
+.filter-block .filters {flex-wrap:wrap}
+@media(max-width:430px) {
+  .filter-block .filters:has([data-beneficios="paused"]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .filter-block .filters button {min-height:44px;white-space:normal}
+}

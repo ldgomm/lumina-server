@@ -344,3 +344,20 @@ test('un trabajo entregado ya no figura entre los pagos al entregar antes de emi
   assert.doesNotMatch((await w.client.get(path)).body,/class="sc-delivery"/);
   assert.equal(w.db.get('SELECT count(*) n FROM service_charges').n,1);
 });
+
+test('combos · al regresar se conserva el presupuesto y se excluyen los servicios contratados',async t=>{
+  const w=await setup(t);
+  const open=()=>w.client.get('/plans?kind=mix&pick=1-111-3');
+  const {body}=await open();
+  assert.match(body,/data-mix-preset="110-0"/);
+  assert.match(body,/data-mix-preset="101-0"/);
+  assert.match(body,/data-mix-preset="001-1"/);
+  assert.ok(body.includes('data-mix-first>$16.13')&&body.includes('data-mix-full>$25')&&body.includes('data-mix-once>$80'));
+  assert.match(body,/Además, \$80 al entregar/);
+  assert.equal(w.db.get('SELECT COUNT(*) n FROM service_agreements').n,0);
+  await buy(w,'area=WEB&months=1');
+  const active=(await open()).body;
+  assert.doesNotMatch(active,/data-mix-preset="1/);assert.match(active,/data-mix-preset="001-1"/);
+  assert.ok(active.includes('data-mix-full>$5')&&active.includes('data-mix-once>$80'));
+  assert.equal(w.db.get('SELECT COUNT(*) n FROM service_agreements').n,1);
+});

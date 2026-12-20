@@ -13,7 +13,8 @@ const page=(title,body)=>({title,omitCourtesy:true,body:'<div class="ag-space">'
 const modes=[['manual','Solo equipo'],['review','WhatsApp con aprobación'],['auto','Confirmación automática por WhatsApp'],['closed','Cerrar agenda']];
 const types=[['slot','Turnos o citas'],['party','Cupos por persona'],['night','Estancias por noche']];
 const path=(tab,date,resource='',index=0)=>base+'?'+new URLSearchParams({tab,date,resource,page:String(index)});
-const jump=(tab,label,v,resource=v.filter)=>localLink(path(tab,v.date,resource),label,'ag-link'+(tab===v.tab?' is-current':''));
+const tabLink=(url,label,active)=>'<a class="ag-link'+(active?' is-current':'')+'"'+(active?' aria-current="page"':'')+' href="'+esc(url)+'">'+esc(label)+'</a>';
+const jump=(tab,label,v,resource=v.filter)=>tabLink(path(tab,v.date,resource),label,tab===v.tab);
 const num=(key,title,value,min,max)=>input(key,title,'number','required min="'+min+'" max="'+max+'"',value);
 const when=(name,title,value)=>input(name,title,'date','required',value);
 const time=(key,title,value='')=>input(key,title,'time','required',value);
@@ -52,13 +53,38 @@ function googleSettings(v){
       form(google+'disconnect',v.actor,check('confirm','Dejar de consultar los bloqueos de Google y conservar los eventos ya enviados',false,true)+
       button('Desvincular Google','secondary'),'ag-form')+'</details>':connect),'ag-small');
 }
-function fields(r,date,b){
-  return when('date',r.kind==='night'?'Llegada':'Fecha',date)+(r.kind==='night'?num('nights','Noches',b?.nights||1,1,90):
-    time('time','Hora de inicio',b?timeAt(b.start_at):''))+
-    (r.kind==='party'?num('units','Personas',b?.units||1,1,r.capacity):'');
+function fields(r,date,b,choice={}){
+  return when('date',r.kind==='night'?'Llegada':'Fecha',date)+(r.kind==='night'?num('nights','Noches',b?.nights||choice.nights||1,1,90):
+    time('time','Hora de inicio',b?timeAt(b.start_at):choice.time||''))+
+    (r.kind==='party'?num('units','Personas',b?.units||choice.units||1,1,r.capacity):'');
+}
+function openings(v){
+  const {r,units,nights,date,availability:{slots,reason}}=v;
+  const tabs=v.list.length>1?bar(v.list.map(x=>tabLink(path('availability',date,x.id),x.name,x===r)).join('')):'';
+  const night=r.kind==='night',party=r.kind==='party';
+  const mode=modes.find(x=>x[0]===r.mode)[1];
+  const settings=v.actor.kind==='OWNER'?localLink('/bookings?tab=settings&resource='+r.id,'Editar horarios y cupos'):'';
+  const query='<form action="/bookings#openings" method="get" class="ag-form ag-query'+(night||party?' ag-quantity':'')+'">'+hidden('tab','availability')+
+    hidden('resource',r.id)+when('date',night?'Llegada':'Fecha',date)+
+    (night?num('nights','Noches',nights,1,90):party?num('units','Personas',units,1,r.capacity):'')+
+    button('Consultar cupos')+'</form>';
+  const unit=r.capacity===1?(night?'unidad':party?'persona':'cita'):(night?'unidades':party?'personas':'citas');
+  const details=help(mode+' · '+r.capacity+' '+unit+' a la vez'+(night?'':' · '+r.duration+' min'))+
+    (!v.wa&&['auto','review'].includes(r.mode)?help('Activa WhatsApp para recibir reservas por ese canal.'):'');
+  const times=slots.map(s=>{
+    const href=path('new',date,r.id)+'&'+new URLSearchParams(night?{nights}:{time:s.time,...(party?{units}:{})});
+    const text='<b>'+esc(s.time)+'</b><small>'+s.free+(s.free===1?' libre':' libres')+'</small>';
+    return v.edit?'<a href="'+esc(href)+'">'+text+'</a>':'<span>'+text+'</span>';
+  }).join('');
+  const caption=night&&slots.length?'Salida el '+human(slots[0].end_at)+'. ':'';
+  const explanation=v.edit?'Elige una hora para empezar. El cupo se comprueba de nuevo al guardar.':'La consulta no aparta cupos.';
+  const status=reason?note(reason):help(caption+explanation)+'<div class="ag-openings">'+times+'</div>';
+  return tabs+'<div class="ag-layout ag-availability">'+panel(r.name,details+query+settings)+
+    '<section class="ag-panel" id="openings" tabindex="-1"><h2>'+esc(humanDate(date))+'</h2>'+status+
+    help('Se descuentan las reservas confirmadas, las pendientes de aprobación y los bloqueos.')+'</section></div>';
 }
 function create(v){
-  const {actor,date,filter,list}=v,r=list.find(x=>x.id===filter)||list[0];
+  const {actor,date,r,list}=v;
   const tabs=list.map(x=>localLink(path('new',date,x.id),x.name,'ag-link'+(r===x?' is-current':''))).join('');
   if(!r)return note('Configura un recurso antes de registrar una reserva.');
   const resource=hidden('resource',r.id);
@@ -67,7 +93,7 @@ function create(v){
   return bar(tabs)+'<div class="ag-columns">'+panel('Reservar · '+r.name,hints+help(r.kind==='night'?
     'Ingreso '+minute(hours.arrival)+' · salida '+minute(hours.departure):humanDate(date)+' · '+
     (hours[dow(date)].map(([a,b])=>minute(a)+'–'+minute(b)).join(' / ')||'Cerrado')+' · '+r.duration+' min, cada '+r.step+' min')+
-    (r.mode==='closed'?note('El recurso está cerrado.'):form(base+'/create',actor,resource+fields(r,date)+input('name','Cliente','text','required maxlength="100"')+
+    (r.mode==='closed'?note('El recurso está cerrado.'):form(base+'/create',actor,resource+fields(r,date,null,v)+input('name','Cliente','text','required maxlength="100"')+
      input('contact','Contacto opcional','text','maxlength="80"')+button('Confirmar reserva'),'ag-form')))+
     panel('Bloquear un período',help('Impide nuevas reservas en '+r.name+' por vacaciones, feriados o mantenimiento. No reemplaza reservas existentes.')+
      form(base+'/block',actor,resource+input('name','Motivo interno','text','required maxlength="100"')+when('date','Desde',date)+time('time','Hora inicial','00:00')+
@@ -89,7 +115,8 @@ function item(v,b){
   const peer=b.peer?localLink('/assistant/threads/'+b.thread_id,'WhatsApp · '+b.peer):esc(b.contact);
   return '<article class="ag-item '+b.status+'"><div class="ag-head"><strong>'+esc(text)+'</strong><span>'+status+'</span></div>'+
     '<h3>'+esc(b.name)+'</h3>'+help(r.name+' · #'+b.code+(r.kind==='party'?' · '+b.units+' personas':''))+
-    (v.google.connected&&b.status==='confirmed'?help(b.exported===b.revision&&!b.waiting?'Google Calendar · Sincronizada':'Google Calendar · Envío pendiente'):'')+
+    (v.google.connected&&b.status==='confirmed'?help(b.exported===b.revision&&!b.waiting?'Google Calendar · Sincronizada':'Google Calendar · Envío pendiente'):
+      v.google.connected&&b.status==='pending'?help('Al aprobarla se enviará a Google Calendar.'):'')+
     (peer?'<p>'+peer+'</p>':'')+(actions?'<div class="ag-actions">'+actions+'</div>':'')+'</article>';
 }
 function calendar(v){
@@ -109,17 +136,17 @@ function calendar(v){
 export function agendaPage(v){
   const owner=v.actor.kind==='OWNER';
   if(owner&&!v.list.length&&v.tab==='day')v.tab='settings';
-  const tabs=jump('day','Por día',v)+jump('next','Próximas',v)+jump('pending','Por confirmar · '+v.count,v)+
+  const tabs=jump('day','Por día',v)+(v.list.length?jump('availability','Disponibilidad',v):'')+jump('next','Próximas',v)+jump('pending','Por confirmar · '+v.count,v)+
     (v.edit&&v.list.length?jump('new','+ Nueva reserva',v):'')+(owner?jump('settings','Configurar reservas',v,'')+jump('google','Google Calendar',v):'');
   const g=v.google;
   const alerts=(Object.hasOwn(dictionary,v.saved)?note(dictionary[v.saved]):'')+
     (g.connected&&g.error?note(g.error):'')+(g.connected&&g.busy?note(g.busy+' reservas o bloqueos coinciden con eventos de Google. Revisa los horarios.'):'');
-  const info='Ecuador continental · '+(v.wa?'Lúmina IA activa':'Respuestas de WhatsApp inactivas')+(g.connected?(v.now-g.last>300?' · Google pendiente':' · Google al día'):'');
+  const info='Ecuador continental · '+(v.wa?'Lúmina IA activa':'Respuestas de WhatsApp inactivas')+(g.connected?(g.error||!g.last||v.now-g.last>300?' · Google pendiente':g.pending?' · Envíos pendientes en Google':' · Google al día'):'');
   const content=v.tab==='settings'?settings(v):v.tab==='google'?googleSettings(v):!v.list.length?
     panel('Aún no hay horarios',owner?localLink(base+'?tab=settings','Configurar reservas','ag-main'):help('El dueño debe configurar las reservas de este negocio.')):
-    v.tab==='new'&&v.edit?create(v):calendar(v);
+    v.tab==='availability'?openings(v):v.tab==='new'&&v.edit?create(v):calendar(v);
   const auto=v.list.filter(a=>a.mode==='auto');
   const ready=v.list.length?auto.length?' · Modo automático en '+auto.length+' de '+v.list.length:' · Sin confirmación automática':' · Sin cupos configurados';
-  return page('Agenda',(v.tab==='settings'?'':help(info+ready))+'<nav class="ag-tabs" aria-label="Agenda">'+tabs+'</nav>'+alerts+
+  return page('Agenda',(v.tab==='settings'?'':help(v.tab==='availability'?info:info+ready))+'<nav class="ag-tabs" aria-label="Agenda">'+tabs+'</nav>'+alerts+
     (owner&&v.tab==='google'&&!auto.length?note('Google Calendar sincroniza las reservas. Para que WhatsApp las confirme, configura los horarios y elige Automática por WhatsApp.')+bar(localLink('/bookings?tab=settings','Configurar reservas','ag-main')):'')+content);
 }

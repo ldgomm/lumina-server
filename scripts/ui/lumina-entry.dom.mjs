@@ -25,6 +25,13 @@ try{
  for(const [key,value] of Object.entries({company:'Negocio de prueba',category:'CAFE',ruc:'1791234567001',phone:'0991234567',name:'Responsable',document:documentFor('entry-dom'),password}))form.elements.namedItem(key).value=value;
  form.elements.namedItem('consent').checked=true;assert.equal(form.checkValidity(),true);form.elements.namedItem('phone').value='123';form.elements.namedItem('phone').dispatchEvent(new w.Event('blur'));assert.equal(form.checkValidity(),false);assert.equal(form.elements.namedItem('password').value,password);assert.equal(form.elements.namedItem('consent').checked,true);
  form.elements.namedItem('phone').value='0991234567';form.elements.namedItem('phone').dispatchEvent(new w.Event('input'));form.elements.namedItem('phone').dispatchEvent(new w.Event('blur'));assert.equal(form.checkValidity(),true);
+ const identityMeters=[...form.querySelectorAll('[data-identity][maxlength]')].filter(input=>input.closest('label')?.querySelector('small.field-counter'));
+ assert.ok(identityMeters.length>0);
+ w.dispatchEvent(new w.Event('pageshow'));
+ for(const input of identityMeters){
+  assert.ok(input.nextElementSibling.matches('small.field-counter'));
+  assert.equal(input.nextElementSibling.firstElementChild.textContent,String(input.value.length));
+ }
  const a=await owner(world,'Servicios de prueba',37);world.db.run("UPDATE company_services SET status='SETUP' WHERE company_id=? AND service='WALLET'",a.id);world.db.run("DELETE FROM company_services WHERE company_id=? AND service='WEB'",a.id);
  const service=render((await a.client.get('/services')).body,world.origin+'/services').document;
  assert.equal(service.querySelector('#active-services [data-service=SOCIAL] a').getAttribute('href'),'/content');assert.equal(service.querySelector('#pending-services [data-service=WALLET] a').getAttribute('href'),'/plans/wallet');const web=service.querySelector('#available-services [data-service=WEB] form');assert.equal(web.method,'post');assert.equal(web.getAttribute('action'),'/services/activate');assert.ok(web.elements.namedItem('_csrf').value);assert.equal(web.elements.namedItem('service').value,'WEB');assert.equal(service.querySelectorAll('[data-service=WALLET]').length,1);

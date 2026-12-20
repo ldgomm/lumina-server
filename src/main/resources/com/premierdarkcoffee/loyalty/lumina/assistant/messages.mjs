@@ -12,7 +12,7 @@ import { ProviderFailure } from './providers.mjs';
 
 const day = 86400;
 const validPeer = peer => typeof peer === 'string' && /^(?:[1-9]\d{5,14}|[A-Z]{2}\.(?:ENT\.)?[0-9]{1,32})$/.test(peer);
-const inWindow = time => Number.isSafeInteger(time) && time > seconds()-day && time <= seconds()+60;
+export const inWindow = time => Number.isSafeInteger(time) && time > seconds()-day && time <= seconds()+60;
 const manualRequest = body => /^(?:un[ao]? )?(?:asesor[a]?|agente|humano|persona|atenci[oó]n humana)(?: por favor)?[.!?]*$|(?:p[aá]same|quiero|necesito|prefiero|habla[r]? con)\s+(?:con |a )?(?:(?:un|una|el|la) )?(?:persona|humano|humana|asesor[a]?|encargad[oa]|agente)\b|\b(?:hablar|comunicarme|contactar|conversar|atenci[oó]n)\s+(?:(?:con|a|de)\s+)?(?:(?:un|una|el|la)\s+)?(?:persona|humano|humana|asesor[a]?|agente)|\b(?:human agent|speak to a (?:person|human))\b/i.test(body);
 const rows = value => Array.isArray(value) ? value : [];
 const sleepBackoff = n => Math.min(900,5*2**Math.min(n,7));
@@ -119,13 +119,19 @@ export function teamAction(db, profile, data) {
     requireThat(['resume','resume-inbox','reply'].includes(data.action),'Acción de conversación desconocida.');
     requireThat(profile.review_state==='APPROVED' && profile.enabled_since !== null && thread.human,'La conversación cambió. Vuelve a abrirla.',409);
     if (data.action === 'resume' || data.action==='resume-inbox') {
-      if(data.action==='resume-inbox')checkInboxRow(db,thread,data);
+      if(data.action==='resume-inbox'||data.stamp!==undefined)checkInboxRow(db,thread,data);
       requireThat(!busySending(db,thread.id),'Espera a que termine el envío de la respuesta.',409);
       resume(db,thread.id);
       return;
     }
     requireThat(isId(data.key) && inWindow(thread.last_in),'La ventana de respuesta de WhatsApp se cerró. Espera otro mensaje del cliente.',409);
     const body = text(data.answer,'respuesta',1,3500);
+    const previous=db.get("SELECT body FROM assistant_messages WHERE thread_id=? AND external_id=? AND source='TEAM'",thread.id,'team:'+data.key);
+    if(previous){
+      requireThat(previous.body===body,'Esta respuesta ya se envió con otro texto.',409);
+      return;
+    }
+    if(data.stamp!==undefined)checkInboxRow(db,thread,data);
     const queued=db.run(`INSERT INTO assistant_messages(thread_id,external_id,source,body,received,state) VALUES(?,?,'TEAM',?,?,'PENDING')
       ON CONFLICT(thread_id,external_id) DO NOTHING`,thread.id,'team:'+data.key,body,seconds());
     if(queued.changes)pause(db,thread.id,'staff');

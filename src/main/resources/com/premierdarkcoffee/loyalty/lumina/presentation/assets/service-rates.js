@@ -60,6 +60,7 @@ function connectSelection(deck,checked){
   const bill=get('.mix-bill'),count=get('[name=videos]'),cta=get('.rate-cta');
   const clear=get('[data-mix-clear]'),guest=cta?.getAttribute('href')==='/register';
   const steps=panel.querySelectorAll('[data-mix-step]');
+  const presets=panel.querySelectorAll('[data-mix-preset]');
   const rates=['WEB','MAPS','BRAND'].map(area=>get('[data-mix="'+area+'"]'));
   const usd=cents=>'$'+(cents/100).toFixed(cents%100?2:0);
   const put=(key,text)=>{get('[data-mix-'+key+']').textContent=text;};
@@ -90,6 +91,11 @@ function connectSelection(deck,checked){
     const due=first?'Primer pago el '+bill.getAttribute('data-cut-'+term):once?'Al entregar el trabajo':'Elige los servicios que necesitas';
     put('amount',valid?usd(first||once):'—');
     put('due',valid?due:'Ingresa de 0 a 100 videos');
+    put('extra',first&&once?'Además, '+usd(once)+' al entregar':'');
+    show('extra',valid&&first&&once);
+    show('jump',ready);
+    put('short',[first?usd(first)+' primer pago':'',once?usd(once)+' al entregar':''].filter(Boolean).join(' · '));
+    for(const preset of presets)preset.setAttribute('aria-pressed',String(valid&&preset.dataset.mixPreset===flags+'-'+units));
     put('days',bill.getAttribute('data-days-'+term));
     put('first',usd(first));
     put('full',usd(full));
@@ -117,6 +123,16 @@ function connectSelection(deck,checked){
       once?usd(once)+' al entregar.':'',
     ].join(' '):valid?'Sin servicios seleccionados.':'Ingresa de 0 a 100 videos.');
   }
+  for(const preset of presets)preset.addEventListener('click',()=>{
+    const [flags,quantity]=preset.dataset.mixPreset.split('-');
+    rates.forEach((row,i)=>{
+      const choice=row.querySelector('input');
+      if(!choice.disabled)choice.checked=flags[i]==='1';
+    });
+    count.value=quantity;
+    refresh();
+  });
+  show('presets',true);
   panel.addEventListener('input',refresh);
   deck.addEventListener('change',refresh);
   clear.addEventListener('click',()=>{

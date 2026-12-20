@@ -1,4 +1,5 @@
-import { badge, button, esc, hidden, input, localLink, message, select, timestamp } from './components.mjs';
+import { at, contact, timer, turn } from './whatsapp-history.mjs';
+import { badge, button, esc, hidden, input, localLink, message, select } from './components.mjs';
 
 const path='/admin/assistant';
 const url=values=>{
@@ -7,8 +8,6 @@ const url=values=>{
     if(value && !(key==='status' && value==='all'))parts.set(key,value);
   return parts.size ? path+'?'+parts : path;
 };
-const at=seconds=>seconds?esc(timestamp(seconds*1000)):'Sin actividad';
-const contact=peer=>/^\d+$/.test(peer)?'+'+peer:peer;
 const delay=minutes=>minutes?minutes+' min':'Manual';
 const status=p=>badge(p.status,p.active?'success':'');
 const filterOptions=[['all','Todos los negocios'],['linked','Con WhatsApp'],['unlinked','Sin WhatsApp'],['web','Con chat web'],['team','Con chats en equipo']];
@@ -54,16 +53,6 @@ function directory(model) {
     ${pager(model)}</section>`;
 }
 
-function timer(t,p) {
-  if(!p.active)return '<span class="ia-hint">Respuestas inactivas</span>';
-  if(!t.human)return '<span class="ia-hint">Sin pausa</span>';
-  if(!t.due)return '<span class="ia-hint">Retorno manual</span>';
-  const next=t.mode==='next';
-  return `<span class="ia-clock">${next?'Próximo mensaje desde':'Retorno previsto'} ·
-    <time datetime="${new Date(t.due*1000).toISOString()}">${at(t.due)}</time>
-    <b data-ia-due="${t.due}" data-ia-mode="${t.mode}"></b></span>`;
-}
-
 function threadList(model) {
   const {f,items,profile:p}=model;
   return `<section class="card ia-list" id="conversaciones"><h2>Conversaciones</h2>${filters(f)}
@@ -75,17 +64,6 @@ function threadList(model) {
     </a>`).join('')||message(f.q||f.page||f.status!=='all'?'No se encontraron conversaciones con ese filtro.':'Aún no hay conversaciones registradas para esta línea.')}</div>${pager(model)}</section>`;
 }
 
-const delivery={PENDING:'En cola',WORKING:'En proceso',SENDING:'Enviando',SENT:'Enviado',HELD:'En espera',REVIEW:'Envío por verificar',SKIPPED:'Sin envío'};
-function bubble(name,body,info,kind) {
-  return `<div class="ia-bubble ia-${kind}"><b>${esc(name)}</b><p dir="auto">${esc(body)}</p><small>${info}</small></div>`;
-}
-function turn(m) {
-  const sent=delivery[m.state]||'Sin estado',date=at(m.received);
-  if(m.source==='TEAM')return bubble(m.reminder?'Agenda':'Equipo',m.body,date+' · '+sent,'out');
-  const incoming=bubble(m.source==='MEDIA'?'Cliente · Archivo':'Cliente',m.body,
-    date+(m.response?'':' · '+sent),'in');
-  return incoming+(m.response?bubble('Lúmina IA',m.response,sent,'out'):'');
-}
 function messages({f,selected:t,profile:p,messages,older}) {
   if(!t)return `<section class="card ia-history"><h2>Mensajes</h2>${message('Elige una conversación para ver los mensajes y el estado de la IA.')}</section>`;
   const here={...scope(f),thread:t.id};

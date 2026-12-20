@@ -59,6 +59,8 @@
   const installer=window.walletInstall;
   let account={connected:false,cards:[]},current=null,screen='',iteration=0,controller=new AbortController();
   let clearSheet=()=>{},snackTimer,loading=false,mutation=false;
+  // Remember a list only while its card is open, in memory on this tab.
+  let returnView=null;
   const byId=id=>account.cards.find(c=>c.id===id);
   const valid=seq=>iteration===seq&&!controller.signal.aborted;
   const message=(text,root=main)=>{
@@ -147,7 +149,7 @@
   const go=(name,title,i='arrow',type='primary')=>`<a class="button ${type}" data-go="${esc(name)}" href="/app#${esc(name)}">${icon(i)}${esc(title)}</a>`;
   const retry=()=>`<button class="button primary" data-action="refresh">${icon('refresh')}Volver a intentar</button>`;
   function navigation(){
-    const group=screen==='card'?'home':screen;
+    const group=screen==='card'?(returnView?.name||'home'):screen;
     const news=account.cards.reduce((n,c)=>n+c.news+Number(c.ready>0),0);
     const icons=[['home','Tarjetas','wallet'],['benefits','Beneficios','gift'],['news','Avisos','bell'],['settings','Ajustes','user']];
     nav.innerHTML=icons.map(([name,label,image])=>`<a href="/app#${name}" data-go="${name}" ${group===name?'aria-current="page"':''}>
@@ -268,12 +270,25 @@
     return `<div class="install-callout" data-install-link>${img}<div><strong>Ten tu Wallet a mano</strong><p>Agrégala a la pantalla de inicio.</p></div>
       ${go('install','Instalar','download','secondary')}</div>`;
   }
+  const results=`<div class="search-results" hidden><span role="status"></span>
+    <button class="link" type="button" data-action="clear-filters">Limpiar filtros</button></div>`;
+  function cardTools(){
+    const cards=account.cards;
+    if(cards.length<2)return '';
+    const ready=cards.filter(c=>c.active&&c.ready>0).length;
+    const liked=cards.filter(c=>c.favorite).length;
+    const choices=[['all','Todas']];
+    if(ready)choices.push(['ready','Con premio · '+ready]);
+    if(liked)choices.push(['favorite','Favoritas · '+liked]);
+    const groups=choices.length>1?filters('tarjetas',choices):'';
+    return `<div class="filter-block">${groups}${search('Buscar un negocio')}</div>`+results;
+  }
   function home(){
     if(!account.cards.length)return welcome();
     const total=account.cards.reduce((a,c)=>a+c.ready,0);
     const summary=total===1?'Tienes un premio disponible.':total?`Tienes ${total} premios disponibles para elegir.`:'Elige una tarjeta para ver todos sus beneficios.';
     return heading('Mis tarjetas',summary,`<button class="round" data-action="refresh" aria-label="Actualizar tarjetas" title="Actualizar">${icon('refresh')}</button>`)+
-      (account.cards.length>3?search('Buscar un negocio'):'')+`<div class="cards">${account.cards.map(card=>`<article class="card-box" data-search="${esc(card.business+' '+card.theme.name)}">
+      cardTools()+`<div class="cards">${account.cards.map(card=>`<article class="card-box" data-filter="${card.active&&card.ready?'ready ':''}${card.favorite?'favorite':''}" data-search="${esc(card.business+' '+card.theme.name)}">
         ${face(card,true)}<div class="card-foot">
         <a class="link" href="/app#card/${card.id}" data-go="card/${card.id}">${card.active?'Ver beneficios':'En pausa'}${icon('right')}</a>
         ${qrButton(card)}</div></article>`).join('')}
@@ -319,18 +334,34 @@
       <p>${card.active?'Abre tu tarjeta para ver cómo acumular.':'El negocio tiene en pausa la acumulación.'}</p>
       ${card.active?qrButton(card):''}</article>`;
   }
+  function byProgress(a,b){
+    const active=Number(b.card.active)-Number(a.card.active);
+    if(active||!a.card.active)return active;
+    const readyA=a.reward.remaining==='0',readyB=b.reward.remaining==='0';
+    if(readyA||readyB)return Number(readyB)-Number(readyA);
+    // Compare exact ratios without rounding currency or converting point
+    // balances to floating point. Stable ties keep the original preference.
+    const left=BigInt(a.reward.balance)*BigInt(b.reward.goal);
+    const right=BigInt(b.reward.balance)*BigInt(a.reward.goal);
+    return left===right?0:left>right?-1:1;
+  }
   function benefits(){
     const items=account.cards.flatMap(card=>{
       const shared=sharedBalances(card);
       return card.rewards.map(reward=>({card,reward,shared}));
     });
-    const extras=account.cards.flatMap(card=>card.otherBalances.map(item=>balanceTile(card,item)));
+    const extras=account.cards.some(card=>card.otherBalances.length);
     const title=heading('Mis beneficios','Consulta las metas y condiciones de cada negocio.');
-    if(!items.length&&!extras.length)return title+emptyPage('Todavía no hay premios','Cuando uno de tus negocios tenga premios activos, aparecerán aquí.');
-    items.sort((a,b)=>Number(b.card.active&&b.reward.remaining==='0')-Number(a.card.active&&a.reward.remaining==='0'));
-    return title+`<div class="filter-block">${filters('beneficios',[['all','Todos'],['ready','Disponibles'],['pending','En progreso']])}
-        ${search('Buscar premio o negocio')}</div>
-        <div class="grid">${items.map(({card,reward,shared})=>rewardTile(card,reward,shared,true)).join('')}${extras.join('')}</div>${filtered()}`;
+    if(!items.length&&!extras)return title+emptyPage('Todavía no hay premios','Cuando uno de tus negocios tenga premios activos, aparecerán aquí.');
+    items.sort(byProgress);
+    const choices=[['all','Todos'],['ready','Disponibles'],['pending','En progreso']];
+    if(account.cards.some(c=>!c.active&&(c.rewards.length||c.otherBalances.length)))choices.push(['paused','En pausa']);
+    const tiles=active=>items.filter(row=>row.card.active===active)
+      .map(({card,reward,shared})=>rewardTile(card,reward,shared,true)).join('')+
+      account.cards.filter(card=>card.active===active).flatMap(card=>card.otherBalances.map(item=>balanceTile(card,item))).join('');
+    return title+`<div class="filter-block">${filters('beneficios',choices)}
+        ${search('Buscar premio o negocio')}</div>${results}
+        <div class="grid">${tiles(true)}${tiles(false)}</div>${filtered()}`;
   }
   function noticeTile(item,card){
     return `<article class="box announcement"><div class="shop-link" data-theme-card="${card.id}">${brand(card)}
@@ -397,7 +428,7 @@
   }
   function detail(card,tab){
     const tabs=[['benefits','Beneficios'],['history','Movimientos'],['more','Mi tarjeta']];
-    return `<div class="card-actions">${back()}<button class="link" data-action="favorite" aria-pressed="${card.favorite}" aria-label="Tarjeta favorita">
+    return `<div class="card-actions">${returnView?back(titles[returnView.name],returnView.name):back()}<button class="link" data-action="favorite" aria-pressed="${card.favorite}" aria-label="Tarjeta favorita">
         ${icon('star')}<span>${card.favorite?'Favorita':'Destacar'}</span></button></div><div class="detail"><aside>
       ${face(card)}${qrButton(card)}<h1>${esc(card.business)}</h1><p>${esc(card.welcome)}</p>
       ${installCallout()}</aside>
@@ -773,12 +804,32 @@
     }catch{ /* The in-app announcements remain accessible. */ }
   }
 
+  const selectedGroup=()=>$('.filter-block [aria-pressed="true"]',main);
+  function listView(){
+    const choice=selectedGroup();
+    return {name:screen,query:$('#search')?.value||'',group:choice?.dataset.beneficios||choice?.dataset.tarjetas||'all',y:window.scrollY};
+  }
   function filter(){
-    const query=plain($('#search')?.value||'').trim();
-    const group=$('[data-beneficios][aria-pressed="true"]')?.dataset.beneficios||'all';
-    const entries=[...main.querySelectorAll('[data-search]')];
-    for(const el of entries)el.hidden=(group!=='all'&&el.dataset.filter!==group)||!plain(el.dataset.search).includes(query);
-    if($('.none'))$('.none').hidden=entries.some(item=>!item.hidden);
+    const {query:raw,group}=listView(),query=plain(raw).trim();
+    const entries=main.querySelectorAll('[data-search]');
+    let visible=0;
+    for(const el of entries){
+      el.hidden=group!=='all'&&!el.dataset.filter.split(' ').includes(group)||!plain(el.dataset.search).includes(query);
+      if(!el.hidden)visible++;
+    }
+    if($('.none'))$('.none').hidden=visible!==0;
+    const info=$('.search-results',main);
+    if(info){
+      info.hidden=!query&&group==='all';
+      $('[role=status]',info).textContent=visible+(visible===1?' resultado':' resultados')+' de '+entries.length;
+    }
+  }
+  function restoreList(view){
+    const attr=view.name==='home'?'data-tarjetas':'data-beneficios';
+    const button=Array.from(main.querySelectorAll('['+attr+']')).find(el=>el.getAttribute(attr)===view.group);
+    if(button)select(button,attr);
+    if($('#search'))$('#search').value=view.query;
+    filter();
   }
   function select(button,attribute){
     for(const item of main.querySelectorAll('['+attribute+']'))item.setAttribute('aria-pressed',String(item===button));
@@ -803,7 +854,7 @@
     return response;
   }
   function updateAccount(next){
-    if(!next.connected)resetAlerts();
+    if(!next.connected){returnView=null;resetAlerts();}
     account=next;
   }
   function reset(){
@@ -820,10 +871,15 @@
   async function render(snapshot,quiet=false){
     const [name,id,tab]=destination();
     const switchingTab=screen==='card'&&id&&current?.id===id;
-    const oldSearch=$('#search')?.value||'';
+    const list=['home','benefits','news'].includes(screen)?listView():null;
+    if(name==='card'&&list&&byId(id)){
+      const links=[...main.querySelectorAll('[data-go="card/'+id+'"]')];
+      returnView={...list,id,index:Math.max(0,links.indexOf(document.activeElement))};
+    }else if(name==='card'&&returnView?.id!==id)returnView=null;
+    const returning=screen==='card'&&returnView?.name===name?returnView:null;
+    if(name!=='card')returnView=null;
     const choicesOpen=quiet&&$('#notify')?.open;
     const openRules=quiet&&switchingTab?new Set([...main.querySelectorAll('.rule[open]')].map(el=>el.dataset.program)):null;
-    const selection=$('[data-beneficios][aria-pressed="true"]')?.dataset.beneficios;
     const y=window.scrollY;
     reset();
     const seq=iteration;
@@ -836,7 +892,13 @@
     },220);
     try{
       if(screen!=='install'){
-        const next=snapshot||normalize(await api());
+        // Only request a detail concurrently for an already known card.
+        // Both endpoints authorize the current device. Render nothing until
+        // the current collection also confirms access to that exact card.
+        let next=snapshot,detailRead;
+        if(!next&&screen==='card'&&account.connected&&byId(id)){
+          [next,detailRead]=await Promise.all([api().then(normalize),api(cardPath(id))]);
+        }else if(!next)next=normalize(await api());
         if(!valid(seq))return;
         updateAccount(next);
         if(screen==='card'&&!byId(id)){
@@ -845,8 +907,9 @@
           return;
         }
         if(screen==='card'){
-          const card=await api(cardPath(id));
+          const card=detailRead?.snapshot&&detailRead.snapshot===byId(id).snapshot?detailRead:await api(cardPath(id));
           if(!valid(seq))return;
+          if(card.id!==id)throw new Error('La tarjeta cambió. Actualiza tu Wallet.');
           current=card;
           account.cards=account.cards.map(c=>c.id===id?card:c);
         }
@@ -866,10 +929,13 @@
       if(quiet){
         if(choicesOpen&&$('#notify'))$('#notify').open=true;
         if(openRules?.size)for(const rule of main.querySelectorAll('.rule'))rule.open=openRules.has(rule.dataset.program);
-        if($('#search'))$('#search').value=oldSearch;
-        const button=selection&&$('[data-beneficios="'+selection+'"]');
-        if(button)select(button,'data-beneficios');
-        filter();window.scrollTo(0,y);
+        if(list&&list.name===name)restoreList(list);
+        window.scrollTo(0,y);
+      }else if(returning&&byId(returning.id)){
+        restoreList(returning);
+        const link=main.querySelectorAll('[data-go="card/'+returning.id+'"]')[returning.index];
+        (link&&!link.closest('[hidden]')?link:main).focus({preventScroll:true});
+        window.scrollTo(0,returning.y);
       }else if(switchingTab&&matchMedia('(max-width:740px)').matches){
         const section=$('.sections');
         section.querySelector('[aria-current]').focus({preventScroll:true});section.scrollIntoView({block:'start'});
@@ -879,7 +945,7 @@
       if((error.status===401||error.status===404)&&screen==='card'){
         await navigate('home',true);snack(error.message);return;
       }
-      account={connected:false,cards:[]};current=null;devices=[];
+      returnView=null;account={connected:false,cards:[]};current=null;devices=[];
       main.innerHTML=`<section class="box empty" role="alert"><h1>No pudimos abrir tu Wallet</h1><p>${esc(error.message)}</p>${retry()}</section>`;
       if(error.transient)offline();
       main.inert=false;navigation();focus();
@@ -916,7 +982,7 @@
       if(error.transient)offline();
       if(!foreground)return;
       if(account.connected&&document.documentElement.hasAttribute('data-concealed')){
-        reset();account={connected:false,cards:[]};
+        reset();returnView=null;account={connected:false,cards:[]};
         main.innerHTML=`<section class="box empty" role="alert"><h1>Comprueba tu conexión</h1>
           <p>Vuelve a conectarte para abrir tus tarjetas de forma segura.</p>${retry()}</section>`;
         if(network)network.hidden=true;
@@ -937,7 +1003,7 @@
     if(mutation)return;
     if(data.qr){showQr(data.qr);return;}
     if(data.pass){pass(data.pass);return;}
-    if(data.beneficios){select(item,'data-beneficios');filter();return;}
+    if(data.beneficios||data.tarjetas){select(item,data.tarjetas?'data-tarjetas':'data-beneficios');filter();return;}
     if(data.movimientos){select(item,'data-movimientos');loadActivity();return;}
     if(data.revoke){revoke(data.revoke);return;}
     switch(data.action){
@@ -948,7 +1014,10 @@
       case 'help':help();break;
       case 'scan':scan();break;
       case 'image':dismiss();$('#photo')?.click();break;
-      case 'refresh':render();break;
+      case 'clear-filters':
+        restoreList({name:screen,query:'',group:'all'});
+        $('#search')?.focus();break;
+      case 'refresh':render(undefined,screen==='home'&&!$('.empty[role=alert]'));break;
       case 'reload-card':render(undefined,true);break;
       case 'pair':pair();break;
       case 'cancel-code':perform(sheet,async()=>{await api('/cancel-code',confirmed);dismiss();snack('Código anulado.');});break;
@@ -1008,7 +1077,7 @@
   addEventListener('popstate',historyNavigation);
   addEventListener('hashchange',historyNavigation);
   addEventListener('pagehide',()=>{
-    reset();account={connected:false,cards:[]};main.replaceChildren();nav.replaceChildren();actions.replaceChildren();
+    reset();returnView=null;account={connected:false,cards:[]};main.replaceChildren();nav.replaceChildren();actions.replaceChildren();
     $('#toast').hidden=true;
   });
   addEventListener('pageshow',event=>{

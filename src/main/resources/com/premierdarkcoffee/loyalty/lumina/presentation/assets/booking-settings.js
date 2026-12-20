@@ -36,7 +36,7 @@
     const cap=Number(field('capacity').value),step=Number(field('step').value),duration=Number(field('duration').value);
     const count=Math.min(4,cap);
     get('[data-capacity]').textContent=type==='party'&&cap>0&&cap<=100000?
-      'Con '+cap+' cupos, una reserva para '+count+' deja '+(cap-count)+' libres durante ese horario.':hint;
+      'Con '+cap+(cap===1?' cupo':' cupos')+', una reserva para '+count+' deja '+(cap-count)+(cap-count===1?' libre':' libres')+' durante ese horario.':hint;
     form.querySelectorAll('[data-night],[data-timed]').forEach(section=>{
       section.hidden=section.hasAttribute('data-night')!==night;
       section.querySelectorAll('input').forEach(el=>{el.disabled=section.hidden;});

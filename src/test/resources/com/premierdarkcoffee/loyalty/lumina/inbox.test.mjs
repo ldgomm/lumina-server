@@ -374,3 +374,27 @@ test('correo de solicitudes · carpetas por lado, vista previa y acciones desde 
   assert.equal((await move(w.client,r.path,'inbox')).status,303);
   assert.ok((await list(w.client,'replies')).includes(r.path));
 });
+
+test('los contadores por respuesta conservan carpeta, alcance, texto y estado al cambiar de filtro',async t=>{
+  const w=await setup(t),a=await job(w.client,'Menú de hoy'),b=await job(w.client,'Menú de mañana');
+  const extra=await job(w.client,'Menú web','WEB','WEBSITE');
+  for(const c of [a,extra])await reply(w.admin,c.path,'¿Revisamos las fotos?');
+  await reply(w.client,b.path,'¿Nos avisan?');
+  w.db.run("UPDATE inbox_messages SET waiting_since=? WHERE item_id=?",new Date(Date.now()-90000000).toISOString(),a.id);
+  const counters=async (session,query)=>{
+    const r=await session.get('/requests?'+query);
+    assert.equal(r.status,200);
+    const nav=r.body.match(/<nav class="inbox-response"[^>]*>([\s\S]*?)<\/nav>/)[1];
+    return [...nav.matchAll(/<b>(\d+)<\/b>/g)].map(m=>Number(m[1]));
+  };
+  const q='area=SOCIAL&q=menu&view=open';
+  assert.deepEqual(await counters(w.client,q+'&waiting=mine'),[2,1,1,1]);
+  assert.deepEqual(await counters(w.client,q+'&waiting=late'),[2,1,1,1]);
+  assert.deepEqual(await counters(w.client,q+'&folder=received'),[1,1,0,1]);
+  assert.deepEqual(await counters(w.client,'area=SOCIAL&view=closed'),[0,0,0,0]);
+  await move(w.client,a.path,'archive');
+  assert.deepEqual(await counters(w.client,q),[1,0,1,0]);
+  assert.deepEqual(await counters(w.client,q+'&folder=archive'),[1,1,0,1]);
+  assert.deepEqual(await counters(w.admin,q),[2,1,1,1]);
+  assert.deepEqual(await counters(w.admin,q+'&company='+w.id),[2,0,1,1]);
+});

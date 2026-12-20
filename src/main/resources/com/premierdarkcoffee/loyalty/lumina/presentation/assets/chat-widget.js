@@ -1,55 +1,94 @@
 (() => {
+  'use strict';
   const form=document.querySelector('form[data-session]'),field=document.querySelector('#consulta');
   const log=document.querySelector('[role=log]'),note=document.querySelector('[role=status]'),button=form.querySelector('button');
-  let after=0,pending=null,busy=false,closed=false,mode=false;
+  const starters=document.querySelector('.starters'),counter=document.querySelector('[data-count]');
   const labels={visitor:'Tú',ai:'Asistente',team:'Equipo'};
-  const count=()=>{document.querySelector('[data-count]').textContent=String(field.value.length);};
+  let after=0,pending=null,active=null,closed=false,mode=false,timer;
+  function count(){
+    counter.textContent=String(field.value.length);
+    if(starters)starters.hidden=Boolean(after||field.value||closed);
+    if(!active?.turn)button.textContent=pending?.body===field.value.trim()?'Reintentar':'Enviar';
+  }
   field.addEventListener('input',count);
+  starters?.addEventListener('click',event=>{
+    const target=event.target.closest('[data-question]');
+    if(!target||closed||active?.turn||field.value)return;
+    field.value=target.dataset.question;
+    count();field.focus();
+  });
   function append(entry){
     if(entry.seq<=after)return;
     const bubble=document.createElement('p'),author=document.createElement('small');
     author.textContent=labels[entry.author];
     bubble.className=entry.author;
+    bubble.dir='auto';
     bubble.append(author,document.createTextNode(entry.body));
     log.append(bubble);
     after=entry.seq;
-    log.scrollTop=log.scrollHeight;
+  }
+  function schedule(){
+    clearTimeout(timer);
+    if(after&&!pending&&!active&&!closed&&!document.hidden)timer=setTimeout(()=>exchange(null),mode?5000:15000);
   }
   async function exchange(turn){
-    if(busy||closed)return;
-    busy=true;
-    if(turn){note.textContent='Enviando…';field.readOnly=true;button.disabled=true;}
+    if(closed||active?.turn||!turn&&active)return;
+    // An update is read-only. A send takes precedence and requests any unseen
+    // messages too. A late response must not overwrite the newer request.
+    active?.controller.abort();
+    const request={turn,controller:new AbortController()};
+    active=request;
+    clearTimeout(timer);
+    const timeout=setTimeout(()=>request.controller.abort(),turn?65000:12000);
+    if(turn){
+      note.textContent='Enviando…';field.readOnly=true;button.disabled=true;
+      button.textContent='Enviando';form.setAttribute('aria-busy','true');
+    }
     try{
       const response=await fetch(location.pathname,{method:'POST',credentials:'omit',cache:'no-store',
-        headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(65000),
+        headers:{'Content-Type':'application/json'},signal:request.controller.signal,
         body:JSON.stringify({token:form.dataset.session,after:String(after),...turn,action:turn?'send':'updates'})});
       const data=await response.json();
+      if(active!==request)return;
       if(!response.ok){
         if([403,404,410].includes(response.status))closed=true;
-        throw new Error(data.message||'Vuelve a intentarlo.');
+        note.textContent=closed?'El chat ya no está disponible. Recarga la página.':data.message||'Vuelve a intentarlo.';
+        return;
       }
+      const follow=turn||log.scrollTop+log.clientHeight>=log.scrollHeight-32;
       data.messages.forEach(append);
       mode=data.human;
-      if(turn){field.value='';pending=null;count();}
-      note.textContent=mode?'Atiende el equipo. Deja esta página abierta para recibir la respuesta.':'Evita compartir datos sensibles. Al recargar se inicia otro chat.';
-    }catch(error){
-      note.textContent=closed?'El chat ya no está disponible. Recarga la página.':error.name==='Error'?error.message:'Conexión interrumpida. Vuelve a intentarlo.';
+      closed=Boolean(data.closed);
+      if(turn){field.value='';pending=null;}
+      if(starters&&after)starters.hidden=true;
+      if(follow)log.scrollTop=log.scrollHeight;
+      note.textContent=closed?'Este chat llegó a su límite. Recarga para iniciar otro.':
+        mode?'Atiende el equipo. Deja esta página abierta para recibir la respuesta.':'Evita compartir datos sensibles. Al recargar se inicia otro chat.';
+    }catch{
+      if(active===request)note.textContent=turn?'No se pudo confirmar el envío. Reintenta con el mismo texto.':
+        'Conexión interrumpida. Volveremos a consultar el chat.';
     }finally{
-      busy=false;button.disabled=closed;field.readOnly=closed;
-      if(turn&&!closed)field.focus();
+      clearTimeout(timeout);
+      if(active===request){
+        active=null;
+        button.disabled=closed;field.readOnly=closed;
+        form.removeAttribute('aria-busy');
+        count();
+        if(turn&&!closed)field.focus();
+        schedule();
+      }
     }
   }
-  form.addEventListener('submit',async event=>{
+  form.addEventListener('submit',event=>{
     event.preventDefault();
     const body=field.value.trim();
-    if(!body||closed)return;
-    if(busy){note.textContent='Actualizando el chat. Intenta de nuevo en un momento.';return;}
+    if(!body||closed||active?.turn)return;
     if(pending?.body!==body)pending={message:crypto.randomUUID(),body};
-    await exchange(pending);
+    exchange(pending);
   });
-  function refresh(){
-    if(after&&!busy&&!closed&&!document.hidden)exchange(null);
-    if(!closed)setTimeout(refresh,mode?5000:15000);
-  }
-  refresh();
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&after&&!pending&&!active&&!closed)exchange(null);
+    else schedule();
+  });
+  count();
 })();

@@ -47,6 +47,17 @@ try {
    assert.equal(await deck.locator('[data-cycle="1"] [data-plan="MAPS"] .rate-fig strong').textContent(),'$5');
    await deck.getByRole('radio',{name:'Combinar'}).check();
    const mix=deck.locator('[data-combination]');
+   await mix.getByRole('button',{name:'Web + marca'}).click();
+   assert.equal(await mix.locator('[data-mix-go]').getAttribute('href'),'/plans?kind=mix&pick=1-101-0#prices');
+   assert.equal(await mix.locator('[data-mix-extra]').textContent(),'Además, $50 al entregar');
+   await mix.getByRole('button',{name:'Marca + 1 video'}).click();
+   assert.equal(await mix.locator('[data-mix-once]').textContent(),'$60');
+   assert.equal(await mix.locator('[data-mix-extra]').isVisible(),false);
+   await mix.getByRole('button',{name:'Web + Maps'}).click();
+   assert.equal(await mix.locator('[data-mix-full]').textContent(),'$25');
+   assert.equal(await mix.locator('[name=videos]').inputValue(),'0');
+   await fit();
+   await mix.getByRole('button',{name:'Limpiar selección'}).click();
    await mix.locator('[data-mix="WEB"]').click();
    await mix.locator('[data-mix="MAPS"]').click();
    assert.equal(await mix.locator('[data-mix-full]').textContent(),'$25');

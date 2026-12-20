@@ -1,0 +1,157 @@
+// Exercise real portal routes against disposable in-memory data only.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {mkdir} from 'node:fs/promises';
+import {agency,owner,portal} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
+import {dateAt,plus} from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/agenda/bookings.mjs';
+const {chromium}=createRequire(import.meta.url)('playwright');
+const cleanup=[],errors=[],directory=process.env.LUMINA_UI_EVIDENCE;
+const publicSite='https://negocio.example.test',embedHost='https://widget.example.test';
+const browser=await chromium.launch({headless:true,executablePath:process.env.LOYALTY_UI_CHROMIUM});
+try{
+  const world=await portal({after:f=>cleanup.push(f)},undefined,{},{
+    assistant:{aiReady:true,metaReady:true,answer:async()=>({answer:'Consulta al equipo.'})}
+  });
+  const {db,origin}=world,admin=await agency(world),{id,client}=await owner(world,'Café del Patio',600);
+  for(const [user,path,data] of [
+    [client,'/services/activate',{service:'AI'}],
+    [client,'/assistant/profile',{revision:'1',offering:'Café americano | $2',details:'Abierto todos los días.'}],
+    [admin,'/admin/businesses/'+id+'/assistant',{decision:'approve',revision:'2'}],
+    [client,'/assistant/web',{action:'enable',origin:publicSite,version:'0'}]
+  ])assert.equal((await user.post(path,data)).status,303,path);
+  const now=Math.floor(Date.now()/1000);
+  db.run(`UPDATE assistant_profiles SET connected=1,display_phone='+12025550101',phone_id='401',waba_id='201',
+    sealed_token='fixture',enabled_since=?,linked_at=? WHERE company_id=?`,now,now,id);
+  const thread=db.get("INSERT INTO assistant_threads(company_id,phone_id,peer,last_in,human) VALUES(?,'401','593000000099',?,1) RETURNING id",id,now).id;
+  db.run("INSERT INTO assistant_pauses VALUES(?,'person',?)",thread,now);
+  const incoming=(key,body)=>db.run("INSERT INTO assistant_messages(thread_id,external_id,source,body,received,state) VALUES(?,?,'CUSTOMER',?,?,'HELD')",thread,key,body,now);
+  incoming('q-1','Necesito hablar con un asesor para el viernes.');
+  const ctx=await browser.newContext({viewport:{width:390,height:844},locale:'es-EC',timezoneId:'America/Guayaquil',serviceWorkers:'block',reducedMotion:'reduce'});
+  const [name,value]=client.cookie.split('=');
+  await ctx.addCookies([{url:origin,name,value}]);
+  let embed='',lose=true,attempts=[];
+  ctx.on('page',p=>p.on('pageerror',err=>errors.push(err.message)));
+  await ctx.route('**/*',async route=>{
+    const request=route.request(),url=new URL(request.url());
+    if(url.origin===publicSite)return route.fulfill({contentType:'text/html',body:`<!doctype html><html lang="es"><body>${embed}</body></html>`});
+    // Use two HTTPS test origins in the browser. Only the harness proxies
+    // the fictitious widget host to the in-memory loopback server.
+    if(url.origin===embedHost){
+      const send=request.method()==='POST';
+      const headers={referer:request.headers().referer||'', 'accept-encoding':'identity'};
+      if(send){
+        assert.equal(request.headers().origin,embedHost);
+        headers.origin=origin;
+        headers['content-type']='application/json';
+      }
+      const response=await fetch(origin+url.pathname+url.search,{method:request.method(),headers,
+        body:send?request.postData():undefined,redirect:'manual'});
+      if(send&&request.postDataJSON().action==='send'){
+        attempts.push(request.postDataJSON().message);
+        if(lose){
+          lose=false;
+          // The answer is stored, but the visitor loses the response.
+          assert.equal(response.status,200);
+          await response.arrayBuffer();
+          return route.abort('failed');
+        }
+      }
+      const reply=Object.fromEntries(response.headers);
+      delete reply['transfer-encoding'];
+      return route.fulfill({status:response.status,headers:reply,body:Buffer.from(await response.arrayBuffer())});
+    }
+    if(url.origin!==origin){errors.push('Unexpected external request');return route.abort();}
+    return route.continue();
+  });
+  const page=await ctx.newPage();
+  page.setDefaultTimeout(9000);
+  async function open(path){
+    const response=await page.goto(origin+path);
+    assert.equal(response.status(),200,path);
+  }
+  async function shot(label,tab=page){
+    assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label);
+    if(directory){
+      await mkdir(directory,{recursive:true});
+      await tab.screenshot({path:directory+'/'+label+'.png',animations:'disabled'});
+    }
+  }
+  await open('/assistant');
+  await page.getByText('Configurar reservas',{exact:true}).first().waitFor();
+  await shot('asistente');
+  await open('/bookings?tab=settings&preset=party');
+  const setup=page.locator('#booking-settings');
+  await setup.locator('[name=capacity]').fill('5');
+  await setup.locator('[name=duration]').fill('60');
+  await setup.getByRole('button',{name:'Todos los días'}).click();
+  await setup.locator('[data-from]').fill('09:00');
+  await setup.locator('[data-to]').fill('12:00');
+  await setup.locator('[name=mode]').selectOption('review');
+  await shot('horario');
+  await setup.getByRole('button',{name:'Guardar configuración'}).click();
+  await page.getByText('Ver disponibilidad guardada',{exact:true}).waitFor();
+  await page.getByText('Ver disponibilidad guardada',{exact:true}).click();
+  await page.locator('input[name=date]').fill(plus(dateAt(),1));
+  await page.locator('input[name=units]').fill('4');
+  await page.getByRole('button',{name:'Consultar cupos'}).click();
+  await page.locator('.ag-openings').waitFor();
+  assert.equal(await page.locator('.ag-openings a').count(),5);
+  assert.ok(page.url().endsWith('#openings'));
+  assert.equal(await page.locator('.ag-tabs [aria-current]').innerText(),'Disponibilidad');
+  assert.ok(await page.locator('.ag-openings a').first().evaluate(node=>node.getBoundingClientRect().bottom<=innerHeight));
+  await shot('cupos');
+  await page.locator('.ag-openings a').first().click();
+  await page.locator('[action="/bookings/create"]').waitFor();
+  assert.equal(await page.locator('[action="/bookings/create"] [name=units]').inputValue(),'4');
+  assert.equal(db.get('SELECT count(*) n FROM agenda_bookings').n,0);
+  await open('/assistant/threads');
+  await page.locator('[name=q]').fill('593 00');
+  await page.locator('.ia-filters').getByRole('button',{name:'Buscar'}).click();
+  await page.locator('.ia-peer').click();
+  await page.locator('.ia-answer').waitFor();
+  await shot('whatsapp');
+  await page.locator('.ia-answer textarea').fill('Respuesta pendiente');
+  incoming('q-2','¿También el jueves?');
+  await page.getByRole('button',{name:'Enviar por WhatsApp'}).click();
+  await page.getByText(/El chat cambió/).waitFor();
+  assert.equal(await page.locator('.ia-answer textarea').inputValue(),'Respuesta pendiente');
+  assert.equal(db.get("SELECT count(*) n FROM assistant_messages WHERE source='TEAM'").n,0);
+  await open('/assistant/web');
+  await page.locator('.web-add summary').first().click();
+  embed=await page.locator('#widget-whatsapp').inputValue();
+  assert.ok(embed.includes(origin+'/chat/')&&embed.includes('?whatsapp='));
+  embed=embed.replace(origin,embedHost);
+  const site=await ctx.newPage();
+  site.setDefaultTimeout(9000);
+  await site.goto(publicSite);
+  const widget=site.frameLocator('iframe');
+  await widget.getByRole('link',{name:/Abrir WhatsApp/}).waitFor();
+  await shot('widget',site);
+  await widget.getByRole('button',{name:'Hablar con el equipo'}).click();
+  await widget.getByRole('button',{name:'Enviar',exact:true}).click();
+  await widget.getByRole('button',{name:'Reintentar'}).click();
+  await widget.locator('.visitor').waitFor();
+  assert.equal(attempts.length,2);assert.equal(attempts[0],attempts[1]);
+  assert.equal(db.get("SELECT count(*) n FROM assistant_web_messages WHERE author='visitor'").n,1);
+  await shot('widget-activo',site);
+  await open('/assistant/web?status=team');
+  await page.locator('.web-row').click();
+  await page.locator('.web-transcript').waitFor();
+  await shot('web');
+  await page.locator('.web-answer textarea').fill('Aquí estamos para ayudarte.');
+  await page.getByRole('button',{name:'Enviar respuesta'}).click();
+  await widget.getByText('Aquí estamos para ayudarte.',{exact:false}).waitFor({timeout:21000});
+  assert.equal(db.get('SELECT count(*) n FROM agenda_exports').n,0);
+  for(const width of [320,1366]){
+    await page.setViewportSize({width,height:860});
+    await page.emulateMedia({colorScheme:width===320?'dark':'light'});
+    for(const [label,path] of Object.entries({whatsapp:'/assistant/threads/'+thread,web:'/assistant/web?status=team',agenda:'/bookings?tab=availability&date='+plus(dateAt(),1),ia:'/assistant'})){
+      await open(path);await shot(label+'-'+width);
+    }
+  }
+  assert.deepEqual(errors,[]);
+  console.log('RESULTADO=ATTENTION_CHANNELS_BROWSER_PASS');
+}finally{
+  await browser.close();
+  for(const clean of cleanup.reverse())await clean();
+}

@@ -237,7 +237,7 @@ test('el estudio abre el archivo autorizado desde Mi negocio y Contenido sin mez
  }
  const user=(await w.client.get(w.requestPath)).body;
  assert.ok(user.includes('id="studio-'+file.id+'"'));
- assert.match(user,/src="\/assets\/studio\.js"/);
+ assert.match(user,/src="\/assets\/studio\.js\?v=[a-f0-9]{20}"/);
  assert.match(user,/data-name="Imagen &quot;dos&quot; &lt;detalle&gt;"/);
  assert.ok(user.includes('data-source="'+filePath(w,file)+'"'));
  assert.ok(!user.includes('data-rs-pair'));

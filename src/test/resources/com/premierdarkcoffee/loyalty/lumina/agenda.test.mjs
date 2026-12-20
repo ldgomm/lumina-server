@@ -4,7 +4,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {randomBytes} from 'node:crypto';
 import {provider} from './calendar-fixture.mjs';
 import {portal,agency,owner} from './helpers.mjs';
-import {dateAt,plus,day,midnight,saveResource,change,interval,resource,remaining,clock} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/agenda/bookings.mjs';
+import {dateAt,plus,day,midnight,saveResource,change,interval,resource,remaining,clock,suggest,availabilityForDay,human} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/agenda/bookings.mjs';
 import {syncGoogle,disconnect} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/agenda/google.mjs';
 
 const tomorrow=plus(dateAt(),1);
@@ -150,4 +150,74 @@ test('agenda · el dueño edita su servicio existente sin duplicarlo y los cupos
   assert.equal((await w.a.client.post('/bookings/resource',{...config,id:w.r,revision:1,mode:'manual'})).status,303);
   assert.match((await w.a.client.get('/bookings?tab=settings')).body,/option value="manual" selected/);
   assert.equal(w.db.get('SELECT COUNT(*) n FROM agenda_resources').n,1);
+});
+
+test('disponibilidad · solo muestra cupos del negocio y vuelve a comprobarlos antes de guardar',async t=>{
+  const w=await sample(t),{a,r,db,run}=w,other=await owner(w,'Otro negocio',511);
+  const url='/bookings?tab=availability&date='+tomorrow+'&resource='+r;
+  assert.equal((await other.client.get(url)).status,404);
+  const open=await a.client.get(url);
+  assert.equal(open.status,200);
+  assert.match(open.body,/<b>09:00<\/b><small>1 libre/);assert.doesNotMatch(open.body,/<b>12:00<\/b>/);
+  const link=open.body.match(/href="([^"]*tab=new[^"]*time=10%3A00)"/)[1].replaceAll('&amp;','&');
+  assert.match((await a.client.get(link)).body,/name="time"[^>]*value="10:00"/);
+  assert.equal(db.get('SELECT count(*) n FROM agenda_bookings').n,0);
+  run('create',row(r));
+  const busy=(await a.client.get(url)).body;
+  assert.doesNotMatch(busy,/<b>09:30<|<b>10:00<|<b>10:30<|Cliente privado/);
+  assert.match(busy,/<b>11:00</);
+  assert.equal((await a.client.post('/bookings/create',row(r))).status,409);
+  assert.equal(db.get('SELECT count(*) n FROM agenda_bookings').n,1);
+});
+
+test('disponibilidad · aforo, intervalos retenidos y estancias completas',async t=>{
+  const {a,db,run}=await sample(t);
+  const party=saveResource(db,a.id,{...config,kind:'party',name:'Salón',capacity:8,mode:'review'});
+  const access=(id,extra='')=>a.client.get('/bookings?tab=availability&date='+tomorrow+'&resource='+id+extra);
+  const held=run('create',row(party,{units:5}));
+  db.run("UPDATE agenda_bookings SET status='pending' WHERE id=?",held.id);
+  const free=await access(party,'&units=3');
+  assert.match(free.body,/<b>10:00<\/b><small>3 libres/);
+  assert.doesNotMatch((await access(party,'&units=4')).body,/<b>10:00</);
+  assert.equal((await access(party,'&units=-1')).status,400);
+  const night=saveResource(db,a.id,{...config,name:'Habitación',kind:'night',arrival:'15:00',departure:'11:00'});
+  run('create',row(night,{date:plus(tomorrow,1),nights:1}));
+  assert.match((await access(night,'&nights=1')).body,/<b>15:00<\/b><small>1 libre/);
+  assert.match((await access(night,'&nights=2')).body,/No hay cupo/);
+  assert.equal((await access(night,'&nights=91')).status,400);
+});
+
+test('disponibilidad · Google ocupado o sin sincronización reciente impide anunciar cupos',async t=>{
+  const {a,r,db,g,sync}=await linked(t);
+  const url='/bookings?tab=availability&date='+tomorrow+'&resource='+r;
+  g.events.set('occupied',{id:'occupied',start:{dateTime:tomorrow+'T10:00:00-05:00'},end:{dateTime:tomorrow+'T11:00:00-05:00'}});
+  await sync();
+  const day=await a.client.get(url);
+  assert.match(day.body,/<b>09:00</);assert.match(day.body,/<b>11:00</);
+  assert.doesNotMatch(day.body,/<b>09:30<|<b>10:00<|<b>10:30</);
+  const item=resource(db,a.id,r);
+  assert.deepEqual(suggest(db,item,{date:tomorrow}),['09:00','11:00','13:00'].map(time=>human(interval(item,{date:tomorrow,time}).start_at)));
+  db.run('UPDATE agenda_google SET last_sync=?,next_sync=?',clock()-301,clock()+600);
+  const stale=await a.client.get(url);
+  assert.match(stale.body,/Falta actualizar Google Calendar/);assert.doesNotMatch(stale.body,/class="ag-openings"/);
+  assert.deepEqual(suggest(db,item,{date:tomorrow}),[]);
+  assert.equal(g.events.size,1);
+  assert.equal(db.get('SELECT count(*) n FROM agenda_exports').n,0);
+});
+
+test('disponibilidad · WhatsApp revisa una vez por día y al mover excluye solo la reserva propia',async t=>{
+  const {a,db,run}=await sample(t);
+  const id=saveResource(db,a.id,{...config,name:'Turnos cortos',duration:30,step:5});
+  const r=resource(db,a.id,id),date=tomorrow;
+  run('create',row(id,{time:'09:00'}));
+  run('create',row(id,{time:'09:30'}));
+  const own=db.get('SELECT id FROM agenda_bookings WHERE resource_id=? ORDER BY start_at LIMIT 1',id).id;
+  let reads=0;
+  const source={all(...args){reads++;return db.all(...args);},get(...args){reads++;return db.get(...args);}};
+  const expected=availabilityForDay(db,r,date).slots.slice(0,3).map(s=>human(s.start_at));
+  assert.equal(expected.length,3);assert.match(expected[0],/10:00$/);
+  assert.deepEqual(suggest(source,r,{date}),expected);
+  assert.equal(reads,2);
+  const moving=suggest(db,r,{date},own);
+  assert.match(moving[0],/09:00$/);assert.match(moving[1],/10:00$/);
 });

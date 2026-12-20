@@ -92,13 +92,18 @@ export function interval(r,data,now=clock()) {
   return {start_at:from,end_at:until,units,nights};
 }
 
-// Maximum simultaneous demand, not the sum of every booking touched by a longer one.
-export function remaining(db,r,start,end,except=''){
-  const c=r.company_id;
+function reservations(db,r,start,end,except=''){
+  return db.all(`SELECT start_at,end_at,units,source FROM agenda_bookings WHERE company_id=? AND resource_id=?
+    AND status!='cancelled' AND id<>? AND start_at<? AND end_at>?`,r.company_id,r.id,except,end,start);
+}
+
+// A departure and an arrival at the same instant do not overlap. Calculate
+// peak demand once per interval, including requests that still await approval.
+function freeUnits(r,rows,start,end){
   const changes=new Map();
   function add(at,n){changes.set(at,(changes.get(at)||0)+n);}
-  for(const a of db.all(`SELECT start_at,end_at,units,source FROM agenda_bookings WHERE company_id=? AND resource_id=?
-    AND status!='cancelled' AND id<>? AND start_at<? AND end_at>?`,c,r.id,except,end,start)){
+  for(const a of rows){
+    if(a.start_at>=end||a.end_at<=start)continue;
     if(a.source==='block')return 0;
     add(Math.max(a.start_at,start),a.units);
     add(Math.min(a.end_at,end),-a.units);
@@ -107,15 +112,58 @@ export function remaining(db,r,start,end,except=''){
   for(const t of [...changes.keys()].sort((a,b)=>a-b)){used+=changes.get(t);peak=Math.max(peak,used);}
   return r.capacity-peak;
 }
+export function remaining(db,r,start,end,except=''){
+  return freeUnits(r,reservations(db,r,start,end,except),start,end);
+}
+function googleActive(db,r,now){
+  const link=db.get('SELECT last_sync,token IS NOT NULL AS active FROM agenda_google WHERE company_id=?',r.company_id);
+  if(link?.active)need(link.last_sync>=now-300,'Falta actualizar Google Calendar. Inténtalo en unos minutos o pide un asesor.',409);
+  return Boolean(link?.active);
+}
 function canFit(db,r,b,except,now){
   need(r.mode!=='closed','La agenda de este recurso está cerrada.',409);
-  const link=db.get('SELECT last_sync,token IS NOT NULL AS active FROM agenda_google WHERE company_id=?',r.company_id);
-  if(link?.active){
-    need(link.last_sync>=now-300,'Falta actualizar Google Calendar. Inténtalo en unos minutos o pide un asesor.',409);
+  if(googleActive(db,r,now)){
     need(!db.get('SELECT 1 FROM agenda_busy WHERE company_id=? AND start_at<? AND end_at>?',r.company_id,b.end_at,b.start_at),
       'Hay un bloqueo de Google Calendar en ese horario.',409);
   }
   need(remaining(db,r,b.start_at,b.end_at,except)>=b.units,'Ya no queda suficiente cupo en ese horario.',409);
+}
+
+// A read-only preview of saved rules. Load occupancy for the entire date in
+// one snapshot. The booking transaction always checks the selected slot anew.
+export function availabilityForDay(db,r,date,units,nights,now=clock()){
+  return scanDay(db,r,date,units,nights,now);
+}
+function scanDay(db,r,date,units,nights,now,search){
+  const start=midnight(date),night=r.kind==='night',hours=JSON.parse(r.hours);
+  const spans=night?[[hours.arrival,hours.arrival+1440]]:hours[dow(date)];
+  const slots=[];
+  if(r.mode==='closed')return {slots,reason:'El servicio está en pausa.'};
+  if(!spans.length)return {slots,reason:'El negocio no tiene horarios para ese día.'};
+  if(date<dateAt(now)||date>plus(dateAt(now),r.horizon))return {slots,reason:'La fecha está fuera del período de reserva.'};
+  let linked;
+  try{linked=search?.linked??googleActive(db,r,now);}
+  catch(e){if(!(e instanceof Problem))throw e;return {slots,reason:e.message};}
+  const end=start+(night?count(nights,1,90)+1:1)*day;
+  let rows=reservations(db,r,start,end,search?.except);
+  if(linked)rows=rows.concat(db.all(`SELECT start_at,end_at,'block' AS source FROM agenda_busy
+    WHERE company_id=? AND start_at<? AND end_at>?`,r.company_id,end,start));
+  let checked=false,reason='';
+  periods: for(const [a,b] of spans)for(let t=a;t+r.duration<=b;t+=r.step){
+    if(search){
+      if(!search.budget||slots.length>=search.limit)break periods;
+      if(start+t*60<=now)continue;
+      --search.budget;
+    }
+    try{
+      const time=minute(t);
+      const value=interval(r,{date,time,units,nights},now);
+      checked=true;
+      const free=freeUnits(r,rows,value.start_at,value.end_at);
+      if(free>=value.units)slots.push({time,free,...value});
+    }catch(e){if(!(e instanceof Problem))throw e;reason=e.message;}
+  }
+  return {slots,reason:slots.length?'':!checked&&reason?reason:'No hay cupo para esta selección. Prueba otra fecha.'};
 }
 export function checkSlot(db,r,data,except='',now=clock()){
   const b=interval(r,data,now);
@@ -123,19 +171,18 @@ export function checkSlot(db,r,data,except='',now=clock()){
   return b;
 }
 export function suggest(db,r,data,except='',now=clock()){
-  const result=[], hours=JSON.parse(r.hours);
+  const result=[];
+  const search={except,budget:180,limit:3};
+  try{search.linked=googleActive(db,r,now);}
+  catch(e){if(!(e instanceof Problem))throw e;return [];}
   let date=data.date;
   try{midnight(date);}catch{date=dateAt(now);}
   if(date<dateAt(now))date=dateAt(now);
-  let budget=180;
-  for(let i=0;i<15&&result.length<3&&budget>0;i++,date=plus(date,1)) {
-    const spans=r.kind==='night'?[[hours.arrival,hours.arrival+1440]]:hours[dow(date)];
-    for(const [a,b] of spans)for(let t=a;t+r.duration<=b&&budget>0&&result.length<3;t+=r.step){
-      if(midnight(date)+t*60<=now)continue;
-      --budget;
-      try{const v=checkSlot(db,r,{...data,date,time:minute(t)},except,now);result.push(human(v.start_at));}
-      catch(e){if(!(e instanceof Problem))throw e;}
-    }
+  for(let i=0;i<15&&result.length<3&&search.budget>0;i++,date=plus(date,1)) {
+    if(date>plus(dateAt(now),r.horizon))break;
+    search.limit=3-result.length;
+    const {slots}=scanDay(db,r,date,data.units,data.nights,now,search);
+    for(const slot of slots)result.push(human(slot.start_at));
   }
   return result;
 }

@@ -59,11 +59,12 @@ export function settings(v){
       <label><span class="bs-sr">Modo de confirmación</span><select name="mode">${options(modes,mode)}</select></label>
       <div class="bs-summary" aria-live="polite" hidden><strong>Así quedará tu agenda</strong><p data-preview></p></div>
       <div class="bs-state">${icon('chat')}${v.wa?'WhatsApp activo':localLink('/assistant','Activar respuestas en Lúmina IA')}</div>
-      <div class="bs-state">${icon('googleCalendar')}${!g.connected?localLink('/bookings?tab=google','Vincular Google Calendar (opcional)'):g.error||!g.last||v.now-g.last>300?
-        localLink('/bookings?tab=google','Revisar sincronización de Google'):'Google Calendar al día'}</div>
+      <div class="bs-state">${icon('googleCalendar')}${!g.connected?localLink('/bookings?tab=google','Vincular Google Calendar (opcional)'):g.error||g.busy||!g.last||v.now-g.last>300?
+        localLink('/bookings?tab=google','Revisar sincronización de Google'):g.pending?localLink('/bookings?tab=google','Envíos pendientes · '+g.pending):'Google Calendar al día'}</div>
       <p role="alert" class="ag-note" data-error hidden></p>
       ${button('Guardar configuración','bs-save')}
-      <small>Se aplica a las próximas solicitudes de este negocio.</small>`);
+      <small>Se aplica a las próximas solicitudes de este negocio.</small>
+      ${r?localLink('/bookings?tab=availability&resource='+r.id,'Ver disponibilidad guardada'):''}`);
   const body=hidden('id',r?.id||'')+hidden('revision',r?.revision||'')+
     `<div class="bs-main">${first}${second}</div><div class="bs-side">${third}</div>`;
   return tabs+form('/bookings/resource',actor,body,'bs-form','booking-settings')+'<script defer src="/assets/booking-settings.js"></script>';

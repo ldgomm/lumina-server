@@ -82,7 +82,7 @@ import { businessOverview, attentionData } from '../production/overview.mjs';
 import { requestAccessSql } from '../access/content-policy.mjs';
 import { walletSections } from '../wallet/access-policy.mjs';
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { loadAssets, serveAsset, versionedPage } from './public-assets.mjs';
 import { activate, approveCompany, authenticate, authenticateLegacy, claimIdentity, can, changePassword, companyFor, createAgency, createSession, createTeamMember,
   getSession, limit, logout, manageAccount, register, requireAccess, requireAgency, requireOwner, teamMember, updateGrants, updateMember, updateContact } from '../access/accounts.mjs';
 import { teamDirectory, teamHistory } from '../access/team-directory.mjs';
@@ -117,6 +117,9 @@ import { withEligibility, legacySelection } from '../memberships/coverage.mjs';
 import { ordersFor, getOrder, submitOrder, offerOrder, acceptOrder, activateOrder, cancelOrder, inclusiveEnd } from '../memberships/orders.mjs';
 
 const assets = {
+  // Preserve cascade order. Individual styles are still available to independent documents.
+  '/assets/portal-base.css':[['lumina.css','workspace.css','modules.css','experience.css','central.css'],'text/css; charset=utf-8'],
+  '/assets/portal-tools.css':[['deliveries.css','team.css','account.css','billing-workspace.css','welcome.css','lumina-2.css'],'text/css; charset=utf-8'],
   '/assets/booking-settings.js':['booking-settings.js','text/javascript; charset=utf-8'],
   '/assets/agenda.css':['agenda.css','text/css; charset=utf-8'],
   '/assets/legal.css':['legal.css','text/css; charset=utf-8'],
@@ -217,8 +220,7 @@ const assets = {
   '/assets/loyalty-context.js': ['loyalty-context.js','text/javascript; charset=utf-8'],
   '/assets/loyalty-launch.js': ['loyalty-launch.js','text/javascript; charset=utf-8'],
 };
-const sourceAssets = Object.fromEntries(Object.entries(assets).map(([path,[file,type]]) =>
-  [path,{body:readFileSync(new URL('../presentation/assets/'+file,import.meta.url)),type}]));
+const sourceAssets = loadAssets(assets);
 const operations = {
   '/state':updateRequest, '/quote':offerQuote,
   '/accept':(db,actor,company,request,data)=>acceptQuote(db,actor,company,request,data.quote),
@@ -298,7 +300,8 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       })};
       if (view.assistantStatus?.title && !blocked) view={...view,body:assistantStatusNotice(view.assistantStatus)+view.body};
       if(view.requestSummary?.due && !blocked)view={...view,body:inboxNotice(view.requestSummary)+view.body};
-      return send(res,status,(view.layout==='content'?contentShell:view.layout==='access'?accessShell:page)({actor:viewer,company,path,cash,...view}));
+      const shell=view.layout==='content'?contentShell:view.layout==='access'?accessShell:page;
+      return send(res,status,versionedPage(shell({actor:viewer,company,path,cash,...view}),sourceAssets));
     };
     try {
       const origin = publicOrigin || `http://127.0.0.1:${req.socket.localPort}`;
@@ -329,15 +332,14 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if (method!=='GET') requireThat(req.headers.origin === origin,'Esta acción requiere el formulario del portal.',403);
       if(path.startsWith('/chat/')){
         api=true;
-        return await publicChat({db,key,platform:assistant,req,res,target});
+        return await publicChat({db,key,platform:assistant,req,res,target,sourceAssets});
       }
       if (/^\/(?:agency\/)?(?:plans|paquetes)\/(?:black-friday|viernes-negro)\/?$/.test(path) || path.startsWith('/assets/') && !Object.hasOwn(sourceAssets,path)) {
         throw new Problem('Página no encontrada.',404);
       }
       if(method==='GET'&&target.href!==originalTarget.href&&legacyRedirectAllowed(path))return redirect(res,target.pathname+target.search);
       if (method==='GET' && Object.hasOwn(sourceAssets,path)) {
-        const asset = sourceAssets[path];
-        return send(res,200,asset.body,asset.type);
+        return serveAsset(req,res,sourceAssets[path],target.search);
       }
       if(method==='GET'&&path==='/health/ready'){
         try {return json(res,200,readiness?await readiness():(db.get('SELECT 1'),{status:'UP',service:'lumina-agency'}));}
@@ -728,7 +730,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if(['/assistant/web','/admin/assistant/web'].includes(path)){
         requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre el chat desde tu espacio.',403);
         if(actor.kind!=='AGENCY')company=companyFor(db,actor);
-        return webChatRoutes({db,actor,path,method,query:target.searchParams,data,origin,platform:assistant,render,redirect:where=>redirect(res,where)});
+        return webChatRoutes({db,key,actor,path,method,query:target.searchParams,data,origin,platform:assistant,render,redirect:where=>redirect(res,where)});
       }
       const adminAssistant=/^\/admin\/businesses\/([0-9a-f-]{36})\/assistant$/i.exec(path);
       if (path==='/admin/assistant' || adminAssistant) {
@@ -742,7 +744,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre tu propia Agenda.',403);
         if(actor.kind!=='AGENCY')company=companyFor(db,actor);
         return await agendaRoutes({db,key,actor,getActor:()=>getSession(db,cookie),method,path,query:target.searchParams,data,
-          render,redirect:where=>redirect(res,where),origin,google,queue:inbox,transport:googleTransport});
+          render,redirect:where=>redirect(res,where),origin,google,queue:inbox,platform:assistant,transport:googleTransport});
       }
       if(path==='/assistant'||path.startsWith('/assistant/')) {
         requireThat(actor.kind!=='AGENCY'&&!req.headers['x-lumina-company'],'Abre la atención desde tu negocio.',403);

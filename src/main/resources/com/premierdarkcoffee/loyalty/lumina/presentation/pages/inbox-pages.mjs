@@ -78,8 +78,9 @@ export function inboxRows(rows,actor,company,url,filters=null) {
     const urgent=folder!=='trash'&&next.attention;
     const replyLink=(filters||row.waiting_for===inboxSide(actor))&&mayReply(actor,row)?localLink(where+'#case-reply','Responder','inbox-reply') : '';
     const actions=urgent?'<a class="inbox-work-action work-needs-review" href="'+esc(next.href)+'">'+date+meter+'<span>'+esc(next.caption)+'</span></a>':
-      date+(folder==='trash'?'':localLink(next.href,next.caption,'inbox-work-action'));
-    return '<li class="inbox-row" id="solicitud-'+esc(row.kind)+'-'+esc(row.id)+'" tabindex="-1"><div class="inbox-row-main"><div class="inbox-meta">'+tag(row)+'<span>'+esc(inboxStates[row.state])+'</span></div>'+
+      (filters?'':date)+(folder==='trash'?'':localLink(next.href,next.caption,'inbox-work-action'));
+    const turn=mayReply(actor,row)&&row.waiting_for===inboxSide(actor);
+    return '<li class="inbox-row" id="solicitud-'+esc(row.kind)+'-'+esc(row.id)+'" tabindex="-1"'+(turn?' data-needs-reply':'')+'><div class="inbox-row-main"><div class="inbox-meta">'+tag(row)+'<span>'+esc(inboxStates[row.state])+'</span>'+(filters&&!urgent?date:'')+'</div>'+
       '<a class="request-record inbox-title" href="'+esc(where)+'">'+esc(row.title)+'</a>'+
       (actor.kind==='AGENCY'?'<span class="inbox-company">'+esc(row.company_name)+'</span>':'')+
       preview+match+(next.title?'<span>'+esc(next.title)+'</span>':'')+(urgent?'':meter)+
@@ -92,14 +93,14 @@ export function inboxPage({actor,company,url,filters,result,notice=''}) {
   const {rows,page,total,counts}=result;
   const {area,folder,waiting,q,view,state}=filters;
   const listUrl=opts=>url('/requests',listParams({...filters,page:0,...opts}));
-  const link=(address,caption,active)=>'<a href="'+esc(address)+'"'+(active?' aria-current="page"':'')+'>'+esc(caption)+'</a>';
+  const link=(address,caption,active,count)=>'<a href="'+esc(address)+'"'+(active?' aria-current="page"':'')+'>'+esc(caption)+(count===undefined?'':' <b>'+count+'</b>')+'</a>';
   const scoped=Object.entries(inboxAreas).filter(([key])=>actor.kind!=='COLLABORATOR'||!['AI','PACKAGES'].includes(key)&&can(actor,key));
   const baseAreas=scoped.filter(([key])=>['AI','WALLET','SOCIAL'].includes(key)||key===area);
   const folders=Object.entries(folderNames).map(([key,title])=>'<a href="'+esc(listUrl({folder:key}))+'"'+(folder===key?' aria-current="page"':'')+'><span>'+title+'</span> <b>'+result.folders[key]+'</b></a>').join('');
   const tabs=[['','Todas'],...baseAreas].map(([key,title])=>link(listUrl({area:key,state:''}),title,area===key)).join('');
   const companyField=actor.kind==='AGENCY'&&company?hidden('company',company.id):'';
   const responseFilters=[['','Todas'],['mine','Me toca responder'],['theirs','Espero respuesta'],['late','Sin respuesta · '+replyHours+' h']];
-  const responseLinks=responseFilters.map(([key,title])=>link(listUrl({waiting:key}),title,waiting===key)).join('');
+  const responseLinks=responseFilters.map(([key,title])=>link(listUrl({waiting:key}),title,waiting===key,result.responses[key||'all'])).join('');
   const moreOpen=state||view!=='all'||(area&&!['AI','WALLET','SOCIAL'].includes(area));
   const filterFields=companyField+hidden('folder',folder)+hidden('waiting',waiting)+(state?hidden('state',state):'')+
     '<div class="inbox-search">'+input('q','Buscar solicitudes','search','maxlength="100" placeholder="Solicitud, negocio o mensaje"',q)+button('Buscar','secondary')+'</div>'+
@@ -111,12 +112,14 @@ export function inboxPage({actor,company,url,filters,result,notice=''}) {
   const create=actor.kind==='OWNER'||actor.kind==='COLLABORATOR'&&Object.keys(areas).some(scope=>can(actor,scope,'REQUEST'));
   const filtered=Boolean(q||area||waiting||state||view!=='all');
   const empty=q?'No encontramos solicitudes con estos filtros. Prueba otra palabra del título o de la conversación.':waiting==='mine'?'No tienes solicitudes por responder con estos filtros.':waiting==='theirs'?'Con estos filtros no hay respuestas pendientes de la otra parte.':waiting==='late'?'Ninguna solicitud de esta vista lleva 24 horas esperando respuesta.':filtered?'No encontramos solicitudes con estos filtros.':folder==='archive'?'Aquí aparecerán las solicitudes que archives.':folder==='trash'?'La papelera está vacía.':'Aquí aparecerán las solicitudes cuando se envíen.';
+  const directory='<nav class="inbox-folders" aria-label="Carpetas">'+folders+'</nav>';
+  const compact='<details class="inbox-compact"><summary>'+icon('inbox')+'<span>'+folderNames[folder]+' · '+total+'</span>'+icon('chevron')+'</summary>'+directory+'</details>';
   const countText=counts.open+' en curso'+(counts.blocked?' · '+counts.blocked+' detenidas':'')+' · '+counts.closed+(counts.closed===1?' cerrada':' cerradas');
-  return {title:'Solicitudes',notice,omitCourtesy:true,walletStatusBelow:true,body:'<div class="case-inbox"><div class="inbox-heading"><nav class="inbox-folders" aria-label="Carpetas">'+folders+'</nav>'+
-    (create?localLink(url('/requests/new'),'Nueva solicitud','btn'):'')+'</div><section class="card inbox-list"><header class="mail-intro"><h2>'+folderNames[folder]+'</h2><p>'+descriptions[folder]+'</p></header><nav class="inbox-tabs" aria-label="Servicios">'+tabs+'</nav>'+
+  return {title:'Solicitudes',notice,omitCourtesy:true,walletStatusBelow:true,body:'<div class="case-inbox"><div class="inbox-heading">'+directory+compact+
+    (create?localLink(url('/requests/new'),'Nueva solicitud','btn'):'')+'</div><section class="card inbox-list"><header class="mail-intro"><div><h2>'+folderNames[folder]+'</h2><p>'+descriptions[folder]+'</p></div><nav class="inbox-tabs" aria-label="Servicios">'+tabs+'</nav></header>'+
     '<form method="get" class="inbox-filters" action="'+esc(url('/requests').split('?')[0])+'">'+filterFields+'</form>'+
     '<nav class="inbox-response" aria-label="Filtrar por respuesta">'+responseLinks+'</nav>'+
-    '<div class="inbox-totals">'+esc(countText)+(filtered?' · '+localLink(url('/requests',listParams({folder})),folder==='inbox'?'Ver todas las solicitudes':'Quitar filtros'):'')+'</div>'+
+    '<div class="inbox-totals"><span>'+esc(countText)+'</span>'+(state?' · '+localLink(listUrl({state:''}),inboxStates[state]+' ×'):'')+(filtered?' · '+localLink(url('/requests',listParams({folder})),folder==='inbox'?'Ver todas las solicitudes':'Quitar filtros'):'')+'</div>'+
     (records?'<ul class="inbox-records">'+records+'</ul>':'<p class="inbox-empty">'+empty+'</p>')+
     paging({url,path:'/requests',params:listParams(filters),page,total,size:30})+'</section></div>'};
 }
@@ -128,7 +131,8 @@ function manageFolder(actor,row,url,path,origin,compact=false) {
   const remove=row.folder==='trash'?'<details><summary>Eliminar definitivamente</summary>'+
     submit('removed','Eliminar de mi bandeja',check('confirm','Quitar definitivamente esta solicitud de mi bandeja. La otra parte conserva su copia.',false,true))+'</details>':
     submit('trash',compact?'Eliminar':'Mover a la papelera');
-  return '<div class="inbox-manage" aria-label="Administrar solicitud">'+moves+remove+'</div>';
+  const group='<div class="inbox-manage" aria-label="Administrar solicitud">'+moves+remove+'</div>';
+  return compact&&row.folder==='inbox'?'<details class="inbox-file"><summary aria-label="Organizar '+esc(row.title)+'">Organizar</summary>'+group+'</details>':group;
 }
 
 export function replyLane(summary,url,{agency=false}={}) {
@@ -156,6 +160,7 @@ export function conversationPage({actor,company,url,row,thread,continuation,canW
     esc(sideName(m.side,row.company_name))+'</span><time datetime="'+esc(m.sent_at)+'">'+esc(timestamp(m.sent_at))+'</time></div><p>'+esc(m.body)+'</p></li>').join('');
   const pagination=[thread.older?localLink(url(path,{...origin,page:thread.current+1})+'#conversation','← Mensajes anteriores'):'',thread.current?localLink(url(path,{...origin,page:thread.current-1})+'#conversation','Más recientes →'):''].join('');
   const composer=canWrite?form(url(path+'/reply',origin),actor,hidden('key',draft.key||uuid())+hidden('reply_version',folderToken(row))+
+    '<p class="inbox-recipient">'+icon('chat')+'<span>Responder a <strong>'+esc(actor.kind==='AGENCY'?row.company_name:'Lúmina')+'</strong> · '+esc(inboxAreas[row.channel])+'</span></p>'+
     textarea('body','Tu respuesta','id="case-reply" required rows="3" maxlength="4000"',draft.body||'')+
     '<div class="inbox-send">'+check('needs_reply','Espero respuesta',draft.key?draft.needs_reply==='yes':true)+button('Enviar respuesta')+'</div>','inbox-composer'):'';
   return {title:row.title,omitCourtesy:true,walletStatusBelow:true,notice:continuation?'':notice,body:'<div class="case-inbox">'+localLink(back,list?'← Volver a los resultados':'← Solicitudes','inbox-back')+

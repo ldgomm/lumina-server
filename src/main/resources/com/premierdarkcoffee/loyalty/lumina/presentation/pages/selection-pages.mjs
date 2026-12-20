@@ -1,6 +1,6 @@
 import { localDay } from '../../shared/domain.mjs';
 import { rates, money, calendarPrice, readableDay } from '../../memberships/rates.mjs';
-import { decodePick, selectionLabel } from '../../memberships/service-selection.mjs';
+import { decodePick, selectedItems, selectionLabel } from '../../memberships/service-selection.mjs';
 import { button, check, esc, form, hidden, localLink, textarea } from './components.mjs';
 import { icon } from './icons.mjs';
 
@@ -14,11 +14,12 @@ function bill({first=0,full=0,once=0,saving=0,months=1,day=localDay(),actions=''
     return [term,readableDay(p.cut),p.days+' de '+p.total+' días',readableDay(calendarPrice(p.cut,term,1000).cut)];
   };
   const attrs=[dates(1),dates(12)].map(([m,cut,days,next])=>`data-cut-${m}="${cut}" data-days-${m}="${days}" data-next-${m}="${next}"`).join(' ');
-  return `<div class="mix-bill" ${attrs}>
+  return `<div class="mix-bill" id="budget" tabindex="-1" ${attrs}>
     <div class="mix-hero">
       <div class="mix-title">${icon('calendar')}${locked?'Resumen de pagos':'Tu presupuesto'}</div>
       <strong data-mix-amount>${money(first||once)}</strong>
       <span data-mix-due>${first?'Primer pago el '+readableDay(period.cut):once?'Al entregar el trabajo':'Elige los servicios que necesitas'}</span>
+      <span class="mix-extra" data-mix-extra${first&&once?'':' hidden'}>Además, ${money(once)} al entregar</span>
     </div>
     <div class="mix-account">
       <p data-mix-empty${first||once?' hidden':''}>Aquí verás el primer pago, las renovaciones y las entregas por separado.</p>
@@ -34,7 +35,7 @@ function choice(area,selection,active,day){
   const item=rates[area],key=area.toLowerCase(),isVideo=area==='SOCIAL',term=Number(selection?.months||1);
   const hasPlan=active.has(area);
   const price=item.unit||(term===12?item.yearly:item.monthly);
-  const label=area==='BRAND'?'Logos y tipografías':isVideo?'$10 por video':hasPlan?'Ya contratado':item.intro;
+  const label=area==='BRAND'?'Logos y tipografías':isVideo?money(price)+' por video':hasPlan?'Ya contratado':item.intro;
   const data=item.unit?`data-unit="${item.unit}"`:
     [1,12].map(m=>{
       const rate=m===1?item.monthly:item.yearly;
@@ -56,9 +57,35 @@ function choice(area,selection,active,day){
     <span class="mix-check">${icon('check')}</span>
     </label>`;
 }
+function estimate(pick,active,day){
+  const months=Number(pick.months);
+  let first=0,full=0,saving=0,once=0;
+  for(const line of selectedItems(pick)){
+    const item=rates[line.area];
+    if(item.unit){once+=item.unit*Number(line.quantity);continue;}
+    if(active.has(line.area))continue;
+    const price=months===12?item.yearly:item.monthly;
+    first+=calendarPrice(day,months,price).amount;
+    full+=price;
+    if(months===12)saving+=item.monthly*12-price;
+  }
+  return {first,full,once,saving,months};
+}
+function presets(active){
+  const items=[
+    ['110-0','Web + Maps',['WEB','MAPS']],
+    ['101-0','Web + marca',['WEB']],
+    ['001-1','Marca + 1 video',[]]
+  ].filter(([, ,required])=>required.every(area=>!active.has(area)));
+  return `<div class="mix-presets" data-mix-presets hidden>
+    <h3>Combos rápidos</h3>
+    <p>Cada combo reemplaza tu selección. Puedes ajustarlo.</p>
+    <div>${items.map(([id,label])=>`<button type="button" data-mix-preset="${id}" aria-pressed="false">${label}</button>`).join('')}</div>
+    </div>`;
+}
 export function combination({day,publicPage,signedIn,admin,history,selection,term,radio}) {
   const pick=decodePick(selection.pick);
-  const choices=pick||{months:term};
+  const choices=pick||{months:term,quantity:'0'};
   const active=new Set(history.filter(r=>r.months&&r.status!=='CANCELLED'&&(!r.stops_before||r.stops_before>day)).map(r=>r.area));
   const box=area=>choice(area,choices,active,day);
   const owner=!publicPage&&!admin;
@@ -69,7 +96,9 @@ export function combination({day,publicPage,signedIn,admin,history,selection,ter
     <span class="sr-only" data-mix-live role="status" aria-live="polite"></span>`;
   const separate=publicPage?'#loyalty':admin?'':'/plans/wallet';
   return `<div class="mix-wrap">${open}
-    <div class="mix-select">
+    <div class="mix-select" id="selection">
+      ${presets(active)}
+      <a href="#budget" class="mix-jump" data-mix-jump hidden><span data-mix-short></span><b>Ver presupuesto ↓</b></a>
       ${pick&&[...active].some(area=>pick[area.toLowerCase()])?'<p class="mix-saving" role="status">Excluimos las suscripciones que ya tienes.</p>':''}
       <div class="mix-head"><h3>Suscripciones</h3>
        ${radio('cycle','Frecuencia de la selección',[['1','Mensual'],['12','Anual']],choices.months)}</div>
@@ -78,7 +107,7 @@ export function combination({day,publicPage,signedIn,admin,history,selection,ter
       ${box('BRAND')}${box('SOCIAL')}
       <p class="mix-wallet">${icon('wallet')}<span>Wallet se gestiona por sucursal. ${separate?localLink(separate,'Ver Wallet'):'Su prueba y sus fechas son independientes.'}</span></p>
     </div>
-    ${bill({day,actions:action})}
+    ${bill({day,...estimate(choices,active,day),actions:action+localLink('#selection','↑ Ajustar selección','mix-back')})}
     ${owner?'</form>':'</div>'}</div>`;
 }
 export function selectionReview(actor,company,review){

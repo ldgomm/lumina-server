@@ -48,3 +48,20 @@
   .ia-admin .ia-counts dt{font-size:.79rem}
   .ia-admin .ia-bubble{max-width:95%}
 }
+
+.ia-desk .ia-modes{display:flex;gap:.4rem;flex-wrap:wrap}
+.ia-desk .ia-modes a{display:flex;align-items:center;justify-content:center;gap:.35rem;color:inherit;text-decoration:none;min-height:2.75rem;flex:1 auto;padding:.35rem .55rem;border:1px solid var(--ia-edge);border-radius:1rem;font-size:.9rem}
+.ia-desk .ia-modes a:is([aria-current],:hover){background:var(--ia-tint);border-color:#6292dc}
+.ia-desk .ia-modes b{font-variant-numeric:tabular-nums}
+.ia-desk .ia-filters{gap:.5rem}
+.ia-desk .ia-filters label{flex-basis:10rem}
+.ia-desk .ia-transcript{max-height:min(46vh,31rem);scroll-padding-block:1rem}
+.ia-desk .ia-answer{display:grid;gap:.65rem;margin-top:.5rem}
+.ia-desk .ia-answer textarea{min-height:5rem;resize:vertical}
+.ia-desk .ia-resume{border-top:1px solid var(--ia-edge);padding-top:1rem;margin-top:.5rem}
+.ia-desk .ia-history :is(.ia-answer,.ia-resume) button{min-height:2.75rem}
+@media(max-width:570px) {
+  .ia-desk .ia-filters label{flex-basis:100%}
+  .ia-desk .ia-history :is(.ia-answer,.ia-resume) button{width:100%}
+  .ia-desk .ia-history .ia-row h2{font-size:1.15rem}
+}

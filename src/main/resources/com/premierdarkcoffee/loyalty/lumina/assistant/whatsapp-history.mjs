@@ -1,0 +1,65 @@
+import { requireThat, searchText } from '../shared/domain.mjs';
+import { reasons } from './followup.mjs';
+import { teamDeadline } from './team-return.mjs';
+
+const batchSize=24, historySize=40;
+export function phoneQuery(value) {
+  return /^[\d\s+().-]+$/.test(value)?value.replace(/\D/g,''):'';
+}
+
+// Only the current company/line pair, including team conversations that started on the phone.
+// SELECT the presence of a timer ticket, never its value or an API credential.
+const threadRows=`SELECT t.id,t.peer,t.human,t.last_in,h.reason,h.since,
+    a.ticket IS NOT NULL AS ticket,a.answered_at,a.through_seq,coalesce(m.seq,0) AS seq,
+    max(t.last_in,coalesce(h.since,0),coalesce(m.received,0)) AS activity,
+    substr(CASE WHEN m.state='SENT' AND m.response<>'' THEN m.response ELSE m.body END,1,120) AS preview
+  FROM assistant_threads t
+  LEFT JOIN assistant_pauses h ON h.thread_id=t.id
+  LEFT JOIN assistant_team_turns a ON a.thread_id=t.id
+  LEFT JOIN assistant_messages m ON m.seq=(SELECT max(x.seq) FROM assistant_messages x WHERE x.thread_id=t.id)
+  WHERE t.company_id=? AND t.phone_id=?`;
+
+function describe(t,p) {
+  const reason=t.human?(reasons[t.reason]||'Atención del equipo'):'IA';
+  let due=null,mode='';
+  if(t.human && p.active) {
+    due=teamDeadline({...t,minutes:p.team_minutes});
+    if(due)mode=t.through_seq<t.seq?'next':'idle';
+    else if(['question','failure'].includes(t.reason)&&p.auto_minutes) {
+      due=Math.max(t.last_in,t.since)+60*p.auto_minutes;
+      mode='next';
+    }
+  }
+  return {...t,reasonLabel:reason,due,mode};
+}
+
+function history(db,p,f) {
+  const t=db.get(threadRows+' AND t.id=?',p.company_id,p.phone_id,f.thread);
+  requireThat(t,'Conversación no encontrada en esta línea.',404);
+  const rows=db.all(`SELECT m.seq,m.body,m.response,m.received,m.state,m.source,
+      (m.source='TEAM' AND m.external_id LIKE 'agenda:%') AS reminder
+    FROM assistant_messages m JOIN assistant_threads t ON t.id=m.thread_id
+    WHERE t.company_id=? AND t.phone_id=? AND t.id=? AND (? IS NULL OR m.seq<?)
+    ORDER BY m.seq DESC LIMIT ?`,p.company_id,p.phone_id,t.id,f.before,f.before,historySize+1);
+  const messages=rows.slice(0,historySize).reverse();
+  return {selected:describe(t,p),messages,older:rows.length>historySize?messages[0].seq:null};
+}
+
+// The caller supplies an authorized profile. Neither query parameters nor posted
+// contact details may select a different company or WhatsApp receiver.
+export function threadHistory(db,profile,filters) {
+  const q=phoneQuery(filters.q)||searchText(filters.q);
+  const condition=q?' AND instr(search_text(t.peer),?)':'';
+  const args=[profile.company_id,profile.phone_id,...(q?[q]:[])];
+  const total=db.get(`SELECT count(*) AS n,count(*) FILTER(WHERE t.human=1) AS team
+    FROM assistant_threads t WHERE t.company_id=? AND t.phone_id=?`+condition,...args);
+  const counts={all:total.n,team:total.team,ai:total.n-total.team};
+  const n=counts[filters.status];
+  const page=Math.min(filters.page,Math.max(0,Math.ceil(n/batchSize)-1));
+  const f={...filters,page};
+  const filter={all:'',team:' AND t.human=1',ai:' AND t.human=0'}[f.status];
+  const items=db.all(threadRows+filter+condition+' ORDER BY activity DESC,t.id DESC LIMIT ? OFFSET ?',
+    ...args,batchSize,page*batchSize);
+  return {f,counts,items:items.map(t=>describe(t,profile)),more:(page+1)*batchSize<n,
+    ...(f.thread?history(db,profile,f):{})};
+}

@@ -1,0 +1,85 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
+
+// Only the fixed public files registered by the portal are eligible. Build once
+// per process, never from an authenticated page or an upstream Wallet response.
+export function loadAssets(files) {
+  const read=name=>readFileSync(new URL('../presentation/assets/'+name,import.meta.url));
+  const loaded=Object.create(null),loading=new Set();
+  function load(path){
+    if(loaded[path])return loaded[path];
+    if(loading.has(path))throw new Error('Importación circular de recursos públicos en '+path);
+    loading.add(path);
+    const [file,type]=files[path];
+    let body=Array.isArray(file)?Buffer.from(file.map(name=>read(name).toString('utf8')).join('\n')):read(file);
+    if(!path.startsWith('/assets/')){
+      loading.delete(path);
+      return loaded[path]={body,type};
+    }
+    // Pin static imports before hashing their parent. A change in a child
+    // module then invalidates every cached entry point that depends on it.
+    if(type.startsWith('text/javascript')){
+      body=Buffer.from(body.toString('utf8').replace(/^(import\s+[^;\n]+?\s+from\s+['"]\.\/)([a-z0-9.-]+\.mjs)(['"])/gm,
+        (line,prefix,name,quote)=>{
+          const target='/assets/'+name;
+          if(!Object.hasOwn(files,target))throw new Error('Módulo público sin registrar en '+path);
+          return prefix+name+'?v='+load(target).version+quote;
+        }));
+    }
+    const version=createHash('sha256').update(body).digest('hex').slice(0,20);
+    const asset={body,type,version,tag:'W/"'+version+'"'};
+    if(type.startsWith('text/') && body.length>=512){
+      asset.br=brotliCompressSync(body,{params:{[constants.BROTLI_PARAM_QUALITY]:4}});
+      asset.gzip=gzipSync(body);
+    }
+    loading.delete(path);
+    return loaded[path]=asset;
+  }
+  for(const path of Object.keys(files))load(path);
+  return loaded;
+}
+
+// A new release only invalidates the files that actually changed. Keep the
+// canonical, unversioned URLs available to old tabs and deployment checks.
+export function versionedPage(html,assets) {
+  return html.replace(/(<(?:link|script)\b[^>]*?\s(?:href|src)=")(\/assets\/[a-z0-9.-]+\.(?:css|m?js))"/gi,
+    (tag,opening,path)=>assets[path]?.version?opening+path+'?v='+assets[path].version+'"':tag);
+}
+
+function encoding(header='') {
+  const weights=new Map();
+  for(const token of header.toLowerCase().split(',')){
+    const match=/^\s*(br|gzip|identity|\*)\s*(?:;\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?\s*$/.exec(token);
+    if(match)weights.set(match[1],Number(match[2]??1));
+  }
+  const br=weights.get('br')??weights.get('*')??0;
+  const gzip=weights.get('gzip')??weights.get('*')??0;
+  if(!Math.max(br,gzip) || (weights.get('identity')??0)>Math.max(br,gzip))return '';
+  return br>=gzip?'br':'gzip';
+}
+
+export function serveAsset(req,res,asset,search) {
+  let {body,type,version,tag}=asset;
+  if(version){
+    const pinned=search==='?v='+version;
+    const cache=pinned?'public, max-age=31536000, immutable':
+      !search && type.startsWith('image/')?'public, max-age=3600':'public, no-cache';
+    res.setHeader('Cache-Control',cache);
+    res.setHeader('ETag',tag);
+    if(asset.br){
+      res.setHeader('Vary','Accept-Encoding');
+      const format=encoding(req.headers['accept-encoding']);
+      if(format){
+        res.setHeader('Content-Encoding',format);
+        body=asset[format];
+      }
+    }
+    if(req.headers['if-none-match']?.split(',').some(v=>['*',tag,tag.slice(2)].includes(v.trim()))){
+      res.writeHead(304);
+      return res.end();
+    }
+  }
+  res.writeHead(200,{'Content-Type':type,'Content-Length':body.length});
+  res.end(body);
+}

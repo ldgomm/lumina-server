@@ -85,3 +85,50 @@ test('legacy actions still require the original host and form origin',async t=>{
  const status=await new Promise((resolve,reject)=>{const req=httpRequest(w.origin+'/entrar',{headers:{Host:'untrusted.test'}},res=>{res.resume();res.on('end',()=>resolve(res.statusCode));});req.on('error',reject);req.end();});assert.equal(status,400);
  assert.equal(w.db.get('SELECT count(*) n FROM accounts').n,0);
 });
+
+test('recursos compartidos · compresión, cambio de versión y revalidación sin almacenar el espacio privado', async t=>{
+ const w=await portal(t), {client}=await owner(w,'Café de prueba','cache');
+ const page=await client.get('/requests');
+ assert.equal(page.headers.get('cache-control'),'no-store');
+ assert.doesNotMatch(page.body,/src="\/assets\/(team|management-frame|packages|offers)\.js/);
+ const href=page.body.match(/href="(\/assets\/portal-base\.css\?v=[a-f0-9]{20})"/)?.[1];
+ assert.ok(href);
+ const raw=await client.get(href,{headers:{'Accept-Encoding':'identity'}});
+ assert.equal(raw.status,200);
+ assert.match(raw.headers.get('cache-control'),/public, max-age=31536000, immutable/);
+ assert.equal(raw.headers.get('content-encoding'),null);
+ assert.equal(raw.headers.get('set-cookie'),null);
+ assert.ok(raw.body.length>10000);
+ assert.ok(href.endsWith(raw.headers.get('etag').slice(3,-1)));
+ const css=await Promise.all(['lumina','workspace','modules','experience','central'].map(async name=>(await client.get('/assets/'+name+'.css')).body));
+ assert.equal(raw.body,css.join('\n'));
+ for(const [parent,child] of [['workspace-tasks.mjs','quick-tasks.mjs'],['workspace-tasks.mjs','task-search.mjs'],
+   ['quick-tasks.mjs','task-search.mjs'],['identity.js','identity-rules.mjs']]){
+  const entry=await client.get('/assets/'+parent);
+  const module=await client.get('/assets/'+child);
+  const pinned=child+'?v='+module.headers.get('etag').slice(3,-1);
+  assert.ok(entry.body.includes('./'+pinned),parent+' debe referenciar '+pinned);
+  assert.match((await client.get('/assets/'+pinned)).headers.get('cache-control'),/immutable/);
+ }
+ for(const [accept,encoding] of [['gzip, br','br'],['br;q=0, gzip','gzip'],['br;q=0, gzip;q=0',null]]){
+  const response=await w.session().get(href,{headers:{'Accept-Encoding':accept}});
+  assert.equal(response.headers.get('vary'),'Accept-Encoding');
+  assert.equal(response.headers.get('content-encoding'),encoding);
+  assert.equal(response.body,raw.body);
+  if(encoding)assert.ok(Number(response.headers.get('content-length'))<Buffer.byteLength(raw.body)/2);
+ }
+ const plain=href.split('?')[0];
+ for(const path of [plain,plain+'?v=old',href+'&ignored=1']){
+  const previous=await client.get(path);
+  assert.equal(previous.headers.get('cache-control'),'public, no-cache');
+  const reuse=await client.get(path,{headers:{'If-None-Match':'"old", '+raw.headers.get('etag')}});
+  assert.equal(reuse.status,304);assert.equal(reuse.body,'');
+  assert.equal((await client.get(path,{headers:{'If-None-Match':'"old"'}})).status,200);
+ }
+ for(const path of ['/sw.js','/manifest.webmanifest','/offline','/login','/requests?area=SOCIAL','/home','/assets/not-a-file.css']){
+  const r=await client.get(path,{headers:{'If-None-Match':'*'}});
+  assert.notEqual(r.status,304,path);
+  assert.equal(r.headers.get('cache-control'),'no-store',path);
+  assert.equal(r.headers.get('etag'),null,path);
+ }
+});
