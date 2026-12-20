@@ -103,6 +103,14 @@ export function inboxPage({actor,company,url,filters,result,notice=''}) {
   const companyField=actor.kind==='AGENCY'&&company?hidden('company',company.id):'';
   const responseFilters=[['','Todas'],['mine','Me toca responder'],['theirs','Espero respuesta'],['late','Sin respuesta · '+replyHours+' h']];
   const responseLinks=responseFilters.map(([key,title])=>link(listUrl({waiting:key}),title,waiting===key,result.responses[key||'all'])).join('');
+  const responseLabel=waiting?responseFilters.find(([key])=>key===waiting)?.[1]:'Por respuesta';
+  const due=waiting!=='mine'&&result.responses.mine?
+    '<a class="inbox-own" href="'+esc(listUrl({waiting:'mine'}))+'">Me toca responder <b>'+result.responses.mine+'</b></a>':'';
+  const quick=due&&!waiting&&result.responses.mine<10;
+  const replyPicker='<div class="inbox-when"'+(quick?' data-quick':'')+'><details class="inbox-response-menu">'+
+    '<summary aria-label="Filtrar por respuesta · '+esc(waiting?responseLabel:'Todas')+'"><span>'+esc(quick?'Todas':responseLabel)+'</span>'+icon('chevron')+'</summary>'+
+    '<nav class="inbox-response" aria-label="Filtrar por respuesta"'+(result.responses.mine?' data-mine':'')+'>'+responseLinks+'</nav>'+
+    '</details>'+due+'</div>';
   const views=[['all','Todos'],['open','En curso'],['closed','Cerradas'],...(actor.kind==='AGENCY'?[['blocked','Detenidas']]:[])];
   const workStates=['NEW','REVIEW','QUOTED','APPROVED','SCHEDULED','PRODUCTION','DELIVERED','CANCELLED'];
   const states=Object.entries(inboxStates).filter(([key])=>actor.kind!=='COLLABORATOR'||workStates.includes(key)||key===state);
@@ -117,8 +125,9 @@ export function inboxPage({actor,company,url,filters,result,notice=''}) {
     active.map(([key,label,category])=>'<a data-clear="'+key+'" href="'+esc(listUrl({[key]:''}))+
       '" aria-label="Quitar filtro de '+category+' '+esc(label)+'"><span>'+esc(label)+'</span><b aria-hidden="true">×</b></a>').join('')+'</nav>':'';
   const filterFields=companyField+hidden('folder',folder)+hidden('waiting',waiting)+
-    '<div class="inbox-search">'+input('q','Buscar solicitudes','search','maxlength="100" enterkeyhint="search" placeholder="Buscar en '+
-      folderNames[folder].toLocaleLowerCase('es')+'" title="Busca por solicitud, negocio o mensaje"',q)+button('Buscar','secondary')+'</div>'+
+    '<div class="inbox-search">'+input('q','Buscar solicitudes','search','maxlength="100" enterkeyhint="search" placeholder="Buscar" '+
+      'title="Busca por solicitud, negocio o mensaje"',q)+
+    '<button type="submit" class="secondary" title="Buscar">'+icon('search')+'<span>Buscar</span></button></div>'+
     '<details class="inbox-more"><summary title="Más filtros">'+icon('controls')+'<span>Más filtros</span></summary><div class="inbox-fields">'+
     select('area','Servicio',[['','Todos'],...scoped],area)+
     select('view','Seguimiento',views,view)+
@@ -132,9 +141,9 @@ export function inboxPage({actor,company,url,filters,result,notice=''}) {
   const compact='<details class="inbox-compact"><summary>'+icon('inbox')+'<span>'+folderNames[folder]+' · '+total+'</span>'+icon('chevron')+'</summary>'+directory+'</details>';
   const countText=counts.open+' en curso'+(counts.blocked?' · '+counts.blocked+' detenidas':'')+' · '+counts.closed+(counts.closed===1?' cerrada':' cerradas');
   return {title:'Solicitudes',notice,omitCourtesy:true,walletStatusBelow:true,body:'<div class="case-inbox"><div class="inbox-heading">'+directory+compact+
-    (create?localLink(url('/requests/new'),'Nueva solicitud','btn'):'')+'</div><section class="card inbox-list"><header class="mail-intro"><div><h2>'+folderNames[folder]+'</h2><p>'+descriptions[folder]+'</p></div><nav class="inbox-tabs" aria-label="Servicios">'+tabs+'</nav></header>'+
+    (create?'<a class="btn" href="'+esc(url('/requests/new'))+'" aria-label="Nueva solicitud"><span class="inbox-create">Nueva<span class="inbox-extra"> solicitud</span></span></a>':'')+'</div><section class="card inbox-list"><header class="mail-intro"><div><h2>'+folderNames[folder]+'</h2><p>'+descriptions[folder]+'</p></div><nav class="inbox-tabs" aria-label="Servicios">'+tabs+'</nav></header>'+
     '<form method="get" class="inbox-filters" action="'+esc(url('/requests').split('?')[0])+'">'+filterFields+'</form>'+
-    '<nav class="inbox-response" aria-label="Filtrar por respuesta"'+(result.responses.mine?' data-mine':'')+'>'+responseLinks+'</nav>'+
+    replyPicker+
     chips+'<div class="inbox-totals"><span>'+esc(view==='all'?countText:total+(total===1?' resultado':' resultados'))+'</span>'+(filtered?localLink(url('/requests',listParams({folder})),folder==='inbox'?'Ver todas las solicitudes':'Quitar filtros'):'')+'</div>'+
     (records?'<ul class="inbox-records">'+records+'</ul>':'<p class="inbox-empty">'+empty+'</p>')+
     paging({url,path:'/requests',params:listParams(filters),page,total,size:30})+'</section></div>'};

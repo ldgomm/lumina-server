@@ -120,26 +120,26 @@
   window.addEventListener('pageshow',()=>{reset();read();sync();});
 })();
 
-// Agenda can be navigated with native disclosures even before the workspace loads.
+// Links stay available through native disclosures even before the workspace loads.
 (()=>{
-  const picker=document.querySelector('.ag-tabs .ag-views');
-  if(!picker||!window.matchMedia)return;
-  const wide=matchMedia('(min-width:821px)');
-  function fit(){
-    const focused=picker.contains(document.activeElement);
-    const onSummary=focused&&document.activeElement.tagName==='SUMMARY';
-    picker.open=wide.matches||focused;
-    picker.classList.toggle('ag-wide',wide.matches);
-    if(wide.matches&&onSummary){
-      picker.querySelector('[aria-current],a')?.focus({preventScroll:true});
+  for(const group of document.querySelectorAll('.ag-views,.ag-resources,.inbox-response-menu,.inbox-compact,.case-inbox .inbox-more')){
+    const min=group.matches('.ag-views')?821:group.matches('.inbox-response-menu')?441:0;
+    if(min&&window.matchMedia){
+      const wide=matchMedia('(min-width:'+min+'px)');
+      function fit(){
+        const focused=group.contains(document.activeElement);
+        const onSummary=focused&&document.activeElement.tagName==='SUMMARY';
+        group.open=wide.matches||focused;
+        group.classList.toggle('is-wide',wide.matches);
+        if(wide.matches&&onSummary){
+          group.querySelector('[aria-current],a')?.focus({preventScroll:true});
+        }
+      }
+      fit();
+      wide.addEventListener?.('change',fit);
     }
-  }
-  fit();
-  wide.addEventListener?.('change',fit);
-  for(const group of [picker,document.querySelector('.ag-services .ag-resources')]){
-    if(!group)continue;
     group.addEventListener('keydown',event=>{
-      if(event.key!=='Escape'||!group.open||group.classList.contains('ag-wide'))return;
+      if(event.key!=='Escape'||event.defaultPrevented||!group.open||group.classList.contains('is-wide'))return;
       event.preventDefault();event.stopPropagation();
       group.open=false;
       group.querySelector('summary').focus();

@@ -357,3 +357,119 @@ html[data-material="solid"] .case-inbox .inbox-response { background: var(--ui-r
     #content .card:not(.inbox-list)>.inbox-records .inbox-row-actions time{flex-basis:100%}
   }
 }
+
+/* Adapt the inbox controls to the usable space inside the card. */
+@media screen {
+  #content .case-inbox .inbox-list {container-type:inline-size}
+  #content .case-inbox .inbox-search button svg {display:none}
+  #content .case-inbox .inbox-records a.inbox-title {
+    display:flex;align-items:center;min-height:44px;line-height:1.3;overflow-wrap:anywhere;
+  }
+  @container (max-width:24rem) {
+    html:root body #content .case-inbox .inbox-search button.secondary {
+      display:flex;justify-content:center;align-items:center;padding:0;margin:0;border-radius:50%;
+      width:46px;min-width:46px;height:46px;gap:0;
+    }
+    #content .case-inbox .inbox-search button svg {display:block;width:21px;height:21px;flex:none}
+    #content .case-inbox .inbox-search button span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    #content .case-inbox .inbox-search input[type=search]::placeholder {font-size:.91rem}
+    #content .case-inbox .inbox-search label {min-width:0}
+    #content .case-inbox .inbox-list .inbox-response a {text-wrap:balance;line-height:1.23}
+  }
+  @container (max-width:18.5rem) {
+    #content .case-inbox .inbox-list .mail-intro .inbox-tabs:has(>a:nth-child(4):last-child) {
+      display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    }
+    #content .case-inbox .inbox-list .inbox-row-main>.inbox-title {order:-1}
+    #content .case-inbox .inbox-list .inbox-response a {
+      flex-direction:column-reverse;gap:.25rem;padding:.4rem .2rem;justify-content:center;
+    }
+    #content .case-inbox .inbox-response a b {font-size:.77rem;padding:.12rem .45rem;font-weight:740;max-width:100%}
+    #content .case-inbox .inbox-list .inbox-response {grid-template-columns:repeat(2,minmax(0,1fr))}
+    #content .case-inbox .inbox-response a:is([aria-current],:hover) {border-radius:17px}
+  }
+  @container (max-width:11.5rem) {
+    #content .case-inbox .inbox-list .inbox-response {grid-template-columns:minmax(0,1fr)}
+    #content .case-inbox .inbox-list .inbox-response a {flex-direction:row}
+  }
+}
+
+@media screen {
+  #content .case-inbox .inbox-when {
+    display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;margin-bottom:.54rem;
+  }
+  #content .case-inbox .inbox-when .inbox-response-menu {flex:1 1 100%;min-width:0;margin:0;border:0;padding:0}
+  #content .inbox-when .inbox-response-menu:not([open]) {flex-basis:8rem}
+  #content .inbox-when .inbox-response-menu.is-wide>summary,#content .inbox-when .inbox-response-menu[open]+a {display:none}
+  #content .inbox-when .inbox-response-menu summary,#content .inbox-when .inbox-own {
+    min-width:0;display:flex;align-items:center;justify-content:space-between;gap:.4rem;cursor:pointer;
+    padding:.48rem .7rem;min-height:46px;list-style:none;font-weight:650;font-size:.88rem;line-height:1.3;
+    color:var(--ui-link);background:var(--field-lustre),var(--field-face);border:1px solid var(--crystal-stroke);
+    border-radius:18px;box-shadow:var(--field-edge);white-space:normal;overflow-wrap:anywhere;
+  }
+  #content .inbox-response-menu summary::-webkit-details-marker {display:none}
+  #content .inbox-response-menu summary::after {content:none}
+  #content .inbox-response-menu summary svg {width:18px;height:18px;flex:none;transform:rotate(90deg)}
+  #content .inbox-response-menu[open] summary svg {transform:rotate(-90deg)}
+  #content .inbox-when .inbox-response-menu:not(.is-wide) .inbox-response {margin-top:.44rem}
+  #content .inbox-when .inbox-response-menu .inbox-response {margin-bottom:0}
+  #content .inbox-when .inbox-own {
+    flex:auto;background:var(--field-lustre),var(--field-accent);text-decoration:none;
+  }
+  #content .inbox-when .inbox-own b {
+    color:var(--ui-action-text);background:var(--ui-action);padding:.18rem .53rem;border-radius:1rem;
+  }
+  @media (max-width:440px){
+    body.signed-in #content:has(.inbox-list)>.page-title {
+      min-height:0;padding:.68rem .88rem;margin-bottom:.56rem;gap:.25rem;
+    }
+    body.signed-in #content:has(.inbox-list)>.page-title h1 {font-size:1.57rem;margin:0;line-height:1.16}
+    #content .case-inbox .inbox-heading {gap:.4rem;align-items:center;margin-bottom:.58rem}
+    #content .case-inbox .inbox-heading:has(.btn) .inbox-compact:not([open]) {flex:1 1 0}
+    #content .case-inbox .inbox-heading .inbox-compact summary {
+      gap:.22rem;line-height:1.25;font-size:.82rem;padding:.32rem .5rem;white-space:normal;overflow-wrap:anywhere;
+    }
+    #content .case-inbox .inbox-heading .inbox-compact summary svg {width:17px;height:17px;flex:none}
+    #content .case-inbox .inbox-heading .inbox-compact summary svg:first-child {display:none}
+    #content .case-inbox .inbox-heading>.btn {
+      flex:0 1 auto;width:auto;max-width:51%;white-space:normal;padding:.42rem .62rem;line-height:1.2;font-size:.82rem;text-align:center;
+    }
+    #content .case-inbox .inbox-heading .inbox-compact[open]+.btn {max-width:100%;width:100%}
+  }
+}
+@media screen and (max-width:440px) {
+  #content .case-inbox .inbox-list {padding:.68rem}
+  #content .case-inbox .inbox-records {margin-top:.4rem}
+  #content .case-inbox .inbox-list .inbox-row {padding:.62rem 0}
+  #content .case-inbox .inbox-list .inbox-row[data-needs-reply] {padding-left:.6rem}
+  #content .inbox-list .inbox-meta {gap:.28rem .43rem;line-height:1.24}
+  #content .case-inbox .inbox-filters {margin-block:.42rem}
+  #content .case-inbox .inbox-when {margin-bottom:.38rem}
+  #content .case-inbox .inbox-heading .inbox-compact summary span {text-wrap:balance}
+}
+@media screen and (max-width:370px) {
+  #content .inbox-heading>.btn .inbox-extra {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #content .inbox-heading>.btn .inbox-create::before {content:"+";margin-right:.27em}
+  #content .case-inbox .inbox-heading>.btn {padding-inline:.82rem}
+  #content .case-inbox .inbox-list .inbox-records a.inbox-title {font-size:1rem}
+  body.signed-in #content:has(.inbox-list)>.page-title {padding-block:.48rem}
+}
+
+/* Only the selected service duplicates a visible tab. All combined filters keep their individual clear links. */
+@media screen and (max-width:440px) {
+  #content .case-inbox .inbox-list:has(.inbox-tabs [aria-current]) .inbox-applied:has(>a[data-clear=area]:only-child),
+  #content .case-inbox .inbox-list:has(.inbox-tabs [aria-current]) .inbox-applied:has(>a[data-clear=area]:only-child)+.inbox-totals a {
+    display:none;
+  }
+  #content .case-inbox .inbox-list .inbox-when[data-quick] {align-items:stretch}
+  #content .case-inbox .inbox-list .inbox-when[data-quick] .inbox-response-menu:not([open]) {flex:1 1 0}
+  #content .case-inbox .inbox-list .inbox-when[data-quick] .inbox-own {flex:1.32 1 0}
+  #content .inbox-when[data-quick] .inbox-response-menu:not([open]) summary,#content .inbox-when[data-quick] .inbox-own {
+    padding:.45rem .36rem;gap:.14rem;height:100%;font-size:.79rem;
+  }
+  #content .inbox-when[data-quick] .inbox-own b {padding:.15rem .35rem}
+  @container (max-width:12.45rem) {
+    #content .case-inbox .inbox-list .inbox-when[data-quick] .inbox-response-menu:not([open]) {flex-basis:100%}
+    #content .case-inbox .inbox-list .inbox-when[data-quick] .inbox-own {flex-basis:100%;height:auto}
+  }
+}
