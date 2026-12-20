@@ -360,7 +360,7 @@ export function agendaPage(v){
   const result=Object.hasOwn(dictionary,v.saved)?'<p class="ag-note" role="status" id="agenda-result" tabindex="-1">'+
     esc(dictionary[v.saved])+(['pending','next'].includes(v.tab)?' '+localLink(dayPath(v.date,v.filter,false)+'#agenda-day','Ver el día'):'')+'</p>':'';
   const alerts=result+
-    (owner&&v.tab==='settings'&&!v.list.length&&g.connected?note('Google Calendar está vinculado. Define los horarios y la capacidad para empezar a recibir reservas.'):'')+
+    (owner&&v.tab==='settings'&&!v.list.length&&g.connected?note('Google Calendar vinculado. Aún no hay cupos configurados.'):'')+
     (g.connected&&g.error?note(g.error):'')+(g.connected&&g.busy?note(g.busy+' reservas o bloqueos coinciden con eventos de Google. Revisa los horarios.'):'');
   const follow=g.connected&&v.rows?.slice(0,25).some(awaitingGoogle);
   const content=v.tab==='settings'?settings(v):v.tab==='google'?googleSettings(v):!v.list.length?

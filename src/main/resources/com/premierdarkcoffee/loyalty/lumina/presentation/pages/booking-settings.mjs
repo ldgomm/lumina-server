@@ -50,6 +50,8 @@ export function settings(v){
   const error=v.issue?'<div class="ag-note bs-failed" role="alert"><strong>No se guardaron los cambios</strong><p>'+esc(v.issue)+'</p>'+
     (stale?'<p>Se muestra el horario guardado más reciente. Revísalo antes de editar.</p>':'')+'</div>':'';
   const tabs=serviceNav(list,r,a=>'/bookings?tab=settings&resource='+a.id,true);
+  const guide=`<button type="button" class="bs-guide" data-guide hidden>
+    <span><small data-step></small><b data-action></b></span>${icon('chevron')}</button>`;
   const first=stage('¿Cómo recibes reservas?',`
     ${input('name','Nombre del servicio','text','required maxlength="64" minlength="2" autocomplete="off"',read('name',r?.name??names[kind]))}
     <div class="bs-kinds" role="radiogroup" aria-label="Tipo de reserva">${kinds.map(([k,title])=>`
@@ -81,6 +83,7 @@ export function settings(v){
   const third=stage('Confirmación',`
       <label><span class="bs-sr">Modo de confirmación</span><select name="mode">${options(modes,mode)}</select></label>
       <div class="bs-summary" data-line="${v.wa?'active':'paused'}" aria-live="polite" hidden><strong>Así quedará tu agenda</strong><p data-preview></p></div>
+      <button type="button" class="bs-plain" data-complete hidden></button>
       <details class="bs-week" data-week hidden>
         <summary>Revisar mi semana</summary>
         <strong data-rule></strong><ul data-slots></ul>
@@ -94,6 +97,6 @@ export function settings(v){
       <small>Se aplica a las próximas solicitudes de este negocio.</small>
       ${r?localLink('/bookings?tab=availability&resource='+r.id,'Ver disponibilidad guardada'):''}`);
   const body=hidden('id',r?.id||'')+hidden('revision',r?.revision||'')+
-    `<div class="bs-main">${first}${second}</div><div class="bs-side">${third}</div>`;
+    `<div class="bs-main">${guide}${first}${second}</div><div class="bs-side">${third}</div>`;
   return tabs+error+form('/bookings/resource',actor,body,'bs-form','booking-settings')+'<script defer src="/assets/booking-settings.js"></script>';
 }

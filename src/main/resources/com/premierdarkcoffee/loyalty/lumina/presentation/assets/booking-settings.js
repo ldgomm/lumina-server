@@ -64,6 +64,56 @@
     }
   }
   const chosen=group=>Array.from(group.querySelectorAll('.bs-days input:checked'),el=>el.value).join('');
+  const guide=get('[data-guide]'),complete=get('[data-complete]');
+  // All steps remain editable. These shortcuts never submit or prefill a shift.
+  function nextStep(){
+    const night=field('kind').value==='night';
+    const missing=(step,target,action)=>({step,target,action});
+    const invalid=el=>!el.value||!el.validity.valid;
+    const name=field('name');
+    if(name.value.trim().length<2||invalid(name))return missing(1,name,'Revisar el nombre del servicio');
+    if(invalid(field('capacity')))return missing(1,field('capacity'),'Indicar la capacidad');
+    if(night){
+      if(invalid(field('arrival')))return missing(2,field('arrival'),'Indicar la hora de ingreso');
+      if(invalid(field('departure'))||field('departure').value>field('arrival').value)
+        return missing(2,field('departure'),'Revisar la hora de salida');
+    }else{
+      if(invalid(field('duration')))return missing(1,field('duration'),'Indicar la duración');
+      const group=periods.querySelector('[data-issue]');
+      if(group){
+        if(!chosen(group))return missing(2,group.querySelector('.bs-days input'),'Elegir los días de atención');
+        const from=group.querySelector('[data-from]'),to=group.querySelector('[data-to]');
+        if(invalid(from))return missing(2,from,'Indicar la hora de inicio');
+        if(invalid(to))return missing(2,to,'Indicar la hora de cierre');
+        const conflict=group.querySelector('[data-conflict]');
+        return missing(2,conflict||to,conflict?'Revisar los días en conflicto':'Revisar el horario');
+      }
+      if(invalid(field('step')))return missing(2,field('step'),'Revisar el intervalo entre turnos');
+    }
+    if(invalid(field('notice')))return missing(2,field('notice'),'Revisar el aviso mínimo');
+    if(invalid(field('horizon')))return missing(2,field('horizon'),'Revisar la anticipación máxima');
+    return missing(3,get('[data-week] summary'),'Revisar mi semana');
+  }
+  function updateGuide(){
+    const {step,action}=nextStep();
+    const label=['','Servicio','Horario','Confirmación'][step];
+    write(guide.querySelector('[data-step]'),label+' · '+step+' de 3');
+    write(guide.querySelector('[data-action]'),action);
+    if(guide.hidden)guide.hidden=false;
+    const ready=step===3;
+    if(!ready)write(complete,action);
+    if(complete.hidden!==ready)complete.hidden=ready;
+  }
+  function jump(){
+    const {target}=nextStep();
+    const details=target.closest('details');
+    if(details)details.open=true;
+    target.focus({preventScroll:true});
+    const center=target.closest('.bs-days,.gp-field,label')||target;
+    center.scrollIntoView({block:'center',behavior:'instant'});
+  }
+  guide.addEventListener('click',jump);
+  complete.addEventListener('click',jump);
   function refresh(){
     const type=field('kind').value,night=type==='night';
     const [name,capacity,hint]=labels[type];
@@ -159,6 +209,7 @@
     if(get('.bs-summary').hidden)get('.bs-summary').hidden=false;
     if(!warning){if(!error.hidden)error.hidden=true;}
     else if(!error.hidden)write(error,warning);
+    updateGuide();
     return warning;
   }
   const saved=new Map();
@@ -213,7 +264,8 @@
     if(details)details.open=true;
   },true);
   function update(event){
-    if(!['name','notice','horizon'].includes(event.target.name))refresh();
+    if(['name','notice','horizon'].includes(event.target.name))updateGuide();
+    else refresh();
   }
   form.addEventListener('input',update);
   form.addEventListener('change',update);

@@ -463,3 +463,39 @@
     #content .ag-options .ag-link.is-current {outline:2px solid Highlight;outline-offset:-3px}
   }
 }
+
+/* Owner setup keeps native fields and offers a shortcut to the next empty value. */
+@media screen {
+  #booking-settings .bs-main,#booking-settings .bs-side {min-width:0}
+  #booking-settings .bs-main {gap:.78rem}
+  #booking-settings .bs-guide,#booking-settings [data-complete] {
+    background:var(--field-lustre),var(--field-accent);box-shadow:var(--field-edge);
+    border:1px solid var(--field-line);border-radius:18px;min-height:44px;
+    color:var(--ui-link);white-space:normal;overflow-wrap:anywhere;
+  }
+  #booking-settings .bs-guide {
+    display:flex;justify-content:space-between;align-items:center;gap:.55rem;
+    line-height:1.25;text-align:start;padding:.62rem .95rem;margin:0;
+  }
+  #booking-settings .bs-guide small {color:var(--ui-secondary);opacity:1;font-size:.81rem;margin:0 0 .16rem;font-weight:540}
+  #booking-settings .bs-guide b {font-size:1rem;display:block;font-weight:660}
+  #booking-settings .bs-guide svg {height:1.2rem;width:1.2rem;flex:none}
+  #booking-settings [data-complete] {font-size:.94rem;padding:.6rem .8rem;margin:0 0 .5rem;width:100%}
+  #booking-settings .bs-kinds label {align-content:stretch;grid-template-rows:1fr}
+  #booking-settings .bs-stage input:focus-visible {outline:2px solid var(--ui-focus);outline-offset:2px}
+  #booking-settings .bs-stage :is(input,summary) {scroll-margin-block:7rem}
+  @media(max-width:540px) {
+    #booking-settings .bs-stage h2 {margin-bottom:.9rem;font-size:1.17rem}
+    #booking-settings .bs-kinds {gap:.36rem;margin-block:.66rem}
+    #booking-settings .bs-kinds label>span {line-height:1.22;font-size:.87rem;padding:.45rem .2rem}
+    #booking-settings .bs-stage .bs-two:not(.bs-period .bs-two) {gap:.64rem}
+    #booking-settings .bs-stage .bs-two label {gap:.28rem}
+    #booking-settings .bs-main>.bs-stage:first-of-type :is(label,.bs-two>div) {align-self:stretch}
+    #booking-settings .bs-main>.bs-stage:first-of-type .bs-two {grid-template-columns:repeat(auto-fit,minmax(min(7.1rem,100%),1fr))}
+  }
+  @media(forced-colors:active){
+    #booking-settings .bs-guide,#booking-settings [data-complete] {border:1px solid ButtonText;color:ButtonText}
+    #booking-settings .bs-guide:focus-visible,#booking-settings [data-complete]:focus-visible {outline:2px solid Highlight}
+  }
+}
+@media print {#booking-settings :is(.bs-guide,[data-complete]) {display:none}}
