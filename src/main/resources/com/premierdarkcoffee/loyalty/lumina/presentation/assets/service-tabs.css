@@ -180,3 +180,29 @@
   #wallet-workspace .wallet-desk button:not(:first-child) {min-height:76px;padding:.68rem;gap:.4rem .25rem}
   #wallet-workspace .wallet-desk button strong {font-size:.94rem}
 }
+
+@media screen {
+  .lumina-loyalty #app #overviewResult {container:wallet-summary / inline-size}
+  .lumina-loyalty #app #overviewResult .overview-metric {display:grid;align-content:start;gap:.45rem;box-shadow:var(--field-lustre)}
+  .lumina-loyalty #app #overviewResult .overview-metric > div {min-height:2.5em;line-height:1.25;font-size:.83rem}
+  .lumina-loyalty #app #overviewResult .overview-metric .ui-icon {color:var(--ui-link);flex:none}
+  .lumina-loyalty #app #overviewResult .overview-metric > strong {margin:0;line-height:1.24;letter-spacing:-.035em}
+  .lumina-loyalty #app #overviewResult .overview-metric small {font-size:.78rem;line-height:1.35;overflow-wrap:anywhere}
+  .lumina-loyalty #app .overview-range {color:var(--ui-secondary);margin-top:0}
+  @container wallet-summary (max-width:780px) {
+    .lumina-loyalty #app #overviewResult :is(.overview-metrics,.overview-placeholder) {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .lumina-loyalty #app #overviewResult .overview-metric>strong {font-size:clamp(1.09rem,5.55cqi,1.64rem)}
+  }
+  @container wallet-summary (max-width:330px) {
+    .lumina-loyalty #app #overviewResult .overview-metric {padding:.75rem .65rem}
+    .lumina-loyalty #app #overviewResult .overview-metric .ui-icon {display:none}
+  }
+  @media(min-width:701px) {
+    body.signed-in.lumina-loyalty #app .overview-period {margin:0 0 .55rem;padding:0;gap:.5rem 1rem;flex-wrap:wrap;background:transparent}
+    body.signed-in.lumina-loyalty #app .overview-period>div {display:flex;flex-wrap:wrap;align-items:center;gap:.35rem 1rem}
+    body.signed-in.lumina-loyalty #app .overview-period h2 {margin:0}
+    body.signed-in.lumina-loyalty #app .overview-period label {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+    body.signed-in.lumina-loyalty #app .overview-period select {width:auto;min-height:44px;font-size:1rem;max-width:100%}
+    .lumina-loyalty #app #refreshOverview {min-height:44px;padding:.5rem .8rem;border:1px solid var(--field-line);border-radius:1rem;background:var(--field-face);color:var(--ui-link);box-shadow:var(--field-lustre);gap:.65rem}
+  }
+}

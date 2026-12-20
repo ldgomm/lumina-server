@@ -763,3 +763,21 @@ input[data-money]{appearance:textfield;-moz-appearance:textfield}input[data-mone
 .comparison-choice.is-leading { border-color:var(--ui-link,#254e87); background:var(--ui-active,#e5efff); }
 .comparison-choice.is-leading [data-comparison-result] { color:var(--ui-link,#254e87); font-weight:700; }
 .comparison-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
+
+/* The controls stay in place while the activity changes. */
+.overview-range{margin:0 0 1rem;font-size:.86rem;color:var(--ui-secondary,#51657d);font-variant-numeric:tabular-nums}
+.overview-placeholder{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem;margin-block:1rem}
+.overview-placeholder span{
+  background:var(--field-face,#f4f7fb);box-shadow:var(--field-lustre,none);padding:1rem;
+  border:1px solid var(--field-line,#c9d4e0);border-radius:1rem;min-height:8.8rem
+}
+.overview-placeholder span::before,.overview-placeholder span::after{
+  content:"";display:block;border-radius:10px;background:currentColor;opacity:.1;width:80%;height:.9rem;margin-top:.4rem
+}
+.overview-placeholder span::after{width:50%;height:1.6rem;margin-top:1rem}
+#refreshOverview[aria-disabled=true]{opacity:.72;cursor:progress}
+@media(max-width:950px){.overview-placeholder{grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}}
+@media(prefers-reduced-motion:no-preference){
+  #refreshOverview[aria-disabled=true] .ui-icon{animation:overview-refresh 1s linear infinite}
+  @keyframes overview-refresh{to{transform:rotate(360deg)}}
+}

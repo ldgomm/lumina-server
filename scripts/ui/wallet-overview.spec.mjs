@@ -12,7 +12,7 @@ try{
   const native=await fakeLoyalty(t,fileURLToPath(new URL('../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty/',import.meta.url)),{customerActivity:days=>({
   days,timezone:'America/Guayaquil',from:'2026-12-01',through:'2026-12-16',customers:[],rewards:[],
   summary:{inactiveCustomers:1,nearCustomers:2,newCustomers:3,registeredCustomers:18,readyCustomers:1,
-    periodBuyers:12,periodClaimedRewards:2,periodPurchases:15*days,periodSpentMinor:24800*days}
+    periodBuyers:12,periodClaimedRewards:2,periodPurchases:15*days,periodSpentMinor:24800*days,periodDiscountMinor:500*days}
 })});
   const w=await portal(t,native.origin,{platformToken:native.platformToken});
   const {client}=await owner(w,'Taller del Parque',650);
@@ -81,10 +81,16 @@ try{
     await details.locator('summary').click();
   }
   assert.ok(await page.locator('[data-wallet-task=customers]').evaluate(node=>node.getBoundingClientRect().bottom<=innerHeight-60));
+  const field=page.locator('#overviewDays');
+  await field.focus();
+  const original=await field.elementHandle();
   await page.selectOption('#overviewDays','7');
   await page.getByText('No se pudo comprobar. Abre Mi tarjeta.',{exact:true}).waitFor();
   assert.match(await metrics.innerText(),/\b105\b/);
-  await page.locator('#overviewDays').focus();
+  assert.ok(await original.evaluate(node=>node===document.activeElement));
+  assert.match(await metrics.innerText(),/Promedio · .*16,53/);
+  assert.match(await metrics.innerText(),/Descuentos · .*35,00/);
+  assert.match(await page.locator('.overview-range').innerText(),/^1 dic.*16 dic/);
   const done=page.waitForResponse(r=>r.url().endsWith('/wallet-design')&&r.status()===200);
   release();
   await done;
@@ -92,9 +98,30 @@ try{
   assert.ok(!await design.evaluate(node=>node.classList.contains('is-complete')));
   assert.equal(await page.evaluate(()=>document.activeElement.id),'overviewDays');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  let sendLate;
+  const waitLate=new Promise(resolve=>{sendLate=resolve;});
+  await page.route(api+'customer-activity?days=90',async route=>{
+    await waitLate;
+    await route.fulfill({status:500,json:{message:'LATE_ERROR'}});
+  },{times:1});
+  const ninety=page.waitForRequest(api+'customer-activity?days=90');
+  await field.selectOption('90');
+  await ninety;
+  assert.equal(await page.locator('#overviewResult').getAttribute('aria-busy'),'true');
+  assert.ok(!await metrics.isVisible());
+  assert.ok(await original.evaluate(node=>node===document.activeElement));
+  await field.selectOption('30');
+  await metrics.waitFor();
+  sendLate();
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  assert.match(await metrics.innerText(),/\b450\b/);
+  assert.equal(await field.inputValue(),'30');
+  assert.ok(await original.evaluate(node=>node===document.activeElement));
   await page.route(api+'customer-activity*',route=>route.fulfill({status:503,json:{message:'PRIVATE_ACTIVITY_ERROR'}}));
   await page.locator('#refreshOverview').click();
   await page.locator('#retryOverview').waitFor();
+  assert.equal(await field.inputValue(),'30');
+  assert.ok(!await metrics.isVisible());
   assert.doesNotMatch(await page.locator('body').innerText(),/PRIVATE_/);
   await page.locator('[data-wallet-task=sales]').click();
   await page.locator('#lookup').waitFor();
