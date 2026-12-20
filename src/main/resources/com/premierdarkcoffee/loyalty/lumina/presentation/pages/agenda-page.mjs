@@ -100,29 +100,52 @@ function fields(r,date,b,choice={}){
     time('time','Hora de inicio',b?timeAt(b.start_at):choice.time||''))+
     (r.kind==='party'?num('units','Personas',b?.units||choice.units||1,1,r.capacity):'');
 }
-function openings(v){
-  const {r,units,nights,date,availability:{slots,reason}}=v;
+function openings(v) {
+  const {r,units,nights,date,availability:{slots,reason,alternatives=[]}}=v;
+  const today=dateAt(v.now),last=plus(today,r.horizon);
   const tabs=v.list.length>1?bar(v.list.map(x=>tabLink(path('availability',date,x.id),x.name,x===r)).join('')):'';
   const night=r.kind==='night',party=r.kind==='party';
   const mode=modes.find(x=>x[0]===r.mode)[1];
   const settings=v.actor.kind==='OWNER'?localLink('/bookings?tab=settings&resource='+r.id,'Editar horarios y cupos'):'';
   const query='<form action="/bookings#openings" method="get" class="ag-form ag-query'+(night||party?' ag-quantity':'')+'">'+hidden('tab','availability')+
-    hidden('resource',r.id)+when('date',night?'Llegada':'Fecha',date)+
+    hidden('resource',r.id)+input('date',night?'Llegada':'Fecha','date','required min="'+today+'" max="'+last+'"',date)+
     (night?num('nights','Noches',nights,1,90):party?num('units','Personas',units,1,r.capacity):'')+
     button('Consultar cupos')+'</form>';
   const unit=r.capacity===1?(night?'unidad':party?'persona':'cita'):(night?'unidades':party?'personas':'citas');
   const details=help(mode+' · '+r.capacity+' '+unit+' a la vez'+(night?'':' · '+r.duration+' min'))+
     (!v.wa&&['auto','review'].includes(r.mode)?help('Activa WhatsApp para recibir reservas por ese canal.'):'');
-  const times=slots.map(s=>{
-    const href=path('new',date,r.id)+'&'+new URLSearchParams(night?{nights}:{time:s.time,...(party?{units}:{})});
+  const criteria=night?{nights}:party?{units}:{};
+  const consult=day=>'/bookings?'+new URLSearchParams({tab:'availability',resource:r.id,date:day,...criteria})+'#openings';
+  const links=[[plus(date,-1),'Anterior'],[today,'Hoy'],[plus(date,1),'Siguiente']];
+  const navigation='<nav class="ag-switch-day" aria-label="Cambiar fecha de consulta">'+links.map(([day,label],i)=>
+    day<today||day>last||day===today&&i!==1?'':
+      '<a href="'+esc(consult(day))+'"'+(day===date?' aria-current="date"':'')+'>'+label+'</a>').join('')+'</nav>';
+  const slotLink=s=>{
+    const href=path('new',date,r.id)+'&'+new URLSearchParams(night?criteria:{time:s.time,...criteria});
     const text='<b>'+esc(s.time)+'</b><small>'+s.free+(s.free===1?' libre':' libres')+'</small>';
     return v.edit?'<a href="'+esc(href)+'">'+text+'</a>':'<span>'+text+'</span>';
-  }).join('');
-  const caption=night&&slots.length?'Salida el '+human(slots[0].end_at)+'. ':'';
-  const explanation=v.edit?'Elige una hora para empezar. El cupo se comprueba de nuevo al guardar.':'La consulta no aparta cupos.';
-  const status=reason?note(reason):help(caption+explanation)+'<div class="ag-openings">'+times+'</div>';
+  };
+  const parts=[['Mañana','Antes de las 12:00',0,12],['Tarde','De 12:00 a 17:59',12,18],['Noche','Desde las 18:00',18,24]]
+    .map(([name,title,lo,hi])=>({name,title,lo,items:slots.filter(s=>Number(s.time.slice(0,2))>=lo&&Number(s.time.slice(0,2))<hi)}))
+    .filter(section=>section.items.length);
+  const list=items=>'<div class="ag-openings">'+items.map(slotLink).join('')+'</div>';
+  const times=slots.length>12&&parts.length>1?'<nav class="ag-times" aria-label="Tramos del día">'+
+    parts.map(p=>localLink('#slots-'+p.lo,p.name+' ('+p.items.length+')','ag-link')).join('')+'</nav>'+
+    parts.map(p=>'<h3 id="slots-'+p.lo+'" tabindex="-1">'+esc(p.title)+'</h3>'+list(p.items)).join(''):list(slots);
+  const caption=night&&slots.length?'Salida el '+human(slots[0].end_at)+'. ':slots.length===1?'Un horario disponible. ':slots.length+' horarios disponibles. ';
+  const explanation=v.edit?'Elige una hora. Se comprueba el cupo al guardar.':'La consulta no aparta cupos.';
+  const optionsByDay=new Map();
+  for (const item of alternatives) {
+    const day=dateAt(item.start_at);
+    if(!optionsByDay.has(day)) optionsByDay.set(day,[]);
+    optionsByDay.get(day).push(item.time);
+  }
+  const options=alternatives.length?'<section class="ag-alternatives"><h3>Próximas opciones</h3>'+
+    help('Consulta el día para comprobar los cupos. Estas opciones no apartan una reserva.')+
+    [...optionsByDay].map(([day,times])=>localLink(consult(day),humanDate(day)+' · '+times.join(', '),'ag-link')).join('')+'</section>':'';
+  const status=reason?note(reason)+options:help(caption+explanation)+times;
   return tabs+'<div class="ag-layout ag-availability">'+panel(r.name,details+query+settings)+
-    '<section class="ag-panel" id="openings" tabindex="-1"><h2>'+esc(humanDate(date))+'</h2>'+status+
+    '<section class="ag-panel" id="openings" tabindex="-1"><h2>'+esc(humanDate(date))+'</h2>'+navigation+status+
     help('Se descuentan las reservas confirmadas, las pendientes de aprobación y los bloqueos.')+'</section></div>';
 }
 function create(v){
@@ -184,11 +207,12 @@ function calendar(v){
       select('resource','Recurso',[['','Todos'],...list.map(a=>[a.id,a.name])],filter)+button('Filtrar','secondary')+'</form>':'';
     return '<section class="ag-panel ag-timeline" id="upcoming" tabindex="-1"><h2>'+title+'</h2>'+toggle+fields+entries+add+'</section>';
   }
-  const jumpDay=(d,title)=>localLink(path('day',d,filter),title,'ag-link');
+  const jumpDay=(d,title)=>d<'2001-01-01'||d>'2098-12-31'?'':localLink(path('day',d,filter),title,'ag-link');
   const week=bar(jumpDay(plus(date,-7),'← 7 días')+jumpDay(dateAt(),'Hoy')+jumpDay(plus(date,7),'7 días →'))+
     '<nav class="ag-week" aria-label="Semana">'+v.dates.map(x=>'<a href="'+esc(path('day',x.date,filter))+'" '+
+    'aria-label="'+esc(humanDate(x.date)+' · '+x.n+(x.n===1?' registro':' registros'))+'" '+
     (x.date===date&&tab==='day'?'aria-current="date"':'')+'><span>'+days[dow(x.date)].slice(0,3)+'</span><b>'+x.date.slice(-2)+'</b><small>'+ (x.n||'·')+'</small></a>').join('')+'</nav>'+
-    '<form method="get" action="/bookings" class="ag-form">'+hidden('tab',tab)+when('date','Fecha',date)+
+    '<form method="get" action="/bookings" class="ag-form">'+hidden('tab',tab)+input('date','Fecha','date','required min="2001-01-01" max="2098-12-31"',date)+
     select('resource','Recurso',[['','Todos'],...list.map(a=>[a.id,a.name])],filter)+button('Aplicar filtro','secondary')+'</form>';
   const title=humanDate(date);
   const busy=tab==='day'?v.busy.map(a=>note('Google Calendar · ocupado desde '+human(a.start_at)+' hasta '+human(a.end_at))).join(''):'';

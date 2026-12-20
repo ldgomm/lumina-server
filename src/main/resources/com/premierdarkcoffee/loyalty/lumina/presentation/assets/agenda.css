@@ -225,3 +225,47 @@
     #content .ag-google .ag-bar button {width:100%;justify-content:center}
   }
 }
+
+@media screen {
+  #content .ag-space .ag-tabs .ag-link,#content .ag-week a,#content .ag-times a,#content .ag-switch-day a,
+  #content .ag-alternatives a,#content .ag-space .ag-openings>* {
+    border:1px solid var(--crystal-stroke);border-radius:16px;min-height:44px;background:var(--field-lustre),var(--field-face);
+    color:var(--ui-link);box-shadow:var(--field-edge);line-height:1.25;justify-content:center;text-align:center;
+  }
+  #content .ag-space .ag-tabs .ag-link {padding:.64rem .78rem}
+  #content .ag-space .ag-tabs .ag-link.is-current,#content .ag-week a[aria-current] {
+    color:var(--choice-on);background:var(--choice-ink);font-weight:700;
+  }
+  #content .ag-week a {padding:.6rem .14rem;gap:.4rem;min-height:76px;border-radius:14px}
+  #content .ag-week a b {line-height:1.06}
+  #content .ag-space .ag-openings>* {border-radius:18px;min-height:70px;align-content:center;gap:.34rem}
+  #content .ag-space .ag-openings b {font-size:1.08rem;color:var(--ui-ink);font-variant-numeric:tabular-nums}
+  #content .ag-space .ag-openings small {font-size:.87rem;color:var(--ui-link)}
+  #content .ag-space .ag-openings a:is(:focus-visible,:hover),#content .ag-times a:hover {
+    background:var(--field-lustre),var(--field-accent);border-color:var(--ui-focus);
+  }
+  #openings h3[id] {scroll-margin-block:6rem}
+  #content #openings:focus-visible,#openings h3[id]:focus-visible {outline:2px solid var(--ui-focus);outline-offset:3px}
+  #content .ag-availability .ag-panel {min-width:0}
+  #content .ag-availability .ag-query button {font-size:1rem;min-height:46px}
+  #content .ag-availability .ag-panel>a {display:inline-flex;align-items:center;min-height:44px}
+  #content .ag-availability .ag-switch-day {
+    display:flex;gap:.36rem;align-items:center;margin:.6rem 0 .9rem;
+  }
+  #content .ag-switch-day a {display:grid;align-content:center;flex:1;font-weight:620;font-size:.91rem;text-decoration:none}
+  #content .ag-switch-day a[aria-current] {background:var(--field-accent);border-color:var(--ui-focus)}
+  #content .ag-times {display:flex;flex-wrap:wrap;gap:.38rem;margin-block:1rem}
+  #content .ag-times a {font-size:.88rem;flex:auto;padding:.5rem .38rem}
+  #content .ag-alternatives {padding-block:.5rem 1rem}
+  #content .ag-alternatives a {display:flex;text-align:left;justify-content:space-between;gap:.84rem;padding:.82rem;margin-top:.5rem}
+  #content .ag-alternatives a::after {content:"";width:.54rem;height:.54rem;flex:none;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+  #content .ag-item summary {min-height:44px;line-height:1.4;padding:.65rem 0}
+  @media (max-width:580px) {
+    #content .ag-space .ag-tabs .ag-link {flex:1 0 auto;min-width:0;padding:.46rem .5rem}
+    #content .ag-space .ag-tabs {gap:.35rem}
+    #content .ag-switch-day a {font-size:.86rem}
+  }
+  @media (max-width:380px) {
+    #content .ag-space .ag-query.ag-quantity {grid-template-columns:1fr}
+  }
+}

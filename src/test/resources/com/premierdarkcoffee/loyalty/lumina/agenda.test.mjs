@@ -184,7 +184,15 @@ test('disponibilidad · aforo, intervalos retenidos y estancias completas',async
   const night=saveResource(db,a.id,{...config,name:'Habitación',kind:'night',arrival:'15:00',departure:'11:00'});
   run('create',row(night,{date:plus(tomorrow,1),nights:1}));
   assert.match((await access(night,'&nights=1')).body,/<b>15:00<\/b><small>1 libre/);
-  assert.match((await access(night,'&nights=2')).body,/No hay cupo/);
+  const full=await access(night,'&nights=2');
+  assert.match(full.body,/No hay cupo/);
+  assert.match(full.body,/Próximas opciones/);
+  const url=new URL(full.body.match(/class="ag-alternatives"[^]*?href="([^"]+)"/)[1].replaceAll('&amp;','&'),'https://example.test');
+  assert.equal(url.searchParams.get('resource'),night);
+  assert.equal(url.searchParams.get('nights'),'2');
+  assert.equal(url.searchParams.get('date'),plus(tomorrow,2));
+  assert.match((await a.client.get(url.pathname+url.search)).body,/<b>15:00<\/b><small>1 libre/);
+  assert.match(free.body,/class="ag-switch-day"[^]*?units=3#openings/);
   assert.equal((await access(night,'&nights=91')).status,400);
 });
 
@@ -200,7 +208,7 @@ test('disponibilidad · Google ocupado o sin sincronización reciente impide anu
   assert.deepEqual(suggest(db,item,{date:tomorrow}),['09:00','11:00','13:00'].map(time=>human(interval(item,{date:tomorrow,time}).start_at)));
   db.run('UPDATE agenda_google SET last_sync=?,next_sync=?',clock()-301,clock()+600);
   const stale=await a.client.get(url);
-  assert.match(stale.body,/Falta actualizar Google Calendar/);assert.doesNotMatch(stale.body,/class="ag-openings"/);
+  assert.match(stale.body,/Falta actualizar Google Calendar/);assert.doesNotMatch(stale.body,/class="ag-openings"|Próximas opciones/);
   assert.deepEqual(suggest(db,item,{date:tomorrow}),[]);
   assert.equal(g.events.size,1);
   assert.equal(db.get('SELECT count(*) n FROM agenda_exports').n,0);

@@ -137,7 +137,12 @@ function canFit(db,r,b,except,now){
 // A read-only preview of saved rules. Load occupancy for the entire date in
 // one snapshot. The booking transaction always checks the selected slot anew.
 export function availabilityForDay(db,r,date,units,nights,now=clock()){
-  return scanDay(db,r,date,units,nights,now);
+  const day=scanDay(db,r,date,units,nights,now);
+  // Reuse the same bounded search as the chat only if this day has no openings.
+  if(!day.slots.length&&r.mode!=='closed'&&(units??1)<=r.capacity&&date<plus(dateAt(now),r.horizon)) {
+    day.alternatives=nextSlots(db,r,{date:plus(date,1),units,nights},'',now);
+  }
+  return day;
 }
 function scanDay(db,r,date,units,nights,now,search){
   const start=midnight(date),night=r.kind==='night',hours=JSON.parse(r.hours);
@@ -176,6 +181,9 @@ export function checkSlot(db,r,data,except='',now=clock()){
   return b;
 }
 export function suggest(db,r,data,except='',now=clock()){
+  return nextSlots(db,r,data,except,now).map(slot=>human(slot.start_at));
+}
+function nextSlots(db,r,data,except,now){
   const result=[];
   const search={except,budget:180,limit:3};
   try{search.linked=googleActive(db,r,now);}
@@ -187,7 +195,7 @@ export function suggest(db,r,data,except='',now=clock()){
     if(date>plus(dateAt(now),r.horizon))break;
     search.limit=3-result.length;
     const {slots}=scanDay(db,r,date,data.units,data.nights,now,search);
-    for(const slot of slots)result.push(human(slot.start_at));
+    result.push(...slots);
   }
   return result;
 }
