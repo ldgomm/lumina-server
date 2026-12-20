@@ -401,3 +401,22 @@ dialog.business-registration{width:min(800px,94vw);padding:30px;max-height:92vh;
     body.lumina-loyalty dialog.customer-drawer[open]{border:1px solid CanvasText;background:Canvas}
   }
 }
+
+@media screen {
+  body.lumina-loyalty .customer-drawer .birthday-pair{
+    display:grid;grid-template-columns:minmax(5.25rem,1fr) minmax(0,1.75fr);
+    column-gap:10px;align-items:end
+  }
+  body.lumina-loyalty .customer-drawer .birthday-pair>div{min-width:0}
+  body.lumina-loyalty .customer-drawer .birthday-pair label{display:block;margin:0 0 .38rem}
+  body.lumina-loyalty .customer-drawer .birthday-pair select{margin:0;width:100%;min-height:46px;max-width:100%}
+  body.lumina-loyalty .customer-drawer .birth-info{
+    display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;
+    column-gap:.6rem;row-gap:.32rem;min-height:46px;margin-block:4px 12px
+  }
+  body.lumina-loyalty .customer-drawer [data-birth-hint]{color:var(--ui-secondary);font-size:.86rem}
+  body.lumina-loyalty .customer-drawer [data-birth-hint][data-error]{color:var(--ui-bad)}
+  body.lumina-loyalty .customer-drawer [data-erase]{min-height:44px;margin:0;padding:8px 12px}
+  body.lumina-loyalty .customer-drawer [data-erase][hidden]{display:none}
+  body.lumina-loyalty .customer-drawer #customerPreferences .check{align-items:start;min-height:44px;line-height:1.38;padding-block:.42rem}
+}

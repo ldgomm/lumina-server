@@ -1128,32 +1128,40 @@ function renderRewards(edit=null){if(edit && window.LoyaltyRewardGoals){window.L
 function renderBranches(){return window.LoyaltyAdministration.branches(document.querySelector('#content'),{path:'/api/staff',business:state.data.business});}
 
 function renderJoinQR(){const slug=state.data.business.slug;document.querySelector('#content').innerHTML=`<section class="panel narrow"><h2>Invita a tus clientes</h2><p>Coloca este QR fijo en cada local. El cliente lo usa una sola vez para registrarse y añadir su tarjeta a Wallet. La misma tarjeta funciona en todas las sucursales.</p><img class="qr" alt="QR de registro" src="/api/public/${encodeURIComponent(slug)}/qr"><a class="button" href="/join/${encodeURIComponent(slug)}" target="_blank" rel="noopener">Abrir formulario</a></section>`}
-function registrationOptions() {
-    const options = labels => labels.map((label,index) =>
-        `<option value="${String(index+1).padStart(2,'0')}">${label}</option>`).join('');
+function birthdayFields({staff=false,value=''}={}) {
+    const prefix=staff?'customerBirth':'birth';
+    const [month,day]=String(value || '').split('-');
+    const options = (labels,selected) => labels.map((label,index) => {
+        const number=String(index+1).padStart(2,'0');
+        return '<option value="'+number+'"'+(selected===number?' selected':'')+'>'+label+'</option>';
+    }).join('');
     const months = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+    return `<div class="row birthday-pair">
+        <div><label for="${prefix}Day">Día</label><select id="${prefix}Day" autocomplete="off" aria-describedby="${prefix}Hint" data-birth-day>
+            <option value="">Día</option>${options(Array.from({length:31},(_,i)=>i+1),day)}
+        </select></div>
+        <div><label for="${prefix}Month">Mes</label><select id="${prefix}Month" autocomplete="off" aria-describedby="${prefix}Hint" data-birth-month>
+            <option value="">Mes</option>${options(months,month)}
+        </select></div>
+    </div>
+    <div class="birth-info"><small id="${prefix}Hint" role="status" data-birth-hint>Solo el día y el mes, sin año.</small>
+        <button type="button" class="quiet" data-erase hidden>Borrar fecha</button></div>
+    <input type="hidden" data-birthday name="${staff?'birthday':'birthMonthDay'}" value="">`;
+}
+function registrationOptions() {
     return `<details class="registration-optional">
         <summary><span>Cumpleaños y novedades <small>(opcional)</small><span data-choice hidden></span></span></summary>
-        <div class="row">
-            <div><label for="birthDay">Día</label><select id="birthDay" autocomplete="off" aria-describedby="birthHint">
-                <option value="">Día</option>${options(Array.from({length:31},(_,i)=>i+1))}
-            </select></div>
-            <div><label for="birthMonth">Mes</label><select id="birthMonth" autocomplete="off" aria-describedby="birthHint">
-                <option value="">Mes</option>${options(months)}
-            </select></div>
-        </div>
-        <div class="birth-info"><small id="birthHint" role="status">Solo el día y el mes, sin año.</small>
-            <button type="button" class="quiet" data-erase hidden>Borrar fecha</button></div>
-        <input type="hidden" name="birthMonthDay" value="">
+        ${birthdayFields()}
         <label class="check"><input name="marketingConsent" type="checkbox"><span>Quiero recibir felicitaciones y novedades en mi tarjeta.</span></label>
         <p class="small">Puedes cambiar tu elección en Lúmina Wallet o pedirlo al negocio.</p>
     </details>`;
 }
-function registrationBirthday(enroll) {
-    const extra = enroll.querySelector('.registration-optional');
-    const day = extra.querySelector('#birthDay'), month = extra.querySelector('#birthMonth');
-    const clear = extra.querySelector('[data-erase]'), choice=extra.querySelector('[data-choice]');
-    const hint = extra.querySelector('#birthHint'), consent=enroll.elements.marketingConsent;
+function bindBirthday(enroll) {
+    const extra=enroll.querySelector('.registration-optional') || enroll.closest('details');
+    const day=enroll.querySelector('[data-birth-day]'), month=enroll.querySelector('[data-birth-month]');
+    const clear=enroll.querySelector('[data-erase]'), choice=extra.querySelector('[data-choice]');
+    const hint=enroll.querySelector('[data-birth-hint]'), consent=enroll.elements.marketingConsent;
+    const field=enroll.querySelector('[data-birthday]');
     function validate() {
         day.setCustomValidity('');
         month.setCustomValidity('');
@@ -1168,7 +1176,7 @@ function registrationBirthday(enroll) {
         // if a later month change makes it unavailable.
         for(const item of day.options)item.disabled=Number(item.value)>limit;
         clear.hidden=empty;
-        enroll.elements.birthMonthDay.value=valid?month.value+'-'+day.value:'';
+        field.value=valid?month.value+'-'+day.value:'';
         hint.textContent=empty?'Solo el día y el mes, sin año.':valid?Number(day.value)+' de '+monthName.toLowerCase():
             impossible?monthName+' tiene hasta '+limit+' días. Cambia el día.':month.value?'Elige el día.':'Elige el mes.';
         if(!empty&&!valid){
@@ -1177,6 +1185,7 @@ function registrationBirthday(enroll) {
             if(impossible)target.setAttribute('aria-invalid','true');
         }
         hint.toggleAttribute('data-error',impossible);
+        if(!choice)return;
         choice.textContent=[valid?hint.textContent:!empty?'Completa la fecha':'',consent.checked?'Con novedades':''].filter(Boolean).join(' · ');
         choice.hidden=!choice.textContent;
     }
@@ -1191,6 +1200,7 @@ function registrationBirthday(enroll) {
         extra.open=true;
         event.target.setAttribute('aria-invalid','true');
     },true);
+    validate();
 }
 let registrationRead=0;
 function registrationLink() {
@@ -1279,7 +1289,7 @@ async function customerStart(restoreToken) {
         </section>`;
         const previous=window.customerWallet?.offerExisting(app.querySelector('.registration-flow'),state.slug);
         const enroll=document.querySelector('#enroll'),phoneInput=enroll.elements.phone;
-        registrationBirthday(enroll);
+        bindBirthday(enroll);
         function feedback(field,message='') {
             const error=enroll.querySelector('#'+field.id+'Error');
             field.setCustomValidity(message);
