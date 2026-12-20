@@ -605,6 +605,11 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         requireThat(method===(changing?'POST':'GET'),'Acción no disponible.',405);
         requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Consulta tus propios avisos.',403);
         if(aggregate)requireThat(equal(actor.csrf,req.headers['x-lumina-csrf']),'La sesión cambió.',403);
+        const includeWallet=aggregate&&target.searchParams.has('wallet');
+        if(includeWallet){
+          requireOwner(actor);
+          requireThat(target.searchParams.get('wallet')==='1'&&target.searchParams.getAll('wallet').length===1,'Consulta de Wallet inválida.');
+        }
         if(actor.kind!=='AGENCY')requireOperating(db,actor.company_id);
         let account=null,partial=false;
         if(actor.kind==='AGENCY')({account,partial}=await agencyTransferAlerts(db,actor,wallets));
@@ -621,7 +626,13 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           requireOperating(db,company.id);
           if(account)requireThat(company.loyalty_tenant===account.business?.id,'La cuenta del negocio cambió.',409);
         }
-        if(aggregate)return json(res,200,db.readSnapshot(()=>alertSummary(db,actor,account,partial)));
+        if(aggregate)return json(res,200,db.readSnapshot(()=>{
+          const result=alertSummary(db,actor,account,partial);
+          // Only the secondary display on the owner's page. This read-only account
+          // snapshot never authorizes a sale or determines the terms at checkout.
+          if(includeWallet)result.wallet=walletStatusView(subscriptionStatus(db,actor.company_id,{account,unavailable:partial}));
+          return result;
+        }));
         if(changing){
           requireThat(!partial||data.change!=='page'&&!/^(payments|transfers|receipt|collection):/.test(data.key||''),
             'Los avisos de pago aún no se han podido verificar.',503);

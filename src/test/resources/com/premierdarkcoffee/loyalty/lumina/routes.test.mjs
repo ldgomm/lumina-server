@@ -3,7 +3,7 @@ import {request as httpRequest} from 'node:http';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { canonicalPath, canonicalTarget } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/shared/routes.mjs';
-import { portal, agency, owner, colleague, password } from './helpers.mjs';
+import { portal, agency, owner, colleague, documentFor, password } from './helpers.mjs';
 import { fakeLoyalty } from './loyalty-fixture.mjs';
 const target=value=>canonicalTarget(new URL(value,'https://lumina.test'));
 const request={type:'CONTENT',channel:'SOCIAL',service:'VIDEO',title:'Una idea sin plataforma',quantity:'1',phone:'0991234567'};
@@ -184,4 +184,38 @@ test('la aplicación anticipa solo módulos públicos versionados y conserva el 
   assert.equal(css.body,(await Promise.all(parts.map(async key=>(await client.get('/assets/'+key+'.css')).body))).join('\n'));
   assert.doesNotMatch(page.body,/rel="stylesheet" href="\/assets\/(?:alerts|workspace-4|inbox)\.css/);
   assert.ok(page.body.indexOf('/assets/portal-tools.css')<page.body.indexOf('/assets/appearance.css'));
+});
+
+test('avisos · una lectura opcional de Wallet queda limitada al dueño y a la sesión vigente',async t=>{
+  const native=await fakeLoyalty(t),w=await portal(t,native.origin,{platformToken:native.platformToken});
+  const admin=await agency(w),{client,id}=await owner(w,'Los Girasoles','one-status');
+  const member=await colleague(w,client,{name:'Miembro',document:documentFor('wallet-notices'),'SOCIAL.VIEW':'yes'});
+  const path='/notifications/summary?wallet=1',reads=[];
+  native.beforeRequest(({path})=>{if(path.endsWith('/account'))reads.push(path);});
+  assert.equal((await w.session().get(path)).status,401);
+  assert.equal((await member.session.get(path)).status,403);
+  assert.equal((await admin.get(path)).status,403);
+  assert.equal((await client.get(path,{headers:{'X-Lumina-CSRF':'previous'}})).status,403);
+  assert.equal((await client.get(path+'&company='+id)).status,403);
+  assert.equal((await client.get(path+'&wallet=1')).status,400);
+  assert.equal(reads.length,0);
+  const status=await client.get(path);
+  assert.equal(status.status,200);
+  assert.equal(status.headers.get('cache-control'),'no-store');
+  assert.equal(reads.length,1);
+  const data=JSON.parse(status.body);
+  assert.equal(data.partial,false);
+  assert.equal(data.wallet.companyId,id);
+  assert.deepEqual(data.wallet,JSON.parse((await client.get('/plans/wallet/status')).body));
+  assert.doesNotMatch(status.body,/invoices|transferUpdates|platformToken|sealed_token|loyalty_tenant/);
+  assert.equal('wallet' in JSON.parse((await client.get('/notifications/summary')).body),false);
+  native.unavailable(true);
+  const degraded=JSON.parse((await client.get(path)).body);
+  assert.equal(degraded.partial,true);
+  assert.equal(degraded.wallet.companyId,id);
+  native.unavailable(false);
+  native.beforeRequest(({path})=>{
+    if(path.endsWith('/account'))w.db.run('UPDATE accounts SET revision=revision+1 WHERE company_id=?',id);
+  });
+  assert.equal((await client.get(path)).status,403);
 });

@@ -141,11 +141,12 @@
     const refresh=document.querySelector('[data-refresh-alerts]');
     if(refresh)refresh.hidden=refresh.dataset.refreshAlerts===snapshot&&refresh.dataset.partial===String(partial);
   }
-  async function refresh(){
+  async function refresh(includeWallet=false){
     if(stopped||busy||document.hidden||!navigator.onLine)return;
     busy=true;
     try{
-      const res=await fetch('/notifications/summary',{headers:{'X-Lumina-CSRF':token,Accept:'application/json'},
+      const url=includeWallet===true?'/notifications/summary?wallet=1':'/notifications/summary';
+      const res=await fetch(url,{headers:{'X-Lumina-CSRF':token,Accept:'application/json'},
         credentials:'same-origin',cache:'no-store',redirect:'manual'});
       if(res.type==='opaqueredirect'||[401,403,423].includes(res.status)){reset();return;}
       if(!res.ok)return;
@@ -168,6 +169,7 @@
         }
         previous={ids:new Set(data.recent),count:data.count};
       }
+      if(includeWallet===true&&!stopped)return data.wallet;
     }catch{/* A temporary outage must not clear unread items. */}
     finally{busy=false;}
   }
@@ -177,5 +179,13 @@
   window.addEventListener('online',refresh);
   window.setInterval(refresh,60000);
   syncToggle();
-  refresh();
+  const panel=document.querySelector('[data-wallet-status="DEFERRED"]');
+  if(!panel||document.hidden)refresh();
+  else{
+    // Share the first read with wallet-status.js only within this document.
+    panel.luminaFirstStatus=refresh(true);
+    const clear=()=>{delete panel.luminaFirstStatus;};
+    window.addEventListener('pagehide',clear,{once:true});
+    setTimeout(clear,5000);
+  }
 })();

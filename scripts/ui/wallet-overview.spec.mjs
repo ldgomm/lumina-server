@@ -22,6 +22,23 @@ try{
   const page=await ctx.newPage();
   page.setDefaultTimeout(18000);
   page.on('pageerror',e=>errors.push(e.message));
+  let reads=0;
+  native.beforeRequest(({path})=>{if(path.endsWith('/account'))reads++;});
+  const shared=page.waitForResponse(r=>new URL(r.url()).search==='?wallet=1');
+  await page.goto(w.origin+'/requests');
+  assert.equal((await shared).status(),200);
+  await page.waitForFunction(()=>{
+    const status=document.querySelector('[data-wallet-status]')?.dataset.walletStatus;
+    return status&&status!=='DEFERRED';
+  });
+  assert.equal(reads,1);
+  assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/plans/wallet/status')),false);
+  // Existing installations can still use the regular status endpoint independently.
+  await page.route('**/notifications/summary?wallet=1',route=>route.fulfill({status:503,json:{}}),{times:1});
+  const fallback=page.waitForResponse(r=>new URL(r.url()).pathname==='/plans/wallet/status');
+  await page.goto(w.origin+'/team');
+  assert.equal((await fallback).status(),200);
+  assert.equal(reads,2);
   const api='**/wallet-api/api/staff/';
   const pending=new Promise(resolve=>{release=resolve;});
   let attempts=0;
@@ -30,9 +47,29 @@ try{
     return route.fulfill({status:503,json:{message:'PRIVATE_DESIGN_ERROR'}});
   });
   const url=w.origin+'/wallet';
-  await page.goto(url);
+  let dashboards=0,releaseEditor;
+  const ready=new Promise(resolve=>{releaseEditor=resolve;});
+  // An artificially slow editor must not block the initial authorized dashboard request.
+  await page.route('**/loyalty-assets/engagement.js',async route=>{
+    await ready;
+    return route.continue();
+  },{times:1});
+  page.on('request',request=>{
+    if(new URL(request.url()).pathname==='/wallet-api/api/staff/dashboard')dashboards++;
+  });
+  const early=page.waitForRequest('**/wallet-api/api/staff/dashboard',{timeout:9000});
+  const loaded=page.goto(url);
+  try{
+    const request=await early;
+    assert.equal(request.method(),'GET');
+    assert.ok(request.headers()['x-lumina-csrf']);
+    assert.ok(request.headers()['x-lumina-company']);
+    assert.equal(request.headers().authorization,undefined);
+  }finally{releaseEditor();}
+  await loaded;
   const metrics=page.locator('.overview-metrics'),design=page.locator('.setup-step[data-go=design]');
   await metrics.waitFor();
+  assert.equal(dashboards,1);
   assert.match(await metrics.innerText(),/\b15\b/);
   assert.match(await design.innerText(),/Comprobando el diseño/);
   const details=page.locator('details.wallet-brief');

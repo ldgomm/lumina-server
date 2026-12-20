@@ -124,7 +124,11 @@
    qr.onerror=()=>{status.textContent=publicLink?'El QR no se pudo cargar. Puedes compartir el enlace.':'El QR no se pudo cargar. Vuelve a abrir esta sección.';};
    if(qr.complete&&qr.naturalWidth)qr.onload();
   };
-  state.token='lumina-delegated-wallet-session';state.data=await api('/api/staff/dashboard');state.member=null;
+  state.token='lumina-delegated-wallet-session';
+  const first=typeof takeWalletOpening==='function'?await takeWalletOpening():null;
+  if(first&&!first.data)throw Object.assign(new Error('No se pudo abrir Wallet.'),{status:first.status});
+  state.data=first?first.data:await api('/api/staff/dashboard');
+  state.member=null;
   const allowed=JSON.parse(document.querySelector('meta[name="lumina-wallet-sections"]').content);
   if(!Array.isArray(allowed)||!allowed.length)throw new Error('No hay áreas de Wallet asignadas a tu cuenta.');
   const owner=document.querySelector('meta[name="lumina-wallet-owner"]')?.content==='yes';

@@ -52,6 +52,12 @@
     if(document.hidden||pending||(!force&&Date.now()-lastCheck<60000))return;
     pending=true;lastCheck=Date.now();
     try{
+      const initial=panel.luminaFirstStatus;
+      delete panel.luminaFirstStatus;
+      if(initial){
+        const snapshot=await initial;
+        if(snapshot){draw(snapshot);return;}
+      }
       const res=await fetch('/plans/wallet/status',{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'}});
       if(res.status===401||res.status===403){window.location.reload();return;}
       if(!res.ok)throw Error();
@@ -63,7 +69,7 @@
         'No pudimos actualizar el estado. Se muestra la última consulta.';
     }finally{pending=false;}
   }
-  window.addEventListener('pageshow',event=>{if(event.persisted)refresh(true);});
+  window.addEventListener('pageshow',event=>{if(event.persisted){delete panel.luminaFirstStatus;refresh(true);}});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true);});
   if(panel.dataset.walletStatus==='DEFERRED'){
     // Keep regular navigation and the owner-only link working with scripts disabled.
