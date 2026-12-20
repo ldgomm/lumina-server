@@ -155,6 +155,9 @@
     }
     root.querySelector('.workspace-topline')?.remove();
     prepare(nav);
+    // Reset scroll after mounting and sizing the real controls. Scrolling
+    // during the swap would lay out a temporary menu and the whole form.
+    window.scrollTo(0,0);
     if(location.pathname==='/wallet'||location.pathname==='/wallet/management'){
       const url=new URL(location.href);
       const initial=document.querySelector('meta[name=lumina-wallet-section]')?.content;

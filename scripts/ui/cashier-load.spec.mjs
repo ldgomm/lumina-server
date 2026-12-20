@@ -29,6 +29,9 @@ await workspaceBrowser(async ({world,wallet,business,actor,page,visit,theme,resi
   assert.equal(await page.evaluate(()=>typeof window.jsQR),'undefined');
   assert.equal(await page.locator('[data-tab]:not([data-tab=sales])').count(),0);
   assert.ok(await page.locator('#value').isEnabled());
+  assert.equal(await page.locator('.cash-operations strong').innerText(),wallet.branches.get(tenant)[0].name);
+  assert.match(await page.locator('.cash-operations').innerText(),/Registrar compras · Canjear premios/);
+  assert.equal(await page.locator('#workspaceSearch,#workspaceMenu,.workspace-sidebar').count(),0);
   await fit();
   await page.evaluate(()=>{
     const canvas=document.createElement('canvas');

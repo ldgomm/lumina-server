@@ -25,16 +25,23 @@
   for(const control of app.querySelectorAll('[data-tab]'))if(control.dataset.tab!=='sales')control.remove();
   for(const group of app.querySelectorAll('.nav-group'))if(!group.querySelector('[data-tab]'))group.remove();
   app.querySelector('.workspace-search')?.remove();
-  const caption=app.querySelector('.workspace-business small'),branch=state.data.branches?.find(b=>b.id===state.data.branchId);
-  if(caption)caption.textContent='Caja · '+(branch?.name||'Sucursal asignada');
-  const note=app.querySelector('.sidebar-note');if(note)note.textContent='Tu acceso lo administra el dueño en Lúmina.';
+  const branch=state.data.branches?.find(b=>b.id===state.data.branchId);
   const nav=app.querySelector('.workspace-nav');
   if(nav)for(const section of sections.filter(s=>Object.hasOwn(titles,s))){
    const a=document.createElement('a');a.className='wallet-section-link';a.href='/wallet?section='+encodeURIComponent(section);a.textContent=titles[section];a.dataset.cashDestination='yes';nav.append(a);
   }
   window.luminaWalletTabs(app,'sales');
   const heading=app.querySelector('.workspace-heading');
-  if(heading){const p=document.createElement('p');p.className='cash-operations';p.textContent=[state.data.permissions?.purchases?'Registrar compras':null,state.data.permissions?.rewards?'Canjear premios y descuentos':null].filter(Boolean).join(' · ');heading.after(p);}
+  if(heading){
+    const summary=document.createElement('p');
+    summary.className='cash-operations';
+    const assigned=document.createElement('strong');
+    assigned.textContent=branch?.name||'Sucursal asignada';
+    summary.append(assigned);
+    if(state.data.permissions?.purchases)summary.append(' · Registrar compras');
+    if(state.data.permissions?.rewards)summary.append(' · Canjear premios y descuentos');
+    heading.after(summary);
+  }
  };
  document.addEventListener('click',event=>{const link=event.target.closest('[data-cash-destination],[data-task-entry],[data-task-route],[data-lumina-account],[data-lumina-back],.workspace-chrome a[href],.mobile-shortcuts a,body>footer a[href]');if(link?.matches('[data-task-entry],[data-task-route]') && (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey))return;if(link){event.preventDefault();leave(link.getAttribute('href'));}});
  exit.onclick=null;

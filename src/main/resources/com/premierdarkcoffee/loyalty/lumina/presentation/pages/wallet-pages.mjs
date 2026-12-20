@@ -36,7 +36,7 @@ function walletAssets(surface,section,sections){
   const css=names.filter(n=>n.endsWith('.css')).map(n=>`<link rel="stylesheet" href="${root+n}">`).join('');
   const scripts=names.filter(n=>n.endsWith('.js')).map(n=>`<script defer src="${root+n}"></script>`).join('');
   return css+'<link rel="stylesheet" href="/assets/loyalty-workspace.css">'+
-    (cashier?'':'<script defer src="/assets/loyalty-context.js" fetchpriority="high"></script>')+scripts;
+    (management?'<script defer src="/assets/loyalty-context.js" fetchpriority="high"></script>':'')+scripts;
 }
 function walletSurface(actor,company,section,sectionAssets,loading,status,cash,extra=''){
   const cashier=section==='cashier';

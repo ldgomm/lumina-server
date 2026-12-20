@@ -158,7 +158,7 @@ export function page({actor,company,path='/',title,description='',body,cash=fals
     return `${group?`<p class="nav-label">${esc(group)}</p>`:''}<a href="${esc(href)}"${active?' aria-current="page"':''}>${icon(mark)}<span>${esc(name)}</span>${mark==='wallet'?'<span class="nav-dot" aria-hidden="true"></span>':''}</a>`;
   }).join(''):'';
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="application-name" content="Lúmina ${portalVersion}">${actor?`<meta name="lumina-csrf" content="${esc(actor.csrf)}">`:""}
-    <title>${esc(title)}${social?' · Contenido':''} · Lúmina Digital</title>${appearanceStart}${section?'<script defer src="/assets/service-tabs.js"></script>':''}${sectionAssets}${path==='/assistant'||path.startsWith('/assistant/')||path==='/admin/assistant'||/^\/admin\/businesses\/[^/]+\/assistant$/.test(path)?'<link rel="stylesheet" href="/assets/assistant.css">':''}
+    <title>${esc(title)}${social?' · Contenido':''} · Lúmina Digital</title>${appearanceStart}${section==='wallet'?'<script defer src="/assets/loyalty-context.js" fetchpriority="high"></script>':''}${section?'<script defer src="/assets/service-tabs.js"></script>':''}${sectionAssets}${path==='/assistant'||path.startsWith('/assistant/')||path==='/admin/assistant'||/^\/admin\/businesses\/[^/]+\/assistant$/.test(path)?'<link rel="stylesheet" href="/assets/assistant.css">':''}
     <link rel="stylesheet" href="/assets/portal-base.css">
     <link rel="stylesheet" href="/assets/practical.css">
     <link rel="stylesheet" href="/assets/portal-tools.css">

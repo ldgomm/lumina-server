@@ -85,36 +85,46 @@
             if (state.tab === tab) button.setAttribute('aria-current', 'page');
             button.innerHTML = icon(pages[tab][3]) + `<span>${pages[tab][0]}</span>`;
         }
+        // Lúmina owns its header, search and navigation. Keep the same buttons
+        // and listeners, but don't build a second menu just to remove it.
+        const portalTabs=typeof window.luminaWalletTabs==='function'&&document.querySelector('meta[name="lumina-wallet-sections"]');
         nav.replaceChildren();
         const groups = [['Día a día', ['overview', 'sales', 'customers', 'radar']], ['Fidelización', ['programs', 'rewards', 'design', 'walletHealth', 'events', 'qr']], ['Administración', ['administration', 'business', 'branches', 'team', 'activity', 'operations', 'account', 'reports']]];
         for (const [label, keys] of groups) {
             const items = keys.map(key => buttons.find(b => b.dataset.tab === key)).filter(Boolean);
             if (!items.length) continue;
+            if (portalTabs) { nav.append(...items); continue; }
             const group = document.createElement('div'); group.className = 'nav-group';
             const title = document.createElement('span'); title.className = 'nav-group-label'; title.textContent = label;
             group.append(title, ...items); nav.append(group);
         }
         const shell = document.createElement('div'); shell.className = 'workspace';
-        shell.innerHTML = `<aside class="workspace-sidebar" id="workspaceSidebar"><div class="workspace-business"><span class="business-avatar">${esc(state.data.business.name.slice(0, 1).toUpperCase())}</span><div><strong>${esc(state.data.business.name)}</strong><small>${state.data.role === 'OWNER' ? 'Administración del negocio' : 'Acceso de caja'}</small></div></div><button type="button" class="quiet wallet-menu-close" hidden>Cerrar menú</button><div id="navigationMount"></div></aside><section class="workspace-main"><div class="workspace-topline"><span>${esc(state.data.business.name)} <span aria-hidden="true">/</span> ${current[0]}</span><button type="button" class="quiet menu-toggle" id="workspaceMenu" aria-controls="workspaceSidebar" aria-expanded="false">Menú</button></div><div class="workspace-search"><label for="workspaceSearch">Ir a una sección</label><input id="workspaceSearch" type="search" maxlength="80" placeholder="Busca caja, clientes, promociones…"></div><div class="workspace-heading"><div><h1 id="sectionTitle" tabindex="-1">${current[1]}</h1><p>${current[2]}</p></div>${state.tab !== 'sales' && !(state.tab==='overview'&&document.querySelector('meta[name="lumina-wallet-owner"]')) ? `<button type="button" id="quickCounter">${icon('scan')} Abrir caja</button>` : ''}</div>${walletDesk()}<div id="workspaceContent"></div></section>`;
+        const identity = portalTabs ? '' : `<div class="workspace-business"><span class="business-avatar">${esc(state.data.business.name.slice(0, 1).toUpperCase())}</span><div><strong>${esc(state.data.business.name)}</strong><small>${state.data.role === 'OWNER' ? 'Administración del negocio' : 'Acceso de caja'}</small></div></div><button type="button" class="quiet wallet-menu-close" hidden>Cerrar menú</button>`;
+        const navigation = portalTabs ? '' : `<div class="workspace-topline"><span>${esc(state.data.business.name)} <span aria-hidden="true">/</span> ${current[0]}</span><button type="button" class="quiet menu-toggle" id="workspaceMenu" aria-controls="workspaceSidebar" aria-expanded="false">Menú</button></div><div class="workspace-search"><label for="workspaceSearch">Ir a una sección</label><input id="workspaceSearch" type="search" maxlength="80" placeholder="Busca caja, clientes, promociones…"></div>`;
+        shell.innerHTML = `<aside class="workspace-sidebar" id="workspaceSidebar">${identity}<div id="navigationMount"></div></aside><section class="workspace-main">${navigation}<div class="workspace-heading"><div><h1 id="sectionTitle" tabindex="-1">${current[1]}</h1><p>${current[2]}</p></div>${state.tab !== 'sales' && !(state.tab==='overview'&&document.querySelector('meta[name="lumina-wallet-owner"]')) ? `<button type="button" id="quickCounter">${icon('scan')} Abrir caja</button>` : ''}</div>${walletDesk()}<div id="workspaceContent"></div></section>`;
         shell.querySelector('#navigationMount').replaceWith(nav); shell.querySelector('#workspaceContent').replaceWith(content); app.replaceChildren(shell);
-        const permitted=buttons.filter(button=>pages[button.dataset.tab]);
-        attachPredictiveSearch(shell.querySelector('#workspaceSearch'),{
-            minimum:1,load:async q=>{const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();return permitted.map(b=>({tab:b.dataset.tab,title:pages[b.dataset.tab][0],detail:pages[b.dataset.tab][2]})).filter(x=>normalize(x.title+' '+x.detail).includes(normalize(q)));},
-            label:row=>row.title,description:row=>row.detail,choose:row=>go(row.tab)
-        });
+        if (!portalTabs) {
+            const permitted=buttons.filter(button=>pages[button.dataset.tab]);
+            attachPredictiveSearch(shell.querySelector('#workspaceSearch'),{
+                minimum:1,load:async q=>{const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();return permitted.map(b=>({tab:b.dataset.tab,title:pages[b.dataset.tab][0],detail:pages[b.dataset.tab][2]})).filter(x=>normalize(x.title+' '+x.detail).includes(normalize(q)));},
+                label:row=>row.title,description:row=>row.detail,choose:row=>go(row.tab)
+            });
+        }
         for(const button of shell.querySelectorAll('[data-wallet-task]'))button.onclick=()=>go(button.dataset.walletTask);
-        window.scrollTo(0, 0);
+        if (!portalTabs) window.scrollTo(0, 0);
         document.title = current[0] + ' · ' + state.data.business.name + (document.querySelector('meta[name="lumina-csrf"]')?' · Wallet':' · Lúmina Wallet');
-        const toggle = shell.querySelector('#workspaceMenu');
-        const closeMenu=shell.querySelector('.wallet-menu-close');
-        const menuOpen=(open,restore=true)=>{
-            shell.dataset.menuOpen=String(open);toggle.setAttribute('aria-expanded',String(open));
-            closeMenu.hidden=!open;
-            if(open)closeMenu.focus();else if(restore)toggle.focus();
-        };
-        toggle.onclick=()=>menuOpen(toggle.getAttribute('aria-expanded')!=='true');
-        closeMenu.onclick=()=>menuOpen(false);
-        shell.addEventListener('keydown',e=>{if(e.key==='Escape'&&shell.dataset.menuOpen==='true'){e.preventDefault();menuOpen(false);}});
+        if (!portalTabs) {
+            const toggle = shell.querySelector('#workspaceMenu');
+            const closeMenu=shell.querySelector('.wallet-menu-close');
+            const menuOpen=(open,restore=true)=>{
+                shell.dataset.menuOpen=String(open);toggle.setAttribute('aria-expanded',String(open));
+                closeMenu.hidden=!open;
+                if(open)closeMenu.focus();else if(restore)toggle.focus();
+            };
+            toggle.onclick=()=>menuOpen(toggle.getAttribute('aria-expanded')!=='true');
+            closeMenu.onclick=()=>menuOpen(false);
+            shell.addEventListener('keydown',e=>{if(e.key==='Escape'&&shell.dataset.menuOpen==='true'){e.preventDefault();menuOpen(false);}});
+        }
         nav.addEventListener('click', e => {
             if (busy()) { e.preventDefault(); e.stopImmediatePropagation(); notice('Espera a que termine la operación.'); return; }
             const button = e.target.closest('button[data-tab]');
