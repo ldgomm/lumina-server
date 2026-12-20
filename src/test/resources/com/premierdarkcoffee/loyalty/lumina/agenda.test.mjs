@@ -318,6 +318,7 @@ test('agenda · el acuse de Google es de solo lectura y pertenece a la misma emp
   assert.equal((await a.client.get(path+','+randomBytes(16).toString('hex'))).status,404);
   assert.match((await a.client.get('/bookings?tab=next')).body,/booking-sync\.js/);
   assert.deepEqual(await status(),{connected:true,fresh:true,pending:1,review:false,items:[{id:b.id,revision:1,synced:false}]});
+  assert.match((await a.client.get('/bookings?tab=google')).body,/0 de 1<\/strong> con envío confirmado/);
   assert.equal(g.calls.length,before);
   db.run('UPDATE agenda_google SET lease=0');
   await sync();
@@ -325,10 +326,12 @@ test('agenda · el acuse de Google es de solo lectura y pertenece a la misma emp
   assert.doesNotMatch((await a.client.get('/bookings?tab=next')).body,/booking-sync\.js/);
   run('move',{booking:b.id,revision:1,date:tomorrow,time:'11:00'});
   assert.deepEqual((await status()).items,[{id:b.id,revision:2,synced:false}]);
+  assert.match((await a.client.get('/bookings?tab=google')).body,/0 de 1<\/strong> con envío confirmado/);
   await sync();
   assert.deepEqual((await status()).items,[{id:b.id,revision:2,synced:true}]);
   disconnect(db,a.id);
   assert.equal((await status()).items[0].synced,false);
+  assert.doesNotMatch((await a.client.get('/bookings?tab=google')).body,/con envío confirmado por Google/);
 });
 
 test('atención del negocio · Google conectado orienta al dueño sin suponer horarios ni revelar la cuenta',async t=>{
@@ -355,4 +358,39 @@ test('atención del negocio · Google conectado orienta al dueño sin suponer ho
   assert.match(failed.body,/class="today-calendar" href="\/bookings\?tab=google"[^]*Revisa Google Calendar/);
   assert.doesNotMatch(failed.body,/Detalle de proveedor privado|token-privado|calendario-interno|Cliente privado/);
   assert.equal(w.db.get('SELECT count(*) n FROM agenda_exports WHERE dirty=1').n,1);
+});
+
+test('agenda · al crear, mover y cancelar desde el portal se actualiza el mismo evento sin sincronización manual',async t=>{
+  const w=await linked(t),{a,db,r,g}=w;
+  const google=()=>a.client.get('/bookings?tab=google');
+  const empty=await google();
+  assert.equal(empty.status,200);
+  assert.match(empty.body,/Todavía no hay reservas confirmadas/);
+  const other=await owner(w,'Agenda de otro negocio',521);
+  const awaitReceipt=async revision=>{
+    for(let i=0;i<200;i++){
+      const saved=db.get('SELECT synced,dirty FROM agenda_exports WHERE company_id=?',a.id);
+      if(saved?.synced===revision&&!saved.dirty)return;
+      await delay(10);
+    }
+    assert.fail('Google no confirmó la revisión '+revision);
+  };
+  assert.equal((await a.client.post('/bookings/create',row(r))).status,303);
+  await awaitReceipt(1);
+  assert.equal(g.events.size,1);
+  const b=db.get('SELECT * FROM agenda_bookings WHERE company_id=?',a.id);
+  const key='la'+b.id;
+  const receipt=await google();
+  assert.match(receipt.body,/1 de 1<\/strong> con envío confirmado por Google/);
+  assert.doesNotMatch(receipt.body,/Cliente privado|fictional-refresh/);
+  assert.doesNotMatch((await other.client.get('/bookings?tab=google')).body,/1 de 1|Consultorio/);
+  assert.equal((await a.client.post('/bookings/move',{booking:b.id,revision:1,date:tomorrow,time:'11:00'})).status,303);
+  await awaitReceipt(2);
+  assert.equal(g.events.size,1);
+  assert.equal(Date.parse(g.events.get(key).start.dateTime),1000*(b.start_at+3600));
+  assert.equal(g.calls.filter(c=>c.method==='POST'&&c.url.endsWith('/events')).length,1);
+  assert.equal((await a.client.post('/bookings/cancel',{booking:b.id,revision:2,confirm:'yes'})).status,303);
+  await awaitReceipt(3);
+  assert.equal(g.events.size,0);
+  assert.match((await google()).body,/Todavía no hay reservas confirmadas/);
 });

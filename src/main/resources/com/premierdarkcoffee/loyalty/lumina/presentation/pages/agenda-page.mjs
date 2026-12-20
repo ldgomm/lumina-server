@@ -1,4 +1,5 @@
 import {settings} from './booking-settings.mjs';
+import {icon} from './icons.mjs';
 import {esc,form,input,select,hidden,check,button,localLink} from './components.mjs';
 import {dateAt,timeAt,minute,days,dow,humanDate,human,plus} from '../../agenda/bookings.mjs';
 
@@ -10,7 +11,7 @@ const bar=content=>'<div class="ag-bar">'+content+'</div>';
 const note=msg=>'<p class="ag-note" role="status">'+esc(msg)+'</p>';
 const back=localLink(base,'Volver a la Agenda');
 const page=(title,body)=>({title,omitCourtesy:true,body:'<div class="ag-space">'+body+'</div>'});
-const modes=[['manual','Solo equipo'],['review','WhatsApp con aprobación'],['auto','Confirmación automática por WhatsApp'],['closed','Cerrar agenda']];
+const modes=[['manual','Solo equipo'],['review','WhatsApp con aprobación'],['auto','Confirmación automática por WhatsApp'],['closed','En pausa']];
 const types=[['slot','Turnos o citas'],['party','Cupos por persona'],['night','Estancias por noche']];
 const path=(tab,date,resource='',index=0)=>base+'?'+new URLSearchParams({tab,date,resource,page:String(index)});
 const tabLink=(url,label,active)=>'<a class="ag-link'+(active?' is-current':'')+'"'+(active?' aria-current="page"':'')+' href="'+esc(url)+'">'+esc(label)+'</a>';
@@ -40,18 +41,59 @@ export function consentPage(actor,link,state){
     (link?'<a class="ag-main" rel="noreferrer" href="'+esc(link)+'">Continuar a Google ↗</a>':
       form(google+'finish',actor,hidden('state',state)+button('Vincular mi calendario'),'ag-form'))+help('')+back,'ag-small'));
 }
-function googleSettings(v){
+function googleSettings(v) {
   const g=v.google;
-  const copy=help('Tendrás un calendario dedicado a este negocio. Las reservas confirmadas y los bloqueos se actualizan desde Lúmina. Enviamos recurso, referencia, cupo y horario. Conservamos el nombre y el contacto del cliente en Lúmina.')+
-    help('Crea eventos ocupados en ese calendario para bloquear todos los recursos. Para mover o cancelar una reserva usa Lúmina. Las ediciones de sus eventos en Google se reemplazan al sincronizar.')+
-    help('Los cambios se consultan aproximadamente cada dos minutos. Revisa las coincidencias si agregas un bloqueo cerca de una reserva. Tras cinco minutos sin poder consultar Google se pausan las nuevas confirmaciones.');
+  const stale=!g.last||v.now-g.last>300;
+  const pending=g.pending+v.receipts.untracked;
+  const title=!g.connected?'Google Calendar':g.error||g.busy?'Revisa Google Calendar':
+    stale?'Esperando a Google Calendar':pending?'Cambios pendientes':'Calendario vinculado';
+  const link=(tab,label)=>localLink('/bookings?tab='+tab,label,'ag-link');
+  const last=g.last?'Última consulta el '+human(g.last):'Esperando la primera consulta';
   const connect=form(google+'start',v.actor,button(g.connected?'Renovar autorización':'Conectar Google Calendar',g.connected?'secondary':''),'ag-form');
-  return panel(g.connected?'Calendario vinculado':'Google Calendar',copy+(!g.configured?note('La agencia aún debe habilitar las credenciales de Google. Puedes utilizar la Agenda sin sincronización.'):
-    g.connected?help((g.last?'Última consulta el '+human(g.last):'Esperando la primera consulta')+' · '+g.pending+' cambios pendientes')+
+  const access=!g.configured?note('La agencia aún debe habilitar las credenciales de Google. Puedes utilizar la Agenda sin sincronización.'):
+    !g.connected?connect:
       bar(form(google+'sync',v.actor,button('Sincronizar ahora'))+localLink(g.url,'Abrir en Google ↗'))+
       '<details><summary>Administrar vínculo</summary>'+connect+
       form(google+'disconnect',v.actor,check('confirm','Dejar de consultar los bloqueos de Google y conservar los eventos ya enviados',false,true)+
-      button('Desvincular Google','secondary'),'ag-form')+'</details>':connect),'ag-small');
+      button('Desvincular Google','secondary'),'ag-form')+'</details>';
+  const status=g.connected?'<p class="ag-sync-line">'+icon(g.error||g.busy||stale||pending?'clock':'check')+
+    '<span>'+esc(last)+' · '+(pending===1?'1 cambio pendiente':pending+' cambios pendientes')+'</span></p>':'';
+  const explainer='<details class="ag-about"><summary>Cómo se actualiza el calendario</summary>'+
+    help('Cada negocio tiene su calendario. Al confirmar una reserva, Lúmina crea el evento sin que debas volver a registrarlo. Los cambios y las cancelaciones también se envían automáticamente.')+
+    help('Enviamos recurso, referencia, cupo y horario. El nombre y el contacto del cliente permanecen en Lúmina.')+
+    help('Crea eventos ocupados en ese calendario para bloquear todos los recursos. Para mover o cancelar una reserva usa Lúmina. Las ediciones de sus eventos en Google se reemplazan al sincronizar.')+
+    help('Se consulta Google aproximadamente cada dos minutos. Tras cinco minutos sin poder consultarlo se pausan las nuevas confirmaciones.')+'</details>';
+  const sync=panel(title,status+
+    help(g.connected?'Las reservas confirmadas y los bloqueos se envían automáticamente. Las solicitudes por aprobar se envían después de tu aprobación.':
+      'Vincula un calendario exclusivo para este negocio y recibe los eventos de cada reserva confirmada y cada bloqueo.')+
+    access+explainer,'ag-sync');
+  const {bookings,blocks,synced,review}=v.receipts;
+  const count=bookings+blocks;
+  const summary=count?'<div class="ag-sync-counts"><div><strong>'+bookings+'</strong>Reservas confirmadas</div>'+
+    '<div><strong>'+blocks+'</strong>Bloqueos</div></div>'+
+    (g.connected?'<p class="ag-receipts"><strong>'+synced+' de '+count+'</strong> con envío confirmado por Google</p>':''):
+    help('Todavía no hay reservas confirmadas ni bloqueos en curso o próximos.');
+  const receiptPanel=panel('En curso y próximos',summary+
+    (review?help(review+(review===1?' solicitud espera tu aprobación.':' solicitudes esperan tu aprobación.')):'')+
+    (v.list.length?bar(link('next','Ver Agenda')+(review?link('pending','Revisar solicitudes'):'')):'')+
+    (g.connected?help('Se cuenta el último envío de cada evento. Los bloqueos que creas en Google se consultan por separado.'):''),
+    'ag-summary');
+  const auto=v.list.filter(r=>r.mode==='auto').length;
+  const approval=v.list.filter(r=>r.mode==='review').length;
+  const configured=v.list.length>0;
+  const noteText=!configured?'Define los días, horarios, duración y capacidad de cada servicio. Lúmina solo ofrecerá las horas que configures.':
+    !auto&&!approval?'Solo tu equipo puede registrar reservas. Si quieres recibirlas por WhatsApp, cambia la confirmación de cada servicio.':
+    !v.wa?'Los horarios están guardados. Activa las respuestas de Lúmina IA para recibir reservas por WhatsApp.':
+    'Con la confirmación automática, Lúmina verifica el cupo antes de reservar. Con tu aprobación, aparta el cupo hasta que revises la solicitud.';
+  const config=panel(configured?'Reservas por WhatsApp':'Define horarios y cupos',help(noteText)+
+    (configured?'<div class="ag-service-rules">'+v.list.map(r=>localLink(path('settings',v.date,r.id),
+      r.name+' · '+modes.find(([key])=>key===r.mode)[1],'ag-link')).join('')+'</div>':'')+
+    bar(!configured?localLink('/bookings?tab=settings','Configurar reservas','ag-main'):
+      link('availability','Consultar disponibilidad'))+
+    (configured&&!v.wa&&(auto||approval)?localLink('/assistant','Revisar Lúmina IA'):''),
+    'ag-config');
+  return '<div class="ag-columns ag-google">'+
+    (configured?sync+'<div class="ag-group">'+config+receiptPanel+'</div>':config+sync)+'</div>';
 }
 function fields(r,date,b,choice={}){
   return when('date',r.kind==='night'?'Llegada':'Fecha',date)+(r.kind==='night'?num('nights','Noches',b?.nights||choice.nights||1,1,90):
@@ -162,7 +204,7 @@ export function agendaPage(v){
     (owner&&v.tab==='settings'&&!v.list.length&&g.connected?note('Google Calendar está vinculado. Define los horarios y la capacidad para empezar a recibir reservas.'):'')+
     (g.connected&&g.error?note(g.error):'')+(g.connected&&g.busy?note(g.busy+' reservas o bloqueos coinciden con eventos de Google. Revisa los horarios.'):'');
   const follow=g.connected&&v.rows?.slice(0,25).some(awaitingGoogle);
-  const sync=g.error||!g.last||v.now-g.last>300?'Google pendiente':g.pending?'Envíos pendientes en Google':'Google al día';
+  const sync=g.busy?'Revisar Google Calendar':g.error||!g.last||v.now-g.last>300?'Google pendiente':g.pending?'Envíos pendientes en Google':'Google al día';
   const info='Ecuador continental · '+(v.wa?'Lúmina IA activa':'Respuestas de WhatsApp inactivas')+
     (g.connected?' · <span data-sync-hint>'+sync+'</span>':'');
   const content=v.tab==='settings'?settings(v):v.tab==='google'?googleSettings(v):!v.list.length?
@@ -170,8 +212,7 @@ export function agendaPage(v){
     v.tab==='availability'?openings(v):v.tab==='new'&&v.edit?create(v):calendar(v);
   const auto=v.list.filter(a=>a.mode==='auto');
   const ready=v.list.length?auto.length?' · Modo automático en '+auto.length+' de '+v.list.length:' · Sin confirmación automática':' · Sin cupos configurados';
-  const status=v.tab==='settings'?'':'<p class="ag-detail">'+info+(v.tab==='availability'?'':ready)+'</p>';
+  const status=['settings','google'].includes(v.tab)?'':'<p class="ag-detail">'+info+(v.tab==='availability'?'':ready)+'</p>';
   const watch=follow?'<p class="ag-note" data-sync-note role="status" hidden></p><script defer src="/assets/booking-sync.js"></script>':'';
-  return page('Agenda',status+watch+'<nav class="ag-tabs" aria-label="Agenda">'+tabs+'</nav>'+alerts+
-    (owner&&v.tab==='google'&&!auto.length?note('Google Calendar sincroniza las reservas. Para que WhatsApp las confirme, configura los horarios y elige Automática por WhatsApp.')+bar(localLink('/bookings?tab=settings','Configurar reservas','ag-main')):'')+content);
+  return page('Agenda',status+watch+'<nav class="ag-tabs" aria-label="Agenda">'+tabs+'</nav>'+alerts+content);
 }

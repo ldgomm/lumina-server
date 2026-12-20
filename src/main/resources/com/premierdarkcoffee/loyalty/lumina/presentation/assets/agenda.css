@@ -189,3 +189,39 @@
     #booking-settings .bs-shortcuts button[aria-pressed=true] {outline:2px solid Highlight;outline-offset:-3px}
   }
 }
+
+@media screen {
+  #content .ag-google {align-items:start;gap:1.1rem}
+  .ag-google .ag-group {display:grid;gap:1.1rem}
+  #content .ag-google .ag-panel {margin:0;background:var(--field-lustre),var(--choice-surface);border:1px solid var(--crystal-stroke)}
+  #content .ag-google :is(.ag-sync-line,.ag-receipts) {
+    display:flex;align-items:center;gap:.62rem;flex-wrap:wrap;
+    padding:.82rem;margin:0 0 1rem;border:1px solid var(--crystal-stroke);border-radius:17px;
+    background:var(--field-lustre),var(--field-accent);color:var(--ui-link);font-size:.94rem;line-height:1.35;
+  }
+  #content .ag-google .ag-sync-line svg {flex:none;width:1.35rem;height:1.35rem}
+  .ag-google .ag-sync-line span {flex:1;font-weight:600}
+  #content .ag-google details {margin:0;padding:.22rem 0;border-top:1px solid var(--ui-rule)}
+  #content .ag-google summary {min-height:44px;cursor:pointer;padding:.72rem 0;color:var(--ui-link);font-weight:650}
+  #content .ag-google .ag-sync-counts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;margin-bottom:.84rem}
+  .ag-google .ag-sync-counts div {
+    display:flex;flex-direction:column;gap:.32rem;padding:.84rem;border-radius:18px;background:var(--field-face);
+    border:1px solid var(--crystal-stroke);color:var(--ui-secondary);font-size:.92rem;overflow-wrap:anywhere;
+  }
+  #content .ag-google .ag-sync-counts strong {font-size:1.65rem;font-variant-numeric:tabular-nums;color:var(--ui-ink)}
+  #content .ag-google .ag-bar {margin:.48rem 0 .82rem;gap:.64rem}
+  #content .ag-google .ag-bar .ag-form {margin:0}
+  #content .ag-google :is(a,button) {display:inline-flex;align-items:center;min-height:44px;border-radius:16px}
+  #content .ag-google .ag-main {background:var(--ui-action);color:var(--ui-action-text);font-weight:650;padding:.88rem 1.1rem}
+  .ag-google .ag-service-rules {display:grid;gap:.46rem;margin-block:1rem}
+  #content .ag-google .ag-service-rules a {
+    padding:.7rem .94rem;font-weight:540;background:var(--field-lustre),var(--field-face);color:var(--ui-ink);
+    overflow-wrap:anywhere;word-break:normal;justify-content:space-between;
+  }
+  #content .ag-google .ag-service-rules a::after {content:"";flex:none;width:.54rem;height:.54rem;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin-left:.8rem}
+  @media (max-width:850px) {
+    #content .ag-google {grid-template-columns:1fr}
+    #content .ag-google .ag-bar>* {flex:1 1 auto;justify-content:center}
+    #content .ag-google .ag-bar button {width:100%;justify-content:center}
+  }
+}

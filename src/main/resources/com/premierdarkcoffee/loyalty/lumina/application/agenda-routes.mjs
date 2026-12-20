@@ -51,7 +51,19 @@ function view(db,actor,query,edit,platform,recovery={}){
   const wa=db.get('SELECT connected,enabled_since,review_state FROM assistant_profiles WHERE company_id=?',c);
   const frame={actor,edit,date,tab,list,filter,kind,count,offset,now,...recovery,saved:query.get('saved'),google:googleStatus(db,c),
     wa:Boolean(wa?.connected&&wa.enabled_since!==null&&wa.review_state==='APPROVED'&&platform.metaReady&&platform.aiReady&&assistantPlan(db,c).whatsapp)};
-  if(!list.length||tab==='settings'||tab==='google')return agendaPage(frame);
+  // Count current revisions only. A previously exported time does not acknowledge a move.
+  if(tab==='google') {
+    const receipts=db.get(`SELECT
+      count(*) FILTER (WHERE b.status='confirmed' AND b.source!='block') AS bookings,
+      count(*) FILTER (WHERE b.status='confirmed' AND b.source='block') AS blocks,
+      count(*) FILTER (WHERE b.status='pending') AS review,
+      count(*) FILTER (WHERE b.status='confirmed' AND (x.booking_id IS NULL OR x.dirty=0 AND x.synced<>b.revision)) AS untracked,
+      count(*) FILTER (WHERE b.status='confirmed' AND x.synced=b.revision AND x.dirty=0) AS synced
+      FROM agenda_bookings b LEFT JOIN agenda_exports x ON x.company_id=b.company_id AND x.booking_id=b.id
+      WHERE b.company_id=? AND b.status!='cancelled' AND b.end_at>?`,c,now);
+    return agendaPage({...frame,receipts});
+  }
+  if(!list.length||tab==='settings')return agendaPage(frame);
   if(tab==='availability'||tab==='new'&&edit){
     const r=list.find(x=>x.id===filter)||list[0];
     const units=r.kind==='party'?integer(query.get('units')||'1','personas',{min:1,max:100000}):1;
