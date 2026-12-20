@@ -103,9 +103,9 @@ for(const form of document.querySelectorAll('form.wallet-trial-pause')){
 const draftForms = new Map();
 const draftSignature = form => JSON.stringify([...new FormData(form)].filter(([name,value]) =>
   name !== '_csrf' && !name.startsWith('catalog_') && !((name === 'moment' || name === 'preferred') && value === '')));
-for (const form of document.querySelectorAll('form[method="post"]')) {
-  if (form.matches('[data-team-form],#assistant-preview') || form.querySelector('input[type="password"]')) continue;
-  if (!form.matches('.correction-form') && !form.querySelector('textarea,[data-request-composer],[data-package-quantity]')) continue;
+function protectDraft(form) {
+  if (form.matches('[data-team-form],#assistant-preview') || form.querySelector('input[type="password"]')) return;
+  if (!form.matches('.correction-form') && !form.querySelector('textarea,[data-request-composer],[data-package-quantity]')) return;
   let original = draftSignature(form);
   form.addEventListener('lumina-draft-saved',()=>{original=draftSignature(form);draftForms.delete(form);});
   const mark = () => {
@@ -115,6 +115,11 @@ for (const form of document.querySelectorAll('form[method="post"]')) {
   form.addEventListener('input', mark);
   form.addEventListener('change', mark);
 }
+for (const form of document.querySelectorAll('form[method="post"]'))protectDraft(form);
+document.addEventListener('lumina:chat',event=>{
+  for(const form of draftForms.keys())if(!form.isConnected)draftForms.delete(form);
+  for(const form of event.target.querySelectorAll('form[method="post"]'))protectDraft(form);
+});
 const otherDrafts=new Set();
 const hasDrafts=()=>[...draftForms].some(([form,original])=>
   form.isConnected && form.dataset.busy!=='yes' && draftSignature(form)!==original) ||

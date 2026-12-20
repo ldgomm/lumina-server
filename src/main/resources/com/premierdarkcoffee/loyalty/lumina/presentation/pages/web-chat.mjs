@@ -126,7 +126,7 @@ function conversation({actor,inbox,canReply,draft,error,open}){
     '<p class="muted">Al responder, tu equipo toma el chat. El visitante verá la respuesta si mantiene abierta la página.</p>'+
     (chat.human?form(action,actor,fields+hidden('action','resume')+button('Devolver a la IA','secondary'),'web-resume'):'');
   return card('Visitante · '+chat.id.slice(0,6),'<div class="actions">'+localLink(open(null)+'#conversaciones','← Conversaciones','web-back')+badge(state[chat.mode])+
-    localLink(open(chat.id)+'#mensajes','Actualizar chat')+'</div>'+
+    localLink(open(chat.id)+'#mensajes','Actualizar chat','conversation-refresh')+'</div>'+
     '<ol class="web-transcript" tabindex="0" aria-label="Historial de mensajes">'+messages.map(m=>
       `<li data-from="${m.author}"><small>${authors[m.author]} · ${time(m.sent)}</small><p dir="auto">${esc(m.body)}</p></li>`).join('')+'</ol>'+
     (error?'<p class="notice" role="alert">'+esc(error)+'</p>':'')+reply);
@@ -141,7 +141,7 @@ export function webPanels({actor,company,inbox,agency,canReply,error,draft}) {
     <strong>Visitante · ${esc(t.id.slice(0,6))}</strong><small>${time(t.last_at)} · ${state[t.mode]}</small><span dir="auto">${esc(t.preview)}</span></a>`).join('');
   const list=card('Conversaciones web','<nav class="web-modes" aria-label="Conversaciones web">'+filters+'</nav>'+
     '<div class="web-rows">'+(items||message(counts.all?'No hay chats en este filtro.':'Aquí verás las preguntas que lleguen desde tu sitio.'))+'</div>'+
-    '<div class="actions">'+(page?localLink(open(null,page-1),'← Anterior'):'')+localLink(open(chat?.id),'Actualizar')+
+    '<div class="actions">'+(page?localLink(open(null,page-1),'← Anterior'):'')+localLink(open(chat?.id),'Actualizar','conversation-refresh')+
     (more?localLink(open(null,page+1),'Siguiente →'):'')+'</div>');
   const detail=chat?conversation({actor,inbox,canReply,error,draft,open}):'';
   return {list:'<div id="conversaciones" tabindex="-1">'+list+'</div>',chat:detail};

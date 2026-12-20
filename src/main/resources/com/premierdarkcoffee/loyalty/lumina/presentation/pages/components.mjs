@@ -106,7 +106,7 @@ export function navigationSearch(placeholder='Equipo, pagos…') {
 // Load an enhancement only when its matching controls are on the page.
 const enhancements = [
   ['requests', /data-request-composer/],
-  ['answer-tools', /class="(?:ia-answer|web-answer)"/],
+  ['answer-tools', /class="(?:ia-answer|web-answer)"| data-activity="[^"]+"[\s\S]*?class="(?:ia-transcript|web-transcript)"/],
   ['inbox-conversation', /class="inbox-composer"/],
   ['packages', /catalog-layout/],
   ['offers', /data-offer-editor/],
@@ -135,6 +135,8 @@ function pageStyles(body) {
 function pageScripts(body) {
   const scripts=enhancements.filter(([,uses])=>uses.test(body))
     .map(([name])=>'<script defer src="/assets/'+name+'.js"></script>');
+  if(body.includes(' data-activity="'))
+    scripts.push('<link rel="stylesheet" href="/assets/conversation-activity.css"><script defer src="/assets/conversation-activity.js"></script>');
   if(/class="(?:inbox-messages|ia-transcript|web-transcript)"/.test(body))
     scripts.push('<link rel="stylesheet" href="/assets/message-search.css"><script defer src="/assets/message-search.js"></script>');
   if(body.includes('data-report-period')) scripts.push('<link rel="stylesheet" href="/assets/report-period.css"><script defer src="/assets/report-period.js"></script>');

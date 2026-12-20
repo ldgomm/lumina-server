@@ -54,7 +54,7 @@ function people({f,counts,items,more,profile}){
     ${t.human&&t.due?timer(t,profile):''}
   </a>`).join('');
   return `<section class="card ia-list" id="conversaciones">
-    <div class="ia-row"><h2>Conversaciones</h2>${localLink(threadUrl(f),'Actualizar')}</div>
+    <div class="ia-row"><h2>Conversaciones</h2>${localLink(threadUrl(f),'Actualizar','conversation-refresh')}</div>
     <form class="ia-filters" method="get" action="${base}">
       ${hidden('status',f.status)}${input('q','Número o identificador','search','maxlength="80" autocomplete="off"',f.q)}
       ${button('Buscar','secondary')}${f.q?localLink(threadUrl({...f,q:'',page:0}),'Limpiar'):''}
@@ -92,7 +92,7 @@ function conversation(model){
   if(!t)return '<section class="card ia-history"><h2>Mensajes</h2>'+message('Elige una conversación para ver el historial y quién la atiende.')+'</section>';
   return `<section class="card ia-history" id="mensajes" tabindex="-1">
     ${localLink(threadUrl(f)+'#conversaciones','← Ver conversaciones','ia-up')}
-    <div class="ia-row"><h2>${esc(contact(t.peer))}</h2>${localLink(threadUrl(f,t.id)+'#mensajes','Actualizar chat')}</div>
+    <div class="ia-row"><h2>${esc(contact(t.peer))}</h2>${localLink(threadUrl(f,t.id)+'#mensajes','Actualizar chat','conversation-refresh')}</div>
     <div class="ia-person"><span>${handler(t,profile,true)} ${t.human?esc(t.reasonLabel):''}</span>
       ${t.human?timer(t,profile):''}</div>
     ${older?localLink(threadUrl(f,t.id,older)+'#mensajes','Ver mensajes anteriores'):''}

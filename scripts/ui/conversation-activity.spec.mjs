@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict';
+import {planConsent} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
+import {workspaceBrowser} from './workspace-browser.mjs';
+
+await workspaceBrowser(async({world,business,agencyUser,actor,page,ctx,resize,theme,visit,fit})=>{
+  const {id,client}=business,{db}=world;
+  const service=(url,data)=>client.post(url,data).then(res=>assert.equal(res.status,303,url));
+  await service('/assistant/profile',{revision:'1',offering:'Café americano | $2\nCafé con leche | $3\nCapuchino | $4',details:'Abierto todos los días.'});
+  assert.equal((await agencyUser.post('/admin/businesses/'+id+'/assistant',{decision:'approve',revision:'2'})).status,303);
+  const consent=await planConsent(client,'/assistant/web');
+  assert.ok(consent.fingerprint);
+  await service('/assistant/web',{action:'enable',origin:'https://cafe.example.test',version:'0',...consent});
+  const now=Math.floor(Date.now()/1000);
+  db.run("UPDATE assistant_profiles SET connected=1,display_phone='+12025550101',phone_id='401',waba_id='201',sealed_token='fixture',enabled_since=?,linked_at=? WHERE company_id=?",now,now,id);
+  const thread=db.get("INSERT INTO assistant_threads(company_id,phone_id,peer,last_in,human) VALUES(?,'401','593000000099',?,1) RETURNING id",id,now).id;
+  db.run("INSERT INTO assistant_pauses VALUES(?,'person',?)",thread,now);
+  const incoming=(key,body)=>db.run("INSERT INTO assistant_messages(thread_id,external_id,source,body,received,state) VALUES(?,?,'CUSTOMER',?,?,'HELD')",thread,key,body,now);
+  incoming('q-1','Necesito hablar con un asesor para el viernes.');
+  incoming('q-2','Busco una mesa para 4 a las 14:00, ¿hay cupo?');
+
+  const webId=crypto.randomUUID();
+  db.run('INSERT INTO assistant_web_threads(id,company_id,web_version,revision,expires,last_at,human) VALUES(?,?,1,0,?,?,1)',webId,id,now+3600,now);
+  const visitorMsg=(key,body)=>{
+   db.run("INSERT INTO assistant_web_messages(thread_id,author,body,sent,message_id) VALUES(?,'visitor',?,?,?)",webId,body,now,key);
+   db.run("UPDATE assistant_web_threads SET revision=revision+1 WHERE id=?",webId);
+  }
+  visitorMsg('w1','Necesito hablar con una persona.');
+  visitorMsg('w2','Hola, ¿puedo reservar una mesa para el viernes?');
+  const pulse=()=>page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  const check=async()=>{
+    const done=page.waitForResponse(r=>r.request().headers()['x-lumina-activity']?.startsWith('check '));
+    await pulse();
+    const res=await done;
+    assert.equal(res.status(),200);
+    assert.equal(res.request().method(),'GET');
+    const data=await res.json();
+    assert.deepEqual(Object.keys(data).sort(),['chat','list']);
+    return data;
+  };
+  let checks=0,reads=0,hold,retry=false;
+  const writes=[];
+  page.on('request',request=>{
+    if(request.method()!=='GET')writes.push(new URL(request.url()).pathname);
+  });
+  await page.route('**/assistant/**',async route=>{
+    const activity=route.request().headers()['x-lumina-activity']||'';
+    if(activity.startsWith('check '))checks++;
+    if(activity.startsWith('read ')){
+      reads++;
+      if(retry){retry=false;return route.abort('failed');}
+      if(hold)await hold;
+    }
+    await route.continue();
+  });
+  const draft='Puedo reservarte una mesa para el viernes.';
+  const list=page.locator('#conversaciones'),chat=page.locator('#mensajes');
+  const news=chat.locator('.conversation-news');
+  const turns=chat.locator('.ia-transcript,.web-transcript');
+  const listURL='/assistant/threads?status=team&q=59300';
+  await visit(listURL);
+  const q=list.locator('input[name=q]');
+  await q.fill('Nuevo filtro');
+  const body='¿Puedo llevar dos niños?';
+  incoming('new',body);
+  assert.deepEqual(await check(),{list:true,chat:false});
+  assert.equal(reads,0);
+  assert.doesNotMatch(await list.innerText(),/dos niños/);
+  await list.getByRole('button',{name:'Actualizar lista'}).click();
+  await list.getByText(body).waitFor();
+  assert.equal(await q.inputValue(),'Nuevo filtro');
+  assert.equal(new URL(page.url()).searchParams.get('q'),'59300');
+  assert.deepEqual(await check(),{list:false,chat:false});
+  for(const [channel,url,send] of [
+    ['whatsapp','/assistant/threads/'+thread+'?q=59300&status=team#mensajes',incoming],
+    ['web','/assistant/web?status=team&chat='+webId+'#mensajes',visitorMsg]
+  ]){
+    const whatsapp=channel==='whatsapp';
+    await resize(320,738);
+    await visit(url);
+    await theme(whatsapp?'dark':'light',whatsapp?'tinted':'glass');
+    await page.evaluate(()=>document.documentElement.style.fontSize='125%');
+    const input=chat.locator('form textarea');
+    const stamp=chat.locator(':is(.ia-answer,.web-answer) :is([name=stamp],[name=revision])');
+    const before=await stamp.inputValue();
+    await input.fill('Borrador iniciado');
+    const untrusted='<img src="x" onerror="alert(1)"> ¿Cuántos lugares hay?';
+    send('new-'+channel,untrusted);
+    await input.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    const inputY=(await input.boundingBox()).y;
+    const priorChecks=checks;
+    await page.evaluate(()=>{
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('online'));
+    });
+    await page.waitForTimeout(750);
+    assert.equal(checks,priorChecks);
+    await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
+    await news.getByRole('button',{name:'Ver cambios'}).waitFor();
+    await fit();
+    assert.equal(await input.evaluate(el=>el===document.activeElement),true);
+    assert.ok((await news.boundingBox()).height<=62);
+    assert.ok(Math.abs((await input.boundingBox()).y-inputY)<=2);
+    assert.equal(await input.inputValue(),'Borrador iniciado');
+    assert.equal(await stamp.inputValue(),before);
+    assert.doesNotMatch(await turns.innerText(),/lugares hay/);
+    if(whatsapp){
+      retry=true;
+      await news.locator('button').click();
+      await news.getByRole('button',{name:'Reintentar'}).waitFor();
+      assert.equal(await stamp.inputValue(),before);
+      assert.equal(await input.inputValue(),'Borrador iniciado');
+    }
+    let release;
+    hold=new Promise(resolve=>{release=resolve;});
+    const lastReads=reads;
+    const request=page.waitForRequest(r=>r.headers()['x-lumina-activity']?.startsWith('read '));
+    await news.locator('button').click();
+    await request;
+    await news.locator('button').click();
+    await input.fill(draft);
+    await input.evaluate(el=>el.setSelectionRange(4,9));
+    release();hold=null;
+    await turns.getByText(untrusted,{exact:true}).waitFor();
+    assert.equal(reads,lastReads+1);
+    assert.equal(await input.inputValue(),draft);
+    assert.deepEqual(await input.evaluate(el=>[el===document.activeElement,el.selectionStart,el.selectionEnd]),[true,4,9]);
+    assert.equal(await chat.locator('.field-counter span').first().textContent(),String(draft.length));
+    assert.notEqual(await stamp.inputValue(),before);
+    assert.equal(await turns.locator('img').count(),0);
+    assert.equal(await chat.locator('.mf-root').count(),1);
+    if(whatsapp)assert.match(await chat.locator('[data-ia-until]').innerText(),/Tiempo para responder/);
+    await fit();
+    await chat.locator('.mf-toggle').click();
+    await chat.locator('.mf-query').fill('cuantos');
+    assert.match(await chat.locator('.mf-count').innerText(),/1 de 1/);
+    await page.keyboard.press('Escape');
+    const back=chat.locator('.ia-up,.web-back');
+    await back.click();
+    await page.locator('.discard-sheet[open]').waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await input.inputValue(),draft);
+    await chat.locator('form:is(.ia-resume,.web-resume) button[type=submit]').click();
+    await chat.getByRole('button',{name:'Seguir escribiendo'}).click();
+    assert.equal(await input.inputValue(),draft);
+    assert.equal(await page.evaluate(v=>[localStorage,sessionStorage].some(s=>JSON.stringify(s).includes(v)),draft),false);
+    await resize(1200,800);
+    send('recent-'+channel,'¿Y el sábado?');
+    await list.locator('.conversation-refresh').click();
+    await list.getByText('¿Y el sábado?').waitFor();
+    assert.doesNotMatch(await turns.innerText(),/sábado/);
+    const rev=await stamp.inputValue();
+    await news.locator('button').click();
+    await turns.getByText('¿Y el sábado?').waitFor();
+    assert.notEqual(await stamp.inputValue(),rev);
+    assert.equal(await input.inputValue(),draft);
+    if(whatsapp){
+      db.run('UPDATE assistant_threads SET human=0 WHERE id=?',thread);
+      await chat.locator('.conversation-refresh').click();
+      const unsent=chat.locator('[data-unsent]');
+      await unsent.waitFor();
+      assert.equal(await unsent.inputValue(),draft);
+      assert.ok(await unsent.evaluate(el=>el.readOnly&&!el.form));
+      await resize(320,738);
+      await page.locator('.ia-up').click();
+      await page.locator('.discard-sheet[open]').waitFor();
+      await page.locator('[data-confirm-discard]').click();
+      await page.waitForURL(u=>u.pathname==='/assistant/threads');
+    }else{
+      await ctx.setOffline(true);
+      await chat.locator('.conversation-refresh').click();
+      await news.getByText(/Sin conexión/).waitFor();
+      assert.equal(await input.inputValue(),draft);
+      await ctx.setOffline(false);
+      await actor(agencyUser);
+      await chat.locator('.conversation-refresh').click();
+      await news.getByText(/acceso o la conversación/).waitFor();
+      assert.equal(await input.inputValue(),draft);
+      assert.ok(await chat.locator('.web-answer [type=submit]').isDisabled());
+    }
+  }
+  assert.deepEqual(writes,[]);
+  assert.equal(db.get("SELECT count(*) n FROM assistant_messages WHERE source='TEAM'").n,0);
+  assert.equal(db.get("SELECT count(*) n FROM assistant_web_messages WHERE author='team'").n,0);
+},{assistant:{aiReady:true,metaReady:true,answer:async()=>({answer:'Consulta al equipo.'})}});
+console.log('RESULTADO=AVISOS_DE_CONVERSACION_OK');

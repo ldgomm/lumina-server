@@ -2,13 +2,14 @@
   'use strict';
   const panel=document.querySelector('[data-ia-now]');
   if(!panel)return;
-  const history=panel.querySelector('.ia-transcript');
-  if(history)history.scrollTop=history.scrollHeight;
-  const timers=Array.from(panel.querySelectorAll('[data-ia-due]'));
-  const base=Number(panel.dataset.iaNow);
-  const start=performance.now();
-  const until=panel.querySelector('[data-ia-until]');
-  let alarm;
+  let timers,base,start,until,alarm;
+  function bindTimers(){
+    timers=Array.from(panel.querySelectorAll('[data-ia-due]'));
+    base=Number(panel.dataset.iaNow);
+    start=performance.now();
+    until=panel.querySelector('[data-ia-until]');
+    tick();
+  }
   function replyWindow(now) {
     const left=Number(until.dataset.iaUntil)-now;
     until.dataset.urgent=String(left<=900);
@@ -41,9 +42,10 @@
     const next=until?replyWindow(now):0;
     if(pending||next)alarm=setTimeout(tick,pending?1000:next*1000);
   }
-  if(timers.length||until) {
-    document.addEventListener('visibilitychange',tick);
-    window.addEventListener('pageshow',tick);
-    tick();
-  }
+  const history=panel.querySelector('.ia-transcript');
+  if(history)history.scrollTop=history.scrollHeight;
+  document.addEventListener('visibilitychange',tick);
+  window.addEventListener('pageshow',tick);
+  panel.addEventListener('lumina:desk',bindTimers);
+  bindTimers();
 })();
