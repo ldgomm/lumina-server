@@ -67,15 +67,31 @@ function priceInfo(sheet,editing=false) {
     '<small data-price-rule'+(team?'':' hidden')+'>La regla de atención personal deriva las consultas de precios al equipo. Puedes revisarla en la ficha.</small></div>';
 }
 
+function compareAttempt(attempt,latest) {
+  const differences=Object.entries(sheetFields).map(([key,[name]])=>{
+    const proposed=attempt[key]?.replace(/\r\n?/g,'\n');
+    if(proposed===undefined||proposed===latest[key])return '';
+    const revision=(title,value)=>'<div><b>'+title+'</b><p class="ai-verbatim">'+(value?esc(value):'<i>Vacío</i>')+'</p></div>';
+    return '<section><h3>'+esc(name)+'</h3><div>'+
+      revision('Guardado',latest[key])+revision('Tu intento',proposed)+'</div>'+
+      '<button type="button" class="secondary" data-use-attempt="'+key+'" data-value="'+esc(proposed)+'" hidden>Usar mi texto en este campo</button></section>';
+  }).join('');
+  return differences?'<details class="ai-conflict" open><summary>Comparar versiones</summary>'+
+    '<p>El formulario conserva lo guardado. Puedes recuperar cada campo de tu intento en el borrador.</p>'+differences+'</details>':'';
+}
+
 function profilePanel(actor,p,values,hasUnsavedChanges) {
   const titles={DRAFT:'Enviar a Admin',PENDING:'Actualizar solicitud',CHANGES:'Volver a enviar a Admin',APPROVED:'Enviar cambios a Admin'};
-  const save=`<div class="actions"><button type="submit" name="intent" value="submit">${titles[p.review_state]}</button><button type="submit" name="intent" value="draft" formnovalidate class="secondary">Guardar borrador</button></div>`;
-  return card('Lo que debe saber la IA',form('/assistant/profile',actor,rev(p)+hidden('sheet_revision',p.sheet_revision)+
+  const status=`<div class="ai-draft-line"><small id="assistant-draft-status" role="status" aria-atomic="true"${hasUnsavedChanges?' data-unsaved':''}>${hasUnsavedChanges?'Hay cambios sin guardar.':p.draft_json?'Borrador guardado.':''}</small>
+    <button type="button" data-retry-draft class="secondary" hidden>Reintentar</button>
+    <button type="button" data-compare-draft class="secondary" hidden>Comparar versiones</button></div>`;
+  const save=`<div class="actions"><button type="submit" name="intent" value="submit" data-pending-label="Enviando…">${titles[p.review_state]}</button><button type="submit" name="intent" value="draft" formnovalidate class="secondary">Guardar borrador</button></div>`;
+  return card('Lo que debe saber la IA',form('/assistant/profile',actor,rev(p)+hidden('sheet_revision',p.sheet_revision)+status+
     textarea('offering',sheetFields.offering[0],'required maxlength="'+sheetFields.offering[1]+'" rows="5"',values.offering)+priceInfo(values,true)+
     textarea('details',sheetFields.details[0],'maxlength="'+sheetFields.details[1]+'" rows="4"',values.details)+
-    input('voice',sheetFields.voice[0],'text','maxlength="'+sheetFields.voice[1]+'" placeholder="Por ejemplo, de tú y con respuestas cortas"',values.voice)+
+    input('voice',sheetFields.voice[0],'text','maxlength="'+sheetFields.voice[1]+'" enterkeyhint="next" placeholder="De tú, con respuestas cortas"',values.voice)+
     textarea('escalation',sheetFields.escalation[0],'maxlength="'+sheetFields.escalation[1]+'" rows="2" placeholder="Por ejemplo, para confirmar una cita"',values.escalation)+
-    save+`<small id="assistant-draft-status" role="status"${hasUnsavedChanges?' data-unsaved':''}>${hasUnsavedChanges?'Hay cambios sin guardar.':p.draft_json?'Borrador guardado.':''}</small>`,'','assistant-profile'),
+    save,'','assistant-profile'),
     p.review_state==='APPROVED'?'Cada modificación requiere aprobación de Admin. Tus canales usarán la ficha vigente mientras revisamos los cambios.':'El borrador se guarda mientras escribes. Admin recibe la ficha cuando se la envías.');
 }
 
@@ -175,7 +191,7 @@ export function assistantPage({actor,offer=null,plan=null,attention=null,profile
   const inbox=teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,teamError});
   const shortcut=owner && profile.phone_id && profile.review_state==='APPROVED'?
     localLink('#atencion-personal','Atención personal'+(threads.length?' · '+threads.length+(more?'+':''):''),'ai-back ai-inbox-link'):'';
-  const previous=attempt?disclosure('Ver el texto de tu intento',sheetDetails(attempt)):'';
+  const previous=attempt?compareAttempt(attempt,editorSheet(profile)):'';
   const alert=error?`<section class="notice" role="alert"><p>${esc(error)}</p>${previous}</section>`:'';
   const approved=profile.review_state==='APPROVED';
   const selection=owner&&offer&&!approved?`<p class="ai-plan">${esc(offer.label)} · ${esc(offer.price)} al mes${offer.web?' en total':' · Primer mes gratis desde que activas las respuestas'}. Con tu ficha aprobada podrás conectar WhatsApp${offer.web?' y configurar el chat de tu sitio web':''}.</p>`:'';

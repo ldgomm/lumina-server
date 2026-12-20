@@ -240,6 +240,9 @@ test('partial sheets survive navigation, empty optional fields, validation error
   assert.equal(bad.status,400);assert.match(bad.body,/value="Revisar esta voz"/);assert.match(bad.body,/Una persona confirma citas/);
   const stale=await b.client.post('/assistant/profile',{...sheet,offering:'Taller',details:'Intento de otra pestaña',revision:'1',sheet_revision:'1'});
   assert.equal(stale.status,409);assert.match(stale.body,/Intento de otra pestaña/);assert.match(stale.body,/Sábados &amp; domingos/);
+  assert.match(stale.body,/data-use-attempt="details"/);
+  assert.doesNotMatch(stale.body,/data-use-attempt="voice"/);
+  assert.equal((await w.admin.get(route)).status,404);
   const submitted={...sheet,offering:'Alineación <b> y frenos',voice:'',revision:'1',sheet_revision:'2',intent:'submit'};
   const result=await b.client.post('/assistant/profile',submitted);
   assert.equal(result.location,'/assistant?saved=submitted');

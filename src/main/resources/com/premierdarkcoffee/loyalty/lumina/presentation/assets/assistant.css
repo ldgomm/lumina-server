@@ -87,3 +87,37 @@
   #content .ai-top:has(.today-strip) .ai-back {flex:1 1 42%;padding-inline:.4rem;font-size:.82rem;line-height:1.32;text-wrap:balance}
   #content .ai-top .ai-case-link {text-align:end;justify-content:flex-end}
 }
+
+/* A save status belongs to the editor, separate from the approval state. */
+#assistant-profile {min-width:0}
+#assistant-profile [hidden],.ai-conflict [hidden] {display:none!important}
+#assistant-profile .ai-draft-line {
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem;
+  padding:.55rem .86rem;border:1px solid var(--ui-glass-edge);border-radius:1.15rem;
+  background:var(--field-lustre),var(--ui-glass-solid);box-shadow:var(--field-edge)
+}
+#assistant-profile .ai-draft-line:has(small:empty) {display:none}
+#assistant-draft-status {display:flex;align-items:center;gap:.54rem;flex:1 1 11rem;font-weight:620;font-size:.86rem;line-height:1.42;color:var(--ui-secondary)}
+#assistant-draft-status::before {content:"";border-radius:50%;background:currentColor;width:.5rem;height:.5rem;flex:none}
+#assistant-profile [data-stage=saved] small {color:var(--ui-good)}
+#assistant-profile [data-stage=saving] small {color:var(--ui-link)}
+#assistant-profile :is([data-stage=error],[data-stage=conflict]) small {color:var(--ui-bad)}
+#assistant-profile .ai-draft-line button {padding:.6rem .9rem;min-height:44px}
+#assistant-profile :is(input,textarea)::placeholder {font-weight:400}
+#assistant-profile :is(input,textarea) {scroll-margin-block:8rem}
+#assistant-profile .actions {margin:.25rem 0 0;gap:.55rem}
+#content .ai-workspace .ai-conflict {display:block;color:var(--ui-ink);border:0;background:transparent;margin-top:.85rem}
+.ai-conflict summary {display:flex;align-items:center;min-height:44px;font-weight:700;cursor:pointer;list-style:none}
+.ai-conflict summary::after {content:"+";margin-inline-start:auto}
+.ai-conflict[open] summary::after {content:"−"}
+.ai-conflict section {border-top:1px solid var(--ui-rule);padding:1rem 0}
+.ai-conflict section>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.62rem;margin:.65rem 0}
+.ai-conflict section>div>div {padding:.87rem;background:var(--ui-raised);border:1px solid var(--ui-rule);border-radius:1rem}
+.ai-conflict .ai-verbatim {margin:.4rem 0 0;max-height:13rem;overflow:auto}
+@media(min-height:580px) {
+  #assistant-profile .ai-draft-line {position:sticky;top:4.6rem;z-index:2}
+}
+@media(max-width:540px) {
+  #assistant-profile .actions {display:grid;grid-template-columns:1fr}
+  #assistant-profile .actions button {width:100%;min-height:46px}
+}
