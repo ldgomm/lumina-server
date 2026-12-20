@@ -18,13 +18,14 @@
   function select(group,days){
     for(const el of group.querySelectorAll('[type=checkbox]'))el.checked=days.includes(el.value);
   }
-  function add(days='',span=''){
+  function add(days='',span='',after=null){
     const clone=get('#bs-period').content.firstElementChild.cloneNode(true);
     const [a='',b='']=span.split('-');
     clone.querySelector('[data-from]').value=a;
     clone.querySelector('[data-to]').value=b==='24:00'?'00:00':b;
     select(clone,days);
-    periods.append(clone);
+    if(after)after.after(clone);
+    else periods.append(clone);
     return clone;
   }
   // This is a model of the working hours only. Actual stock also depends on
@@ -55,6 +56,7 @@
       rows.append(line);
     }
   }
+  const chosen=group=>Array.from(group.querySelectorAll('.bs-days input:checked'),el=>el.value).join('');
   function refresh(){
     const type=field('kind').value,night=type==='night';
     const [name,capacity,hint]=labels[type];
@@ -76,23 +78,47 @@
     });
     const week=Array.from({length:7},()=>[]);
     let warning='',first='';
+    const assigned=Array.from({length:7},()=>[]);
     groups().forEach((group,index)=>{
       group.querySelector('legend').hidden=periods.childElementCount===1;
       group.querySelector('legend').textContent='Horario '+(index+1);
       group.querySelector('[data-remove]').hidden=periods.childElementCount===1;
-      const days=Array.from(group.querySelectorAll('input:checked'),el=>Number(el.value));
+      const days=Array.from(chosen(group),Number);
+      const shortcut=group.querySelectorAll('[data-days]');
+      for(const button of shortcut)button.setAttribute('aria-pressed',String(button.dataset.days===days.join('')));
+      for(const item of group.querySelectorAll('[data-conflict]'))item.removeAttribute('data-conflict');
       const from=group.querySelector('[data-from]').value,until=group.querySelector('[data-to]').value;
-      const issue=msg=>{if(!warning)warning='Horario '+(index+1)+' · '+msg;};
-      if(!days.length)return issue('Selecciona al menos un día.');
-      if(!from||!until)return issue('Completa la hora de inicio y la de cierre.');
+      const guidance=group.querySelector('[data-guidance]');
+      group.querySelector('[data-split]').hidden=!days.length||!from||!until;
+      group.removeAttribute('data-issue');
+      const explain=message=>{if(guidance.textContent!==message)guidance.textContent=message;};
+      const issue=(msg,kind='error')=>{
+        group.dataset.issue=kind;
+        if(!warning)warning='Horario '+(index+1)+' · '+msg;
+        explain(msg);
+      };
+      if(!days.length)return issue('Selecciona al menos un día.','incomplete');
+      if(!from||!until)return issue('Completa la hora de inicio y la de cierre.','incomplete');
       const a=minutes(from),b=until==='00:00'?1440:minutes(until);
       if(a>=b)return issue('El cierre debe ser posterior al inicio.');
       if(duration>b-a)return issue('La reserva dura más que el horario disponible.');
+      let conflict='';
       for(const day of days){
-        if(week[day].some(([x,y])=>a<y&&b>x))issue('Hay horarios superpuestos. Separa las franjas o cambia los días.');
-        if(week[day].length>=6)issue('El límite es de seis franjas por día.');
+        const box=group.querySelector('.bs-days input[value="'+day+'"]');
+        const other=assigned[day].find(({start,end})=>a<end&&b>start);
+        if(other||week[day].length>=6){
+          box.dataset.conflict='';
+          const name=box.getAttribute('aria-label');
+          conflict||=other?'El '+name+' se cruza con el horario '+other.n+' ('+time(other.start)+' – '+time(other.end)+').':
+            'El '+name+' ya tiene seis franjas. Elige otro día.';
+        }
+        assigned[day].push({start:a,end:b,n:index+1});
         week[day].push([a,b]);
       }
+      if(conflict)return issue(conflict);
+      const starts=duration>=5&&step>=5?1+Math.floor((b-a-duration)/step):0;
+      explain(starts?(starts===1?'Un inicio':starts+' inicios')+' por día · Último a las '+time(a+(starts-1)*step)+'.':
+        'Indica la duración y el intervalo para revisar los inicios.');
       if(!first&&duration>=5&&step>=5&&duration<=b-a){
         const end=a+Math.floor((b-a-duration)/step)*step;
         const names=Array.from(group.querySelectorAll('input:checked'),el=>el.nextElementSibling.textContent);
@@ -100,6 +126,7 @@
       }
     });
     for(let i=0;i<7;i++)field('day'+i).value=week[i].sort(([a],[b])=>a-b).map(([a,b])=>time(a)+'-'+time(b)).join(', ');
+    get('[data-add]').textContent=week.some(day=>day.length)?'+ Horario para otros días':'+ Añadir otro horario';
     if(night)warning=field('departure').value>field('arrival').value?'La hora de salida debe ser anterior o igual a la hora de ingreso.':'';
     showWeek(week,warning,night,step,duration,cap,type);
     const linked=get('.bs-summary').dataset.line==='active';
@@ -127,6 +154,17 @@
   }
   for(const [span,days] of saved)add(days,span);
   if(!saved.size)add();
+  const undo=get('[data-recover]');
+  let removed=null;
+  undo.addEventListener('click',()=>{
+    if(!removed)return;
+    const {group,index}=removed;
+    periods.insertBefore(group,periods.children[index]||null);
+    removed=null;
+    undo.hidden=true;
+    refresh();
+    group.querySelector('button').focus();
+  });
   get('[data-add]').addEventListener('click',()=>{
     const row=add();
     refresh();
@@ -137,9 +175,22 @@
     if(!button)return;
     const group=button.closest('fieldset');
     if(button.hasAttribute('data-days'))select(group,button.dataset.days);
+    if(button.hasAttribute('data-split')&&chosen(group)){
+      const row=add(chosen(group),'',group);
+      refresh();
+      // Only the days are copied. The owner supplies both hours of the new shift.
+      requestAnimationFrame(()=>{
+        row.scrollIntoView({block:'center',behavior:'instant'});
+        row.querySelector('[data-days]').focus({preventScroll:true});
+      });
+      return;
+    }
     if(button.hasAttribute('data-remove')&&periods.childElementCount>1){
+      removed={group,index:groups().indexOf(group)};
       group.remove();
-      get('[data-add]').focus();
+      undo.hidden=false;
+      undo.textContent='Recuperar horario '+(removed.index+1);
+      undo.focus();
     }
     refresh();
   });
@@ -155,8 +206,11 @@
     event.preventDefault();
     error.hidden=false;
     error.textContent=issue;
-    error.tabIndex=-1;
-    error.focus();
+    const target=field('kind').value!=='night'&&periods.querySelector('[data-issue] [data-guidance]');
+    const focus=target||error;
+    focus.tabIndex=-1;
+    focus.focus();
+    focus.scrollIntoView({block:'center',behavior:'instant'});
   });
   refresh();
   get('[data-raw]').hidden=true;

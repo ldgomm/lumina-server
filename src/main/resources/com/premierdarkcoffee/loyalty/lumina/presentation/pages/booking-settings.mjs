@@ -22,7 +22,11 @@ function hoursTemplate(){
       <div class="bs-shortcuts">${quick('12345','Lun a vie')}${quick('60','Fin de semana')}${quick('1234560','Todos los días')}</div>
       <div class="bs-days">${dayOrder.map(i=>`<label><input type="checkbox" value="${i}" aria-label="${days[i]}"><span>${days[i].slice(0,3)}</span></label>`).join('')}</div>
       <div class="bs-two"><label>Desde<input type="time" required data-from></label><label>Hasta<input type="time" required data-to></label></div>
-      <button type="button" class="bs-plain" data-remove>Quitar horario</button>
+      <p class="bs-guidance" role="status" data-guidance></p>
+      <div class="bs-tools">
+        <button type="button" class="bs-plain" data-split hidden>+ Turno para estos días</button>
+        <button type="button" class="bs-plain" data-remove>Quitar horario</button>
+      </div>
     </fieldset>
   </template>`;
 }
@@ -51,7 +55,10 @@ export function settings(v){
   const second=stage('Horario',`
     <div data-timed><div data-simple hidden>
       <div data-periods></div>
-      <button type="button" class="bs-plain" data-add>+ Añadir otro horario</button>
+      <div class="bs-tools">
+        <button type="button" class="bs-plain" data-add>+ Añadir otro horario</button>
+        <button type="button" class="bs-plain" data-recover hidden>Recuperar horario</button>
+      </div>
       <p class="ag-detail">Los días sin marcar quedan cerrados. Para terminar a medianoche, elige 00:00 como hora de cierre.</p>
       ${hoursTemplate()}</div>
       <div data-raw><p>Deja los días cerrados en blanco. Puedes escribir dos franjas, por ejemplo 09:00-12:00, 14:00-18:00.</p>${daily}</div>

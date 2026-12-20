@@ -111,6 +111,10 @@
   }
   html:root body :is(main,form,dialog) .gp-field[data-type=time] .gp-face {padding-inline:clamp(.52rem,3vw,.8rem);gap:.26rem}
   html:root body .gp-field[data-type=time] .gp-value {white-space:nowrap}
+  @media (max-width:390px) and (forced-colors:none) {
+    html:root body #booking-settings .gp-field[data-type=time] input:focus {padding-inline:.34rem}
+    html:root body #booking-settings .gp-field[data-type=time] input:focus::-webkit-calendar-picker-indicator {display:none}
+  }
 
   .gp-panel .gp-switch {
     display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:4px;padding:4px;
