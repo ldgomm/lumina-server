@@ -132,3 +132,10 @@
   min-height:44px;max-width:100%;display:flex;width:fit-content;align-items:center;white-space:normal;
   line-height:1.35;overflow-wrap:anywhere;
 }
+
+@media screen {
+  #content .web-desk :is(.actions,.web-connect)>a:not(.btn) {
+    display:inline-flex;align-items:center;min-height:44px;
+    color:var(--ui-link);text-underline-offset:.2em;white-space:normal;overflow-wrap:anywhere;
+  }
+}

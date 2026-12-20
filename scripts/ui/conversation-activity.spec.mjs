@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {planConsent} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
 import {workspaceBrowser} from './workspace-browser.mjs';
+import {readable} from './render-contrast.mjs';
 
 await workspaceBrowser(async({world,business,agencyUser,actor,page,ctx,resize,theme,visit,fit})=>{
   const {id,client}=business,{db}=world;
@@ -26,6 +27,16 @@ await workspaceBrowser(async({world,business,agencyUser,actor,page,ctx,resize,th
   }
   visitorMsg('w1','Necesito hablar con una persona.');
   visitorMsg('w2','Hola, ¿puedo reservar una mesa para el viernes?');
+  // The two inboxes do not load the stylesheet for an open conversation.
+  await visit('/services');
+  await theme('light','glass');
+  await readable(page,'.sc-jump strong');
+  await theme('dark','tinted');
+  for(const path of ['/assistant/threads','/assistant/web']){
+    await visit(path);
+    await readable(page,'.conversation-refresh');
+    assert.ok((await page.locator('.conversation-refresh').first().boundingBox()).height>=44);
+  }
   const pulse=()=>page.evaluate(()=>window.dispatchEvent(new Event('online')));
   const check=async()=>{
     const done=page.waitForResponse(r=>r.request().headers()['x-lumina-activity']?.startsWith('check '));

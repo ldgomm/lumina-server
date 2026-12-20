@@ -8,3 +8,33 @@
 .lumina-loyalty aside[data-wallet-reminder]:not([hidden]) { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; max-width:1200px; padding:14px 18px }
 .lumina-loyalty aside[data-wallet-reminder] p { flex:1 1 220px; margin:0; color:inherit }
 .lumina-loyalty aside[data-wallet-reminder][data-urgency="payment"], .lumina-loyalty aside[data-wallet-reminder][data-urgency="overdue"] { background:#fff4df; border-color:#e4c88f; color:#5b3e0b }
+
+/* Provider records belong to the workspace, outside the pass preview. */
+@media screen {
+  .lumina-loyalty .wallet-health {color:var(--ui-ink)}
+  .lumina-loyalty .wallet-health :is(.wh-card,.wh-metric) {
+    color:var(--ui-ink);background:var(--work-sheen),var(--work-panel);
+    box-shadow:var(--work-edge);border-inline-color:var(--crystal-stroke);border-bottom-color:var(--crystal-stroke);
+    min-width:0;overflow-wrap:anywhere;
+  }
+  .lumina-loyalty .wallet-health .wh-card {border-top-color:var(--crystal-stroke)}
+  .lumina-loyalty .wallet-health :is(.wh-card h3,.wh-dates dd,.wh-metric strong,.wh-history summary) {color:var(--ui-ink)}
+  .lumina-loyalty .wallet-health :is(.wh-dates dt,.wh-card>p,.wh-metric small,.wh-diagnostic,.wh-history small) {color:var(--ui-secondary)}
+  .lumina-loyalty .wallet-health :is(.wh-provider,.wh-connection .eyebrow,.wh-diagnostic summary) {color:var(--ui-link)}
+  .lumina-loyalty .wallet-health :is(.wh-dates,.wh-history article,.wh-refresh) {border-color:var(--ui-rule)}
+  .lumina-loyalty .wallet-health .wh-state {background:var(--ui-active);color:var(--ui-link)}
+  .lumina-loyalty .wallet-health .wh-state.processed {background:var(--ui-good-bg);color:var(--ui-good)}
+  .lumina-loyalty .wallet-health .wh-state.neutral {background:var(--ui-raised);color:var(--ui-secondary)}
+  .lumina-loyalty .wallet-health .wh-state.pending {background:var(--ui-warn-bg);color:var(--ui-warn)}
+  .lumina-loyalty .wallet-health :is(.wh-diagnostic,.wh-history) summary {
+    min-height:44px;line-height:1.45;align-content:center;overflow-wrap:anywhere;
+  }
+  .lumina-loyalty #content .promotion-status button[aria-pressed=true] span {
+    color:var(--ui-action-text);background:var(--ui-action);font-variant-numeric:tabular-nums;
+  }
+  .lumina-loyalty #content #promotionListCount {color:var(--ui-secondary);font-size:.85rem}
+  .lumina-loyalty #content :is(#studioPrevious,#restoreDesign,#saveDesign):disabled {
+    opacity:1;box-shadow:none;cursor:default;filter:none;
+    color:var(--ui-secondary);background:var(--ui-raised);border:1px dashed var(--ui-field-edge);
+  }
+}

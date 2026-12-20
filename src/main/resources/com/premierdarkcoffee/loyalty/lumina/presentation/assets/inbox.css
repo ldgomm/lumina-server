@@ -26,6 +26,7 @@
 .inbox-turn { font-size:.9rem; }
 .inbox-turn.overdue { color:#894309; font-weight:700; }
 .inbox-back { display:inline-block; margin:0 0 1rem; }
+#content .case-inbox .inbox-back { color:var(--ui-link); text-underline-offset:.2em; }
 .inbox-manage { border-top:1px solid #dbe3ed; margin-top:1rem; padding-top:1rem; }
 .inbox-manage form { margin:0; }
 .inbox-brief,.inbox-message p { white-space:pre-wrap; overflow-wrap:anywhere; }

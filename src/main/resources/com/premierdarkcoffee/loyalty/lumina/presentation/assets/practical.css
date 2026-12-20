@@ -96,7 +96,7 @@
 .home-overview:has(>.card:only-child){grid-template-columns:1fr}.home-activity:has(>div:only-child){grid-template-columns:1fr}
 
 /* Shared agenda and notification controls keep the main workspace dimensions. */
-.workday-hint{display:block;font-size:12px;margin-top:4px;color:#52677f}
+.workday-hint{display:block;font-size:.84rem;margin-top:4px;line-height:1.45;color:var(--ui-ink,#253b54)}
 .workday-empty .btn{margin-top:20px}
 .notification-card{gap:20px}.notification-card>div:first-child{flex:1 1 320px;min-width:0}.notification-card h3,.notification-card p{overflow-wrap:anywhere}.notification-card .actions{align-items:center;gap:10px}.notification-card .actions .btn,.notification-card .actions button{font-size:13px;min-height:44px}.notification-card .actions button{width:auto}
 .agenda-days{display:grid;gap:32px}.agenda-day-heading{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding-bottom:12px;border-bottom:1px solid #dce5ef;font-size:14px;color:#52677f;font-weight:500}.agenda-day-heading strong{color:#163554;font-size:19px;font-weight:650}.agenda-day-heading time::first-letter{text-transform:uppercase}

@@ -3,10 +3,6 @@
   #content :is(.web-desk,.ia-desk) :is(#conversaciones,#mensajes):focus-visible {
     outline:2px solid var(--ui-focus);outline-offset:3px;border-radius:var(--ui-radius,1.5rem);
   }
-  #content .web-desk :is(.actions,.web-connect)>a:not(.btn),#content .ia-desk .ia-filters>a {
-    display:inline-flex;align-items:center;min-height:44px;
-    color:var(--ui-link);text-underline-offset:.2em;white-space:normal;overflow-wrap:anywhere;
-  }
   #content .web-desk .web-row {gap:.35rem}
   #content .web-desk .web-row>span {
     display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;

@@ -157,6 +157,7 @@
     #content .sc-center .sc-jump {display:flex;align-items:center;gap:13px;padding:15px var(--sc-pad);
       border:1px solid #bedbff7d;border-radius:24px;background:linear-gradient(116deg,#071c41eb,#073b7c8f),#072652 url('/assets/crystal-night.webp') center 60%/cover;
       color:#f6fbff;box-shadow:var(--sc-shadow)}
+    #content .sc-center .sc-jump :is(span,strong) {color:inherit}
     #content .sc-jump span {flex:1;font-size:.87rem}
     #content .sc-jump span strong {display:block;margin-top:2px}
     #content .sc-jump strong {font-size:1.52rem;line-height:1.24;letter-spacing:-.027em}

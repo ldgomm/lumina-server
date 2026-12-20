@@ -101,3 +101,10 @@
   min-height:44px;max-width:100%;display:inline-flex;align-items:center;white-space:normal;
   overflow-wrap:anywhere;line-height:1.32;
 }
+
+@media screen {
+  #content .ia-desk :is(.ia-row,.ia-filters)>a:not(.ia-open,.btn) {
+    display:inline-flex;align-items:center;min-height:44px;
+    color:var(--ui-link);text-underline-offset:.2em;white-space:normal;overflow-wrap:anywhere;
+  }
+}
