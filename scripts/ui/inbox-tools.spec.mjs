@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import {workspaceBrowser} from './workspace-browser.mjs';
+
+await workspaceBrowser(async ({page,world,agencyUser,business,actor,fit,resize,theme,visit})=>{
+  await visit('/requests');
+  await page.locator('.inbox-more summary').click();
+  const state=page.locator('.inbox-fields [name=state]');
+  await state.click();
+  const picker=page.locator('.gp-panel[open]');
+  await picker.locator('.gp-search').fill('recibida');
+  await page.keyboard.press('Enter');
+  assert.equal(await state.inputValue(),'NEW');
+  await page.locator('.inbox-fields [name=area]').selectOption('SOCIAL');
+  await page.locator('.inbox-fields [name=view]').selectOption('open');
+  await page.locator('.inbox-search input').fill('menu');
+  const navigate=el=>Promise.all([page.waitForNavigation(),el.click()]);
+  await navigate(page.locator('.inbox-fields button'));
+  const chips=page.locator('.inbox-applied'),record=page.locator('a.inbox-title');
+  assert.equal(await chips.locator('a').count(),4);
+  assert.equal(await record.count(),1);
+  assert.match(await record.first().innerText(),/menú/);
+  await resize(320,720);
+  await fit();
+  assert.ok((await chips.boundingBox()).height<115);
+  await navigate(chips.locator('[data-clear=q]'));
+  const params=()=>Object.fromEntries(new URL(page.url()).searchParams);
+  assert.deepEqual(params(),{area:'SOCIAL',view:'open',state:'NEW'});
+  await navigate(chips.locator('[data-clear=state]'));
+  assert.deepEqual(params(),{area:'SOCIAL',view:'open'});
+  await navigate(record.first());
+  assert.equal(params().area,'SOCIAL');
+  assert.equal(params().view,'open');
+  await navigate(page.getByText('← Volver a los resultados'));
+  assert.deepEqual(params(),{area:'SOCIAL',view:'open'});
+  await theme('dark','tinted');
+  await visit('/requests?folder=archive&area=SOCIAL&waiting=theirs&view=closed&state=APPROVED&q='+encodeURIComponent('<texto> ".'.repeat(9)));
+  await fit();
+  assert.equal(await chips.locator('a').count(),5);
+  assert.equal(await chips.locator('texto').count(),0);
+  await navigate(page.getByText('Quitar filtros',{exact:true}));
+  assert.deepEqual(params(),{folder:'archive'});
+  await actor(agencyUser);
+  await resize(1210);
+  await visit('/requests?company='+business.id+'&area=SOCIAL&view=open&waiting=mine&state=NEW&q=menu&page=999');
+  const hrefs=await chips.locator('a').evaluateAll(els=>els.map(a=>a.href));
+  for(const href of hrefs) {
+    const target=new URL(href);
+    assert.equal(target.origin,world.origin);
+    assert.equal(target.searchParams.get('company'),business.id);
+    assert.ok(!target.searchParams.has('page'));
+  }
+  assert.equal(hrefs.length,5);
+  assert.equal(world.db.get('SELECT count(*) n FROM inbox_messages').n,0);
+  await fit();
+});
+console.log('RESULTADO=FILTROS_DE_SOLICITUDES');

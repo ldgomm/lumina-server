@@ -244,3 +244,67 @@ html[data-material="solid"] .case-inbox .inbox-response { background: var(--ui-r
   #content .case-inbox .inbox-search button{padding-inline:.62rem}
   #content .case-inbox .inbox-search input{padding-inline:.6rem}
 }
+
+/* Applied filters are regular links. Keep folder and company scope server-side. */
+@media screen {
+  #content .case-inbox .inbox-filters {min-width:0;container-type:inline-size}
+  html:root body #content .case-inbox .inbox-search input[type=search] {
+    margin:0;min-height:46px;min-width:0;max-width:100%;font-size:max(16px,1rem);border-radius:19px;
+    background:var(--field-lustre),var(--field-face);border:1px solid var(--field-line);box-shadow:var(--field-edge)
+  }
+  html:root body #content .case-inbox .inbox-search button,
+  #content .case-inbox .inbox-more:not([open]) summary {
+    background:var(--field-lustre),var(--field-face);border-color:var(--crystal-stroke);box-shadow:var(--field-edge);
+    min-height:46px;align-items:center;justify-content:center;
+  }
+  #content .case-inbox .inbox-more:not([open]) summary {border-radius:20px;padding-inline:.9rem}
+  #content .case-inbox .inbox-fields {
+    display:grid;min-width:0;gap:.68rem;grid-template-columns:repeat(3,minmax(0,1fr));
+    padding:.88rem;border:1px solid var(--crystal-stroke);border-radius:22px;background:var(--field-face);
+  }
+  #content .case-inbox .inbox-fields label {display:grid;gap:.33rem;min-width:0;margin:0;color:var(--ui-ink);font-size:.9rem}
+  #content .case-inbox .inbox-fields :is(label>span,select) {margin:0;width:100%}
+  html:root body #content .case-inbox .inbox-fields button {
+    grid-column:1/-1;justify-self:end;margin:0;min-height:46px;padding:.68rem 1rem;border-radius:17px;
+    background:var(--ui-action);color:var(--ui-action-text);border-color:transparent;
+  }
+  @container (max-width:36rem) {
+    #content .case-inbox .inbox-fields {grid-template-columns:minmax(0,1fr)}
+    #content .case-inbox .inbox-fields button {width:100%}
+  }
+  #content .case-inbox .inbox-applied,#content .case-inbox .inbox-totals {
+    display:flex;gap:.42rem;align-items:center;flex-wrap:wrap;min-width:0;
+  }
+  #content .case-inbox .inbox-applied {margin:.78rem 0 .1rem}
+  html:root body #content .case-inbox .inbox-applied a {
+    display:inline-flex;justify-content:space-between;align-items:center;min-height:44px;max-width:100%;
+    gap:.58rem;padding:.38rem .5rem .38rem .85rem;
+    border:1px solid var(--crystal-stroke);border-radius:17px;text-decoration:none;
+    color:var(--ui-link);font-size:.92rem;font-weight:610;background:var(--field-lustre),var(--field-accent);
+    box-shadow:var(--field-edge);
+  }
+  .inbox-applied a span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  #content .case-inbox .inbox-applied b {
+    flex:none;display:grid;place-items:center;width:1.52rem;height:1.52rem;font-weight:530;
+    font-size:1.24rem;line-height:1;border-radius:50%;background:var(--field-face);
+  }
+  #content .case-inbox .inbox-totals {justify-content:space-between;color:var(--ui-secondary);font-size:.88rem}
+  #content .case-inbox .inbox-totals a {display:inline-flex;align-items:center;min-height:44px;font-weight:620;color:var(--ui-link)}
+  html:root body #content .case-inbox .inbox-applied a:is(:hover,:focus-visible) {border-color:var(--ui-focus)}
+  #content .case-inbox .inbox-compact[open] .inbox-folders {background:var(--choice-surface);box-shadow:var(--field-edge)}
+  @media (max-width:768px) {
+    #content .case-inbox .inbox-more:not([open]) summary {padding:0;width:46px;border-radius:50%}
+    #content .case-inbox .inbox-filters:has(.inbox-more[open]) {gap:0}
+    #content .case-inbox .inbox-fields {margin-block:0 .6rem}
+    #content .case-inbox .inbox-totals a {font-size:.86rem}
+  }
+}
+
+@media screen and (max-width:410px) {
+  #content .case-inbox .inbox-applied {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.36rem}
+  html:root body #content .case-inbox .inbox-applied a {font-size:.85rem;padding:.36rem .44rem .36rem .62rem;gap:.24rem}
+  #content .case-inbox .inbox-applied b {width:1.36rem;height:1.36rem}
+  #content .case-inbox .inbox-applied a:not([data-clear=q]) span {white-space:normal;line-height:1.18;overflow-wrap:anywhere}
+  #content .case-inbox .inbox-applied a:last-child:nth-child(odd) {grid-column:1/-1;justify-self:start}
+  #content .case-inbox .inbox-applied a[data-clear=q]:only-child {width:100%}
+}
