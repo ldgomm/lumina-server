@@ -759,7 +759,7 @@ test('agenda · el último cupo se vuelve a comprobar al confirmar en dos hilos'
   assert.equal(rows().length,1);
 });
 
-import { catalog, catalogAnswer, needsPriceTeam } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/catalog.mjs';
+import { catalog, catalogAnswer, catalogView, needsPriceTeam } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/catalog.mjs';
 
 test('atención · secuencia del chat, menú breve, interrupción, precios con errata y saludo final',async t=>{
   const w=await world(t),a=await business(w,1,'Café | $1.20\nTé | $2.00\nPan | $0.45\nGalletas | $1');
@@ -798,6 +798,9 @@ test('atención · importa importes explícitos, respeta condiciones, descarta c
   const p={offering:'• Terapia | desde USD 14.50 por sesión\nPeinado: $8,50\nGafas 5 dólares\nEjemplo $9\nMasaje | $10\nMasaje: $15\nConsulta 123\nInterno $100\nA: $10 y B: $20',
     details:'Noche — €30 por persona\nValor confidencial $10'};
   assert.deepEqual(catalog(p).map(x=>x.label),['Terapia','Peinado','Gafas','Noche']);
+  assert.deepEqual(catalogView(p).conflicts,['Masaje']);
+  assert.deepEqual(catalogView({offering:'Café | $1.50',details:'CAFE | $2'}).conflicts,['CAFE']);
+  assert.deepEqual(catalogView({offering:'Café | $1.50',details:'CAFE | $1.50'}).conflicts,[]);
   assert.equal(catalogAnswer(p,[],'Cuánto cuesta la terapia'),'Terapia — desde USD 14.50 por sesión.');
   assert.equal(catalogAnswer(p,[],'precio del peinado'),'Peinado — $8,50.');
   assert.match(catalogAnswer(p,[],'tarifa del masaje'),/No tengo un precio/);

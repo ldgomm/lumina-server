@@ -6,11 +6,15 @@
   function pricePreview(prices) {
     const panel=form.querySelector('[data-prices]');
     if(!panel||!Array.isArray(prices?.entries))return;
-    const rows=prices.entries.map(line=>{
+    const rowFor=line=>{
       const row=document.createElement('li');
       row.textContent=line;
       return row;
-    });
+    };
+    const conflicts=form.querySelector('[data-price-conflicts]');
+    conflicts.hidden=!prices.conflicts?.length;
+    conflicts.querySelector('ul').replaceChildren(...(prices.conflicts||[]).map(rowFor));
+    const rows=prices.entries.map(rowFor);
     panel.querySelector('ul').replaceChildren(...rows);
     panel.querySelector('span').textContent=String(rows.length);
     panel.hidden=!rows.length;

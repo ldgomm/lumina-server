@@ -58,9 +58,13 @@ function linePanel(actor,p,platform,prefs,hasAgenda,plan) {
 }
 
 function priceInfo(sheet,editing=false) {
-  const {entries,team}=catalogView(sheet);
-  const help=editing?'<small>Para cotizar en los dos canales, escribe una opción por línea con su presentación y moneda. Ejemplo de formato <code>Servicio básico | $12.50</code>. Comprueba el borrador en «Probar una consulta».</small>':'';
+  const {entries,conflicts,team}=catalogView(sheet);
+  const help=editing?'<button type="button" class="secondary" data-price-add hidden>+ Añadir precio</button>'+
+    '<small>Escribe una opción por línea con el precio y la moneda. Por ejemplo, <code>Servicio básico | $12.50</code>.</small>':'';
   return '<div class="ai-price-info">'+help+
+    '<div data-price-conflicts role="status"'+(conflicts.length?'':' hidden')+'><strong>Revisa los precios duplicados</strong>'+
+    '<p>Hay valores distintos para el mismo nombre. La IA omite estas opciones hasta que aclares la presentación o el importe.</p>'+
+    '<ul>'+conflicts.map(name=>'<li>'+esc(name)+'</li>').join('')+'</ul></div>'+
     '<small data-empty-prices'+(entries.length?' hidden':'')+'>Sin precios detectados. El asistente indicará si le falta un valor.</small>'+
     '<details class="disclosure" data-prices'+(entries.length?'':' hidden')+'><summary>Precios detectados · <span>'+entries.length+'</span></summary>'+
     '<ul>'+entries.map(line=>'<li>'+esc(line)+'</li>').join('')+'</ul></details>'+
@@ -197,7 +201,8 @@ export function assistantPage({actor,offer=null,plan=null,attention=null,profile
   const selection=owner&&offer&&!approved?`<p class="ai-plan">${esc(offer.label)} · ${esc(offer.price)} al mes${offer.web?' en total':' · Primer mes gratis desde que activas las respuestas'}. Con tu ficha aprobada podrás conectar WhatsApp${offer.web?' y configurar el chat de tu sitio web':''}.</p>`:'';
   const showEditor=owner && (!approved || edit);
   const editor=showEditor?profilePanel(actor,profile,values||editorSheet(profile),Boolean(values&&error&&!attempt)):'';
-  const script=showEditor?'<script defer src="/assets/assistant-draft.js"></script>':'';
+  const script=showEditor?'<script defer src="/assets/assistant-draft.js"></script>'+
+    '<link rel="modulepreload" href="/assets/price-lines.mjs"><script type="module" src="/assets/assistant-prices.mjs"></script>':'';
   const trial=owner?'<div id="consulta">'+previewPanel(actor,profile,platform,preview,showEditor)+'</div>':'';
   if (approved && showEditor) {
     return {title:'Editar ficha de Lúmina IA',notice,omitCourtesy:true,body:`<div class="ai-workspace">${localLink('/assistant','← Lúmina IA','ai-back')}${alert}<div class="ai-grid">${editor}${trial}</div></div>${script}`};
