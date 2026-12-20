@@ -121,7 +121,7 @@ import { ordersFor, getOrder, submitOrder, offerOrder, acceptOrder, activateOrde
 const assets = {
   // Preserve cascade order. Individual styles are still available to independent documents.
   '/assets/portal-base.css':[['lumina.css','workspace.css','modules.css','experience.css','central.css'],'text/css; charset=utf-8'],
-  '/assets/portal-tools.css':[['deliveries.css','team.css','account.css','billing-workspace.css','welcome.css','lumina-2.css'],'text/css; charset=utf-8'],
+  '/assets/portal-tools.css':[['deliveries.css','team.css','account.css','billing-workspace.css','welcome.css','lumina-2.css','alerts.css','workspace-4.css','inbox.css'],'text/css; charset=utf-8'],
   '/assets/booking-settings.js':['booking-settings.js','text/javascript; charset=utf-8'],
   '/assets/agenda.css':['agenda.css','text/css; charset=utf-8'],
   '/assets/legal.css':['legal.css','text/css; charset=utf-8'],
@@ -281,7 +281,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
     let cash = null;
     let api = false;
     let agencyWork=false;
-    let ownerWallet=null, walletRead=null;
+    let ownerWallet=null, walletRead=null, secondaryWallet=null;
     const render = (view,status=200) => {
       if(actor?.kind==='OWNER' && (path==='/home' || path==='/content' || path==='/services/web' || path==='/billing')){
         const alerts=expiryAlerts(db,actor.company_id);
@@ -296,9 +296,10 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const state=courtesyState(db,viewer.company_id,viewer.id);
         promotion=courtesyNotice(viewer,state,req.url);
       }
-      const showPlan=ownerWallet && !view.embeddedStatus && (!view.walletAttentionOnly||walletStatusView(ownerWallet)?.attention) && viewer?.kind==='OWNER' && ![401,403,404].includes(status) && view.layout!=='access' && path!=='/plans/wallet' && path!=='/actions';
+      const displayedWallet=ownerWallet||secondaryWallet;
+      const showPlan=displayedWallet && !view.embeddedStatus && (!view.walletAttentionOnly||walletStatusView(displayedWallet)?.attention) && viewer?.kind==='OWNER' && ![401,403,404].includes(status) && view.layout!=='access' && path!=='/plans/wallet' && path!=='/actions';
       if(showPlan||promotion)view={...view,body:journeyNotices({
-        body:view.body,status:showPlan?ownerWallet:null,promotion,below:view.walletStatusBelow,
+        body:view.body,status:showPlan?displayedWallet:null,promotion,below:view.walletStatusBelow,
         overview:['/home','/services','/plans'].includes(path)
       })};
       if (view.assistantStatus?.title && !blocked) view={...view,body:assistantStatusNotice(view.assistantStatus)+view.body};
@@ -406,6 +407,11 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       }
       // Only private owner screens need account information. Assets, public pages,
       // form submissions and employee sessions never trigger a subscription read.
+      // The service calculator uses local rates only. Custom Wallet offers keep
+      // their live eligibility checks on the full catalogue and at checkout.
+      const directPrices=method==='GET'&&actor.kind==='OWNER'&&path==='/plans'&&
+        (target.searchParams.get('view')||'catalog')==='catalog'&&
+        (['mix','once'].includes(target.searchParams.get('kind'))||Boolean(decodePick(target.searchParams.get('pick'))));
       const ownerScreen=/^\/(?:home|actions|content|services|wallet|plans|management|maps|calendar|attention|requests|account|team|cashier|help|metrics|reports|december-videos)(?:\/|$)/.test(path)
         && !/^\/(?:wallet\/(?:art|brand)|management\/view)(?:\/|$)/.test(path) && !/^\/requests\/[^/]+\/files\//.test(path) && (!path.endsWith('.ics')||path==='/plans/wallet/calendar.ics') && path!=='/plans/wallet/terms';
       const readOwnerWallet=async()=>{
@@ -419,7 +425,14 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         }
         ownerWallet=subscriptionStatus(db,own.id,walletRead);
       };
-      if(method==='GET' && actor.kind==='OWNER' && ownerScreen)await readOwnerWallet();
+      if(method==='GET' && actor.kind==='OWNER' && ownerScreen){
+        // These pages use Wallet only for the optional notice below the main task.
+        // Never feed a deferred display value to access, billing, consent or cashier decisions.
+        const secondary=directPrices||/^\/(?:requests|calendar|team|help|plans\/(?:assistant|combine|service))(?:\/|$)/.test(path);
+        if(secondary&&companyFor(db,actor).loyalty_tenant&&operationState(db,actor.company_id)==='ACTIVE'){
+          secondaryWallet={companyId:actor.company_id,key:'DEFERRED'};
+        }else await readOwnerWallet();
+      }
       const serviceAllowed=()=>method==='GET'&&path==='/actions'||path==='/logout'||path.startsWith('/account')||path==='/help'||path==='/billing/transfers'||(method==='GET'&&(path==='/billing'||path==='/billing/transfers/new'||path.startsWith('/billing/payments/')||/^\/billing\/charges\/[\da-f-]{36}\/payments$/i.test(path)))||path==='/plans/wallet/cancel'||method==='GET'&&(path.startsWith('/plans/wallet')||path==='/home'||path==='/services'||path==='/wallet/benefits');
       const scopedCompany=actor.kind==='AGENCY'?(target.searchParams.get('company')||req.headers['x-lumina-company']):actor.company_id;
       if(scopedCompany) {
@@ -1376,10 +1389,12 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         }
         if(method==='GET'&&path==='/plans/new') {requireAgency(actor);requireThat(!actor.readOnlyCompany,'Publica las ofertas desde el catálogo de Lúmina.',403);return render({title:'Crear oferta',body:offerEditor(actor,url)});}
         if (method==='GET' && path==='/plans') {
-          let plans = listPlans(db,actor.kind==='AGENCY',company?.id,{previewWallet:true});
-          const contracts = company ? contractsFor(db,company.id) : [];
           const view=target.searchParams.get('view')||'catalog';
-          if(view==='catalog'&&actor.kind==='OWNER'){
+          requireThat(['catalog','agreements','orders'].includes(view),'Vista no encontrada.',404);
+          const pageIndex=integer(target.searchParams.get('page')||'0','página',{min:0,max:100000});
+          let plans=view==='catalog'&&!directPrices?listPlans(db,actor.kind==='AGENCY',company?.id,{previewWallet:true}):[];
+          const contracts=view==='agreements'&&company?contractsFor(db,company.id):[];
+          if(!directPrices&&view==='catalog'&&actor.kind==='OWNER'){
             const observed=walletRead?.account?.branchCount;
             let branches=company.loyalty_tenant?(Number.isSafeInteger(observed)&&observed>0?observed:null):1;
             let native=null,unavailable=false;
@@ -1395,10 +1410,9 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
             plans=withEligibility(db,company.id,plans,native?.membership??walletRead?.account?.membership).map(p=>standardFor(p)?{...p,registeredBranches:branches}:p);
             if(unavailable)plans=plans.map(p=>p.wallet==='NONE'?p:{...p,blockedNow:'No se pudo consultar tu Wallet. Vuelve a intentarlo.',blockedNext:'No se pudo consultar tu Wallet. Vuelve a intentarlo.'});
           }
-          requireThat(['catalog','agreements','orders'].includes(view),'Vista no encontrada.',404);
-          const orders=ordersFor(db,actor,company,integer(target.searchParams.get('page')||'0','página',{min:0,max:100000}),target.searchParams.get('history')==='trial');
+          const orders=view==='orders'?ordersFor(db,actor,company,pageIndex,target.searchParams.get('history')==='trial'):null;
           return render({title:'Paquetes y servicios',description:'Compara planes mensuales, anuales y trabajos de pago único.',
-            omitCourtesy:true,walletStatusBelow:true,body:packagesPage({actor,company,url,history:serviceHistory(db,company),assistant:actor.kind==='OWNER'?assistantPlan(db,company.id):null,selection:Object.fromEntries(target.searchParams),free:inTrial(db,company?.id),plans,contracts:view==='agreements'&&company?await pricedContracts(db,wallets,actor,company,contracts,walletRead?.account):contracts,orders,view})});
+            omitCourtesy:true,walletStatusBelow:true,body:packagesPage({actor,company,url,directPrices,history:view==='orders'?[]:serviceHistory(db,company),assistant:actor.kind==='OWNER'?assistantPlan(db,company.id):null,selection:Object.fromEntries(target.searchParams),free:inTrial(db,company?.id),plans,contracts:view==='agreements'&&company?await pricedContracts(db,wallets,actor,company,contracts,walletRead?.account):contracts,orders,view})});
         }
         if(method==='POST'&&path==='/plans/request') {
           try{

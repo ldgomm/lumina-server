@@ -1,6 +1,29 @@
 'use strict';
 (() => {
     let active = null;
+    // Caja and public registration already include the decoder. Other Wallet
+    // screens request it through the same authenticated asset route on demand.
+    const inPortal = document.currentScript?.getAttribute('src')?.split('?')[0] === '/loyalty-assets/scanner.js';
+    let reader = null;
+    function loadReader() {
+        if (typeof window.jsQR === 'function') return Promise.resolve(true);
+        if (!inPortal) return Promise.resolve(false);
+        if (!reader) reader = new Promise(resolve => {
+            const script = document.createElement('script');
+            script.src = '/loyalty-assets/jsqr.js';
+            const timer = setTimeout(finish, 12000);
+            function finish() {
+                clearTimeout(timer);
+                script.onload = script.onerror = null;
+                script.remove();
+                reader = null;
+                resolve(typeof window.jsQR === 'function');
+            }
+            script.onload = script.onerror = finish;
+            document.head.append(script);
+        });
+        return reader;
+    }
 
     function stop() {
         const scan = active;
@@ -56,6 +79,7 @@
         if (!window.isSecureContext) { fail('Abre Lúmina mediante HTTPS para usar la cámara. También puedes buscar por cédula.'); return; }
         if (!navigator.mediaDevices?.getUserMedia) { fail('Este navegador no ofrece acceso a la cámara. Busca al cliente por cédula o por nombre.'); return; }
         try {
+            const ready = loadReader();
             const stream = await navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:'environment'}, width:{ideal:960}}});
             if (active !== scan || !mount.isConnected || document.hidden) {
                 stream.getTracks().forEach(track => track.stop());
@@ -67,6 +91,10 @@
             video.srcObject = stream; frame.hidden = false;
             await video.play();
             if (active !== scan) return;
+            hint.textContent = 'Preparando el lector QR…';
+            if (!await ready) { fail('No se pudo cargar el lector QR. Vuelve a intentarlo o busca al cliente por cédula.'); return; }
+            if (active !== scan) return;
+            if (!mount.isConnected || document.hidden) { stop(); return; }
             hint.textContent = 'Centra el QR de la tarjeta en el recuadro.';
             const canvas = document.createElement('canvas');
             const context = canvas.getContext('2d', {willReadFrequently:true});

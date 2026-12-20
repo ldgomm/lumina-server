@@ -134,8 +134,12 @@ function ordersPanel(actor,company,url,orders) {
     esc(timestamp(o.created_at)),esc(o.company_name),badge(orderStatus(o)),localLink(link(o),o.trial_archive?'Ver detalle':'Ver solicitud'),
   ]),'No hay solicitudes en esta vista.')+`<div class="actions">${nav}${orders.page>0?localLink(url('/plans',{view:'orders',page:orders.page-1,...(orders.archive?{history:'trial'}:{})}),'← Anterior','btn secondary'):''}${orders.more?localLink(url('/plans',{view:'orders',page:orders.page+1,...(orders.archive?{history:'trial'}:{})}),'Siguiente →','btn secondary'):''}</div>`);
 }
-export function packagesPage({actor,company,url,plans,contracts,orders,view,free=false,values={},error='',history=[],selection={},assistant=null}) {
+export function packagesPage({actor,company,url,plans,contracts,orders,view,free=false,values={},error='',history=[],selection={},assistant=null,directPrices=false}) {
   const deck=view==='catalog'?priceDeck({admin:actor.kind==='AGENCY',history,selection,plans,assistant}):'';
+  if(directPrices&&view==='catalog'&&actor.kind==='OWNER'){
+    return packageNav(url,view,false)+deck+
+      '<div class="actions">'+localLink('/plans#other-packages','Ver paquetes y servicios a medida','btn secondary')+'</div>';
+  }
   const intro='<h2 id="other-packages">Paquetes y servicios a medida</h2>';
   const unstarted=plans.some(p=>p.trialPreview==='available' && !p.reserved);
   const walletShortcut=actor.kind==='OWNER'&&view==='catalog'?localLink('/plans/wallet',free&&unstarted?'Probar Wallet sin elegir plan':'Consultar mi suscripción de Wallet'):'';

@@ -114,7 +114,7 @@
       bar.hidden=false;
       bar.textContent='Cargando…';
       expiry=setTimeout(reset,12000);
-    },350);
+    },200);
   });
   window.addEventListener('pagehide',reset);
   window.addEventListener('pageshow',()=>{reset();read();sync();});

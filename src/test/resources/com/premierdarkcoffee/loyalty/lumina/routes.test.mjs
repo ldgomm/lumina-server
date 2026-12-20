@@ -132,3 +132,56 @@ test('recursos compartidos · compresión, cambio de versión y revalidación si
   assert.equal(r.headers.get('etag'),null,path);
  }
 });
+
+test('Solicitudes y Agenda no esperan el saldo de Wallet, pero la consulta del dueño conserva su autorización',async t=>{
+  const native=await fakeLoyalty(t);
+  const w=await portal(t,native.origin,{platformToken:native.platformToken});
+  const admin=await agency(w),{id,client}=await owner(w,'Taller del Parque','lazy-wallet');
+  const reads=[];
+  native.beforeRequest(({path})=>{if(path.endsWith('/account'))reads.push(path);});
+  assert.ok(w.db.get('SELECT loyalty_tenant FROM companies WHERE id=?',id).loyalty_tenant);
+  for(const path of ['/requests','/requests/new','/calendar','/help','/plans/assistant','/plans?kind=once','/plans?kind=mix','/plans?pick=1-111-3','/plans/combine?pick=1-100-0','/plans/service?area=WEB&months=1']){
+    const page=await client.get(path);
+    assert.equal(page.status,200,path);assert.equal(page.headers.get('cache-control'),'no-store');
+    assert.match(page.body,/data-wallet-status="DEFERRED"/,path);
+    assert.ok(page.body.includes('data-wallet-company="'+id+'"'));
+    assert.match(page.body,/href="\/plans\/wallet"[^>]*>Consultar Wallet/);
+    if(path.startsWith('/plans?')){
+      assert.ok(page.body.includes('href="/plans#other-packages"'));
+      assert.match(page.body,/data-rate-deck/);
+      assert.doesNotMatch(page.body,/action="\/plans\/request"/);
+    }
+    assert.deepEqual(reads,[],path);
+  }
+  const result=await client.get('/plans/wallet/status');
+  assert.equal(result.status,200);assert.equal(result.headers.get('cache-control'),'no-store');
+  const snapshot=JSON.parse(result.body);assert.equal(snapshot.companyId,id);
+  assert.notEqual(snapshot.key,'DEFERRED');assert.equal(reads.length,1);
+  for(const path of ['/plans','/plans/assistant','/bookings']){
+    const page=await client.get(path);
+    assert.match(page.body,/class="mobile-shortcuts"[^>]*>[\s\S]+href="\/services" aria-current="location"/,path);
+  }
+  const overview=(await client.get('/wallet')).body;
+  assert.doesNotMatch(overview,/data-wallet-status="DEFERRED"|\/loyalty-assets\/jsqr\.js/);
+  assert.match(overview,/script defer src="\/assets\/loyalty-context\.js[^"]*"[\s\S]*script defer src="\/loyalty-assets\/scanner\.js/);
+  assert.match((await client.get('/wallet?section=sales')).body,/\/loyalty-assets\/jsqr\.js/);
+  assert.ok(reads.length>=2);
+  assert.equal((await admin.get('/plans/wallet/status')).status,403);
+  assert.doesNotMatch((await admin.get('/requests')).body,/data-wallet-status="DEFERRED"/);
+  await client.post('/logout');
+  assert.equal((await client.get('/plans/wallet/status')).status,401);
+});
+test('la aplicación anticipa solo módulos públicos versionados y conserva el orden de estilos',async t=>{
+  const w=await portal(t),{client}=await owner(w,'Música y café','css-budget');
+  const page=await client.get('/home');
+  const files=['quick-tasks.mjs','task-search.mjs'];
+  for(const file of files){
+    const item=await client.get('/assets/'+file);
+    assert.ok(page.body.includes('rel="modulepreload" href="/assets/'+file+'?v='+item.headers.get('etag').slice(3,-1)+'"'));
+  }
+  const parts=['deliveries','team','account','billing-workspace','welcome','lumina-2','alerts','workspace-4','inbox'];
+  const css=await client.get('/assets/portal-tools.css');
+  assert.equal(css.body,(await Promise.all(parts.map(async key=>(await client.get('/assets/'+key+'.css')).body))).join('\n'));
+  assert.doesNotMatch(page.body,/rel="stylesheet" href="\/assets\/(?:alerts|workspace-4|inbox)\.css/);
+  assert.ok(page.body.indexOf('/assets/portal-tools.css')<page.body.indexOf('/assets/appearance.css'));
+});

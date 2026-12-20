@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 export const uuid = randomUUID;
-export const portalVersion = '5.2.0';
+export const portalVersion = '5.3.0';
 export const customerWalletUrl = 'https://wallet.premierdarkcoffee.com/app';
 export const searchText = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 export const now = () => new Date().toISOString();
@@ -101,8 +101,9 @@ export function localInstant(value, label, optional = false) {
   dateOnly(value.slice(0,10), label);
   return new Date(value + ':00-05:00').toISOString();
 }
+const dayInEcuador = new Intl.DateTimeFormat('en-CA', { timeZone: zone, dateStyle: 'short' });
 export function localDay(date = new Date()) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: zone, dateStyle: 'short' }).format(date);
+  return dayInEcuador.format(date);
 }
 export function nextMonth(value) {
   const [y, m, d] = dateOnly(value).split('-').map(Number);

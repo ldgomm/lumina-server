@@ -27,6 +27,8 @@ function scheduledTariff(rate) {
 
 export function walletStatusView(status) {
   const k=status.key;
+  if(k==='DEFERRED')return {key:k,companyId:status.companyId,title:'Mi suscripción',plan:'',facts:[],
+    note:'',action:'Consultar Wallet',href:'/plans/wallet',attention:false};
   const isTrial=k.startsWith('TRIAL_')||!!status.trial?.used;
   const changing=k==='ENDING' && !!status.scheduledOn;
   let lastDayLabel='Último día de acceso';

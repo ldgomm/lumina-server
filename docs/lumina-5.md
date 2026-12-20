@@ -1,10 +1,16 @@
-# Lúmina Digital 5.2.0
+# Lúmina Digital 5.3.0
 
 Si quieres consultar puntos o premios, sigue la [guía de Lúmina Wallet para clientes](lumina-wallet.md).
 
 ## Prueba Lúmina IA por WhatsApp
 
 En **Paquetes y servicios → Suscripciones → Mensual** elige **Probar Lúmina IA**. Tu primer mes gratis comienza cuando activas las respuestas en WhatsApp. En [Mi plan de Lúmina IA](https://lumina.premierdarkcoffee.com/plans/assistant) puedes elegir si continúas por USD 5 al mes. El [combo de WhatsApp y chat web](lumina-ia.md#canales-y-tarifas) cuesta USD 25 al mes en total.
+
+## Muévete por el negocio
+
+En el teléfono, la barra inferior te permite volver de una conversación, una reserva o un plan a los módulos principales. Puedes preparar un combo y abrir Solicitudes o Agenda mientras se consulta el estado de Wallet. Para ver las condiciones específicas de tu negocio, pulsa **Ver paquetes y servicios a medida** en la calculadora.
+
+Al abrir la cámara desde Wallet se descarga el lector QR. Si tu conexión se interrumpe, vuelve a abrir la cámara o pulsa **Buscar por cédula**. En Caja y Ventas el lector se carga al entrar.
 
 ## Instala la aplicación
 

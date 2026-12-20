@@ -13,7 +13,7 @@
   }
   function draw(data){
     if(data.companyId!==panel.dataset.walletCompany){window.location.reload();return;}
-    if(!urls.includes(data.href)||!Array.isArray(data.facts))return;
+    if(!urls.includes(data.href)||!Array.isArray(data.facts))throw Error();
     const roster=document.querySelector('.service-roster [data-service="WALLET"]');
     if(roster && window.location.pathname==='/services' && (panel.dataset.walletStatus!==data.key || (roster.dataset.serviceState==='ACTIVE')!==data.canOpen)){
       // The service list groups cards and counts by status. Read its updated groups together.
@@ -52,10 +52,19 @@
       draw(await res.json());
     }catch{
       const info=panel.closest('.journey-info');if(info)info.open=true;
-      lastResult='';note.hidden=false;note.textContent='No pudimos actualizar el estado. Se muestra la última consulta.';
+      lastResult='';note.hidden=false;
+      note.textContent=panel.dataset.walletStatus==='DEFERRED'?'No pudimos consultar Wallet. Puedes volver a intentarlo desde Mi suscripción.':
+        'No pudimos actualizar el estado. Se muestra la última consulta.';
     }finally{pending=false;}
   }
   window.addEventListener('pageshow',event=>{if(event.persisted)refresh(true);});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true);});
+  if(panel.dataset.walletStatus==='DEFERRED'){
+    // Keep regular navigation and the owner-only link working with scripts disabled.
+    const info=panel.closest('.journey-info');
+    if(info)info.addEventListener('toggle',()=>{if(info.open&&panel.dataset.walletStatus==='DEFERRED')refresh(true);},{once:true});
+    if(document.readyState==='complete')refresh(true);
+    else window.addEventListener('load',()=>refresh(true),{once:true});
+  }
   window.setInterval(refresh,60000);
 })();

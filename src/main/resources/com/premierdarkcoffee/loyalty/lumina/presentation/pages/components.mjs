@@ -90,12 +90,12 @@ function navLinks(actor,company,url,cash) {
   items.push(['/help','Ayuda','help']);
   return items;
 }
-export function mobileShortcuts(items,current) {
+export function mobileShortcuts(items,current,parent=false) {
   if(!items.length)return '';
   return `<nav class="mobile-shortcuts" aria-label="Accesos rápidos" data-count="${items.length}">${items.map(([href,name,mark])=>
-    `<a href="${esc(href)}"${href===current?' aria-current="page"':''}>${icon(mark)}<span>${esc(name)}</span></a>`).join('')}</nav>`;
+    `<a href="${esc(href)}"${href===current?(parent?' aria-current="location"':' aria-current="page"'):''}>${icon(mark)}<span>${esc(name)}</span></a>`).join('')}</nav>`;
 }
-export const taskAssets='<link rel="stylesheet" href="/assets/alerts.css"><link rel="stylesheet" href="/assets/workspace-4.css"><script type="module" src="/assets/workspace-tasks.mjs"></script>';
+export const taskAssets='<link rel="modulepreload" href="/assets/quick-tasks.mjs"><link rel="modulepreload" href="/assets/task-search.mjs"><script type="module" src="/assets/workspace-tasks.mjs"></script>';
 export function taskEntry(actor) {
   const label=actor.kind==='AGENCY'?'Buscar tareas de la agencia':'Buscar tareas';
   return `<a class="task-entry" href="/actions#task-query" data-task-entry aria-label="${label}" aria-keyshortcuts="Control+K Meta+K" title="${label}">${icon('search')}<span>Buscar tareas</span><kbd hidden></kbd></a>${actor.businessBlocked?'':`<a class="al-bell" href="/notifications" aria-label="Avisos" title="Centro de avisos" data-alert-bell>${icon('bell')}<b data-alert-count hidden></b></a>`}`;
@@ -116,7 +116,7 @@ const enhancements = [
 function pageScripts(body) {
   const scripts=enhancements.filter(([,uses])=>uses.test(body))
     .map(([name])=>'<script defer src="/assets/'+name+'.js"></script>');
-  if(/data-identity|type="password"/.test(body))scripts.push('<script type="module" src="/assets/identity.js"></script>');
+  if(/data-identity|type="password"/.test(body))scripts.push('<link rel="modulepreload" href="/assets/identity-rules.mjs"><script type="module" src="/assets/identity.js"></script>');
   return scripts.join('');
 }
 
@@ -135,13 +135,17 @@ export function page({actor,company,path='/',title,description='',body,cash=fals
   const activePath=sectionPath||(actor?.kind==='AGENCY'&&company&&path==='/teams'?'/admin/businesses/'+company.id+'/team':path);
   const activeBase=links.map(([href])=>navBase(href)).filter(base=>activePath===base||activePath.startsWith(base+'/')).sort((a,b)=>b.length-a.length)[0];
   const shortcutPages=['/home','/dashboard','/requests','/services','/services/web','/services/maps','/services/brand'];
+  const inServices=actor&&actor.kind!=='AGENCY'&&!actor.businessBlocked&&
+    ['/assistant','/assistant/web','/bookings','/plans','/plans/assistant','/plans/wallet'].includes(path);
   const isOverview = Boolean(actor && ['/home','/dashboard'].includes(path));
   let shortcuts='';
-  if(actor&&(sectionPath||shortcutPages.includes(path))&&!(actor.kind==='AGENCY'&&company&&path==='/requests')) {
+  if(actor&&(sectionPath||inServices||shortcutPages.includes(path))&&!(actor.kind==='AGENCY'&&company&&path==='/requests')) {
     const routes=actor.kind==='AGENCY'?['/dashboard','/businesses','/requests','/production','/agency-calendar']:['/home','/wallet','/requests','/content','/services'];
     const names={'/requests':'Bandeja','/dashboard':'Inicio','/home':'Inicio','/businesses':'Clientes','/production':'Producción','/agency-calendar':'Agenda','/wallet':'Wallet','/content':'Contenido','/services':'Servicios'};
     const items=routes.map(route=>links.find(([href])=>navBase(href)===route)).filter(Boolean);
-    shortcuts=mobileShortcuts(items.map(([href,,mark])=>[href,names[navBase(href)],mark]),items.find(([href])=>activePath===navBase(href)||activePath.startsWith(navBase(href)+'/'))?.[0]);
+    const current=inServices?'/services':activePath;
+    const selected=items.find(([href])=>current===navBase(href)||current.startsWith(navBase(href)+'/'));
+    shortcuts=mobileShortcuts(items.map(([href,,mark])=>[href,names[navBase(href)],mark]),selected?.[0],inServices);
   }
   const sheetReview=actor?.kind==='AGENCY' && /^\/admin\/businesses\/[^/]+\/assistant$/.test(path);
   const menu=actor?links.map(([href,name,mark,group])=>{
@@ -154,7 +158,7 @@ export function page({actor,company,path='/',title,description='',body,cash=fals
     <link rel="stylesheet" href="/assets/practical.css">
     <link rel="stylesheet" href="/assets/portal-tools.css">
     <script defer src="/assets/lumina.js"></script>${pageScripts(body)}
-    ${actor?taskAssets:''}<link rel="icon" href="/assets/lumina-symbol-small.webp"><link rel="stylesheet" href="/assets/inbox.css">${appearanceAssets}${actor?'<link rel="stylesheet" href="/assets/liquid-workspace.css"><script defer src="/assets/liquid-workspace.js"></script>':''}${actor&&(social||path.startsWith('/requests/'))?'<link rel="stylesheet" href="/assets/studio.css">'+(path.startsWith('/requests/')?'<script defer src="/assets/studio.js"></script>':''):''}${salutation?'<link rel="stylesheet" href="/assets/business-home.css">':''}${path.startsWith('/account')||path.startsWith('/billing')?'<link rel="stylesheet" href="/assets/account-center.css"><link rel="stylesheet" href="/assets/payments.css">':''}${path==='/services'?'<link rel="stylesheet" href="/assets/service-center.css">':''}${path==='/plans'||path==='/plans/combine'||path.startsWith('/plans/service')||path==='/plans/assistant'||path==='/billing'?'<link rel="stylesheet" href="/assets/service-rates.css"><script defer src="/assets/service-rates.js"></script>':''}${path==='/finance'?'<link rel="stylesheet" href="/assets/finance.css"><script defer src="/assets/finance.js"></script>':''}${section?'<link rel="stylesheet" href="/assets/service-tabs.css">':''}${path.startsWith('/bookings')||path==='/admin/agenda-google'?'<link rel="stylesheet" href="/assets/agenda.css">':''}</head>
+    ${actor?taskAssets:''}<link rel="icon" href="/assets/lumina-symbol-small.webp">${appearanceAssets}${actor?'<link rel="stylesheet" href="/assets/liquid-workspace.css"><script defer src="/assets/liquid-workspace.js"></script>':''}${actor&&(social||path.startsWith('/requests/'))?'<link rel="stylesheet" href="/assets/studio.css">'+(path.startsWith('/requests/')?'<script defer src="/assets/studio.js"></script>':''):''}${salutation?'<link rel="stylesheet" href="/assets/business-home.css">':''}${path.startsWith('/account')||path.startsWith('/billing')?'<link rel="stylesheet" href="/assets/account-center.css"><link rel="stylesheet" href="/assets/payments.css">':''}${path==='/services'?'<link rel="stylesheet" href="/assets/service-center.css">':''}${path==='/plans'||path==='/plans/combine'||path.startsWith('/plans/service')||path==='/plans/assistant'||path==='/billing'?'<link rel="stylesheet" href="/assets/service-rates.css"><script defer src="/assets/service-rates.js"></script>':''}${path==='/finance'?'<link rel="stylesheet" href="/assets/finance.css"><script defer src="/assets/finance.js"></script>':''}${section?'<link rel="stylesheet" href="/assets/service-tabs.css">':''}${path.startsWith('/bookings')||path==='/admin/agenda-google'?'<link rel="stylesheet" href="/assets/agenda.css">':''}</head>
     <body class="${actor?'signed-in':'signed-out'}${wallet?' lumina-loyalty'+(section==='cashier'?' lumina-cashier':''):social?' module-content':''}"><a class="skip" href="#${mainId}">Saltar al contenido</a>
     ${actor?'<div class="workspace-chrome">':''}<header class="site-header"><div class="top"><a class="brand"${wallet?' id="exit" data-lumina-back':''} href="${actor?esc(actor.kind==='AGENCY'?'/dashboard':'/home'):'/'}" aria-label="Lúmina Digital · Inicio">${mark}</a>${appearanceControl}
     ${actor?'':`<div class="top-links">${localLink('/login','Ingresar')}${localLink('/register','Registrar negocio cliente')}</div>`}</div>

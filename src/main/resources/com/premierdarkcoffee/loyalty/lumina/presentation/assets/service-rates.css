@@ -351,7 +351,15 @@ body .rate-ui .mix-channel{display:flex;align-items:center;gap:.7rem;flex-wrap:w
 body .rate-ui .mix-channel div{display:grid;gap:3px;flex:1 1 200px}
 body .rate-ui .mix-channel span{color:var(--ui-secondary)}
 body .rate-ui .mix-channel a{display:inline-flex;align-items:center;min-height:42px}
-body .rate-ui .rate-assistant{scroll-margin-top:105px}
+body .rate-ui .rate-assistant{scroll-margin-top:95px}
+body.signed-in:has(#prices) #content .page-title p:not(.eyebrow){display:none}
+body.signed-in:has(#prices) #content>.rate-ui{margin-block-start:18px}
+@media(max-width:760px){
+  body.signed-in:has(#prices) #content>.page-title{padding-block:13px;margin-bottom:12px}
+  body.signed-in:has(#prices) #content>.page-title .eyebrow{display:none}
+  body.signed-in:has(#prices) #content>.rate-ui{margin-block-start:12px}
+  body .rate-ui .mix-bill{scroll-margin-bottom:98px}
+}
 body .rate-ui .rate-grid[data-cycle="1"] .rate-inside{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px}
 body .rate-ui [data-cycle="1"] .rate-inside .rate-heading{grid-column:1;grid-row:1}
 body .rate-ui [data-cycle="1"] .rate-inside .rate-heading+p{min-height:0}
