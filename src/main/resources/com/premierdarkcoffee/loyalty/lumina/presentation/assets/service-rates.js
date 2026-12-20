@@ -1,11 +1,54 @@
 'use strict';
+// Both counters use the same keyboard, range and correction behavior.
+// The owner form still submits only the original, server-validated integer.
+function videoCounter(field,buttons,update){
+  const min=Number(field.min),max=Number(field.max),block=field.parentElement;
+  const error=document.createElement('p');
+  error.className='rate-error';
+  error.id=field.id+'-error';
+  error.setAttribute('role','status');
+  error.hidden=true;
+  block.parentElement.after(error);
+  field.setAttribute('aria-describedby',error.id);
+  const delta=button=>Number(button.dataset.step||button.dataset.mixStep);
+  const clamp=value=>Math.max(min,Math.min(value,max));
+  function render(){
+    const valid=field.validity.valid,value=field.valueAsNumber;
+    for(const button of buttons){
+      button.hidden=false;
+      button.disabled=valid&&(delta(button)>0?value>=max:value<=min);
+    }
+    if(valid)field.removeAttribute('aria-invalid');
+    else field.setAttribute('aria-invalid','true');
+    error.hidden=valid;
+    error.textContent=valid?'':'Ingresa un número entero de '+min+' a '+max+' videos.';
+  }
+  for(const button of buttons)button.addEventListener('click',event=>{
+    const value=field.valueAsNumber,up=delta(button)>0;
+    const next=Number.isFinite(value)?clamp(up?Math.floor(value)+1:Math.ceil(value)-1):Math.max(min,up?1:0);
+    field.value=String(next);
+    update(button);
+    if(button.disabled&&event.detail===0)field.focus({preventScroll:true});
+  });
+  function normalize(){
+    if(field.validity.valid)field.value=String(field.valueAsNumber);
+  }
+  field.addEventListener('change',normalize);
+  field.form?.addEventListener('submit',normalize);
+  return render;
+}
+
 for(const deck of document.querySelectorAll('[data-rate-deck]')){
   const input=deck.querySelector('[name=quantity]'),output=deck.querySelector('output');
   const buttons=deck.querySelectorAll('[data-step]');
   const checked=key=>deck.querySelector('[name='+key+']:checked').value;
+  const counter=videoCounter(input,buttons,update);
   function update(){
     const value=input.valueAsNumber;
+    counter();
     output.value=input.validity.valid?'$'+(Number(output.dataset.unit)*value/100):'—';
+    const submit=input.form?.querySelector('button.rate-cta');
+    if(submit&&!input.form.dataset.busy)submit.disabled=!input.validity.valid;
     const link=deck.querySelector('[data-plan=SOCIAL] a.rate-cta');
     const guest=link?.getAttribute('href')?.startsWith('/register');
     if(link){
@@ -14,17 +57,8 @@ for(const deck of document.querySelectorAll('[data-rate-deck]')){
       if(!input.validity.valid)link.removeAttribute('href');
     }
     if(link&&input.validity.valid)link.href=link.dataset.register?'/register?pick=1-000-'+value:'/plans?kind=once&quantity='+value+'#prices';
-    for(const step of buttons){
-      step.hidden=false;
-      step.disabled=step.dataset.step==='1'?value>=Number(input.max):value<=1;
-    }
   }
   input.addEventListener('input',update);
-  for(const step of buttons)step.addEventListener('click',()=>{
-    if(!input.validity.valid)input.value='1';
-    else if(step.dataset.step==='1')input.stepUp();else input.stepDown();
-    update();
-  });
   function announce(event){
     const control=event?.target;
     if(control?.name==='rate-term'||control?.name==='cycle'){
@@ -90,6 +124,7 @@ function connectSelection(deck,checked){
     for(const node of panel.querySelectorAll('[data-mix-'+key+']'))node.hidden=!yes;
   };
   const video=Number(get('[data-mix=SOCIAL]').dataset.unit);
+  const counter=videoCounter(count,steps,edit);
   const choices=rates.map(row=>row.querySelector('input'));
   const configuration=()=>choices.map(el=>el.checked&&!el.disabled?'1':'0').join('')+'-'+count.valueAsNumber;
   let previous=null,lastTerm,restoredFocus;
@@ -169,10 +204,7 @@ function connectSelection(deck,checked){
     clear.hidden=!any&&valid;
     undo.hidden=previous===null;
     get('[data-mix-options]').hidden=clear.hidden&&undo.hidden;
-    for(const step of steps){
-      step.hidden=false;
-      step.disabled=valid&&(Number(step.dataset.mixStep)>0?units>=Number(count.max):units<=0);
-    }
+    counter();
     const pick=term+'-'+flags+'-'+units;
     if(cta?.hasAttribute('data-mix-go')){
       cta.setAttribute('aria-disabled',String(!ready));
@@ -215,11 +247,6 @@ function connectSelection(deck,checked){
     refresh();
     (restoredFocus?.hidden?get('input[type=checkbox]:enabled')||count:restoredFocus).focus();
     put('live','Recuperaste tu selección anterior. '+get('[data-mix-live]').textContent);
-  });
-  for(const step of steps)step.addEventListener('click',()=>{
-    if(!count.validity.valid)count.value='0';
-    if(step.dataset.mixStep==='1')count.stepUp();else count.stepDown();
-    edit(step);
   });
   window.addEventListener('pageshow',refresh);
   panel.classList.add('mix-ready');

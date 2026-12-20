@@ -472,3 +472,36 @@ body .rate-ui .mix-choice .mix-check{border-color:color-mix(in srgb,var(--ui-sec
   body .rate-ui .rate-switch input:checked+span,
   body .rate-ui .mix-choice:has(:checked){outline:2px solid Highlight;outline-offset:-3px}
 }
+
+/* Touch and keyboard share the same integer fields in both estimators. */
+body .rate-ui :is(.mix-counter,.rate-step){
+  border:1px solid var(--field-line,var(--r-edge));background:var(--field-lustre,none),var(--field-face,var(--r-wash));
+  box-shadow:var(--field-edge,inset 0 1px 1px #fff3);padding:2px;max-width:100%;gap:0
+}
+body .rate-ui .mix-qty .mix-counter button,body .rate-ui .rate-step button {
+  width:44px;min-width:44px;height:44px;min-height:44px;flex:none;
+  cursor:pointer;color:var(--ui-link);background:var(--field-lustre,none),var(--r-sky)
+}
+body .rate-ui :is(.mix-counter,.rate-step) button:disabled {cursor:default;background:none}
+body .rate-ui :is(.mix-counter,.rate-step) input[type=number] {
+  min-height:44px;height:44px;border-radius:14px;min-width:2.8rem;
+  width:3.35rem;font-size:1rem;color:var(--ui-ink);padding:0;margin:0;flex:1 0 auto
+}
+body .rate-ui .rate-quantity output{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+body .rate-ui .rate-order .rate-cta:is(:disabled,[aria-disabled=true]){
+  background:var(--r-wash);border:1px solid var(--r-edge);color:var(--ui-secondary);cursor:default;transform:none;opacity:1
+}
+body .rate-ui p.rate-error {
+  color:var(--ui-bad);text-align:left;font-size:.9rem;line-height:1.4;padding:.7rem .8rem;
+  border:1px solid currentColor;background:var(--ui-surface);border-radius:14px;margin-top:10px
+}
+body .rate-ui :is(.mix-counter,.rate-step):has([aria-invalid]){outline:2px solid var(--ui-bad);outline-offset:1px}
+body .rate-ui .rate-order .rate-error {margin-top:0}
+@container(max-width:360px){
+  body .rate-ui .rate-quantity:has(.rate-step){display:grid;grid-template-columns:1fr auto;gap:8px}
+  body .rate-ui .rate-quantity:has(.rate-step) label{grid-column:1/-1}
+  body .rate-ui .rate-step{justify-self:start}
+  body .rate-ui .mix-qty .mix-counter{justify-self:start}
+  body .rate-ui :is(.rate-step,.mix-counter) input[type=number]{width:3rem}
+  body .rate-ui .mix-qty strong{overflow-wrap:anywhere}
+}

@@ -59,11 +59,58 @@ await workspaceBrowser(async({page,world,visit,fit,resize,theme,actor,agencyUser
   await page.getByText('Editar selección',{exact:false}).click();
   await mix.locator('[data-mix-step="1"]').waitFor();
   assert.deepEqual(await totals(),old);
+  // Both price counters use whole videos. Correct out-of-range quantities
+  // toward the nearest limit and remove invalid public continuations.
+  await count.fill('101');
+  assert.equal(await count.getAttribute('aria-invalid'),'true');
+  assert.ok(await mix.locator('.rate-error').isVisible());
+  assert.ok(await mix.locator('button.rate-cta').isDisabled());
+  await mix.locator('[data-mix-step="-1"]').click();
+  assert.equal(await count.inputValue(),'100');
+  assert.equal(await amount('once'),'$1000');
+  await count.fill('3.5');
+  await mix.locator('[data-mix-step="1"]').click();
+  assert.equal(await count.inputValue(),'4');
+  assert.equal(await amount('once'),'$40');
+  await count.fill('007');
+  await count.press('Tab');
+  assert.equal(await count.inputValue(),'7');
+  assert.equal(await count.getAttribute('aria-invalid'),null);
+  await deck.locator('[name=rate-kind][value=once]').check();
+  const single=deck.locator('#rate-count');
+  await single.fill('0');
+  assert.equal(await single.getAttribute('aria-invalid'),'true');
+  assert.ok(await deck.locator('[data-plan=SOCIAL] button.rate-cta').isDisabled());
+  await deck.locator('[data-step="1"]').click();
+  assert.equal(await single.inputValue(),'1');
+  await single.fill('1e2');
+  await single.press('Tab');
+  assert.equal(await single.inputValue(),'100');
+  assert.equal(await deck.locator('output').textContent(),'$1000');
+  for(const width of [320,390,680,1340]){
+    await resize(width);
+    await fit();
+    for(const step of await deck.locator('[data-step]').all()){
+      const box=await step.boundingBox();
+      assert.ok(box.width>=44&&box.height>=44);
+    }
+  }
+  await resize(320);
+  await deck.locator('[name=rate-kind][value=mix]').check();
+  await fit();
   await actor(agencyUser);
   await visit('/plans?kind=mix#prices');
   await preset('110-0').click();
   assert.equal(await amount('full'),'$25');
   assert.equal(await mix.locator('.rate-cta,form').count(),0);
+  await actor(null);
+  await visit('/');
+  await deck.locator('[name=rate-kind][value=once]').check();
+  await single.fill('101');
+  const link=deck.locator('[data-plan=SOCIAL] a.rate-cta');
+  assert.equal(await link.getAttribute('href'),null);
+  await deck.locator('[data-step="-1"]').click();
+  assert.equal(await link.getAttribute('href'),'/register?pick=1-000-100');
   assert.equal(table(),initial);
 });
 console.log('RESULTADO=COMBOS_OK');
