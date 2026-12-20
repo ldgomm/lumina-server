@@ -23,7 +23,15 @@ for(const catalog of document.querySelectorAll('.catalog-layout')) {
   }
   if(!catalog.matches('form'))continue;
   const summary=catalog.querySelector('[data-package-totals]'),lines=catalog.querySelector('[data-package-lines]'),submit=catalog.querySelector('.selection-summary button[type=submit]');
-  const format=value=>new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'}).format(value/100);
+  const currency=new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'});
+  const format=value=>currency.format(value/100);
+  const jump=catalog.querySelector('[data-selection-jump]');
+  // Constrain the shortcut to the offers. It leaves the screen with them,
+  // so the contact fields and the final review button remain reachable.
+  if(jump){
+    catalog.querySelector('.catalog-offers').append(jump);
+    jump.addEventListener('click',()=>catalog.querySelector('#your-selection').focus());
+  }
   function update(){
     const totals={MONTHLY:0,ANNUAL:0,ONE_OFF:0},pending={MONTHLY:0,ANNUAL:0,ONE_OFF:0},known={MONTHLY:0,ANNUAL:0,ONE_OFF:0};let selected=0;lines.replaceChildren();
     for(const card of cards){
@@ -51,16 +59,19 @@ for(const catalog of document.querySelectorAll('.catalog-layout')) {
       if(!known[term]&&!pending[term])continue;
       const block=document.createElement('div'),caption=document.createElement('span'),amount=document.createElement('strong'),note=document.createElement('small');
       caption.textContent=title;amount.textContent=pending[term]&&!known[term]?'Por cotizar':format(totals[term]);
-      note.textContent=pending[term]?`${pending[term]} oferta(s) pendientes de precio. ${known[term]?'Subtotal conocido, no total final.':''}`:known[term]?'Precio de referencia de lo seleccionado.':'Sin servicios de esta modalidad.';
+      note.textContent=pending[term]?`${pending[term]} ${pending[term]===1?'oferta pendiente':'ofertas pendientes'} de precio. ${known[term]?'Subtotal conocido, no total final.':''}`:known[term]?'Precio de referencia de lo seleccionado.':'Sin servicios de esta modalidad.';
       block.append(caption,amount,note);container.append(block);
     }
     if(selected)summary.append(container);
-    const jump=catalog.querySelector('[data-selection-jump]');
     if(jump){jump.hidden=!selected;const count=jump.querySelector('[data-selection-count]');count.textContent=selected+' '+(selected===1?'selección':'selecciones');}
     if(!selected){const empty=document.createElement('p');empty.textContent='Elige una o varias ofertas para comenzar.';lines.append(empty);}
     if(submit&&!catalog.dataset.busy)submit.disabled=!selected;
   }
   for(const card of cards)for(const b of card.querySelectorAll('[data-quantity-change]'))b.addEventListener('click',()=>{const field=card.querySelector('[data-package-quantity]');field.value=String(Math.max(0,Math.min(Number(field.max||10),Number(field.value||0)+Number(b.dataset.quantityChange))));field.dispatchEvent(new Event('input',{bubbles:true}));});
-  catalog.querySelector('[data-selection-jump]')?.addEventListener('click',()=>catalog.querySelector('#your-selection').focus());
-  catalog.addEventListener('input',update);catalog.addEventListener('change',update);window.addEventListener('pageshow',update);update();
+  const changed=event=>{
+    if(event.target.matches('[data-package-quantity],[name=start_when]'))update();
+  };
+  catalog.addEventListener('input',changed);
+  catalog.addEventListener('change',changed);
+  window.addEventListener('pageshow',update);update();
 }
