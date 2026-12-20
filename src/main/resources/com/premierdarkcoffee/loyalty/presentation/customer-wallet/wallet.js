@@ -10,6 +10,7 @@
     user:'M20 21v-2a6 6 0 0 0-6-6h-4a6 6 0 0 0-6 6v2 M16 6a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
     qr:'M3 3h6v6H3z M15 3h6v6h-6z M3 15h6v6H3z M13 13h3v3h-3z M20 13v4h-2 M13 20h3 M20 20h1',
     scan:'M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3 M21 16v3a2 2 0 0 1-2 2h-3 M8 21H5a2 2 0 0 1-2-2v-3 M2 12h20 M7 8V7m5 1V7m5 1V7 M7 17v-1m5 1v-1m5 1v-1',
+    calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2 M7 3v4m10-4v4M3 10h18 M8 15h.01m4 0h.01m4 0h.01',
     arrow:'M4 12h16m-6-6 6 6-6 6',right:'m9 5 7 7-7 7',back:'M20 12H4m6-6-6 6 6 6',
     plus:'M5 12h14M12 5v14',close:'M5 5l14 14M5 19 19 5',
     refresh:'M20 10a8.5 8.5 0 0 0-15-4L3 9m0-6v6h6 M4 14a8.5 8.5 0 0 0 15 4l2-3m0 6v-6h-6',
@@ -400,6 +401,88 @@
       ${rules?`<div class="box rules"><h3>Saldos y reglas</h3><p>Abre cada promoción para consultar sus condiciones.</p>${rules}</div>`:''}
       ${card.announcements.length?`<h2>Para ti</h2>${card.announcements.map(item=>noticeTile(item,card)).join('')}`:''}`;
   }
+  // The birthday contract is MM-DD. It accepts leap day and never needs a year.
+  const months=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  const dayLimit=month=>[31,29,31,30,31,30,31,31,30,31,30,31][Number(month)-1]||0;
+  const pad=value=>String(value).padStart(2,'0');
+  function birthdayPicker(form){
+    const {day,month}=form.elements;
+    let chosen=Number(month.value);
+    modal('Tu cumpleaños','<div class="birth-choice"></div><div class="birth-bottom"><button type="button" class="link" data-erase>Borrar fecha</button>'+
+      '<button type="button" class="button secondary" data-action="close">Cancelar</button></div>','picker-sheet birth-picker');
+    const box=$('.birth-choice',sheet);
+    function apply(d){
+      dismiss();
+      if(!form.isConnected||mutation)return;
+      month.value=d?pad(chosen):'';
+      day.value=d?pad(d):'';
+      preferenceChange(form);
+    }
+    function step(pickDay){
+      const title=pickDay?months[chosen-1]:'Elige el mes';
+      const count=pickDay?dayLimit(chosen):12;
+      const active=pickDay?Number(day.value):chosen;
+      const start=active>0&&active<=count?active:1;
+      box.innerHTML='<div class="flex"><strong id="birth-step">'+title+'</strong>'+
+        (pickDay?'<button type="button" class="link" data-back-month>Cambiar mes</button>':'')+'</div>'+
+        '<div class="birth-grid '+(pickDay?'days':'months')+'" role="group" aria-labelledby="birth-step">'+
+        Array.from({length:count},(_,i)=>{
+          const value=i+1,label=pickDay?value+' de '+title.toLowerCase():months[i];
+          return '<button type="button" tabindex="'+(value===start?0:-1)+'" aria-label="'+label+'" aria-pressed="'+
+            (active===value)+'" data-value="'+value+'">'+(pickDay?value:label.slice(0,3))+'</button>';
+        }).join('')+'</div>';
+      const grid=$('.birth-grid',box),items=[...grid.children];
+      grid.onkeydown=event=>{
+        const index=items.indexOf(event.target);
+        const cols=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+        const next={ArrowDown:index+cols,ArrowUp:index-cols,ArrowLeft:index-1,ArrowRight:index+1,Home:0,End:count-1};
+        if(!Object.hasOwn(next,event.key))return;
+        event.preventDefault();
+        const button=items[Math.max(0,Math.min(count-1,next[event.key]))];
+        items.forEach(item=>item.tabIndex=item===button?0:-1);
+        button.focus();
+      };
+      grid.onclick=event=>{
+        const value=Number(event.target.closest('button')?.dataset.value);
+        if(!value)return;
+        if(pickDay)apply(value);
+        else{chosen=value;step(true);}
+      };
+      if(pickDay)$('[data-back-month]',box).onclick=()=>step(false);
+      items[start-1].focus();
+    }
+    $('[data-erase]',sheet).onclick=()=>apply(0);
+    step(Boolean(chosen));
+  }
+  function preferenceChange(form){
+    const {day,month,consent}=form.elements;
+    const saved=month.querySelector('[selected]')?.value||'';
+    const draft=day.value.trim();
+    const changed=consent.checked!==consent.defaultChecked||saved!==month.value||
+      (draft?pad(draft):'')!==day.defaultValue;
+    if(changed)form.dataset.dirty='1';
+    else delete form.dataset.dirty;
+    $('[data-reset]',form).hidden=!changed;
+    for(const field of [day,month])field.removeAttribute('aria-invalid');
+    message(changed?'Tienes cambios sin guardar.':'',form);
+  }
+  function validBirthday(form){
+    const {day,month}=form.elements;
+    const value=day.value.trim();
+    if(!value&&!month.value)return true;
+    let field,text;
+    if(!value||!month.value){
+      field=value?month:day;
+      text='Completa el día y el mes, o deja ambos vacíos.';
+    }else if(!/^[0-9]{1,2}$/.test(value)||Number(value)<1||Number(value)>dayLimit(month.value)){
+      field=day;
+      text='Fecha inválida. Elige un día del 1 al '+dayLimit(month.value)+' para '+months[Number(month.value)-1].toLowerCase()+'.';
+    }else return true;
+    message(text,form);
+    field.setAttribute('aria-invalid','true');
+    field.focus();
+    return false;
+  }
   function cardSettings(card){
     const birthday=card.preferences.birthday?.split('-')||['',''];
     const buttons=['apple','google'].filter(key=>card.providers[key]).map(key=>
@@ -407,17 +490,20 @@
     return `<h2>Mi tarjeta</h2><div class="box"><h3>${esc(card.holder)}</h3><p>${esc(card.usage)}</p>
       ${buttons?`<p>También puedes guardar esta tarjeta en la aplicación de tu teléfono.</p>
         <div class="inline">${buttons}</div><div id="pass-link"></div>`:''}</div>
-      <form id="preferences" class="box"><h3>Novedades del negocio</h3>
+      <form id="preferences" class="box" novalidate><h3>Novedades del negocio</h3>
         <label class="checkbox"><input type="checkbox" name="consent" ${card.preferences.marketingConsent?'checked':''}>
           <span>Quiero recibir noticias y felicitaciones de ${esc(card.business)} en mis tarjetas.</span></label>
-        <fieldset><legend>Cumpleaños opcional</legend><div class="birthday">
-          <label>Día<input name="day" type="text" inputmode="numeric" maxlength="2" pattern="[0-9]{1,2}" value="${esc(birthday[1])}" placeholder="DD"></label>
-          <label>Mes<select name="month"><option value="">Mes</option>${Array.from({length:12},(_,i)=>{
+        <fieldset><legend>Cumpleaños opcional</legend>
+          <button type="button" class="link" data-action="birthday" aria-haspopup="dialog">${icon('calendar')}Elegir fecha</button><div class="birthday">
+          <label>Día<input name="day" aria-describedby="birthday-info preferences-status" type="text" autocomplete="bday-day" inputmode="numeric" maxlength="2" pattern="[0-9]{1,2}" value="${esc(birthday[1])}" placeholder="DD"></label>
+          <label>Mes<select name="month" autocomplete="bday-month" aria-describedby="birthday-info preferences-status"><option value="">Mes</option>${Array.from({length:12},(_,i)=>{
             const number=String(i+1).padStart(2,'0');
-            return `<option value="${number}" ${birthday[0]===number?'selected':''}>${['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'][i]}</option>`;
+            return `<option value="${number}" ${birthday[0]===number?'selected':''}>${months[i]}</option>`;
           }).join('')}</select></label></div></fieldset>
-        <p>Comparte solo el día y el mes. Para eliminarlos, deja ambos campos vacíos.</p>
-        <button type="submit" class="button primary">Guardar preferencias</button><p data-message role="status"></p>
+        <p id="birthday-info">Solo se comparte el día y el mes. Deja ambos vacíos para quitar la fecha.</p>
+        <p id="preferences-status" data-message role="status"></p>
+        <div class="preference-actions"><button type="submit" class="button primary">Guardar preferencias</button>
+          <button type="button" class="link" data-reset data-action="undo-preferences" hidden>Deshacer cambios</button></div>
       </form>
       <div class="box">${row('trash','Quitar de mi Wallet','Conserva tus saldos en el negocio.','data-action="forget"')}</div>`;
   }
@@ -1074,7 +1160,15 @@
     const data=item.dataset;
     if(item.matches('.skip')){event.preventDefault();main.focus();return;}
     if(data.go||item.matches('.logo')){
-      event.preventDefault();if(!mutation)navigate(data.go||'home');return;
+      event.preventDefault();
+      if(mutation)return;
+      const next=data.go||'home';
+      if($('#preferences[data-dirty]')){
+        confirmation('Cambios sin guardar','Al salir se descartarán los cambios de esta tarjeta.','Salir sin guardar',async()=>{
+          dismiss();await navigate(next);
+        },true);
+      }else navigate(next);
+      return;
     }
     if(mutation)return;
     if(data.qr){showQr(data.qr);return;}
@@ -1099,13 +1193,19 @@
       case 'cancel-code':perform(sheet,async()=>{await api('/cancel-code',confirmed);dismiss();snack('Código anulado.');});break;
       case 'more':loadActivity(data.next);break;
       case 'favorite':favorite(item);break;
+      case 'birthday':birthdayPicker(item.form);break;
+      case 'undo-preferences':{
+        const form=item.form;
+        form.reset();preferenceChange(form);$('[type=submit]',form).focus();
+        break;
+      }
       case 'forget':forget();break;
       case 'notifications':toggleNotifications();break;
     }
   });
   document.addEventListener('input',event=>{
     if(event.target.id==='search')filter();
-    const form=event.target.closest('#preferences');if(form)form.dataset.dirty='1';
+    const form=event.target.closest('#preferences');if(form)preferenceChange(form);
   });
   document.addEventListener('change',event=>{
     if(event.target.id==='photo'){
@@ -1143,7 +1243,7 @@
       });
     }else if(form.id==='preferences'&&current){
       const day=data.get('day').trim(),month=data.get('month');
-      if(Boolean(day)!==Boolean(month)){message('Completa el día y el mes, o deja ambos vacíos.',form);return;}
+      if(!validBirthday(form))return;
       const body={birthday:day?month+'-'+day.padStart(2,'0'):null,marketingConsent:data.has('consent'),revision:current.revision};
       perform(form,async()=>{
         await api(cardPath(current.id)+'/preferences',body);

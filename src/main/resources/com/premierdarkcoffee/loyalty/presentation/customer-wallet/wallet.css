@@ -629,3 +629,42 @@ dialog p b {color:var(--text)}
   .finish-options input:checked+span {outline:2px solid Highlight;outline-offset:-3px}
   .finish-options input:focus-visible+span {outline:3px double ButtonText;outline-offset:2px}
 }
+
+#preferences {container-type:inline-size}
+#preferences .checkbox {min-height:44px}
+#preferences fieldset {position:relative}
+#preferences fieldset legend {padding-block:10px}
+#preferences [data-action=birthday] {margin:-4px 0 0}
+#preferences .birthday label {margin-top:6px}
+#preferences :is(input,select)[aria-invalid] {border-color:var(--danger);outline:2px solid var(--danger);outline-offset:1px}
+#preferences:has([aria-invalid]) [data-message] {color:var(--danger)}
+.preference-actions,.birth-bottom {display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;margin-top:14px}
+.preference-actions .button {margin:0}
+.preference-actions .link {padding-inline:5px}
+.birth-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:12px 0}
+.birth-grid.days {grid-template-columns:repeat(7,minmax(0,1fr))}
+.birth-grid button {display:grid;place-items:center;min-height:44px;font-weight:620;font-size:.94rem;border-radius:14px;
+  background:var(--glint),var(--control);box-shadow:var(--bevel);font-variant-numeric:tabular-nums}
+.birth-grid button[aria-pressed=true] {background:var(--primary);color:var(--on-primary)}
+.birth-grid button:is(:hover,:focus-visible) {outline:2px solid var(--action);outline-offset:1px}
+.birth-picker .sheet-top {margin-bottom:8px}
+.birth-bottom .button {min-height:44px}
+@container (min-width:21rem) {
+  #preferences fieldset {padding-top:4px}
+  #preferences [data-action=birthday] {position:absolute;right:0;top:-40px}
+}
+@media(max-width:400px){
+  .birth-grid.days {grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+}
+@media(max-width:350px){
+  .birth-grid.days {grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@media(max-width:390px){
+  .preference-actions button {width:100%}
+}
+@media not (forced-colors:active) {
+  #preferences input[type=checkbox] {appearance:none;display:grid;place-items:center;cursor:pointer;width:24px;height:24px;
+    padding:0;border:1px solid var(--muted);border-radius:8px;background:var(--glint),var(--control);box-shadow:var(--bevel)}
+  #preferences input[type=checkbox]:checked {background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+  #preferences input[type=checkbox]:checked::after {content:"";width:11px;height:6px;border-left:2px solid;border-bottom:2px solid;transform:translateY(-1px) rotate(-45deg)}
+}

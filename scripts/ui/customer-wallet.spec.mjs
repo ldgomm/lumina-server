@@ -1031,10 +1031,10 @@ try{
   assert.equal(await page.locator('[name=consent]').isChecked(),false);
   await page.locator('[name=consent]').check();
   await page.locator('[name=day]').fill('31');await page.locator('[name=month]').selectOption('02');
-  await page.locator('#preferences button').click();
+  await page.locator('#preferences button[type=submit]').click();
   await page.locator('#preferences [data-message]').getByText(/inválid/).waitFor();
   await page.locator('[name=day]').fill(day);await page.locator('[name=month]').selectOption(month);
-  await page.locator('#preferences button').click();
+  await page.locator('#preferences button[type=submit]').click();
   await page.getByText('Preferencias guardadas.').waitFor();
   assert.equal(await page.locator('[name=consent]').isChecked(),true);
   await shot(page,'preferencias',true);
@@ -1129,7 +1129,7 @@ try{
   await page.locator('.sections a').last().click();
   await page.locator('[name=consent]').uncheck();
   await page.locator('[name=day]').fill('');await page.locator('[name=month]').selectOption('');
-  await page.locator('#preferences button').click();
+  await page.locator('#preferences button[type=submit]').click();
   await page.getByText('Preferencias guardadas.').waitFor();
   assert.equal((await pocket(page,'/cards/'+first.id)).announcements.length,0);
   await show(page,'settings');
