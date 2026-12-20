@@ -42,3 +42,38 @@
 #content .web-desk .web-compare{border:none;margin:0;padding:0}
 #content .web-desk .web-compare summary{font-size:.93rem;text-decoration:underline;text-underline-offset:.15em}
 #content .web-desk .site-config .ai-terms{margin-bottom:.5rem}
+
+#content .web-desk [hidden]{display:none!important}
+#content .web-desk>.actions{gap:.55rem 1rem;margin-block:.5rem}
+#content .web-desk>.actions a{display:inline-flex;align-items:center;min-height:44px}
+#content .web-desk .web-site{display:grid;gap:.3rem;margin-block:.65rem 1rem}
+#content .web-desk :is(.web-site span,.web-instructions,.web-check){color:var(--ui-secondary);font-size:.92rem}
+#content .web-desk .web-codes .web-instructions{margin-top:.9rem}
+#content .web-desk .web-site strong{font-size:1.05rem}
+#content .web-desk .web-switch{
+  display:flex;gap:.25rem;margin-block:1rem;padding:.28rem;border-radius:1.1rem;
+  border:1px solid var(--field-line);background:var(--field-face);box-shadow:var(--field-lustre);
+}
+#content .web-desk .web-switch button{
+  min-width:0;min-height:44px;flex:1;padding:.45rem .3rem;margin:0;font-size:.9rem;line-height:1.26;
+  border-radius:.88rem;background:transparent;color:var(--ui-ink);border:1px solid transparent;box-shadow:none;
+}
+#content .web-desk .web-switch [aria-pressed=true]{background:var(--ui-action);color:var(--ui-action-text);border-color:var(--field-edge)}
+#content .web-desk .web-switch button:hover{border-color:currentColor}
+#content .web-desk #web-install{scroll-margin:7rem 0}
+#content .web-desk .web-check:has(p:empty):has([data-reset-domain][hidden]){display:none}
+#content .web-desk .web-check p{margin-block:0 .55rem}
+#content .web-desk .web-check button{white-space:normal;overflow-wrap:anywhere;max-width:100%;margin:.15rem 0}
+#content .web-desk .web-check [data-reset-domain]{font-size:.86rem}
+#content .web-desk [data-code] textarea[readonly]{font-size:1rem;line-height:1.45}
+#content .web-desk .web-transcript{overscroll-behavior:contain;scrollbar-width:thin}
+#content .web-desk .web-transcript [data-from=visitor]{background:var(--field-face)}
+#content .web-desk .web-transcript small{font-weight:630}
+@media(max-width:950px){
+  #content .web-desk .web-open #conversaciones{display:none}
+  #content .web-desk .web-back{display:inline-flex;align-items:center;margin:0;min-height:44px}
+  #content .web-desk [data-copy-widget]{width:100%}
+}
+@media(forced-colors:active){
+  #content .web-desk .web-switch [aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}
+}

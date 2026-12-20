@@ -43,28 +43,41 @@ function snippet(url,withPhone=false){
 }
 function settings(actor,site,origin,whatsapp,plan,quote,setup) {
   const version=hidden('version',site.version);
-  const field=input('origin','Dominio autorizado','url','placeholder="https://www.tunegocio.com" required maxlength="260" inputmode="url" autocapitalize="none" spellcheck="false" autocomplete="url"',setup?.origin??site.origin);
+  const field=input('origin','Dominio autorizado','url','placeholder="https://www.tunegocio.com" required maxlength="260" inputmode="url" aria-describedby="web-domain-hint" autocapitalize="none" spellcheck="false" autocomplete="url"',setup?.origin??site.origin);
   const url=origin+'/chat/'+site.embed_id;
-  const extra=whatsapp?`<details class="web-add"><summary>Añadir un botón de WhatsApp</summary>
-    <p>Esta versión hace público el número <strong>${esc(whatsapp.phone)}</strong>. El visitante puede abrir una conversación aparte sin compartir el historial web.</p>
+  const extra=whatsapp?`<div data-code="both">
+    <p>Esta versión hace público el número <strong>${esc(whatsapp.phone)}</strong>. WhatsApp abre otro chat sin compartir el historial web.</p>
     ${snippet(url+'?whatsapp='+whatsapp.tag,true)}
-    <p>Usa este código en lugar del anterior. Si reactivas el sitio o cambias de línea, copia el código actualizado.</p></details>`:
+    <p class="muted">Si reactivas el sitio o cambias de línea, vuelve a copiar esta versión.</p></div>`:
     '<p>'+localLink('/assistant#whatsapp-line','Activa tu línea de WhatsApp')+' para ofrecer también ese canal en tu página.</p>';
   const combo=assistantOffer('AI_WEB');
   const offer=plan?.web?'':`<div class="web-price"><strong>${esc(combo.label)}</strong><span><b>${esc(combo.price)}</b> al mes en total</span></div>
     <details class="web-add web-compare"><summary>Comparar los dos planes</summary><p>${esc(assistantPrice)}</p>
     <p>El combo incluye ambos canales. Puedes instalar el chat antes de conectar tu línea.</p></details>`;
-  return card('Instalar en tu página',`${offer}
-    ${setup?'<p role="alert" class="notice">'+esc(setup.message)+'</p>':''}
-    ${plan?.agreement&&!plan.web?'':'<p>Usa la dirección con https, sin rutas. Incluye www si tu página lo usa.'+(site.version?' Si cambias de dominio tendrás que reemplazar el código.':'')+'</p>'}
-    ${plan?.agreement&&!plan.web?'<p>Ya tienes un plan de WhatsApp. Puedes cambiar al combo cuando termine tu período. '+planLink()+'</p>':
-      form(path,actor,version+hidden('action','enable')+field+(quote?assistantConsent(quote):'')+button(site.enabled?'Guardar dominio':'Activar chat web'),'site-config')}
-    ${plan?.web?'<p>'+esc(plan.summary)+' '+planLink()+'</p>':''}
-    ${site.enabled?`<p>Pega este bloque en el HTML de tu sitio donde quieras mostrar el chat. Luego prueba una consulta desde tu página publicada.</p>
-      ${snippet(url)}${extra}
-      <details class="web-add"><summary>Pausar el chat web</summary>
-        <p>Se cerrarán las sesiones del sitio. El historial se conserva y WhatsApp sigue igual.</p>
-        ${form(path,actor,version+hidden('action','pause')+button('Pausar chat web','secondary'))}</details>`:''}`);
+  const entry=plan?.agreement&&!plan.web?'<p>Ya tienes un plan de WhatsApp. Puedes cambiar al combo cuando termine tu período. '+planLink()+'</p>':
+    `<p>Incluye https y usa www si forma parte del dominio. Omite las rutas y los parámetros.${site.version?' Un cambio de dominio cierra las sesiones del chat y requiere otro código.':''}</p>`+
+    form(path,actor,version+hidden('action','enable')+field+
+      `<div class="web-check" data-registered="${esc(site.origin)}">
+        <p id="web-domain-hint" role="status"></p>
+        <button class="secondary" type="button" data-use-domain hidden>Usar solo el dominio</button>
+        <button class="secondary" type="button" data-reset-domain hidden>Conservar el actual</button>
+      </div>`+(quote?assistantConsent(quote):'')+button(site.enabled?'Guardar dominio':'Activar chat web'),'site-config');
+  const install=site.enabled?`<div class="web-site"><span>Dominio autorizado</span><strong>${esc(site.origin)}</strong></div>
+    <div class="web-codes">
+      ${whatsapp?`<div hidden class="web-switch" role="group" aria-label="Código de instalación">
+        <button type="button" data-variant="chat" aria-pressed="true" aria-controls="widget-code">Solo chat</button>
+        <button type="button" data-variant="both" aria-pressed="false" aria-controls="widget-whatsapp">Chat + WhatsApp</button>
+      </div>`:''}
+      <div data-code="chat">${snippet(url)}</div>${extra}
+      <p class="web-instructions">Pega un solo bloque en el HTML donde quieras mostrar el chat. Publica los cambios y envía una consulta desde ese dominio.</p>
+    </div>
+    <details class="web-add" ${setup?'open':''}><summary>Cambiar el dominio</summary>${entry}</details>
+    <details class="web-add"><summary>Pausar el chat web</summary>
+      <p>Se cerrarán las sesiones del sitio. El historial se conserva. WhatsApp y el plan siguen igual.</p>
+      ${form(path,actor,version+hidden('action','pause')+button('Pausar chat web','secondary'))}</details>`:entry;
+  return '<div id="web-install">'+card('Instalar en tu página',offer+
+    (setup?'<p role="alert" class="notice">'+esc(setup.message)+'</p>':'')+install+
+    (plan?.web?'<p>'+esc(plan.summary)+' '+planLink()+'</p>':''))+'</div>';
 }
 
 const state={closed:'Sesión cerrada',team:'Con el equipo',ai:'Atiende la IA'};
@@ -81,18 +94,19 @@ function conversation({actor,inbox,canReply,draft,error,open}){
     form(action,actor,fields+hidden('action','reply')+textarea('body','Responder en la web','maxlength="2000" required rows="3"',draft)+button('Enviar respuesta'),'web-answer')+
     '<p class="muted">Al responder, tu equipo toma el chat. El visitante verá la respuesta si mantiene abierta la página.</p>'+
     (chat.human?form(action,actor,fields+hidden('action','resume')+button('Devolver a la IA','secondary'),'web-resume'):'');
-  return card('Visitante · '+chat.id.slice(0,6),'<div class="actions">'+badge(state[chat.mode])+
+  return card('Visitante · '+chat.id.slice(0,6),'<div class="actions">'+localLink(open(null)+'#conversaciones','← Conversaciones','web-back')+badge(state[chat.mode])+
     localLink(open(chat.id)+'#mensajes','Actualizar chat')+'</div>'+
     '<ol class="web-transcript" tabindex="0" aria-label="Historial de mensajes">'+messages.map(m=>
       `<li data-from="${m.author}"><small>${authors[m.author]} · ${time(m.sent)}</small><p dir="auto">${esc(m.body)}</p></li>`).join('')+'</ol>'+
-    (error?'<p class="notice" role="alert">'+esc(error)+'</p>':'')+reply+localLink('#conversaciones','↑ Volver a la lista','web-back'));
+    (error?'<p class="notice" role="alert">'+esc(error)+'</p>':'')+reply);
 }
 
 export function webChatPage({actor,company,name,site,inbox,origin,agency,query,canReply,whatsapp,plan,quote,setup,error,draft}) {
   const {selected:chat,page,rows,more,status,counts}=inbox;
   const open=(id,index=page,filter=status)=>webUrl({business:agency?company:null,page:index,status:filter,chat:id});
   const nav=`<div class="actions">${localLink(agency?'/admin/assistant':'/assistant','← Lúmina IA')}
-    ${whatsapp?localLink('/assistant/threads','WhatsApp'):''}${badge(site.enabled?'Chat web activo':site.version?'Chat web en pausa':'Sin configurar')}</div>`;
+    ${whatsapp?localLink('/assistant/threads','WhatsApp'):''}
+    ${actor.kind==='OWNER'&&counts.all?localLink('#web-install','Instalación'):''}${badge(site.enabled?'Chat web activo':site.version?'Chat web en pausa':'Sin configurar')}</div>`;
   const filters=[['all','Todas'],['team','Equipo'],['ai','IA'],['closed','Cerradas']].map(([key,label])=>
     `<a href="${esc(open(null,0,key))}#conversaciones"${status===key?' aria-current="page"':''}>${label} <b>${counts[key]}</b></a>`).join('');
   const items=rows.map(t=>`<a class="web-row" href="${esc(open(t.id))}#mensajes"${t.id===chat?.id?' aria-current="true"':''}>
@@ -107,7 +121,7 @@ export function webChatPage({actor,company,name,site,inbox,origin,agency,query,c
   const notice=query.get('saved')==='site'?'Configuración web guardada.':query.get('saved')==='chat'?'Conversación actualizada.':'';
   return {title:'Lúmina IA · Chat web',omitCourtesy:true,notice:error||setup?'':notice,
     sectionAssets:'<link rel="stylesheet" href="/assets/web-chat.css"><script defer src="/assets/web-chat.js"></script>',
-    body:`<div class="web-desk"><h2>${esc(name)}</h2>${nav}<div class="web-grid${!chat&&config&&(!counts.all||setup||!site.enabled)?' web-setup':''}">
-      <div id="conversaciones">${list}</div><div id="mensajes" tabindex="-1">${second}</div></div>
+    body:`<div class="web-desk">${agency?'<h2>'+esc(name)+'</h2>':''}${nav}<div class="web-grid${chat?' web-open':config&&(!counts.all||setup||!site.enabled||query.get('saved')==='site')?' web-setup':''}">
+      <div id="conversaciones" tabindex="-1">${list}</div><div id="mensajes" tabindex="-1">${second}</div></div>
       ${chat&&config?'<details class="web-add"><summary>Instalación y dominio</summary>'+config+'</details>':''}</div>`};
 }

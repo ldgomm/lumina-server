@@ -81,9 +81,15 @@ try{
   await checkDates(2);
   assert.match(await page.locator('.web-price').innerText(),/\$25/);
   assert.match(await page.locator('.ai-transition').innerText(),/termina hoy tu prueba/);
-  await page.locator('[name="origin"]').fill('https://cafe.example.test');
+  await page.locator('[name="origin"]').fill('http://cafe.example.test/carta?personal=1');
+  assert.ok(!await page.locator('[name="consent"]').isChecked());
+  assert.equal(await page.locator('[data-use-domain]').innerText(),'Usar https://cafe.example.test');
+  await page.locator('[data-use-domain]').click();
+  assert.equal(await page.locator('[name="origin"]').inputValue(),'https://cafe.example.test');
+  assert.ok(!await page.locator('[name="consent"]').isChecked());
+  assert.equal(count('assistant_web_sites'),0);
   await page.locator('[name="consent"]').check();
-  await submit(page.locator('form.site-config button'));
+  await submit(page.locator('form.site-config button[type="submit"]'));
   assert.equal(db.get('SELECT rate_minor FROM assistant_agreements WHERE stops_before IS NULL').rate_minor,2500);
   assert.equal(count('assistant_charges'),0);
   assert.ok(await page.locator('#widget-code').isVisible());
