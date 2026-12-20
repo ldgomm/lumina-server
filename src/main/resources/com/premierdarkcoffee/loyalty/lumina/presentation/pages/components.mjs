@@ -38,10 +38,13 @@ function counter(extra,value){
   const max=/\bmaxlength="(\d+)"/.exec(extra)?.[1];
   if(!max||extra.includes('readonly'))return '';
   const size=String(value??'').replace(/\r\n?/g,'\n').length;
-  return `<small class="field-counter" data-max="${max}"><span>${size}</span> / ${max} caracteres</small>`;
+  return `<small class="field-counter" data-max="${max}"><span>${size}</span> / ${max}<span class="count-unit"> caracteres</span></small>`;
 }
-export const input = (name,caption,type='text',extra='',value='') =>
-  `<label><span>${esc(caption)}</span><input type="${esc(type)}" name="${esc(name)}" ${extra} value="${esc(value)}">${['text','url'].includes(type)?counter(extra,value):''}</label>`;
+export const input = (name,caption,type='text',extra='',value='') => {
+  const meter=['text','url'].includes(type)?counter(extra,value):'';
+  const label=meter&&caption&&!/\baria-label(?:ledby)?=/.test(extra)?` aria-label="${esc(caption)}"`:'';
+  return `<label${meter?' class="counted-field"':''}><span>${esc(caption)}</span><input type="${esc(type)}" name="${esc(name)}" ${extra}${label} value="${esc(value)}">${meter}</label>`;
+};
 export const textarea = (name,caption,extra='',value='') =>
   `<label><span>${esc(caption)}</span><textarea name="${esc(name)}" ${extra}>${esc(value)}</textarea>${counter(extra,value)}</label>`;
 export const options = (values, selected) => values.map(([key,caption]) =>

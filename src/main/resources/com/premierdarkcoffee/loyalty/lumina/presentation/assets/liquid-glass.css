@@ -670,3 +670,41 @@
 @media print {
   .workspace-chrome > .menu-toggle, .workspace-chrome :is(.account-initial,.brand-context), body .mobile-shortcuts { display: none !important; }
 }
+
+/* Keep the width of the counter reserved so typing does not move the field. */
+@media screen {
+  :is(.public-access .access-form,#content) label.counted-field {
+    min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;
+    column-gap:.46rem;align-items:baseline;align-content:start;
+  }
+  :is(.public-access .access-form,#content) label.counted-field>span:first-child {
+    grid-row:1;grid-column:1;overflow-wrap:anywhere;
+  }
+  :is(.public-access .access-form,#content) label.counted-field>:is(input,.identity-feedback) {
+    grid-column:1/-1;min-width:0;
+  }
+  :is(.public-access .access-form,#content) label.counted-field>small.field-counter {
+    display:block;grid-column:2;grid-row:1;margin:0;justify-self:end;align-self:baseline;
+    font-size:.78rem;line-height:1.25;font-weight:540;color:var(--ui-secondary);
+    font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:normal;
+  }
+  :is(.public-access .access-form,#content) label.counted-field>small.field-counter>span {
+    font:inherit;color:inherit;margin:0;display:inline-block;
+  }
+  :is(.public-access .access-form,#content) label.counted-field>small.field-counter>span:first-child {
+    min-width:3ch;text-align:end;
+  }
+  :is(.public-access .access-form,#content) label.counted-field>small.field-counter>.count-unit {
+    position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;
+  }
+  :is(.public-access .access-form,#content) label.counted-field>small.field-counter.near-limit {
+    color:var(--ui-ink);font-weight:720;text-decoration:underline;text-underline-offset:.15rem;
+  }
+  @supports selector(label:has(input)){
+    label.counted-field:not(:focus-within)>.field-counter:not(.near-limit,:has([data-paste-feedback])) {visibility:hidden}
+    :is(.public-access .access-form,#content) label.counted-field>small.field-counter:has([data-paste-feedback]) {
+      grid-column:1/-1;grid-row:3;white-space:normal;text-align:start;color:var(--ui-bad);
+      justify-self:stretch;line-height:1.45;font-size:.88rem;overflow-wrap:anywhere;
+    }
+  }
+}

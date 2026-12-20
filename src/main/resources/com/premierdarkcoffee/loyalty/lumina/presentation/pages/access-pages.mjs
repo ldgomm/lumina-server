@@ -21,16 +21,16 @@ export function publicPage(path,setupAvailable,{values={},error=''}={}) {
   if(path==='/register') {
     const business=group('Tu negocio',
       input('company','Nombre del negocio','text','required maxlength="100" autocomplete="organization"',values.company||'')+
-      `<label><span>Tipo de negocio</span><select name="category" required><option value="">Selecciona una opción</option>${[...new Set(businessCategories.map(c=>c.group))].map(group=>`<optgroup label="${esc(group)}">${businessCategories.filter(c=>c.group===group).map(c=>`<option value="${c.id}"${values.category===c.id?' selected':''}>${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>`+
+      `<label><span>Tipo de negocio</span><select name="category" required><option value="">Elige el tipo</option>${[...new Set(businessCategories.map(c=>c.group))].map(group=>`<optgroup label="${esc(group)}">${businessCategories.filter(c=>c.group===group).map(c=>`<option value="${c.id}"${values.category===c.id?' selected':''}>${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>`+
       input('ruc','RUC del negocio','text','required inputmode="numeric" pattern="[0-9]{13}" maxlength="13" autocomplete="off" data-identity="ruc"',values.ruc||'')+
       input('phone','WhatsApp del negocio','tel','required maxlength="25" autocomplete="tel" placeholder="099 123 4567" data-identity="phone"',values.phone||''),'01');
     const personal=group('Tu acceso personal',
-      input('name','Nombre del responsable','text','required maxlength="100" autocomplete="name"',values.name||'')+
+      input('name','Tu nombre','text','required maxlength="100" autocomplete="name"',values.name||'')+
       input('document','Tu cédula','text','required inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="username" data-identity="document"',values.document||'')+
       `<div class="access-wide">${password('password','Crea una contraseña','required minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="password-hint"')}<p class="field-hint" id="password-hint">Usa al menos 12 caracteres.</p></div>`,'02');
-    view={title:'Dale espacio a tu negocio.',description:'Crea tu cuenta y elige con qué quieres empezar.',mode:'register',
+    view={title:'Crea tu cuenta',description:'Ten a mano tu cédula y el RUC del negocio.',mode:'register',
       body:form('/register',null,selection+business+personal+
-        `<p class="registration-note">Tu cédula identifica tu cuenta; el RUC, al negocio. Comprobamos el formato, sin certificar identidad ni estado tributario.</p>`+
+        `<p class="registration-note">Tu cédula identifica tu cuenta y el RUC identifica al negocio. Comprobamos el formato, sin certificar identidad ni estado tributario.</p>`+
         check('consent','Autorizo el registro de estos datos para gestionar mi cuenta.',values.consent==='yes',true)+
         submit('Crear mi cuenta','Creando tu cuenta…'),'access-form')+foot('¿Ya tienes una cuenta?','/login'+query,'Ingresar')};
   } else if(path==='/activate') {
@@ -60,7 +60,7 @@ export function publicPage(path,setupAvailable,{values={},error=''}={}) {
         password('password','Crea una contraseña')+hint('Usa al menos 12 caracteres.')+
         submit('Crear cuenta de agencia','Configurando la agencia…'),'access-form')+foot('¿Ya configuraste la agencia?','/login','Ingresar')};
   } else {
-    view={title:'Qué bueno verte de nuevo.',description:'Ingresa a tu espacio de trabajo.',mode:'login',
+    view={title:'Inicia sesión',description:'Accede a tu espacio de trabajo.',mode:'login',
       body:form('/login',null,selection+
         input('document','Cédula o RUC','text','required inputmode="numeric" pattern="[0-9]{10}([0-9]{3})?" maxlength="13" autocomplete="username" aria-describedby="document-hint"',values.document||'')+
         '<p class="field-hint" id="document-hint">Usa tu cédula. Si eres dueño, también puedes usar el RUC del negocio.</p>'+
@@ -72,5 +72,5 @@ export function publicPage(path,setupAvailable,{values={},error=''}={}) {
         (setupAvailable?`<div class="agency-setup-link">${localLink('/setup','Configurar la agencia')}</div>`:'')};
   }
   if(error)view.body=`<div class="feedback-error" role="alert"><strong>Revisa estos datos</strong><p>${esc(error)}</p></div>`+view.body;
-  return {...view,layout:'access'};
+  return {...view,layout:'access',assistantAccess:offer?.code};
 }

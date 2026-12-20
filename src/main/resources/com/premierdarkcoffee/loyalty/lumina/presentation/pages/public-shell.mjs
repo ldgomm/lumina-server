@@ -16,16 +16,23 @@ const stories={
 };
 
 /** Public access presentation only. No account, company, token or session projections. */
-export function accessShell({title,description='',body,mode='login'}) {
-  const [eyebrow,first,second,copy]=stories[mode]||stories.login;
+export function accessShell({title,description='',body,mode='login',assistantAccess}) {
+  const web=assistantAccess==='AI_WEB';
+  const assistant=(web||assistantAccess==='AI')&&['login','register'].includes(mode);
+  const [eyebrow,first,second,copy]=assistant?
+    (web?['LÚMINA IA','WhatsApp','y chat web','Usa la misma ficha aprobada en ambos canales. El equipo puede atender cada conversación desde Lúmina.']:
+      ['LÚMINA IA','Atiende por','WhatsApp','Prepara tus servicios, precios y horarios. El primer mes gratis empieza cuando activas las respuestas por primera vez.']):
+    stories[mode]||stories.login;
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="application-name" content="Lúmina ${portalVersion}"><meta name="robots" content="noindex,follow"><title>${esc(title)} · Lúmina Digital</title><link rel="icon" href="/assets/lumina-symbol-small.webp"><link rel="stylesheet" href="/assets/homepage.css"><link rel="stylesheet" href="/assets/access.css"><script defer src="/assets/lumina.js"></script><script type="module" src="/assets/identity.js"></script>${pickerAssets(body)}${appearanceAssets}</head>
   <body class="public-access"><a class="skip-link" href="#main">Saltar al contenido</a><header class="public-header"><div class="home-container header-row">${publicBrand()}<div class="access-header-actions">${appearanceControl}<a class="access-back" href="/">Inicio ${publicArrow}</a></div></div></header>
     <main id="main" class="home-container access-layout access-${esc(mode)}">
       <aside class="access-story" aria-label="Tu espacio en Lúmina"><p class="eyebrow">${eyebrow}</p><h2>${first}<br><em>${second}</em></h2><p>${copy}</p>
         <figure class="access-photo"><img src="/assets/studio-small.webp" width="640" height="427" alt=""></figure>
-        <div class="access-story-foot">${mode==='register'?'<span>Una cuenta para ti y accesos propios para tu equipo.</span><span>Wallet se activa solo cuando lo eliges y aceptas sus condiciones.</span>':'<span>Una cuenta. Tus servicios. Tu equipo.</span><a href="/#services">Conoce lo que hacemos →</a>'}</div>
+        <div class="access-story-foot">${assistant?
+          '<span>El negocio decide qué reservas acepta y en qué horarios.</span><span>Crear la cuenta o preparar la ficha no activa el cobro.</span>':
+          mode==='register'?'<span>Una cuenta para ti y accesos propios para tu equipo.</span><span>Wallet se activa solo cuando lo eliges y aceptas sus condiciones.</span>':'<span>Una cuenta. Tus servicios. Tu equipo.</span><a href="/#services">Conoce lo que hacemos →</a>'}</div>
       </aside>
-      <section class="access-panel" aria-labelledby="access-title"><header><span class="eyebrow">${mode==='register'?'CREA TU CUENTA':mode==='activate'?'ACTIVA TU ACCESO':'BIENVENIDO A LÚMINA'}</span><h1 id="access-title">${esc(title)}</h1><p>${esc(description)}</p></header>${body}
+      <section class="access-panel" aria-labelledby="access-title"><header><span class="eyebrow">${mode==='register'?'REGISTRO DE NEGOCIO':mode==='activate'?'ACTIVA TU ACCESO':'BIENVENIDO A LÚMINA'}</span><h1 id="access-title">${esc(title)}</h1><p>${esc(description)}</p></header>${body}
       ${mode==='login'?`<a class="customer-entry" href="${customerWalletUrl}" rel="noreferrer"><span><b>¿Buscas tu tarjeta de cliente?</b><span>Abre tus puntos y premios en Lúmina Wallet</span></span>${publicArrow}</a>`:''}</section>
     </main><footer class="access-footer home-container"><span>Lúmina Digital · Marketing y fidelización</span><a href="/install">Instalar Lúmina</a>${brandSocial(true)}${legalLinks()}</footer>
   </body></html>`;

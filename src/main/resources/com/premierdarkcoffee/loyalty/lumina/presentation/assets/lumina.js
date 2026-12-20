@@ -314,9 +314,13 @@ for(const field of document.querySelectorAll('[data-video-quantity]')){
     if(!meter?.matches('small.field-counter')||typeof field.value!=='string')return;
     meter.querySelector('[data-paste-feedback]')?.remove();
     const used=field.value.length;
-    meter.firstElementChild.textContent=String(used);
-    meter.classList.toggle('near-limit',used>=field.maxLength*.9);
-    meter.title=String(Math.max(0,field.maxLength-used))+' caracteres disponibles';
+    if(meter.firstElementChild.textContent!==String(used))meter.firstElementChild.textContent=String(used);
+    // A full RUC or cédula is expected. Its length is not a warning.
+    const fixed=field.matches('[data-identity="document"],[data-identity="ruc"],[name="document"][inputmode="numeric"]');
+    meter.classList.toggle('near-limit',!fixed&&used>=field.maxLength*.9);
+    const remaining=Math.max(0,field.maxLength-used);
+    const title=remaining+(remaining===1?' carácter disponible':' caracteres disponibles');
+    if(meter.title!==title)meter.title=title;
   };
   const refresh=()=>document.querySelectorAll('.field-counter').forEach(el=>update(el.previousElementSibling));
   document.addEventListener('paste',e=>{
