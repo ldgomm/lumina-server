@@ -41,7 +41,7 @@ try{
     await form.locator('[name=phone]').fill('099 123 4567');
     await form.locator('[name=acceptedTerms]').check();
     const registration=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/public/'+path.split('/').at(-1)+'/join');
-    await form.locator('button').click();
+    await form.locator('button[type=submit]').click();
     assert.equal((await registration).ok(),true);
     await page.locator('[data-save]').click();
     await page.locator('.detail .face').waitFor();

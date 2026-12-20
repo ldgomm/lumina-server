@@ -7,7 +7,7 @@ const base='https://wallet.example.test';
 const staff=['commercial.css','commercial.js','promotion-editor.js','jsqr.js','scanner.js','engagement.js','experience.js'];
 const browser=await chromium.launch({headless:true,...(process.env.LOYALTY_UI_CHROMIUM?{executablePath:process.env.LOYALTY_UI_CHROMIUM}:{})});
 const faults=[],calls=[],registrations=[];
-let networkError=true,existing=false,block='';
+let networkError=true,existing=false,block='',delayed=null;
 try {
   const page=await browser.newPage({viewport:{width:390,height:844},locale:'es-EC',colorScheme:'dark',reducedMotion:'reduce'});
   page.setDefaultTimeout(12000);
@@ -24,6 +24,7 @@ try {
       return route.fulfill({json:{business:{name:'Café Aurora',currency:'USD'},programs:[]}});
     }
     if(path==='/api/pocket'&&req.method()==='GET'){
+      if(delayed)await delayed;
       return route.fulfill({json:existing?{connected:true,cards:[{id:'123',slug:'aurora'}]}:{connected:false}});
     }
     if(path==='/api/public/aurora/join'&&req.method()==='POST'){
@@ -42,9 +43,26 @@ try {
   const terms=f.locator('[name=acceptedTerms]'),news=f.locator('[name=marketingConsent]');
   assert.equal(await terms.isChecked(),false);
   assert.equal(await news.isChecked(),false);
+  assert.ok((await f.locator('#name').boundingBox()).y<380,'Primer campo demasiado abajo');
+  await f.locator('#name').fill('   ');
+  const doc=f.locator('#document');
+  await doc.fill('12/34');
+  await doc.blur();
+  assert.equal(await f.locator('#nameError').isVisible(),true);
+  assert.equal(await f.locator('#documentError').isVisible(),true);
   await f.locator('#name').fill('Ada Ejemplo');
   await f.locator('#document').fill('DEMO10001');
-  await f.locator('#phone').fill('099 123 4567');
+  assert.equal(await doc.getAttribute('aria-invalid'),null);
+  assert.equal(await f.locator('#documentError').isVisible(),false);
+  const phone=f.locator('#phone');
+  await phone.fill('123');
+  await phone.blur();
+  assert.equal(await phone.getAttribute('aria-invalid'),'true');
+  assert.match(await f.locator('#phoneError').innerText(),/Revisa el teléfono/);
+  assert.equal(await f.locator('#document').inputValue(),'DEMO10001');
+  await phone.fill('099 123 4567');
+  assert.equal(await phone.getAttribute('aria-invalid'),null);
+  assert.equal(await f.locator('#phoneError').isVisible(),false);
   const send=f.getByRole('button',{name:'Crear mi tarjeta'});
   await send.click();
   assert.deepEqual(registrations,[]);
@@ -58,6 +76,10 @@ try {
   const day=extra.locator('#birthDay'),month=extra.locator('#birthMonth');
   await day.selectOption('31');
   await month.selectOption('02');
+  assert.equal(await day.inputValue(),'31');
+  assert.equal(await day.locator('[value="30"]').isDisabled(),true);
+  assert.equal(await day.locator('[value="29"]').isDisabled(),false);
+  assert.match(await extra.locator('#birthHint').textContent(),/29 días/);
   await extra.locator('summary').click();
   await send.click();
   assert.equal(registrations.length,1);
@@ -66,6 +88,25 @@ try {
   assert.ok(await f.evaluate(el=>el.checkValidity()));
   await news.check();
   await page.setViewportSize({width:320,height:610});
+  await fit();
+  await extra.locator('summary').click();
+  assert.equal(await extra.locator('[data-choice]').innerText(),'29 de febrero · Con novedades');
+  await extra.locator('summary').click();
+  await extra.getByRole('button',{name:'Borrar fecha'}).click();
+  assert.ok(await news.isChecked());
+  assert.equal(await day.inputValue(),'');
+  assert.equal(await month.inputValue(),'');
+  assert.equal(await day.locator('[value="31"]').isDisabled(),false);
+  assert.equal(await day.evaluate(e=>e===document.activeElement),true);
+  assert.ok(await f.evaluate(e=>e.checkValidity()));
+  await month.selectOption('02');
+  assert.equal(await day.locator('[value="31"]').isDisabled(),true);
+  assert.equal(await day.evaluate(e=>e.validity.valid),false);
+  await day.selectOption('29');
+  await page.emulateMedia({forcedColors:'active'});
+  assert.ok(await f.evaluate(e=>e.checkValidity()));
+  await fit();
+  await page.emulateMedia({forcedColors:'none'});
   await fit();
   await send.click();
   await page.waitForFunction(()=>document.querySelector('#enroll [role=alert]')?.hidden===false);
@@ -84,7 +125,31 @@ try {
   assert.equal(new URL(page.url()).hash,'');
   assert.equal(await f.count(),0);
   await fit();
+  // Simulate a device with a saved card but a slow pocket response.
   existing=true;
+  let release;
+  delayed=new Promise(resolve=>{release=resolve;});
+  const reading=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/pocket');
+  await page.reload();
+  await reading;
+  await f.locator('#name').fill('Nombre sin enviar');
+  await f.locator('#document').fill('WA10040');
+  await phone.fill('099 123 4567');
+  await terms.check();
+  await send.click();
+  await page.locator('#enroll[aria-busy=true]').waitFor();
+  release();
+  delayed=null;
+  await page.locator('a.existing-card').waitFor();
+  const review=page.getByText('Ver los datos sin enviar');
+  await review.click();
+  assert.equal(await f.locator('#name').inputValue(),'Nombre sin enviar');
+  assert.equal(await f.locator('button[type=submit]').count(),0);
+  assert.equal(await phone.isDisabled(),true);
+  await fit();
+  await page.getByRole('button',{name:'Borrar estos datos'}).click();
+  assert.equal(await f.count(),0);
+  assert.equal(registrations.length,2);
   await page.reload();
   await page.locator('a.existing-card[href="/app#card/123"]').waitFor();
   assert.equal(await f.count(),0);

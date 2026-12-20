@@ -609,6 +609,7 @@
     input:is([type=date],[type=time],[type=datetime-local],[type=month],[type=week]),
     input[type=search][name=q],:where(#lookup) input:where(#value),
     label>input:is([type=text],[type=url],[type=email],[type=tel],[type=password],[type=number]):not(:where(.quantity-stepper *, .rate-step *, .mix-counter *, .password-field *,[data-money])),
+    label[for]+input:is([type=text],[type=url],[type=email],[type=tel],[type=password],[type=number]):not(:where(.quantity-stepper *, .rate-step *, .mix-counter *, .password-field *,[data-money])),
     textarea
   ) {
     box-sizing:border-box;max-width:100%;min-width:0;min-height:var(--control-min-height,44px);

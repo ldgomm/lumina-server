@@ -93,7 +93,7 @@ async function register(page,shop,fromLink=true){
   assert.equal(await form.locator('[name=marketingConsent]').isChecked(),false);
   await form.locator('[name=acceptedTerms]').check();
   const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/public/'+shop.slug+'/join');
-  await form.locator('button').click();
+  await form.locator('button[type=submit]').click();
   const reply=await response;
   assert.equal(reply.ok(),true,'Registro de tarjeta');
   shop.memberId=(await reply.json()).memberId;

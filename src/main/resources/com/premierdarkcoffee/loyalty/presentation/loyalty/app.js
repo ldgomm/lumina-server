@@ -1133,33 +1133,64 @@ function registrationOptions() {
         `<option value="${String(index+1).padStart(2,'0')}">${label}</option>`).join('');
     const months = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
     return `<details class="registration-optional">
-        <summary>Cumpleaños y novedades (opcional)</summary>
+        <summary><span>Cumpleaños y novedades <small>(opcional)</small><span data-choice hidden></span></span></summary>
         <div class="row">
-            <div><label for="birthDay">Día</label><select id="birthDay"><option value="">Día</option>${options(Array.from({length:31},(_,i)=>i+1))}</select></div>
-            <div><label for="birthMonth">Mes</label><select id="birthMonth"><option value="">Mes</option>${options(months)}</select></div>
+            <div><label for="birthDay">Día</label><select id="birthDay" autocomplete="off" aria-describedby="birthHint">
+                <option value="">Día</option>${options(Array.from({length:31},(_,i)=>i+1))}
+            </select></div>
+            <div><label for="birthMonth">Mes</label><select id="birthMonth" autocomplete="off" aria-describedby="birthHint">
+                <option value="">Mes</option>${options(months)}
+            </select></div>
         </div>
+        <div class="birth-info"><small id="birthHint" role="status">Solo el día y el mes, sin año.</small>
+            <button type="button" class="quiet" data-erase hidden>Borrar fecha</button></div>
         <input type="hidden" name="birthMonthDay" value="">
-        <label class="check"><input name="marketingConsent" type="checkbox">Quiero recibir felicitaciones y novedades en mi tarjeta.</label>
-        <p class="small">Puedes pedir al negocio que las desactive.</p>
+        <label class="check"><input name="marketingConsent" type="checkbox"><span>Quiero recibir felicitaciones y novedades en mi tarjeta.</span></label>
+        <p class="small">Puedes cambiar tu elección en Lúmina Wallet o pedirlo al negocio.</p>
     </details>`;
 }
 function registrationBirthday(enroll) {
     const extra = enroll.querySelector('.registration-optional');
     const day = extra.querySelector('#birthDay'), month = extra.querySelector('#birthMonth');
+    const clear = extra.querySelector('[data-erase]'), choice=extra.querySelector('[data-choice]');
+    const hint = extra.querySelector('#birthHint'), consent=enroll.elements.marketingConsent;
     function validate() {
         day.setCustomValidity('');
         month.setCustomValidity('');
-        enroll.elements.birthMonthDay.value = '';
-        if (!day.value && !month.value) return;
-        const limit = [31,29,31,30,31,30,31,31,30,31,30,31][Number(month.value)-1];
-        if (day.value && month.value && Number(day.value) <= limit) {
-            enroll.elements.birthMonthDay.value = month.value + '-' + day.value;
-        } else {
-            (!month.value ? month : day).setCustomValidity('Elige un día y un mes válidos, o deja ambos sin seleccionar.');
+        day.removeAttribute('aria-invalid');
+        month.removeAttribute('aria-invalid');
+        const limit=[31,29,31,30,31,30,31,31,30,31,30,31][Number(month.value)-1]||31;
+        const impossible=Number(day.value)>limit;
+        const empty=!day.value&&!month.value;
+        const valid=day.value&&month.value&&!impossible;
+        const monthName=month.selectedOptions[0]?.textContent||'';
+        // The holder can choose the month first. Never replace a day silently
+        // if a later month change makes it unavailable.
+        for(const item of day.options)item.disabled=Number(item.value)>limit;
+        clear.hidden=empty;
+        enroll.elements.birthMonthDay.value=valid?month.value+'-'+day.value:'';
+        hint.textContent=empty?'Solo el día y el mes, sin año.':valid?Number(day.value)+' de '+monthName.toLowerCase():
+            impossible?monthName+' tiene hasta '+limit+' días. Cambia el día.':month.value?'Elige el día.':'Elige el mes.';
+        if(!empty&&!valid){
+            const target=month.value?day:month;
+            target.setCustomValidity(hint.textContent+' También puedes borrar la fecha.');
+            if(impossible)target.setAttribute('aria-invalid','true');
         }
+        hint.toggleAttribute('data-error',impossible);
+        choice.textContent=[valid?hint.textContent:!empty?'Completa la fecha':'',consent.checked?'Con novedades':''].filter(Boolean).join(' · ');
+        choice.hidden=!choice.textContent;
     }
-    day.onchange = month.onchange = validate;
-    enroll.addEventListener('invalid',event=>{ if (extra.contains(event.target)) extra.open=true; },true);
+    day.onchange = month.onchange = consent.onchange = validate;
+    clear.onclick=()=>{
+        day.value=month.value='';
+        validate();
+        day.focus({preventScroll:true});
+    };
+    enroll.addEventListener('invalid',event=>{
+        if(!extra.contains(event.target))return;
+        extra.open=true;
+        event.target.setAttribute('aria-invalid','true');
+    },true);
 }
 let registrationRead=0;
 function registrationLink() {
@@ -1172,7 +1203,7 @@ function registrationLink() {
     }
     app.querySelector('#incomingRecovery')?.remove();
     const enroll=app.querySelector('#enroll');
-    if (enroll && [...new FormData(enroll).values()].some(Boolean)) {
+    if (enroll && (enroll.dataset.unsent || [...enroll.elements].some(item=>item.type==='checkbox'?item.checked:item.matches('input,select')&&item.value))) {
         const panel=document.createElement('dialog');
         panel.id='incomingRecovery';
         panel.setAttribute('aria-labelledby','incomingRecoveryTitle');
@@ -1217,15 +1248,75 @@ async function customerStart(restoreToken) {
             });
             return;
         }
-        app.innerHTML = `<section class="narrow registration-flow"><p class="eyebrow">${esc(d.business.name)}</p><h1>Tu tarjeta de fidelidad</h1><p class="registration-intro">Completa tus datos y guarda la tarjeta en tu teléfono.</p><ol class="registration-progress" aria-label="Tu tarjeta en dos pasos"><li aria-current="step"><span>1</span> Tus datos</li><li><span>2</span> Guardar en Wallet</li></ol><section class="panel registration-panel"><h2>Crea tu tarjeta</h2><p class="small">Sin contraseña. Una tarjeta para todas las sucursales.</p><form id="enroll">${field('name', 'Nombre y apellido', 'text', '', 'required maxlength="80" autocomplete="name"')}${field('document', 'Cédula', 'text', '', 'required minlength="5" maxlength="40" inputmode="numeric" autocomplete="off"')}${field('phone', 'Teléfono', 'tel', '', 'required maxlength="30" autocomplete="tel" placeholder="099 123 4567" aria-describedby="phoneHint"')}<small id="phoneHint">Para otro país, incluye + y el código del país.</small><label class="check registration-consent"><input name="acceptedTerms" type="checkbox" required>Autorizo el uso de mi nombre, cédula, teléfono y movimientos para administrar mi tarjeta y atenderme en este negocio.</label>${registrationOptions()}<button>Crear mi tarjeta</button></form><details class="registration-help"><summary>Ya tengo una tarjeta</summary><p>Abre <a href="/app">Mis tarjetas en Lúmina Wallet</a>, Apple Wallet o Google Wallet. Para recuperar una tarjeta, pide al dueño del negocio que verifique tu identidad y te dé el QR de recuperación.</p></details></section></section>`;
-        window.customerWallet?.offerExisting(app.querySelector('.registration-flow'),state.slug);
+        app.innerHTML = `<section class="narrow registration-flow registration-start" aria-labelledby="registrationTitle">
+            <p class="eyebrow">${esc(d.business.name)}</p>
+            <h1 id="registrationTitle">Tu tarjeta de fidelidad</h1>
+            <p class="registration-intro">Una tarjeta para todas las sucursales. Sin contraseña.</p>
+            <ol class="registration-progress" aria-label="Tu tarjeta en dos pasos">
+                <li aria-current="step"><span>1</span> Tus datos</li>
+                <li><span>2</span> Guardar en Wallet</li>
+            </ol>
+            <section class="panel registration-panel" aria-label="Crea tu tarjeta">
+                <form id="enroll">
+                    ${field('name', 'Nombre y apellido', 'text', '', 'required maxlength="80" autocomplete="name" enterkeyhint="next" aria-describedby="nameError"')}
+                    <small id="nameError" role="status" hidden></small>
+                    ${field('document', 'Cédula o documento', 'text', '', 'required maxlength="40" autocapitalize="characters" spellcheck="false" autocomplete="off" aria-describedby="documentError" enterkeyhint="next"')}
+                    <small id="documentError" role="status" hidden></small>
+                    ${field('phone', 'Teléfono', 'tel', '', 'required maxlength="30" autocomplete="tel" placeholder="099 123 4567" aria-describedby="phoneHint phoneError" enterkeyhint="done"')}
+                    <small id="phoneHint">Para otro país, incluye + y el código del país.</small>
+                    <small id="phoneError" role="status" hidden></small>
+                    <label class="check registration-consent">
+                        <input name="acceptedTerms" type="checkbox" required>
+                        <span>Autorizo el uso de mi nombre, cédula, teléfono y movimientos para administrar mi tarjeta y atenderme en este negocio.</span>
+                    </label>
+                    ${registrationOptions()}
+                    <button type="submit">Crear mi tarjeta</button>
+                </form>
+                <details class="registration-help"><summary>Ya tengo una tarjeta</summary>
+                    <p>Abre <a href="/app">Mis tarjetas en Lúmina Wallet</a>, Apple Wallet o Google Wallet. Para recuperar una tarjeta, pide al dueño del negocio que verifique tu identidad y te dé el QR de recuperación.</p>
+                </details>
+            </section>
+        </section>`;
+        const previous=window.customerWallet?.offerExisting(app.querySelector('.registration-flow'),state.slug);
         const enroll=document.querySelector('#enroll'),phoneInput=enroll.elements.phone;
         registrationBirthday(enroll);
-        const validatePhone=()=>{phoneInput.setCustomValidity('');try{contactPhone(phoneInput.value);}catch(error){phoneInput.setCustomValidity(error.message);} };
-        phoneInput.addEventListener('input',()=>{phoneInput.setCustomValidity('');phoneInput.removeAttribute('aria-invalid');});
-        phoneInput.addEventListener('blur',()=>{if(phoneInput.value.trim()){validatePhone();phoneInput.setAttribute('aria-invalid',String(!phoneInput.checkValidity()));}});
-        enroll.addEventListener('submit',event=>{validatePhone();if(!phoneInput.checkValidity()){event.preventDefault();event.stopImmediatePropagation();phoneInput.setAttribute('aria-invalid','true');phoneInput.reportValidity();}});
+        function feedback(field,message='') {
+            const error=enroll.querySelector('#'+field.id+'Error');
+            field.setCustomValidity(message);
+            if(message)field.setAttribute('aria-invalid','true');
+            else field.removeAttribute('aria-invalid');
+            error.hidden=!message;
+            error.textContent=message;
+        }
+        function validate(field) {
+            const value=field.value.trim();
+            let message='';
+            if(field===phoneInput){
+                try {contactPhone(value);}
+                catch(error){message=error.message;}
+            } else if(field.name==='document'){
+                if(!/^[A-Z0-9-]{5,40}$/.test(value.toUpperCase()))
+                    message='Usa entre 5 y 40 letras, números o guiones, sin espacios.';
+            } else if(!value) message='Escribe tu nombre.';
+            feedback(field,message);
+        }
+        const fields=[enroll.elements.name,enroll.elements.document,phoneInput];
+        for(const field of fields){
+            field.addEventListener('input',()=>feedback(field));
+            field.addEventListener('blur',()=>{if(field.value)validate(field);});
+            field.addEventListener('invalid',()=>validate(field));
+        }
+        enroll.addEventListener('submit',event=>{
+            fields.forEach(validate);
+            const invalid=fields.find(field=>!field.validity.valid);
+            if(!invalid)return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            invalid.reportValidity();
+        });
         form('enroll', async v => {
+            // A known card opens directly. Never race its lookup with a new registration.
+            if (await previous || !enroll.isConnected || request!==registrationRead) return;
             const r = await api(`/api/public/${encodeURIComponent(state.slug)}/join`, {
                 name: v.name, document: v.document, phone: contactPhone(v.phone), acceptedTerms: v.acceptedTerms === 'on',
                 preferences: {birthday: v.birthMonthDay || null, marketingConsent: v.marketingConsent === 'on'}

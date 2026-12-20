@@ -20,34 +20,53 @@
     }catch{return false;}
   }
   const headers={'X-Lumina-Wallet':'1'};
-  const read=()=>fetch('/api/pocket',{headers,cache:'no-store'}).then(response=>response.ok?response.json():null);
+  const read=signal=>fetch('/api/pocket',{headers,cache:'no-store',signal}).then(response=>response.ok?response.json():null);
   async function offerExisting(mount,slug){
-    if(!mount)return;
+    if(!mount)return false;
+    // This read is advisory. Don't wait indefinitely for a second service or
+    // let a late response replace a successful registration.
+    const probe=new AbortController();
+    const timeout=setTimeout(()=>probe.abort(),4500);
     let data;
-    try{data=await read();}catch{return;}
-    if(!mount.isConnected||!data?.connected)return;
-    const found=data.cards.find(card=>card.slug===slug);
-    const a=document.createElement('a');
-    a.className='existing-card';
-    a.href=found?'/app#card/'+encodeURIComponent(found.id):'/app';
-    a.textContent=found?'Abrir mi tarjeta guardada':'Ver mis tarjetas en Lúmina Wallet';
-    mount.before(a);
-    if(found){
-      const panel=mount.querySelector('.registration-panel');
-      if(panel){
-        const details=document.createElement('details');
-        const summary=document.createElement('summary');
-        summary.textContent='¿Es una tarjeta para otra persona?';
-        details.append(summary);
-        const help=document.createElement('p');
-        help.textContent='Para mantener sus tarjetas separadas, cada persona debe registrarse desde su propio dispositivo.';
-        details.append(help);
-        panel.replaceWith(details);
-        mount.querySelector('.registration-progress')?.remove();
-        const intro=mount.querySelector('.registration-intro');
-        if(intro)intro.textContent='Ya guardaste tu tarjeta de este negocio.';
-      }
+    try{data=await read(probe.signal);}catch{return false;}
+    finally{clearTimeout(timeout);}
+    if(!mount.isConnected||!data?.connected||!Array.isArray(data.cards))return false;
+    const found=data.cards.find(card=>card?.slug===slug&&card.id);
+    if(!found)return false;
+    const link=document.createElement('a');
+    link.className='existing-card';
+    link.href='/app#card/'+encodeURIComponent(found.id);
+    link.textContent='Abrir mi tarjeta guardada';
+    mount.querySelector('.registration-progress')?.remove();
+    const intro=mount.querySelector('.registration-intro');
+    intro.setAttribute('role','status');
+    const panel=mount.querySelector('.registration-panel');
+    const form=panel.querySelector('#enroll');
+    const started=Array.from(form.elements).some(el=>el.type==='checkbox'?el.checked:
+      el.matches('select,input:not([type=hidden])')&&el.value);
+    const focus=form.contains(document.activeElement)||form.hasAttribute('aria-busy');
+    const help=document.createElement('details');
+    help.className='registration-help';
+    help.innerHTML='<summary>¿Es una tarjeta para otra persona?</summary><p>Para mantener sus tarjetas separadas, cada persona debe registrarse desde su propio dispositivo.</p>';
+    intro.textContent='Ya guardaste tu tarjeta de este negocio.'+(started?' Los datos que acabas de escribir no se enviaron.':'');
+    panel.replaceChildren(link,help);
+    if(started){
+      const draft=document.createElement('details');
+      draft.className='registration-help';
+      draft.innerHTML='<summary>Ver los datos sin enviar</summary><fieldset disabled></fieldset><button type="button" class="quiet">Borrar estos datos</button>';
+      form.dataset.unsent='true';
+      form.querySelector('button[type=submit]').remove();
+      draft.querySelector('fieldset').append(form);
+      panel.append(draft);
+      draft.querySelector(':scope > button').onclick=()=>{
+        form.reset();
+        draft.remove();
+        intro.textContent='Ya guardaste tu tarjeta de este negocio.';
+        link.focus();
+      };
     }
+    if(focus&&!document.querySelector('#incomingRecovery'))link.focus();
+    return true;
   }
 
   function offerSave(root,proof,isCurrent){

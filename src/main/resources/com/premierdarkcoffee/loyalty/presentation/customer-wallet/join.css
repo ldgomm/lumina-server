@@ -29,3 +29,85 @@
     .wallet-join #app .client-save h2{font-size:1.15rem}
   }
 }
+
+/* Compact registration, using the same field material as the portal. */
+@media screen {
+  .wallet-join #app .registration-start{max-width:35rem;overflow-wrap:anywhere}
+  .wallet-join #app .registration-start .eyebrow{font-size:.8rem;letter-spacing:.12em;margin:0}
+  .wallet-join #app .registration-start h1{
+    font-size:clamp(1.55rem,6.4vw,2.25rem);line-height:1.15;margin:8px 0;letter-spacing:-.04em;text-wrap:balance
+  }
+  .wallet-join #app .registration-start .registration-intro{font-size:.96rem;line-height:1.45;margin:0;text-wrap:pretty}
+  .wallet-join #app .registration-progress{display:grid;grid-template-columns:auto minmax(0,1fr);margin:18px 0}
+  .wallet-join #app .registration-progress li{min-width:0;gap:8px;font-weight:600}
+  .wallet-join #app .registration-progress li+li::before{
+    content:"";display:block;height:1px;flex:1;min-width:0;background:var(--ui-field-edge)
+  }
+  .wallet-join #app .registration-panel{padding:clamp(16px,4.2vw,26px)}
+  .wallet-join #app #enroll{margin:0;min-width:0}
+  .wallet-join #app #enroll label:not(.check){margin:14px 0 6px;font-size:.9rem;font-weight:620}
+  .wallet-join #app #enroll>label:first-child{margin-top:0}
+  .wallet-join #app #enroll :is(input:not([type=checkbox],[type=hidden]),select){font-size:max(16px,1rem);min-height:46px}
+  .wallet-join #app #enroll>small{display:block;font-size:.84rem;line-height:1.4;margin-top:6px}
+  .wallet-join #app #enroll :is(#phoneError,#nameError,#documentError,[data-error]){color:var(--ui-bad);font-weight:580}
+  .wallet-join #app #enroll .check{gap:10px;line-height:1.45;font-weight:470;font-size:.91rem;margin:16px 0 0;background:none}
+  .wallet-join #app #enroll .check input{margin-top:1px}
+  .wallet-join #app #enroll .registration-optional,.wallet-join #app .registration-help{
+    margin:14px 0 0;background:none;padding:0;border-top:1px solid var(--ui-rule)
+  }
+  .wallet-join #app .registration-start summary{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 1px 4px;
+    list-style:none;color:var(--ui-link);font-size:.91rem;line-height:1.45;min-height:46px
+  }
+  .wallet-join #app .registration-start summary::-webkit-details-marker{display:none}
+  .wallet-join #app .registration-start summary::after{
+    content:"";flex:none;width:7px;height:7px;margin-right:5px;border:solid currentColor;border-width:0 2px 2px 0;
+    transform:translateY(-2px) rotate(45deg)
+  }
+  .wallet-join #app .registration-start details[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+  .wallet-join #app #enroll summary small,.wallet-join #app #enroll [data-choice]{
+    color:var(--ui-secondary);font-weight:500;font-size:.84rem
+  }
+  .wallet-join #app #enroll details:not([open]) [data-choice]{display:block}
+  .wallet-join #app #enroll details[open] [data-choice]{display:none}
+  .wallet-join #app #enroll .registration-optional .row{grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px}
+  .wallet-join #app #enroll .registration-optional .row>div{min-width:0}
+  .wallet-join #app #enroll .registration-optional select{padding-inline:.55rem;gap:.32rem}
+  .wallet-join #app #enroll .birth-info{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px}
+  .wallet-join #app #birthHint{font-size:.84rem;color:var(--ui-secondary);line-height:1.4}
+  .wallet-join #app #enroll button[data-erase]{
+    flex:none;margin:0;padding:6px 0;width:auto;background:none;border:0;color:var(--ui-link);
+    font-size:.84rem;min-height:44px;box-shadow:none
+  }
+  .wallet-join #app #enroll .registration-optional .check{margin:0}
+  .wallet-join #app #enroll .registration-optional p{font-size:.84rem;line-height:1.45;margin:5px 0}
+  .wallet-join #app #enroll button[type=submit]{border-radius:17px;min-height:50px;margin-top:14px}
+  .wallet-join #app #incomingRecovery{width:min(25rem,calc(100vw - 22px));border-radius:26px;padding:22px}
+  .wallet-join #app #incomingRecovery h2{font-size:1.35rem}
+  .wallet-join #app #incomingRecovery button{display:block;width:100%;min-height:46px;border-radius:17px;margin:10px 0 0}
+  @media(max-width:520px){
+    html body.wallet-join>header{height:auto;min-height:60px;margin-block:9px;padding-block:7px;border-radius:22px}
+    .wallet-join main#app{padding-block-start:12px}
+    .wallet-join #app .registration-flow{margin-block-start:0}
+    .wallet-join #app .registration-progress{gap:10px;margin:13px 0}
+  }
+  @media(max-width:355px){
+    .wallet-join main#app{padding-inline:12px}
+    .wallet-join #app .registration-progress{font-size:.77rem;line-height:1.2}
+  }
+  @media(max-width:20rem){
+    .wallet-join #app #enroll .registration-optional .row{grid-template-columns:minmax(0,1fr) minmax(0,1.85fr)}
+  }
+}
+@media screen {
+  .wallet-join #app .registration-panel>.existing-card{
+    display:flex;align-items:center;justify-content:center;gap:10px;
+    min-height:50px;border:1px solid var(--ui-field-edge);border-radius:16px;
+    background:var(--field-lustre),var(--field-face);box-shadow:var(--field-edge);
+    color:var(--ui-link);line-height:1.3;margin-bottom:0
+  }
+  .wallet-join #app .registration-panel>.existing-card::after{content:"→"}
+  .wallet-join #app .registration-help>fieldset{min-width:0;margin:12px 0;padding:0;border:0}
+  .wallet-join #app #enroll[data-unsent] button{display:none}
+  .wallet-join #app [data-unsent] :is(:disabled,.check){cursor:default}
+}
