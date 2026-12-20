@@ -198,7 +198,7 @@ export function checkSlot(db,r,data,except='',now=clock()){
 export function suggest(db,r,data,except='',now=clock()){
   return nextSlots(db,r,data,except,now).map(slot=>human(slot.start_at));
 }
-function nextSlots(db,r,data,except,now){
+export function nextSlots(db,r,data,except,now){
   const result=[];
   // The search stays bounded. Before the business's minimum notice,
   // no start can possibly pass interval(), so it should consume no budget.

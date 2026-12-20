@@ -750,6 +750,45 @@ test('agenda · WhatsApp confirma personas, ignora reentregas y aísla cambios p
   assert.deepEqual(w.db.get('SELECT * FROM assistant_profiles WHERE company_id=?',b.id),original);
   assert.equal(w.f.prompts.length,0);
 });
+test('agenda · WhatsApp elige la hora publicada y vuelve a comprobarla antes de confirmar',async t=>{
+  const {w,b,send,rows}=await automated(t,'party');
+  const r=w.db.get('SELECT id FROM agenda_resources WHERE company_id=?',b.id);
+  const request='Reservar mañana para 3 personas a nombre de Clara';
+  const first=await send(request);
+  assert.match(first,/Opciones disponibles\n1\. .*09:00\n2\. .*09:30\n3\. .*10:00/);
+  assert.equal(rows().length,0);
+  const draft=()=>JSON.parse(w.db.get('SELECT details FROM agenda_drafts').details);
+  const [start,second]=draft().timeOptions;
+  assert.match(await send('Opción 7'),/Opciones disponibles/);
+  assert.equal(draft().timeOptions[1],second);
+  // The second slot is taken between messages. Do not silently substitute
+  // the new second result, even if the rest of the booking is complete.
+  const created=await b.client.post('/bookings/create',{resource:r.id,date:draft().date,time:'09:30',name:'Otra persona',units:'3'});
+  assert.equal(created.status,303);
+  const stale=await send('la segunda');
+  assert.match(stale,/cupo.*\nOpciones disponibles\n1\. .*10:30/);
+  assert.doesNotMatch(stale,/CONFIRMO|Otra persona/);
+  assert.equal(rows().length,1);
+  const replacement=draft().timeOptions[0];
+  assert.equal(replacement-start,90*60);
+  const preview=await send('1');
+  assert.match(preview,/Clara.*10:30.*3 personas[\s\S]*CONFIRMO/);
+  assert.equal(rows().length,1);
+  assert.match(await send('Confirmo'),/Reserva confirmada/);
+  const saved=rows().find(row=>row.source==='whatsapp');
+  assert.equal(saved.start_at,replacement);
+  assert.equal(saved.name,'Clara');
+  assert.equal(saved.units,3);
+  await webhook(w,batch('401',[message('book-5','Confirmo')]));
+  assert.equal(rows().length,2);
+  const other='593000000088';
+  assert.match(await send('Quiero reservar mañana para 2 personas',other),/Opciones disponibles/);
+  assert.match(await send('Prefiero la opción dos',other),/nombre/);
+  assert.match(await send('Eva',other),/CONFIRMO/);
+  assert.match(await send('No',other),/sin cambios/);
+  assert.equal(rows().length,2);
+  assert.equal(w.f.prompts.length,0);
+});
 test('agenda · una solicitud por noches reserva cupo, el equipo la aprueba y la cola avisa',async t=>{
   const {w,b,send,rows}=await automated(t,'night','review');
   assert.match(await send('Quiero reservar mañana por dos noches a nombre de Ana'),/Salida/);

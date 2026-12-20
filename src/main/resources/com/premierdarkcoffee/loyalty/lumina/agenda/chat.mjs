@@ -1,7 +1,7 @@
 import { acceptsPrices, inquiry, isArithmetic, isGreeting, sensitive, words } from '../assistant/catalog.mjs';
 import { Problem } from '../shared/domain.mjs';
 import { availableResources, byId, change, checkSlot, clock, dateAt, day, days, describe, dow,
-  human, midnight, minute, minutes, pad, plus, resource, suggest } from './bookings.mjs';
+  human, midnight, minute, minutes, nextSlots, pad, plus, resource, timeAt } from './bookings.mjs';
 
 const fold=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').trim();
 const tidy=s=>fold(s).replace(/[¿?¡!.,;:]+$/g,'').replace(/\s+/g,' ').trim();
@@ -132,6 +132,14 @@ function active(db,job,now){
 }
 const line=(db,b)=>describe(b,resource(db,b.company_id,b.resource_id))+(b.status==='pending'?' · pendiente':' · confirmada');
 const prompt='Responde CONFIRMO para continuar o NO para salir.';
+function optionNumber(text){
+  const choice=text.replace(/^(?:elijo|quiero|prefiero|me quedo con) /,'').replace(/ por favor$/,'');
+  if(/^[1-3]$/.test(choice))return Number(choice);
+  const number=choice.match(/^(?:la )?opcion (?:numero )?(\d{1,2}|un[oa]|dos|tres)$/);
+  if(number)return quantity(number[1]);
+  const order=choice.match(/^(?:la )?(primera|segunda|tercera)(?: opcion)?$/);
+  return order?['primera','segunda','tercera'].indexOf(order[1])+1:null;
+}
 function answerFor(db,job,now,history){
   const c=job.company_id, tid=job.thread_id, raw=job.body.trim(), s=tidy(raw);
   const entry=tid!==null&&db.get('SELECT details FROM agenda_drafts WHERE thread_id=? AND expires>?',tid,now);
@@ -228,7 +236,23 @@ function answerFor(db,job,now,history){
   const confirming=d.wait==='confirm';
   if(d.seed){collect(d,d.seed,r,now);delete d.seed;}
   const before=JSON.stringify([d.date,d.time,d.units,d.name,d.nights]);
-  collect(d,raw,r,now);
+  // Resolve the exact local date and time we offered. Never select by
+  // position in a newly queried list, which could book a different time.
+  const option=Array.isArray(d.timeOptions)&&['time','date'].includes(d.wait)?optionNumber(s):null;
+  if(option!==null){
+    const start=d.timeOptions[option-1];
+    if(!Number.isSafeInteger(start)||job.received<d.optionsAt)return ask(d.last,d.wait);
+    d.date=dateAt(start);
+    if(r.kind!=='night')d.time=timeAt(start);
+  }else collect(d,raw,r,now);
+  delete d.timeOptions;delete d.optionsAt;
+  function alternatives(){
+    const times=nextSlots(db,r,d,d.booking,now).map(b=>b.start_at);
+    if(!times.length)return '';
+    d.timeOptions=times;d.optionsAt=now;
+    return '\nOpciones disponibles\n'+times.map((t,i)=>(i+1)+'. '+human(t)).join('\n')+
+      '\nResponde con el número de la opción o indica otra fecha'+(r.kind==='night'?' de llegada.':' y hora.');
+  }
   if(confirming&&before===JSON.stringify([d.date,d.time,d.units,d.name,d.nights]))return ask(d.last,'confirm');
   if(r.kind==='party'&&(!d.units||d.units>r.capacity)){
     const tooMany=d.units>r.capacity;delete d.units;
@@ -237,8 +261,7 @@ function answerFor(db,job,now,history){
   if(r.kind==='night'&&(!d.nights||d.nights>90)){delete d.nights;return ask('¿Cuántas noches necesitas? Entre 1 y 90.','nights');}
   if(!d.date)return ask('¿Para qué fecha? Puedes escribir mañana o indicar día/mes/año.','date');
   if(!d.time&&r.kind!=='night'){
-    const alternatives=suggest(db,r,d,d.booking,now);
-    return ask('¿A qué hora? Usa el formato de 24 horas, por ejemplo 13:00.'+(alternatives.length?'\nOpciones disponibles\n'+alternatives.join('\n'):''),'time');
+    return ask('¿A qué hora? Usa el formato de 24 horas, por ejemplo 13:00.'+alternatives(),'time');
   }
   const prior=previousBooking(db,job,d,r,now);
   if(prior)return repeated(prior,r);
@@ -247,9 +270,9 @@ function answerFor(db,job,now,history){
   catch(e){
     if(!(e instanceof Problem))throw e;
     if(e.message.includes('Falta actualizar'))return end(e.message);
-    const choices=suggest(db,r,d,d.booking,now);
+    const choices=alternatives();
     delete d.date;delete d.time;
-    return ask(e.message+(choices.length?'\nOpciones disponibles\n'+choices.join('\n'):'')+'\nIndícame otra fecha y hora.','date');
+    return ask(e.message+(choices||'\nIndícame otra fecha y hora.'),'date');
   }
   if(!d.name)return ask('¿A nombre de quién registro la reserva?','name');
   d.start=slot.start_at;d.end=slot.end_at;d.sentAt=now;
