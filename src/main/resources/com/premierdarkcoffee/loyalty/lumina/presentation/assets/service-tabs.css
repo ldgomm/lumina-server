@@ -35,7 +35,7 @@
   html body.signed-in :is(#content,#app) .module-tabs>button.module-scroll {display:none;background:var(--lens-control);width:44px;padding:0}
   html body.signed-in :is(#content,#app) .module-tabs.can-scroll>button.module-scroll {display:grid;place-items:center}
   .module-tabs .module-scroll::before {content:"";display:block;width:9px;height:9px;border:solid currentColor;border-width:2px 2px 0 0;transform:translateX(-2px) rotate(45deg)}
-  .module-tabs .module-scroll:first-child::before {transform:translateX(2px) rotate(-135deg)}
+  .module-tabs .module-expand+.module-scroll::before {transform:translateX(2px) rotate(-135deg)}
   html body.signed-in :is(#content,#app) .module-tabs>button.module-scroll:disabled {opacity:.32;cursor:default}
   html body.module-content #content .page-title:has(>.btn) {display:grid;grid-template-columns:1fr auto;gap:6px 22px;align-items:center}
   .module-content .page-title>.btn {grid-column:2;grid-row:1/4;align-self:center}
@@ -95,10 +95,65 @@
   html body.module-content #content .content-overview .metric-card>span {color:var(--ui-secondary);font-weight:600}
   html body.module-content #content .content-overview .metric-card small {color:var(--ui-link)}
   .module-content .content-filter {display:flex;align-items:end;flex-wrap:wrap;gap:14px;margin:0 0 22px;padding:16px;border-radius:22px}
-  html body.signed-in :is(#content,#app) .module-tabs .module-track.more-left {--tabs-start:transparent}
-  html body.signed-in :is(#content,#app) .module-tabs .module-track.more-right {--tabs-end:transparent}
-  html body.signed-in :is(#content,#app) .module-tabs .module-track {
-    mask-image:linear-gradient(to right,var(--tabs-start,black),black 16px,black calc(100% - 16px),var(--tabs-end,black))
+  /* Give every tab a complete slot, and expose the same controls as a grid on demand. */
+  html body.signed-in :is(#content,#app) .module-tabs>button.module-expand{
+    display:none;align-items:center;justify-content:center;gap:9px;flex:0 0 auto;
+    width:44px;height:44px;min-width:44px;min-height:44px;padding:0;margin:0;
+    font:inherit;font-weight:650;font-size:0;line-height:1.35;
+    color:var(--ui-link);background:var(--field-lustre),var(--field-face);
+    border-radius:18px;border:1px solid var(--field-line);box-shadow:var(--field-edge)
+  }
+  html body.signed-in :is(#content,#app) .module-tabs.can-scroll>button.module-expand{display:inline-flex;cursor:pointer}
+  html body.signed-in :is(#content,#app) .module-tabs>button.module-expand::before{
+    content:"";display:block;width:7px;height:7px;border-radius:2px;
+    transform:translate(-5px,-5px);box-shadow:10px 0 currentColor,0 10px currentColor,10px 10px currentColor;
+    background:currentColor
+  }
+  html body.signed-in :is(#content,#app) .module-tabs>button.module-expand[aria-expanded=false]{gap:0}
+  html body.signed-in :is(#content,#app) .module-tabs.can-scroll:not(.is-expanded) .module-track{
+    scroll-padding-inline:0;scroll-snap-type:x mandatory;mask-image:none
+  }
+  html body.signed-in :is(#content,#app) .module-tabs.can-scroll .module-track>:is(a,button){
+    flex:0 0 calc((100% + 4px)/var(--tab-count,1) - 4px);box-sizing:border-box;
+    scroll-snap-align:start;min-width:0;white-space:normal;overflow-wrap:anywhere
+  }
+  html body.signed-in :is(#content,#app) .module-tabs.can-scroll .module-track>:is(a,button)[aria-current=page]{
+    background:var(--field-lustre),var(--ui-active);box-shadow:var(--field-edge);border-color:var(--field-line)
+  }
+  html body.signed-in :is(#content,#app) .module-tabs.is-expanded {display:grid;grid-template-columns:minmax(0,1fr);padding:9px;gap:8px}
+  html body.signed-in :is(#content,#app) .module-tabs.is-expanded>button.module-scroll{display:none}
+  html body.signed-in :is(#content,#app) .module-tabs.is-expanded>button.module-expand{
+    font-size:.91rem;gap:14px;width:100%;border-radius:16px;padding:8px 16px;justify-self:stretch
+  }
+  html body.signed-in :is(#content,#app) .module-tabs.is-expanded .module-track{
+    display:grid;gap:5px;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));overflow:visible;mask-image:none
+  }
+  html body.signed-in :is(#content,#app) .module-tabs.is-expanded .module-track>:is(a,button) {
+    width:100%;height:100%;padding:8px 6px;gap:5px;border-radius:15px;min-height:48px;
+    background-color:color-mix(in srgb,var(--ui-ink) 4%,transparent)
+  }
+  @media(min-width:870px){
+    html body.signed-in :is(#content,#app) .module-tabs.can-scroll>button.module-expand[aria-expanded=false]{
+      width:auto;font-size:.88rem;padding-inline:18px;gap:13px
+    }
+  }
+  @media(max-width:460px){
+    html body.signed-in :is(#content,#app) .module-tabs.is-expanded .module-track>:is(a,button){flex-direction:column;gap:5px}
+    html body.signed-in :is(#content,#app) .module-tabs.is-expanded .module-track>:is(a,button) :is(svg.icon,svg.ui-icon){display:block}
+  }
+  body.signed-in.lumina-loyalty .setup-checklist summary>span{
+    display:inline-block;font-size:.89rem;line-height:1.4;padding-block:4px;color:var(--ui-secondary)
+  }
+  body.signed-in.lumina-loyalty .setup-checklist progress{
+    accent-color:var(--ui-link);background:var(--ui-active);border-radius:8px
+  }
+  body.signed-in.lumina-loyalty .setup-checklist progress::-webkit-progress-bar{background:var(--ui-active)}
+  body.signed-in.lumina-loyalty .setup-checklist progress::-webkit-progress-value{background:var(--ui-link)}
+  @media(forced-colors:active){
+    html body.signed-in :is(#content,#app) .module-tabs>button.module-expand::before{
+      width:16px;height:16px;transform:none;border:3px double ButtonText;box-shadow:none
+    }
+    html body.signed-in :is(#content,#app) .module-tabs .module-track>[aria-current=page]{outline:2px solid Highlight;outline-offset:-4px}
   }
   @media(min-width:1260px) {
     html body.signed-in :is(#content,#app) .module-tabs .module-track>:is(a,button) {padding-inline:10px;gap:6px;font-size:13px}

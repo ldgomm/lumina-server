@@ -4,36 +4,87 @@
   const walletContext=document.querySelector('[data-wallet-context]');
   function prepare(track){
     const holder=track.parentElement;
-    const controls=[];
-    const scrollByPage=dir=>track.scrollBy({left:dir*Math.max(120,track.clientWidth*.75),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    const controls=[],items=Array.from(track.children);
+    if(!items.length)return;
+    const toggle=document.createElement('button');
+    toggle.type='button';
+    toggle.className='module-expand';
+    track.id||='module-options';
+    toggle.setAttribute('aria-controls',track.id);
+    const setExpanded=open=>{
+      toggle.setAttribute('aria-expanded',String(open));
+      toggle.setAttribute('aria-label',open?'Contraer secciones':'Ver todas las secciones');
+      toggle.title=toggle.getAttribute('aria-label');
+      toggle.textContent=open?'Cerrar':'Secciones';
+      holder.classList.toggle('is-expanded',open);
+    };
+    setExpanded(false);
+    holder.prepend(toggle);
+    let columns=1;
+    const scrollByPage=dir=>{
+      const slot=(track.clientWidth+4)/columns;
+      const target=Math.round(track.scrollLeft/slot)+dir*columns;
+      track.scrollTo({left:target*slot,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    };
     for(const [dir,label] of [[-1,'Secciones anteriores'],[1,'Más secciones']]){
       const button=document.createElement('button');
       button.type='button';
       button.className='module-scroll';
       button.setAttribute('aria-label',label);
       button.addEventListener('click',()=>scrollByPage(dir));
-      if(dir<0)holder.prepend(button);else holder.append(button);
+      if(dir<0)toggle.after(button);else holder.append(button);
       controls.push(button);
     }
+    const expanded=()=>holder.classList.contains('is-expanded');
     const edges=()=>{
       const end=track.scrollWidth-track.clientWidth;
       controls[0].disabled=track.scrollLeft<2;
       controls[1].disabled=track.scrollLeft>end-2;
-      track.classList.toggle('more-left',!controls[0].disabled);
-      track.classList.toggle('more-right',!controls[1].disabled);
     };
-    const layout=()=>{
-      const required=[...track.children].reduce((sum,item)=>sum+item.getBoundingClientRect().width,0)
-        +Math.max(0,track.children.length-1)*(parseFloat(getComputedStyle(track).columnGap)||0);
-      holder.classList.toggle('can-scroll',required>holder.clientWidth-14);
-      const active=track.querySelector('[aria-current=page]');
-      if(active){
-        const box=active.getBoundingClientRect(),area=track.getBoundingClientRect();
-        if(box.right>area.right-4||box.left<area.left+4)track.scrollLeft+=box.left-area.left+(box.width-area.width)/2;
+    // Keep each page on complete items. Only the original links and Wallet buttons can navigate.
+    function reveal(item){
+      if(!item||expanded()||!holder.classList.contains('can-scroll'))return;
+      const index=items.indexOf(item);
+      if(index<0)return;
+      const slot=(track.clientWidth+4)/columns;
+      const first=Math.round(track.scrollLeft/slot);
+      if(index<first||index>=first+columns)track.scrollLeft=slot*Math.floor(index/columns)*columns;
+      edges();
+    }
+    function layout(){
+      if(expanded())return;
+      holder.classList.remove('can-scroll');
+      const widths=items.map(item=>item.getBoundingClientRect().width);
+      const required=widths.reduce((total,n)=>total+n,0)+4*(items.length-1);
+      if(items.length>1&&required>track.clientWidth+.5){
+        holder.classList.add('can-scroll');
+        const widest=Math.max(...widths);
+        columns=Math.max(1,Math.floor((track.clientWidth+4)/(widest+4)));
+        track.style.setProperty('--tab-count',String(columns));
+        reveal(track.contains(document.activeElement)?document.activeElement:track.querySelector('[aria-current=page]'));
       }
       edges();
-    };
+    }
+    function collapse(){
+      toggle.focus({preventScroll:true});
+      setExpanded(false);
+      layout();
+      const target=holder.classList.contains('can-scroll')?toggle:track.querySelector('[aria-current=page]');
+      if(document.activeElement!==target)target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+    toggle.addEventListener('click',()=>{
+      if(expanded())return collapse();
+      setExpanded(true);
+      track.scrollLeft=0;
+    });
+    holder.addEventListener('keydown',event=>{
+      if(event.key==='Escape'&&expanded()){
+        event.preventDefault();event.stopPropagation();collapse();
+      }
+    });
     track.addEventListener('scroll',edges,{passive:true});
+    track.addEventListener('focusin',event=>reveal(event.target));
     track.addEventListener('keydown',event=>{
       if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)||event.altKey||event.metaKey||event.ctrlKey)return;
       const choices=[...track.querySelectorAll('a[href],button:not([disabled])')];
@@ -44,11 +95,14 @@
       choices[(to+choices.length)%choices.length].focus();
     });
     watcher?.disconnect?.();
+    layout();
     if(typeof ResizeObserver!=='undefined'){
-      watcher=new ResizeObserver(layout);
+      let width=holder.clientWidth;
+      watcher=new ResizeObserver(()=>{
+        if(holder.clientWidth!==width){width=holder.clientWidth;layout();}
+      });
       watcher.observe(holder);
     }
-    layout();
   }
   // Move the authorized controls themselves, keeping Wallet's original listeners and save guards.
   window.luminaWalletTabs=(root,section)=>{
