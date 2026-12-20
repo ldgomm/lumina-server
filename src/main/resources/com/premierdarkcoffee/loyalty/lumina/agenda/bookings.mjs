@@ -136,11 +136,11 @@ function canFit(db,r,b,except,now){
 
 // A read-only preview of saved rules. Load occupancy for the entire date in
 // one snapshot. The booking transaction always checks the selected slot anew.
-export function availabilityForDay(db,r,date,units,nights,now=clock()){
-  const day=scanDay(db,r,date,units,nights,now);
+export function availabilityForDay(db,r,date,units,nights,now=clock(),except=''){
+  const day=scanDay(db,r,date,units,nights,now,{except});
   // Reuse the same bounded search as the chat only if this day has no openings.
   if(!day.slots.length&&r.mode!=='closed'&&(units??1)<=r.capacity&&date<plus(dateAt(now),r.horizon)) {
-    day.alternatives=nextSlots(db,r,{date:plus(date,1),units,nights},'',now);
+    day.alternatives=nextSlots(db,r,{date:plus(date,1),units,nights},except,now);
   }
   return day;
 }
@@ -160,7 +160,7 @@ function scanDay(db,r,date,units,nights,now,search){
     WHERE company_id=? AND start_at<? AND end_at>?`,r.company_id,end,start));
   let checked=false,reason='';
   periods: for(const [a,b] of spans)for(let t=a;t+r.duration<=b;t+=r.step){
-    if(search){
+    if(search?.limit!==undefined){
       if(!search.budget||slots.length>=search.limit)break periods;
       if(start+t*60<=now)continue;
       --search.budget;

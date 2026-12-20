@@ -360,3 +360,36 @@
 }
 #content .ag-recovery .ag-form{margin-block:1rem}
 #content .ag-recovery .ag-bar{margin-top:.75rem}
+
+/* Checked times are suggestions. The native date and time stay editable. */
+#content .ag-choices{grid-column:1/-1;min-width:0}
+#content .ag-choices[hidden],#content .ag-choices [hidden]{display:none!important}
+#content .ag-choices>button{width:100%;margin:0;min-height:44px;white-space:normal}
+#content .ag-choices p{margin:.7rem 0 0;font-size:.92rem;line-height:1.5}
+#content .ag-choices p:empty{display:none}
+#content .ag-choices .ag-time-grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,5.85rem),1fr));gap:.4rem;
+  max-height:min(42vh,22rem);overflow:auto;overscroll-behavior:contain;padding:.4rem;
+  margin:.65rem 0 0;position:relative;border-radius:1.25rem;
+  background:var(--field-lustre),var(--field-face);border:1px solid var(--field-line);box-shadow:var(--field-edge)
+}
+#content .ag-choices .ag-other-days{grid-template-columns:1fr}
+#content .ag-time-grid>strong{grid-column:1/-1;padding:.28rem .48rem 0;font-size:.86rem}
+#content .ag-time-grid button{
+  display:grid;grid-column:auto;justify-self:stretch;align-content:center;justify-items:center;
+  gap:2px;min-height:54px;width:100%;
+  margin:0;padding:.45rem .35rem;white-space:normal;font-size:1rem;line-height:1.15;
+  border-radius:1rem;font-variant-numeric:tabular-nums;
+  border:1px solid var(--field-line);background:var(--choice-surface);
+  color:var(--ui-ink);box-shadow:var(--field-edge)
+}
+#content .ag-time-grid button[aria-pressed=true]{
+  background:var(--ui-action);color:var(--ui-action-text);border-color:currentColor
+}
+#content .ag-time-grid button[aria-pressed=true] strong::before{content:'✓ '}
+#content .ag-time-grid button :is(small,strong){color:inherit;text-align:center}
+#content .ag-time-grid button small{font-size:.8rem;font-weight:500;line-height:1.28}
+#content .ag-time-grid button:is(:hover,:focus-visible){outline:2px solid var(--ui-focus);outline-offset:1px}
+@media(max-height:420px){
+  #content .ag-choices .ag-time-grid{max-height:50vh}
+}

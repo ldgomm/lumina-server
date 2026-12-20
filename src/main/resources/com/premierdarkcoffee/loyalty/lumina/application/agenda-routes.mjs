@@ -6,7 +6,7 @@ import {assistantPlan} from '../memberships/assistant-plan.mjs';
 import {send,json} from '../presentation/pages/http.mjs';
 import {agendaPage,adminPage,consentPage,bookingIssue} from '../presentation/pages/agenda-page.mjs';
 import {notify} from '../agenda/chat.mjs';
-import {clock,pendingReservations,resources,resource,byId,day,dateAt,midnight,dow,saveResource,change,availabilityForDay,minutes} from '../agenda/bookings.mjs';
+import {clock,pendingReservations,resources,resource,byId,day,dateAt,midnight,dow,saveResource,change,availabilityForDay,minutes,human} from '../agenda/bookings.mjs';
 import {authorize,callback,clientInfo,disconnect,finish,googleStatus,receive,saveClient,sessionFor} from '../agenda/google.mjs';
 
 export function googleReturn(db,key,query,res){
@@ -18,6 +18,32 @@ export function googleReturn(db,key,query,res){
 }
 const root='/bookings';
 // Reflect only the local export acknowledgement. A read never wakes Google or creates events.
+// Only an editor can ask for a slot in a booking form. Exclude an existing
+// reservation from the capacity check solely when that exact, editable
+// revision still belongs to this service. No client data is required.
+function openTimes(db,company,query){
+  const changing=query.has('booking');
+  const r=resource(db,company,query.get('resource'));
+  const expected=['resource','rules','date',...(changing?['booking','revision']:[]),
+    ...(r.kind==='night'?['nights']:r.kind==='party'?['units']:[])];
+  need(query.size===expected.length&&expected.every(name=>query.getAll(name).length===1),
+    'Revisa los datos del horario.');
+  need(query.get('rules')===String(r.revision),'Los horarios cambiaron. Vuelve a abrir la Agenda.',409);
+  const now=clock();
+  const b=changing?byId(db,company,query.get('booking')):null;
+  if(b)need(b.resource_id===r.id&&b.source!=='block'&&b.status!=='cancelled'&&b.end_at>now&&
+    String(b.revision)===query.get('revision'),'La reserva cambió. Vuelve a abrir la Agenda.',409);
+  const date=query.get('date');
+  midnight(date);
+  need(date>='2001-01-01'&&date<='2098-12-31','Fecha fuera de rango.');
+  const units=r.kind==='party'?integer(query.get('units'),'personas',{min:1,max:r.capacity}):1;
+  const nights=r.kind==='night'?integer(query.get('nights'),'noches',{min:1,max:90}):1;
+  const {slots,reason,alternatives=[]}=availabilityForDay(db,r,date,units,nights,now,b?.id);
+  const option=slot=>({date:dateAt(slot.start_at),time:slot.time,free:slot.free,
+    ...(r.kind==='night'?{departure:human(slot.end_at)}:{})});
+  return {date,slots:slots.map(option),reason:reason||'',alternatives:alternatives.map(option)};
+}
+
 function syncStatus(db,c,query){
   const ids=(query.get('items')||'').split(',');
   need(query.size===1&&ids.length<=25&&new Set(ids).size===ids.length&&ids.every(id=>/^[0-9a-f]{32}$/.test(id)),
@@ -148,6 +174,11 @@ export async function agendaRoutes({db,key,res,actor,getActor,method,path,query,
   const c=actor.company_id,owner=actor.kind==='OWNER',edit=owner||can(actor,'AI','EDIT');
   need(c&&(owner||actor.kind==='COLLABORATOR'&&can(actor,'AI')),'Tu cuenta no tiene acceso a esta agenda.',403);
   requireOperating(db,c);
+  if(path===root+'/openings'){
+    need(method==='GET','Solo puedes consultar los horarios.',405);
+    need(edit,'Necesitas permiso para editar la Agenda.',403);
+    return json(res,200,db.readSnapshot(()=>openTimes(db,c,query)));
+  }
   if(path===root+'/sync-status'){
     need(method==='GET','Solo puedes consultar el estado de los envíos.',405);
     return json(res,200,db.readSnapshot(()=>syncStatus(db,c,query)));

@@ -4,7 +4,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {randomBytes} from 'node:crypto';
 import {provider} from './calendar-fixture.mjs';
 import {attentionToday} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/attention.mjs';
-import {portal,agency,owner} from './helpers.mjs';
+import {portal,agency,owner,colleague,documentFor} from './helpers.mjs';
 import {dateAt,plus,day,midnight,saveResource,change,interval,resource,remaining,clock,suggest,availabilityForDay,human} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/agenda/bookings.mjs';
 import {syncGoogle,disconnect} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/agenda/google.mjs';
 
@@ -208,7 +208,28 @@ test('disponibilidad · solo muestra cupos del negocio y vuelve a comprobarlos a
   const link=open.body.match(/href="([^"]*tab=new[^"]*time=10%3A00)"/)[1].replaceAll('&amp;','&');
   assert.match((await a.client.get(link)).body,/name="time"[^>]*value="10:00"/);
   assert.equal(db.get('SELECT count(*) n FROM agenda_bookings').n,0);
-  run('create',row(r));
+  const first=run('create',row(r));
+  const options='/bookings/openings?resource='+r+'&rules=1&date='+tomorrow;
+  const move=options+'&booking='+first.id+'&revision=1';
+  const suggestion=await a.client.get(options);
+  assert.equal(suggestion.status,200);
+  assert.equal(suggestion.headers.get('cache-control'),'no-store');
+  assert.doesNotMatch(suggestion.body,/Cliente privado|contact|resource|thread|revision|booking/);
+  assert.ok(!JSON.parse(suggestion.body).slots.some(x=>x.time==='10:00'));
+  const movable=JSON.parse((await a.client.get(move)).body);
+  assert.ok(movable.slots.some(x=>x.time==='10:30'));
+  assert.equal((await a.client.get(options+'&contact=private')).status,400);
+  assert.equal((await a.client.get(options+'&rules=2')).status,400);
+  assert.equal((await a.client.get(options.replace('rules=1','rules=2'))).status,409);
+  assert.equal((await a.client.get(move.replace('revision=1','revision=2'))).status,409);
+  assert.equal((await a.client.get(move+'&company='+a.id)).status,403);
+  assert.equal((await a.client.post(options)).status,405);
+  assert.equal((await w.admin.get(options)).status,403);
+  assert.equal((await other.client.get(move)).status,404);
+  assert.equal((await w.session().get(options)).status,401);
+  const viewer=await colleague(w,a.client,{name:'Lectura',document:documentFor('agenda-viewer'),'AI.VIEW':'yes'});
+  assert.equal((await viewer.session.get(options)).status,403);
+  assert.equal(db.get('SELECT count(*) AS n FROM agenda_log').n,1);
   const busy=(await a.client.get(url)).body;
   assert.doesNotMatch(busy,/<b>09:30<|<b>10:00<|<b>10:30<|Cliente privado/);
   assert.match(busy,/<b>11:00</);
@@ -239,6 +260,16 @@ test('disponibilidad · aforo, intervalos retenidos y estancias completas',async
   assert.match((await a.client.get(url.pathname+url.search)).body,/<b>15:00<\/b><small>1 libre/);
   assert.match(free.body,/class="ag-switch-day"[^]*?units=3#openings/);
   assert.equal((await access(night,'&nights=91')).status,400);
+  const times=(resource,qty)=>a.client.get('/bookings/openings?rules=1&date='+tomorrow+'&resource='+resource+'&'+qty);
+  const room=JSON.parse((await times(night,'nights=2')).body);
+  assert.equal(room.slots.length,0);
+  assert.equal(room.alternatives[0].date,plus(tomorrow,2));
+  assert.equal(room.alternatives[0].departure,human(midnight(plus(tomorrow,4))+11*3600));
+  const heldTime=JSON.parse((await times(party,'units=3')).body).slots.find(s=>s.time==='10:00');
+  assert.equal(heldTime.free,3);
+  assert.equal((await times(party,'units=9')).status,400);
+  assert.equal((await times(party,'units=3&booking='+held.id+'&revision=1')).status,200);
+  assert.equal((await times(night,'nights=1&booking='+held.id+'&revision=1')).status,409);
 });
 
 test('disponibilidad · Google ocupado o sin sincronización reciente impide anunciar cupos',async t=>{
@@ -255,6 +286,9 @@ test('disponibilidad · Google ocupado o sin sincronización reciente impide anu
   const stale=await a.client.get(url);
   assert.match(stale.body,/Falta actualizar Google Calendar/);assert.doesNotMatch(stale.body,/class="ag-openings"|Próximas opciones/);
   assert.deepEqual(suggest(db,item,{date:tomorrow}),[]);
+  const noSupply=JSON.parse((await a.client.get('/bookings/openings?rules=1&date='+tomorrow+'&resource='+r)).body);
+  assert.deepEqual(noSupply.slots,[]);assert.deepEqual(noSupply.alternatives,[]);
+  assert.match(noSupply.reason,/Falta actualizar Google Calendar/);
   assert.equal(g.events.size,1);
   assert.equal(db.get('SELECT count(*) n FROM agenda_exports').n,0);
 });

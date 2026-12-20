@@ -113,7 +113,10 @@ function entryForm(action,actor,r,date,b=null,choice={}){
       time('time','Hora de inicio',choice.time??(b?timeAt(b.start_at):'')))+party;
   const customer=b?'':input('name','Cliente','text','required maxlength="100"',choice.name)+
     input('contact','Contacto opcional','text','maxlength="80"',choice.contact);
-  return form(base+'/'+action,actor,ids+whenToBook+customer+
+  const choices='<div class="ag-choices" data-booking-times="'+esc(r.id)+'" data-rules="'+r.revision+'" hidden>'+
+    '<button type="button" class="secondary" aria-expanded="false">'+(r.kind==='night'?'Consultar noches disponibles':'Ver horas disponibles')+'</button>'+
+    '<p role="status"></p><div class="ag-time-grid" hidden></div></div>';
+  return form(base+'/'+action,actor,ids+whenToBook+choices+customer+
     button(b?'Guardar y confirmar':'Confirmar reserva'),b?'ag-form ag-pair':'ag-form');
 }
 

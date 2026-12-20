@@ -125,6 +125,7 @@ const assets = {
   '/assets/portal-workspace.css':[['account.css','lumina-2.css','alerts.css','workspace-4.css'],'text/css; charset=utf-8'],
   // Older documents can still request the original full bundle.
   '/assets/portal-tools.css':[['deliveries.css','team.css','account.css','billing-workspace.css','welcome.css','lumina-2.css','alerts.css','workspace-4.css','inbox.css'],'text/css; charset=utf-8'],
+  '/assets/booking-openings.js':['booking-openings.js','text/javascript; charset=utf-8'],
   '/assets/booking-sync.js':['booking-sync.js','text/javascript; charset=utf-8'],
   '/assets/booking-settings.js':['booking-settings.js','text/javascript; charset=utf-8'],
   '/assets/agenda.css':['agenda.css','text/css; charset=utf-8'],
@@ -340,7 +341,8 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       requireThat(target.origin === origin,'Ruta del portal inválida.');
       path = target.pathname;
       const method = req.method;
-      api = path==='/bookings/sync-status' || path==='/notifications/device' || path==='/notifications/summary' || path==='/plans/wallet/status' || path.startsWith('/api/') || path.startsWith('/wallet-api/') || path.startsWith('/management-api/');
+      const agendaRead=path==='/bookings/sync-status'||path==='/bookings/openings';
+      api = agendaRead || path==='/notifications/device' || path==='/notifications/summary' || path==='/plans/wallet/status' || path.startsWith('/api/') || path.startsWith('/wallet-api/') || path.startsWith('/management-api/');
       securityHeaders(res,['/cashier','/platform','/wallet','/wallet/management','/management/view'].includes(path),path.startsWith('/management'));
       const documentPath = path.endsWith('/') ? path.slice(0, -1) : path;
       if (legalDocuments.has(documentPath)) {
@@ -562,7 +564,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         if(actor.company_id)requireOperating(db,actor.company_id);
         return json(res,200,await (method==='GET'?notices.status(actor):notices.change(actor,input)));
       }
-      if (api && path!=='/bookings/sync-status' && path!=='/plans/wallet/status' && path!=='/notifications/summary') {
+      if (api && !agendaRead && path!=='/plans/wallet/status' && path!=='/notifications/summary') {
         const input = method==='POST' ? await readJson(req) : undefined;
         actor=getSession(db,cookie);
         requireThat(actor,'Tu sesión terminó. Ingresa nuevamente.',401);
