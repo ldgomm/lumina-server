@@ -17,27 +17,12 @@ const takeWalletOpening=(() => {
     return original(input,options);
   };
 
-  // Every permitted owner tab opens with this same GET. Start it while the
-  // reader, card editor and other scripts are still arriving. A collaborator's
-  // restricted dashboard, management and dedicated Caja keep their own flows.
-  const section=document.querySelector('meta[name="lumina-wallet-section"]')?.content;
-  if(prefix!=='/wallet-api'||!csrf||!company||!section||
-      document.querySelector('meta[name="lumina-wallet-owner"]')?.content!=='yes')return null;
-  const allowed=JSON.parse(document.querySelector('meta[name="lumina-wallet-sections"]')?.content||'[]');
-  if(!Array.isArray(allowed)||!allowed.includes(section))return null;
-  const controller=new AbortController();
-  const started=performance.now();
-  let opening=window.fetch('/api/staff/dashboard',{method:'GET',cache:'no-store',redirect:'error',signal:controller.signal})
-    .then(async response=>response.ok?{data:await response.json()}:{status:response.status})
-    .catch(()=>({status:0}));
-  const clear=()=>{opening=null;controller.abort();};
-  window.addEventListener('pagehide',clear,{once:true});
-  const deadline=setTimeout(clear,5000);
+  // Take at most one private response. If the optional loader hasn't run
+  // yet, the standard dashboard read wins and no second read is started.
   return ()=>{
-    clearTimeout(deadline);
-    if(performance.now()-started>5000)clear();
-    const request=opening;
-    opening=null;
-    return request;
+    const loader=document.querySelector('script[data-wallet-opening]');
+    if(!loader||loader.dataset.taken!==undefined)return null;
+    loader.dataset.taken='';
+    return loader.takeOpening?.()||null;
   };
 })();

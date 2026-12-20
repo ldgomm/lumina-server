@@ -64,6 +64,25 @@ await workspaceBrowser(async({page,ctx,business,world,theme,fit,visit,resize})=>
   await page.locator('#lookup').waitFor();
   assert.equal(page.url(),url);
   assert.equal(reads,4);
+  // The authenticated launcher must work even if the optional script is
+  // delayed. Its eventual arrival cannot issue another dashboard request.
+  let resume;
+  const pause=new Promise(resolve=>resume=resolve);
+  const earlyScript='**/assets/wallet-opening.js?*';
+  await page.route(earlyScript,async route=>{await pause;await route.continue();},{times:1});
+  const delayed=page.waitForRequest(earlyScript);
+  const next=page.goto(world.origin+'/wallet',{timeout:50000});
+  try{
+    await delayed;
+    await page.locator('#overviewDays').waitFor();
+    assert.equal(reads,5);
+  }finally{resume();await next;}
+  assert.equal(reads,5);
+  assert.equal(await page.locator('script[data-wallet-opening][data-taken]').count(),1);
+  await page.route(earlyScript,route=>route.abort(),{times:1});
+  await page.goto(world.origin+'/wallet?section=design');
+  await page.locator('#walletDesign').waitFor();
+  assert.equal(reads,6);
   assert.equal(posts,0);
 });
 console.log('RESULTADO=INICIO_WALLET_OK');

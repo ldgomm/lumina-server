@@ -6,9 +6,13 @@ await workspaceBrowser(async({ctx,browser,world,page,business,visit,theme})=>{
   const cdp=await ctx.newCDPSession(page);
   await cdp.send('Network.enable');
   const art=[];
-  page.on('request',request=>{
-    const name=new URL(request.url()).pathname;
-    if(/^\/assets\/crystal-(night|pearl)\.webp$/.test(name))art.push(name);
+  let documentId;
+  // A system-theme change can still trigger a fetch on the preceding page.
+  // Count every wallpaper request made by the document being tested.
+  cdp.on('Network.requestWillBeSent',event=>{
+    const name=new URL(event.request.url).pathname;
+    if(event.type==='Document'&&name==='/requests')documentId=event.loaderId;
+    if(documentId&&event.loaderId===documentId&&/^\/assets\/crystal-(night|pearl)\.webp$/.test(name))art.push(name);
   });
   for(const [mode,system,expected] of [
     ['dark','light','night'],['light','dark','pearl'],['system','dark','night'],['system','light','pearl']
@@ -16,8 +20,10 @@ await workspaceBrowser(async({ctx,browser,world,page,business,visit,theme})=>{
     await page.emulateMedia({colorScheme:system});
     await theme(mode,'tinted');
     await cdp.send('Network.clearBrowserCache');
+    documentId=null;
     art.length=0;
     await visit('/requests');
+    assert.ok(documentId);
     assert.equal(await page.locator('html').getAttribute('data-appearance'),mode);
     assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).colorScheme),mode==='system'?system:mode);
     assert.deepEqual(art,['/assets/crystal-'+expected+'.webp'],mode+'/'+system);

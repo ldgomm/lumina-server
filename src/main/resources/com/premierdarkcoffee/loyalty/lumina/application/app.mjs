@@ -237,6 +237,7 @@ const assets = {
   '/assets/cashier.js': ['cashier.js','text/javascript; charset=utf-8'],
   '/assets/workspace.css': ['workspace.css','text/css; charset=utf-8'],
   '/assets/loyalty-workspace.css': ['loyalty-workspace.css','text/css; charset=utf-8'],
+  '/assets/wallet-opening.js': ['wallet-opening.js','text/javascript; charset=utf-8'],
   '/assets/loyalty-context.js': ['loyalty-context.js','text/javascript; charset=utf-8'],
   '/assets/loyalty-launch.js': ['loyalty-launch.js','text/javascript; charset=utf-8'],
 };
