@@ -164,8 +164,10 @@ try{
   db.run("INSERT INTO assistant_agreements(id,company_id,owner_id,offer,rate_minor,accepted_at,terms,fingerprint,starts_on,next_start) VALUES(?,?,?,'AI',500,?,'Acuerdo anterior','legacy',?,?)",
     key,id,first.owner_id,new Date().toISOString(),first.ends_before,first.ends_before);
   await visit('/plans/assistant');
-  await page.getByText('Cancelar continuidad',{exact:true}).click();
-  const cancel=page.locator('form[action="/plans/assistant/stop"]');
+  await submit(page.getByText('Cancelar continuidad',{exact:true}));
+  const cancel=page.locator('form[action="/services/manage/ai"]');
+  assert.equal(await cancel.locator('[name=until]').inputValue(),first.ends_before);
+  assert.match(await page.locator('.sc-decision').innerText(),/Al terminar la prueba/);
   assert.equal(await cancel.locator('[name=confirm]').isChecked(),false);
   await cancel.locator('[name=confirm]').check();
   await submit(cancel.locator('button'));

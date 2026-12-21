@@ -1,3 +1,5 @@
+import {servicePauses} from '../../businesses/service-pause-state.mjs';
+import {through} from '../../memberships/rates.mjs';
 import { assistantPlan } from '../../memberships/assistant-plan.mjs';
 import { assistantAccess } from '../../memberships/rates.mjs';
 import { serviceCatalog, serviceState } from '../../businesses/services.mjs';
@@ -56,14 +58,35 @@ export function serviceInfo(code,active,model){
   const rate=rates[code];
   const quote=rate.unit?money(rate.unit)+(code==='SOCIAL'?' por video':' por logos y tipografías'):
     money(rate.monthly)+' al mes o '+money(rate.yearly)+' al año';
-  return {tag:active?'Espacio abierto':'',line:quote,more:detail(rate.unit?'/plans?kind=once#prices':prices,active?'Ver tarifas':'Ver qué incluye')};
+  return {tag:active?'Espacio abierto':'',line:active?'Sin suscripción. Abrir este espacio no genera cargos.':quote,more:detail(rate.unit?'/plans?kind=once#prices':prices,active?'Ver tarifas':'Ver qué incluye')};
 }
 
 function serviceRow(actor,model,{code,service,state}){
   const active=state==='ACTIVE',setup=state==='SETUP';
   const plan=code==='WALLET'?model.wallet:null,ai=code==='AI'?model.assistant:null;
-  const {tag,line,more}=serviceInfo(code,active,model);
-  const action=active?localLink(service.path,'Abrir '+service.name,'sc-action')
+  const paused=state==='PAUSED',pause=model.pauses.get(code);
+  let {tag,line,more}=serviceInfo(code,active,model);
+  const manage='/services/manage/'+code.toLowerCase();
+  const walletStop=!!plan&&(model.status.renewsOn||model.status.scheduledOn);
+  const paid=!!(walletStop||ai&&model.aiPlan?.agreement&&!model.aiPlan.agreement.stops_before||
+    model.agenda.items.some(item=>item.row.area===code&&item.period&&!item.closed&&!item.row.stops_before));
+  if(paused){
+    tag='En pausa';
+    line=code==='AI'?'WhatsApp y el chat web están en pausa. Conservas tu ficha y las conversaciones.':'Tu configuración y el historial se conservan.';
+    more=code==='AI'?detail('/plans/assistant','Ver consumo de IA'):detail(agreements,'Ver acuerdos');
+  }else if(pause){
+    tag=pause.renewal==='stop'?'Sin renovación':'Baja programada';
+    line='Último día de acceso el '+readableDay(through(pause.starts_on))+'.';
+    more+=detail(manage,'Ver baja');
+  }else if(plan&&model.status.renewalStopped&&model.status.lastDay&&!walletStop){
+    tag='Sin renovación';
+    line='Último día de acceso el '+readableDay(model.status.lastDay)+'.';
+    more+=detail(manage,'Ver baja');
+  }else if(active||paid){
+    const title=paid?'Cancelar renovación':plan?'Ver finalización':'Desactivar';
+    more+=`<a class="sc-detail sc-manage" href="${manage}" aria-label="${esc(title+' de '+service.name)}">${title}</a>`;
+  }
+  const action=paused?localLink(manage,'Reabrir servicio','sc-action'):active?localLink(service.path,'Abrir '+service.name,'sc-action')
     :setup||plan&&model.status.key!=='TRIAL_AVAILABLE'?localLink(plan?.href||service.path,ai?(ai.approved?'Abrir Lúmina IA':ai.action||'Ver ficha'):plan?.action||'Ver servicio','sc-action')
     :form('/services/activate',actor,hidden('service',code)+button(plan?.action||(code==='AI'?'Preparar Lúmina IA':'Activar '+service.name),'sc-action'));
   return `<li class="sc-row" data-service="${code}" data-service-state="${state}"${code==='AI'?' id="lumina-ia"':''}>
@@ -124,7 +147,7 @@ export function ownerServiceModel(db,actor,status,assistant){
   const aiPlan=assistantPlan(db,company,today);
   const agenda=serviceAgenda(serviceHistory(db,{id:company}),today,aiPlan);
   const packages=visibleContracts(contractsFor(db,company,{activeOn:today}));
-  return {agenda,packages,status,assistant,aiPlan,wallet:walletStatusView(status)};
+  return {agenda,packages,status,assistant,aiPlan,wallet:walletStatusView(status),pauses:servicePauses(db,company)};
 }
 
 export function servicesPage(db,actor,status,assistant){
@@ -138,6 +161,7 @@ export function servicesPage(db,actor,status,assistant){
   const groups=[
     {key:'active',state:'ACTIVE',label:'En uso',title:'Listos para trabajar'},
     {key:'pending',state:'SETUP',label:'Por activar',title:status.attention?'Requieren atención':'Por activar'},
+    {key:'paused',state:'PAUSED',label:'En pausa',title:'Servicios en pausa'},
     {key:'available',state:'INACTIVE',label:'Disponibles',title:'Servicios disponibles'}
   ].map(g=>({...g,list:rows.filter(r=>r.state===g.state)})).filter(g=>g.list.length);
   const arranged=groups.map(g=>`<section id="${g.key}-services" class="sc-group" aria-labelledby="sc-${g.key}">
@@ -172,7 +196,7 @@ export function collaboratorServicesPage({rows},actor,cash){
       const tasks=[cash.purchases?'Registrar compras':'',cash.rewards?'Canjear premios y aplicar descuentos':''].filter(Boolean);
       notes.unshift([cash.branch_name,...tasks].filter(Boolean).join(' · '));
     }
-    const description=row.canOpen?(notes.length?notes.join(' · '):row.description):'El dueño puede completar la activación de este servicio.';
+    const description=row.activation==='PAUSED'?'El dueño pausó este servicio.':row.canOpen?(notes.length?notes.join(' · '):row.description):'El dueño puede completar la activación de este servicio.';
     return `<li class="sc-row" data-service="${row.code}" data-effective-state="${row.effective}" data-activation-state="${row.activation}">
       <span class="sc-symbol" aria-hidden="true">${icon(row.icon)}</span>
       <div class="sc-name"><h3>${esc(counter?'Wallet · Caja':row.name)}</h3><span class="sc-chip">${esc(row.label)}</span></div>

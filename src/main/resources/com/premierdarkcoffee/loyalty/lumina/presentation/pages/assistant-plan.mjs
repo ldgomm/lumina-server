@@ -1,5 +1,5 @@
 import {assistantOffer,money,readableDay,through} from '../../memberships/rates.mjs';
-import {button,card,check,esc,form,hidden,localLink,disclosure} from './components.mjs';
+import {card,check,esc,hidden,localLink,disclosure} from './components.mjs';
 import {icon} from './icons.mjs';
 
 export const planLink=(label='Ver consumo de IA')=>localLink('/plans/assistant',label);
@@ -99,17 +99,12 @@ function dashboard(usage){
 }
 
 export function assistantPlanPage(actor,company,plan,usage,history,notice,error){
-  const {agreement,scheduled,cut}=plan;
+  const {agreement,scheduled}=plan;
   const title=plan.label||'Sin cobro por ahora';
   const text=plan.summary||'Consulta cuántas respuestas envía cada canal. Cualquier tarifa futura requerirá tu aceptación.';
-  const link=plan.prepared?'/assistant':'/assistant?offer=AI';
-  const stop=scheduled?agreement.starts_on:cut;
-  const renew=agreement&&!agreement.stops_before?disclosure(scheduled?'Cancelar continuidad':'Detener renovación',
-    form('/plans/assistant/stop',actor,hidden('plan_key',agreement.id)+hidden('end',stop)+
-      '<p>'+esc(scheduled?'Tu prueba termina el '+readableDay(through(stop))+'. No se generarán cargos.':
-        'El último día de servicio será el '+readableDay(through(stop))+'. El '+readableDay(stop)+' se registrará el último cargo de '+money(agreement.rate_minor)+'.')+'</p>'+
-      check('confirm',scheduled?'Quiero cancelar el plan antes de que empiece.':'Quiero terminar al cierre de este período.',false,true)+
-      button('Confirmar','secondary'),'rate-confirm')):'';
+  const link=plan.paused?'/services/manage/ai':plan.prepared?'/assistant':'/assistant?offer=AI';
+  const renew=agreement&&!agreement.stops_before?
+    localLink('/services/manage/ai',scheduled?'Cancelar continuidad':'Detener renovación','ai-web-access'):'';
   const signed=history.map(row=>disclosure(assistantOffer(row.offer).label+' · '+money(row.rate_minor)+' · '+readableDay(row.starts_on),
     '<p>'+esc(row.terms)+'</p>'+(row.stops_before?'<p>'+esc(row.stops_before===row.starts_on?'Cancelado antes del inicio.':
       'Último día de servicio · '+readableDay(through(row.stops_before)))+'</p>':'')+
@@ -123,8 +118,8 @@ export function assistantPlanPage(actor,company,plan,usage,history,notice,error)
     <article class="rate-card ai-conditions"><div class="rate-inside">
     <div class="rate-heading"><span class="rate-mark" data-mark="AI">${icon('chat')}</span><h2>${esc(title)}</h2></div>
     <p>${esc(text)}</p>
-    ${localLink(link,plan.prepared?'Abrir Lúmina IA':'Preparar mi ficha','rate-cta')}
-    ${plan.approved||plan.prior?localLink('/assistant/web','Abrir chat web','ai-web-access'):''}
+    ${localLink(link,plan.paused?'Revisar la pausa de IA':plan.prepared?'Abrir Lúmina IA':'Preparar mi ficha','rate-cta')}
+    ${!plan.paused&&(plan.approved||plan.prior)?localLink('/assistant/web','Abrir chat web','ai-web-access'):''}
     ${renew}</div></article></div>
     ${signed?card('Condiciones aceptadas',signed):''}</section>`};
 }

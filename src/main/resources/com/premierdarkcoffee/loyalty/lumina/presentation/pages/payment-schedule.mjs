@@ -1,6 +1,6 @@
 import { serviceAgenda, serviceTotal } from '../../memberships/service-agenda.mjs';
-import { rates, money, readableDay, through } from '../../memberships/rates.mjs';
-import { button, form, check, hidden, localLink, displayAmount } from './components.mjs';
+import { rates, money, readableDay } from '../../memberships/rates.mjs';
+import { localLink, displayAmount } from './components.mjs';
 import { rateMark } from './selection-pages.mjs';
 import { icon } from './icons.mjs';
 
@@ -25,10 +25,8 @@ function contractRecord(actor,url,{row:s,closed,period}){
     closed?'Inicio el '+readableDay(s.starts_on):s.area==='SOCIAL'?money(s.rate_minor)+' por video':'Logos y tipografías';
   const next=period?money(period.amount)+' el '+readableDay(period.cut):
     !s.months&&!closed&&s.status!=='DELIVERED'&&!s.issued&&!s.pending?money(s.units*s.rate_minor)+' al entregar':'';
-  const cancel=owner&&period&&!s.stops_before?`<details class="due-stop"><summary>Detener renovación</summary>
-    ${form('/plans/service/stop',actor,hidden('id',s.id)+hidden('end',period.cut)+
-       check('confirm','Mantener '+info.name+' hasta el '+readableDay(through(period.cut))+' y pagar '+money(period.amount)+' el '+readableDay(period.cut)+'.',false,true)+
-       button('Confirmar fin de renovación','secondary'),'rate-confirm')}</details>`:'';
+  const cancel=owner&&period&&!s.stops_before?
+    localLink('/services/manage/'+s.area.toLowerCase(),'Detener renovación'):'';
   return `<article id="rate-${s.id}" class="due-item"><div class="mix-line">${rateMark(s.area)}
     <span class="mix-info"><b>${title}</b><small>${s.months?money(s.rate_minor)+' '+term:money(s.units*s.rate_minor)+' · pago único'}</small></span>
     <span class="due-state">${status}</span></div>

@@ -109,12 +109,15 @@
   }
   @media (prefers-reduced-motion:no-preference) {
     .signed-in #content>.db-board,.signed-in .db-inbox :is(.db-recent,.db-timeline),
-    .signed-in dialog[open],.signed-in .sc-center {animation:lw-arrive .24s ease-out}
+    .signed-in dialog[open] {animation:lw-arrive .24s ease-out}
+    /* Keep the first tap stable while a service review or receipt opens. */
+    .signed-in .sc-center:not(.sc-decision) {animation:lw-fade .15s ease-out}
     .signed-in .workspace-topbar .lw-rail,.signed-in #workspace-nav>a,.signed-in .mobile-shortcuts a {transition:transform .18s ease,background-color .21s}
     .signed-in .workspace-topbar .lw-rail:active,.signed-in .mobile-shortcuts a:active {transform:scale(.93)}
     .lw-loading::after {width:50%;animation:lw-travel 1.4s ease-in-out infinite}
   }
   @keyframes lw-travel {from{transform:translateX(-100%)}to{transform:translateX(200%)}}
+  @keyframes lw-fade {from{opacity:.75}to{opacity:1}}
   @keyframes lw-arrive {from{opacity:.65;translate:0 5px}to{opacity:1;translate:none}}
   html[data-material=solid] .signed-in :is(.workspace-topbar .lw-rail,#content .mobile-shortcuts,#workspace-nav>a[aria-current]) {
     background:var(--ui-glass-solid);box-shadow:none;border:1px solid var(--ui-rule)

@@ -50,6 +50,9 @@ import { serviceState, requireService, serviceCatalog, beginService, completeWal
 import { serviceStatus } from '../businesses/service-status.mjs';
 import { businessStatusPage } from '../presentation/pages/service-status-pages.mjs';
 import { dayActivity, dayVisits, greeting } from '../production/business-day.mjs';
+import {commitServiceDecision,serviceDecision} from '../memberships/service-control.mjs';
+import {servicePaused} from '../businesses/service-pause-state.mjs';
+import {serviceControlPage,pausedServicePage} from '../presentation/pages/service-control-page.mjs';
 import { servicesPage, collaboratorServicesPage, ownerServiceModel } from '../presentation/pages/service-center.mjs';
 import { serviceCalendar } from '../memberships/service-agenda.mjs';
 import { walletCalendar } from '../memberships/wallet-dates.mjs';
@@ -480,7 +483,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       const quickRequest=target.searchParams.get('view')==='quick'&&req.headers.accept==='application/json';
       // The command palette validates its session and scope before deciding
       // whether it even needs a live Wallet check.
-      if(method==='GET' && actor.kind==='OWNER' && ownerScreen && !(path==='/actions'&&quickRequest)){
+      if(method==='GET' && actor.kind==='OWNER' && ownerScreen && !path.startsWith('/services/manage/') && !(path==='/actions'&&quickRequest)){
         // These pages use Wallet only for the optional notice below the main task.
         // Never feed a deferred display value to access, billing, consent or cashier decisions.
         // Keep the full overview, active offers, and checkout synchronous. The
@@ -519,6 +522,11 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if(actor.kind!=='AGENCY') {
         const scope=routeService(path);
         if(scope&&path!=='/wallet/benefits'&&serviceState(db,actor.company_id,scope)!=='ACTIVE') {
+          if(method==='GET'&&!api&&servicePaused(db,actor.company_id,scope)){
+            requireThat(can({...actor,services:undefined},scope),'Tu acceso no incluye este servicio.',403);
+            company=companyFor(db,actor);
+            return render(pausedServicePage(actor,scope),423);
+          }
           if(path==='/wallet'&&method==='GET'&&actor.kind==='OWNER')return redirect(res,'/plans/wallet');
           if(method==='GET'&&!api){company=companyFor(db,actor);return render({title:serviceCatalog[scope].name,body:inactiveServicePage(actor,scope)},409);}
           requireService(db,actor.company_id,scope);
@@ -791,6 +799,40 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         const destination=/^\/[a-z]/i.test(raw)&&!/[\\\x00-\x1f]/.test(raw)?new URL(raw,origin):null;
         return redirect(res,destination?.origin===origin&&/^\/[a-z]/i.test(destination.pathname)?destination.pathname+destination.search:'/home');
       }
+      const control=/^\/services\/manage\/(wallet|ai|social|maps|web|brand)$/.exec(path);
+      if(control){
+        requireOwner(actor);
+        requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Gestiona tus propios servicios.',403);
+        company=companyFor(db,actor);
+        const code=control[1].toUpperCase();
+        const display=(props,status=200)=>render(serviceControlPage(actor,serviceDecision(db,actor,code),props),status);
+        res.setHeader('Cache-Control','private, no-store');
+        if(method==='GET')return display({saved:target.searchParams.get('saved')});
+        requireThat(method==='POST','Acción no disponible.',405);
+        const refresh=()=>{
+          const fresh=getSession(db,cookie);
+          requireThat(fresh?.kind==='OWNER'&&fresh.id===actor.id&&fresh.company_id===company.id&&fresh.revision===actor.revision&&
+            equal(fresh.csrf,data._csrf),'Tu sesión cambió. Ingresa nuevamente.',403);
+          requireOperating(db,company.id);
+          actor=fresh;
+        };
+        try{
+          const receipt=await commercialTurn(company.id,async()=>{
+            refresh();
+            const id=commitServiceDecision(db,actor,code,data);
+            if(code==='WALLET'){
+              await syncCalendars(db,wallets.controlRemote,company.id);
+              refresh();
+            }
+            return id;
+          });
+          return redirect(res,path+'?saved='+receipt);
+        }catch(issue){
+          if(!(issue instanceof Problem)||![400,409].includes(issue.status))throw issue;
+          refresh();
+          return display({error:issue.message},issue.status);
+        }
+      }
       if(path==='/services/calendar.ics'&&method==='GET') {
         requireOwner(actor);
         const own=companyFor(db,actor);
@@ -841,6 +883,14 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         }
         return inboxRoutes({db,actor,company,query:target.searchParams,method,data,match:caseMatch,
           render:inboxRead?view=>json(res,200,{html:view.body}):render,redirect:where=>redirect(res,where)});
+      }
+      if(actor.kind!=='AGENCY'&&/^\/assistant(?:\/|$)/.test(path)&&servicePaused(db,actor.company_id,'AI')){
+        requireThat(actor.kind==='OWNER'||can({...actor,services:undefined},'AI'),'No tienes acceso a Lúmina IA.',403);
+        if(method==='GET'&&!activity&&!req.headers['x-lumina-web-version']&&req.headers.accept!=='application/json'){
+          company=companyFor(db,actor);
+          return render(pausedServicePage(actor,'AI'),423);
+        }
+        throw new Problem('Lúmina IA está en pausa. Revisa Mis servicios.',423);
       }
       if(['/assistant/web','/admin/assistant/web'].includes(path)){
         requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre el chat desde tu espacio.',403);

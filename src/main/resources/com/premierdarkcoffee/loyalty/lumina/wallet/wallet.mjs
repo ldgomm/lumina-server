@@ -159,6 +159,7 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
       requireThat(/^application\/json/i.test(result.type),'Formato de respuesta no permitido.',502);
       return result;
     }
+    if(surface==='wallet')requireService(db,fresh.company_id,'WALLET');
     const allowed=who=>surface==='management'?managementRouteAllowed(who,method,path):!isManagementPath(path)&&delegatedRouteAllowed(who,method,path);
     requireThat(walletRouteAllowed('OWNER',method,path)&&allowed(fresh),message,403);
     requireThat(!/^\/api\/staff\/(team(?:\/|$)|credentials(?:\/|$))/.test(path),'Administra las personas y sus permisos desde Equipos y roles de Lúmina.',403);
@@ -179,6 +180,7 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
       'Wallet está suspendida. El dueño puede revisar el saldo en Cargos y pagos.',423);
     fresh=current(actor);
     if(method!=='GET')requireOperating(db,fresh.company_id);
+    if(surface==='wallet')requireService(db,fresh.company_id,'WALLET');
     requireThat(allowed(fresh),message,403);
     requireThat(!query||(query.startsWith('?')&&query.length<=3000),'Filtro inválido.');
     requireThat(!key||/^[A-Za-z0-9_:-]{8,128}$/.test(key),'Referencia de operación inválida.');
@@ -201,6 +203,7 @@ export function createWalletWorkspace({db,key,origin,integration={}}) {
     }
     const latest=current(actor);
     if(method!=='GET')requireOperating(db,latest.company_id);
+    if(surface==='wallet')requireService(db,latest.company_id,'WALLET');
     requireThat(latest.revision===fresh.revision && latest.approved===fresh.approved && latest.loyalty_tenant===fresh.loyalty_tenant && allowed(latest),message,403);
     requireThat(/^(application\/json|text\/csv)/i.test(result.type),'Formato de respuesta no permitido.',502);
     if(item.account_id && result.status===401)db.run("UPDATE wallet_access SET status='BLOCKED',sealed_token=NULL WHERE account_id=? AND company_id=?",item.account_id,item.company_id);

@@ -123,3 +123,19 @@ export function legacyGift(db,company,title='Video de bienvenida'){
  db.run("INSERT INTO requests(id,company_id,owner_id,type,channel,service,quantity,title,brief,status,created_at,contact_phone) VALUES(?,?,?,'COURTESY','SOCIAL','VIDEO',1,?,'','NEW','2026-11-10T15:00:00Z','+593991234567')",id,company,owner.id,title);
  return {id,location:'/requests/'+id,status:303};
 }
+
+export async function serviceReview(client,code,action='pause'){
+  const path='/services/manage/'+code;
+  const page=await client.get(path);
+  assert.equal(page.status,200,code);
+  const forms=page.body.match(/<form\b[^>]*class="sc-decision-form"[^>]*>[\s\S]*?<\/form>/g)||[];
+  assert.equal(forms.length,1,code+' · una sola decisión');
+  const form=forms[0];
+  assert.ok(form.includes('method="post" action="'+path+'"'));
+  assert.match(form,/type="checkbox" name="confirm"[^>]*required/);
+  assert.doesNotMatch(form,/\bchecked\b|type="date"|type="radio"|<select/);
+  const data=Object.fromEntries([...form.matchAll(/name="(key|version|action|until)" value="([^"]+)"/g)].map(m=>[m[1],m[2]]));
+  assert.equal(data.action,action);
+  assert.ok(data.key&&data.version&&data.until);
+  return {path,body:page.body,data:{...data,confirm:'yes'}};
+}

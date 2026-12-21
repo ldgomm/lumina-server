@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { agency, colleague, documentFor, owner, portal, password } from './helpers.mjs';
+import { serviceReview, agency, colleague, documentFor, owner, portal, password } from './helpers.mjs';
 import { calendarPrice, rates, activePeriod } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/rates.mjs';
 import { closeServicePeriods, syncServiceRates } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/service-charges.mjs';
 
@@ -82,7 +82,9 @@ test('doble envío y dos sesiones producen una suscripción y un solo cargo por 
   assert.equal((await w.client.post('/plans/service',other)).status,409);
   assert.equal((await w.client.get('/plans/service?area=WEB&months=12')).status,409);
   assert.equal(w.db.get('SELECT count(*) n FROM requests').n,1);
-  assert.match((await w.client.get('/plans?view=agreements')).body,/Detener renovación/);
+  const management=(await w.client.get('/plans?view=agreements')).body;
+  assert.match(management,/Detener renovación/);
+  assert.match(management,/href="\/services\/manage\/web"/);
   closeServicePeriods(w.db,'2026-12-31');
   assert.equal(w.db.get('SELECT count(*) n FROM service_charges').n,0);
   for(let i=0;i<2;i++)closeServicePeriods(w.db,'2027-03-01');
@@ -360,4 +362,99 @@ test('combos · al regresar se conserva el presupuesto y se excluyen los servici
   assert.doesNotMatch(active,/data-mix-preset="1/);assert.match(active,/data-mix-preset="001-1"/);
   assert.ok(active.includes('data-mix-full>$5')&&active.includes('data-mix-once>$80'));
   assert.equal(w.db.get('SELECT COUNT(*) n FROM service_agreements').n,1);
+});
+
+test('Mis servicios · la baja del dueño mantiene el último período hasta medianoche y no renueva por doble envío',async t=>{
+  const w=await setup(t),purchase=await buy(w,'area=WEB&months=1');
+  const team=await colleague(w,w.client,{name:'Apoyo web',document:documentFor('web-view'),'WEB.VIEW':'yes'});
+  const other=await owner(w,'Otro local','otro-web');
+  const raw=()=>w.db.get('SELECT * FROM service_agreements WHERE id=?',purchase.request_key);
+  const before=raw(),decision=await serviceReview(w.client,'web'),{path,data}=decision;
+  assert.ok(decision.body.includes('$12,90')&&decision.body.includes('31 de diciembre de 2026'));
+  assert.match(decision.body,/Se factura el<\/dt><dd><time datetime="2027-01-01">/);
+  assert.doesNotMatch(decision.body,/data-wallet-status|data-notice-service="WALLET"/);
+  assert.equal(data.until,'2027-01-01');
+  assert.match((await w.client.get('/services')).body,/href="\/services\/manage\/web"[^>]*>Cancelar renovación/);
+  assert.doesNotMatch((await team.session.get('/services')).body,/\/services\/manage\//);
+  for(const client of [w.admin,team.session]){
+    assert.equal((await client.get(path)).status,403);
+    assert.equal((await client.post(path,data)).status,403);
+  }
+  assert.equal((await w.client.get(path+'?company='+other.id)).status,403);
+  assert.equal((await other.client.post(path,data)).status,409);
+  assert.equal((await w.client.post(path+'?company='+other.id,data)).status,403);
+  for(const [diff,status] of [[{_csrf:'bad'},403],[{confirm:'no'},400],[{until:'2026-12-12'},409],
+    [{version:'a'.repeat(64)},409],[{action:'resume'},409],[{renewal:'keep'},400]]){
+    assert.equal((await w.client.post(path,{...data,...diff})).status,status);
+  }
+  assert.deepEqual(raw(),before);
+  assert.equal(w.db.get('SELECT count(*) n FROM service_pauses').n,0);
+  const old=await serviceReview(w.client,'web');
+  for(let i=0;i<2;i++){
+    const result=await w.client.post(path,data);
+    assert.equal(result.status,303);
+    assert.match((await w.client.get(result.location)).body,/Sin renovación/);
+  }
+  assert.equal((await w.client.post(path,old.data)).status,409);
+  assert.deepEqual({...raw()},{...before,stops_before:data.until});
+  assert.equal(w.db.get("SELECT count(*) n FROM service_pauses WHERE service='WEB'").n,1);
+  assert.equal(w.db.get("SELECT count(*) n FROM audit WHERE action='BAJA_AL_CORTE'").n,1);
+  w.db.run("UPDATE sessions SET expires_at='2027-03-01T05:00:00.000Z'");
+  t.mock.timers.setTime(Date.parse('2027-01-01T04:59:59Z'));
+  assert.equal((await w.client.get('/services/web')).status,200);
+  assert.equal((await team.session.get('/services/web')).status,200);
+  assert.doesNotMatch((await w.client.get(path)).body,/class="sc-decision-form"/);
+  t.mock.timers.setTime(Date.parse('2027-01-01T05:00:00Z'));
+  assert.equal((await w.client.get('/services/web')).status,423);
+  assert.equal((await team.session.get('/services/web')).status,423);
+  assert.match((await team.session.get('/services')).body,/El dueño pausó este servicio/);
+  assert.equal((await w.client.post('/services/activate',{service:'WEB'})).status,409);
+  assert.equal((await w.client.get('/services/maps')).status,200);
+  closeServicePeriods(w.db,'2027-02-01');
+  assert.deepEqual(w.db.all('SELECT amount_minor,due_on FROM service_charges').map(r=>[r.amount_minor,r.due_on]),[[1290,'2027-01-01']]);
+  const resume=await serviceReview(w.client,'web','resume');
+  assert.equal((await w.client.post(path,resume.data)).status,303);
+  assert.equal((await w.client.post(path,data)).status,303);
+  assert.equal((await w.client.get('/services/web')).status,200);
+  assert.equal(raw().stops_before,data.until);
+  assert.equal(w.db.get('SELECT count(*) n FROM service_agreements').n,1);
+});
+
+test('Mis servicios · las fechas se vuelven a comprobar y una baja anual conserva el precio aceptado',async t=>{
+  const w=await setup(t,'2027-01-31');
+  await buy(w,'area=MAPS&months=12');
+  const first=await serviceReview(w.client,'maps');
+  assert.equal(first.data.until,'2028-01-01');
+  w.db.run("UPDATE sessions SET expires_at='2028-03-01T05:00:00.000Z'");
+  t.mock.timers.setTime(noon('2027-02-01'));
+  assert.equal((await w.client.post(first.path,first.data)).status,409);
+  const pending=await serviceReview(w.client,'maps');
+  w.db.run("INSERT INTO business_controls(company_id,state,revision,reason,updated_at) VALUES(?,'SUSPENDED',1,'Prueba',CURRENT_TIMESTAMP) ON CONFLICT(company_id) DO UPDATE SET state='SUSPENDED'",w.id);
+  assert.equal((await w.client.post(pending.path,pending.data)).status,423);
+  w.db.run("UPDATE business_controls SET state='ACTIVE',revision=revision+1 WHERE company_id=?",w.id);
+  assert.equal((await w.client.post(pending.path,pending.data)).status,409);
+  const next=await serviceReview(w.client,'maps');
+  assert.equal((await w.client.post(next.path,next.data)).status,303);
+  closeServicePeriods(w.db,'2029-01-01');
+  const rows=w.db.all('SELECT amount_minor FROM service_charges');
+  assert.deepEqual(rows.map(row=>row.amount_minor),[calendarPrice('2027-01-31',12,5000).amount]);
+});
+
+test('Mis servicios · un espacio sin período se desactiva ahora y el pedido único se liquida al entregar',async t=>{
+  const w=await setup(t);
+  const brand=await buy(w,'area=BRAND');
+  const view=await serviceReview(w.client,'brand');
+  assert.match(view.body,/Los pedidos ya aceptados/);
+  assert.equal(view.data.until,'2026-12-12');
+  assert.equal((await w.client.post(view.path,view.data)).status,303);
+  assert.equal((await w.client.get('/services/brand')).status,423);
+  assert.equal((await w.client.get('/requests/'+brand.request_key)).status,200);
+  assert.equal((await w.client.get('/plans/service?area=BRAND')).status,409);
+  w.db.run("UPDATE requests SET status='DELIVERED' WHERE id=?",brand.request_key);
+  closeServicePeriods(w.db,'2026-12-15');
+  closeServicePeriods(w.db,'2026-12-31');
+  assert.deepEqual(w.db.all('SELECT amount_minor FROM service_charges').map(r=>r.amount_minor),[5000]);
+  const restore=await serviceReview(w.client,'brand','resume');
+  assert.equal((await w.client.post(restore.path,restore.data)).status,303);
+  assert.equal((await w.client.get('/services/brand')).status,200);
 });

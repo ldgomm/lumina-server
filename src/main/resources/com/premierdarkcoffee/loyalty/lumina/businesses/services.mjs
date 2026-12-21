@@ -1,5 +1,6 @@
+import {servicePaused,servicePauses} from './service-pause-state.mjs';
 import { assistantPlan } from '../memberships/assistant-plan.mjs';
-import { event, now, requireThat } from '../shared/domain.mjs';
+import { event, localDay, now, requireThat } from '../shared/domain.mjs';
 import { paidWallet, trialChoice } from '../memberships/trial.mjs';
 import { requireOperating } from './control.mjs';
 
@@ -12,6 +13,10 @@ export const serviceCatalog = Object.freeze({
   BRAND: {name:'Diseño de marca', description:'Tu logo e identidad visual.', icon:'content', path:'/services/brand'},
 });
 export function serviceState(db,companyId,service) {
+  if(servicePaused(db,companyId,service))return 'PAUSED';
+  return activationState(db,companyId,service);
+}
+export function activationState(db,companyId,service) {
   if (service === 'AI') {
     const profile = db.get('SELECT p.enabled_since,p.review_state,w.enabled AS web_enabled FROM assistant_profiles p LEFT JOIN assistant_web_sites w USING(company_id) WHERE p.company_id=?',companyId);
     if(!profile)return 'INACTIVE';
@@ -28,8 +33,11 @@ export function serviceState(db,companyId,service) {
   return db.get('SELECT status FROM company_services WHERE company_id=? AND service=?',companyId,service)?.status || 'INACTIVE';
 }
 export function activeServices(db,companyId) {
-  const active = db.all("SELECT service FROM company_services WHERE company_id=? AND status='ACTIVE'",companyId).map(row=>row.service).filter(s=>s!=='WALLET'||serviceState(db,companyId,s)==='ACTIVE');
-  if (serviceState(db,companyId,'AI') === 'ACTIVE') active.push('AI');
+  const pauses=servicePauses(db,companyId),day=localDay();
+  const open=code=>!pauses.has(code)||pauses.get(code).starts_on>day;
+  const active = db.all("SELECT service FROM company_services WHERE company_id=? AND status='ACTIVE'",companyId)
+    .map(row=>row.service).filter(s=>open(s)&&(s!=='WALLET'||activationState(db,companyId,s)==='ACTIVE'));
+  if (open('AI')&&activationState(db,companyId,'AI') === 'ACTIVE') active.push('AI');
   return active;
 }
 export function requireService(db,companyId,service,{setup=false}={}) {
@@ -42,6 +50,7 @@ export function beginService(db,actor,service) {
     const fresh=db.get("SELECT id,name,company_id FROM accounts WHERE id=? AND kind='OWNER' AND active=1 AND revision=?",actor.id,actor.revision);
     requireThat(fresh&&fresh.company_id===actor.company_id,'Solo el dueño puede activar servicios.',403);
     requireOperating(db,fresh.company_id);
+    requireThat(!servicePaused(db,fresh.company_id,service),'El servicio está en pausa. Revisa tu decisión en Mis servicios.',409);
     if (service === 'AI') {
       const result = db.run('INSERT INTO assistant_profiles(company_id) VALUES(?) ON CONFLICT DO NOTHING',fresh.company_id);
       if (result.changes) event(db,fresh,fresh.company_id,'SERVICE','AI','CONFIGURACIÓN_INICIADA','','AI');

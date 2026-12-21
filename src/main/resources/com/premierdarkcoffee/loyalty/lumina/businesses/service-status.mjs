@@ -25,7 +25,7 @@ export function serviceStatus(db,actor,companyId,{nativeAccess}={}) {
     const activation=serviceState(db,companyId,code);
     const effective=blocked?state:activation;
     const ai=code==='AI' && activation!=='INACTIVE'?db.get('SELECT review_state,enabled_since,phone_id,connected,w.enabled AS web_enabled FROM assistant_profiles p LEFT JOIN assistant_web_sites w USING(company_id) WHERE p.company_id=?',companyId):null;
-    return {code,...service,activation,effective,reviewPath:ai&&ai.review_state!=='DRAFT'?'/admin/businesses/'+companyId+'/assistant':null,label:ai&&!blocked?assistantStage(ai):serviceStatusLabels[effective],canOpen:!blocked&&activation==='ACTIVE',path:code==='WALLET'&&cash?'/cashier':service.path};
+    return {code,...service,activation,effective,reviewPath:ai&&ai.review_state!=='DRAFT'?'/admin/businesses/'+companyId+'/assistant':null,label:ai&&!blocked&&effective!=='PAUSED'?assistantStage(ai):serviceStatusLabels[effective],canOpen:!blocked&&activation==='ACTIVE',path:code==='WALLET'&&cash?'/cashier':service.path};
   });
   const latest=db.get('SELECT state,completed_at FROM business_commands WHERE company_id=? AND completed_at IS NOT NULL AND native_done=1 ORDER BY expected_revision DESC LIMIT 1',companyId);
   const requested=serviceState(db,companyId,'WALLET')!=='INACTIVE';

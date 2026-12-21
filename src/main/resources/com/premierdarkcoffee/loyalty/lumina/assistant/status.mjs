@@ -48,6 +48,9 @@ export function ownerAssistantStatus(db, actor, platform) {
   if(!profile)return null;
   const approved=profile.review_state==='APPROVED';
   const plan=assistantPlan(db,actor.company_id);
+  if(plan.paused)return {approved,label:'En pausa',title:'Lúmina IA en pausa',
+    detail:'Conservas tu ficha y el historial. Solo el dueño puede volver a abrir el servicio.',
+    action:'Revisar servicio',href:'/services/manage/ai',activation:'PAUSED'};
   if(plan.tracked&&!plan.whatsapp)profile.enabled_since=null;
   if(!plan.web)profile.web_enabled=0;
   const status={...assistantStatus(profile,platform),approved,activation:approved && (profile.enabled_since!==null||profile.web_enabled)?'ACTIVE':'SETUP'};

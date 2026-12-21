@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {priorWalletTrial,portal,agency,owner,password,documentFor,colleague} from './helpers.mjs';
+import { serviceReview,priorWalletTrial,portal,agency,owner,password,documentFor,colleague} from './helpers.mjs';
 import {fakeLoyalty} from './loyalty-fixture.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdtempSync, rmSync} from 'node:fs';
@@ -1804,4 +1804,76 @@ test('una alta nueva exige aceptar el plan de Wallet y el enlace anterior solo a
  assert.equal(trialChoice(w.db,w.id).lastDay,'2028-02-29');
  const saved=w.db.get('SELECT name,starts_on,consent_on FROM wallet_schedule_offers');
  assert.deepEqual({...saved},{name:'Wallet anual',starts_on:'2028-03-01',consent_on:'2028-01-31'});
+});
+
+test('Mis servicios · cancelar la continuidad de Wallet conserva el mes gratis sin activar el plan',async t=>{
+  const w=await world(t,{},'2026-12-10T16:00:00Z',false);
+  const order=await selection(w,[await plan(w,{name:'Lealtad',price:'5'})],{start_when:'AFTER_TRIAL'});
+  assert.equal((await w.client.post(order.path+'/accept',order.data)).status,303);
+  const terms=w.db.get('SELECT terms FROM package_orders').terms;
+  const r=await serviceReview(w.client,'wallet');
+  assert.match(r.body,/10 de enero de 2027/);
+  assert.match(r.body,/Al terminar la prueba<\/dt><dd>\$0,00/);
+  assert.equal(r.data.until,'2027-01-11');
+  const response=await w.client.post(r.path,r.data);
+  assert.equal(response.status,303);
+  assert.match((await w.client.get(response.location)).body,/La prueba terminará sin cobro/);
+  assert.equal(trialChoice(w.db,w.id).enabled,true);
+  assert.equal(w.db.get('SELECT ends_before FROM wallet_schedules').ends_before,'2027-01-11');
+  assert.ok(w.db.get('SELECT cancelled_at FROM contracts').cancelled_at);
+  assert.equal(terms,w.db.get('SELECT terms FROM package_orders').terms);
+  t.mock.timers.setTime(Date.parse('2027-01-11T04:59:59Z'));
+  advanceCalendar(w.db);
+  assert.equal(trialChoice(w.db,w.id).enabled,true);
+  t.mock.timers.setTime(Date.parse('2027-01-11T05:00:00Z'));
+  advanceCalendar(w.db);await signIn(w);
+  assert.equal(trialChoice(w.db,w.id).enabled,false);
+  assert.equal((await w.client.get('/wallet')).location,'/plans/wallet');
+  assert.equal(w.db.get('SELECT count(*) n FROM contracts WHERE cancelled_at IS NULL').n,0);
+  assert.equal(count(w,'wallet_trials'),1);
+});
+
+test('Mis servicios · Wallet guarda la baja aun si la sincronización necesita un reintento',async t=>{
+  const w=await world(t);
+  const order=await selection(w,[await plan(w,{name:'Lealtad',price:'5'})]);
+  assert.equal((await w.client.post(order.path+'/accept',order.data)).status,303);
+  const r=await serviceReview(w.client,'wallet');
+  assert.equal(r.data.until,'2027-02-01');
+  assert.match(r.body,/31 de enero de 2027/);
+  assert.match((await w.client.get('/services')).body,/href="\/services\/manage\/wallet"[^>]*>Cancelar renovación/);
+  const old=w.db.get('SELECT * FROM contracts');
+  w.native.unavailable(true);
+  const result=await w.client.post(r.path,r.data);
+  assert.equal(result.status,303);
+  assert.match((await w.client.get(result.location)).body,/confirmar la sincronización/);
+  const due=calendarSnapshot(w.db,w.id);
+  assert.equal(due.entries[0].endsBefore,'2027-02-01');
+  assert.equal(due.entries[0].feeMinor,500);
+  assert.deepEqual(w.db.get('SELECT * FROM contracts'),old);
+  w.native.unavailable(false);
+  assert.equal((await w.client.post(r.path,r.data)).status,303);
+  assert.equal(calendarSnapshot(w.db,w.id),null);
+  assert.equal(count(w,'service_pauses'),1);
+  assert.equal(w.db.get("SELECT count(*) n FROM audit WHERE action='RENOVACIÓN_DETENIDA'").n,1);
+  t.mock.timers.setTime(Date.parse('2027-02-01T05:00:00Z'));
+  advanceCalendar(w.db);await signIn(w);
+  assert.equal(count(w,'contracts'),1);
+  assert.equal((await w.client.get('/wallet')).location,'/plans/wallet');
+});
+
+test('Mis servicios · un paquete se cancela como unidad con sus componentes a la vista',async t=>{
+  const w=await world(t);
+  const id=await plan(w,{name:'Lealtad y videos',VIDEO:'2',price:'30',wallet_gift:'yes'});
+  const order=await selection(w,[id]);
+  assert.equal((await w.client.post(order.path+'/accept',order.data)).status,303);
+  const info=await w.client.get('/services/manage/social');
+  assert.equal(info.status,200);
+  assert.doesNotMatch(info.body,/class="sc-decision-form"/);
+  assert.match(info.body,/href="\/services\/manage\/wallet"/);
+  const r=await serviceReview(w.client,'wallet');
+  assert.match(r.body,/Wallet · Contenido/);
+  assert.match(r.body,/baja de todo el paquete/);
+  assert.equal((await w.client.post(r.path,r.data)).status,303);
+  assert.equal(w.db.get('SELECT ends_before FROM wallet_schedules').ends_before,r.data.until);
+  assert.equal(w.db.get('SELECT cancelled_at FROM contracts').cancelled_at,null);
 });

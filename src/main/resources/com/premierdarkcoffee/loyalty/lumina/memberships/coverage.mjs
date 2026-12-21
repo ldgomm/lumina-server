@@ -1,7 +1,8 @@
 import { rates } from './rates.mjs';
 import { contentKind } from '../content/service-options.mjs';
 import { localDay, requireThat } from '../shared/domain.mjs';
-import { serviceName } from './catalog.mjs';
+import { serviceArea, serviceName } from './catalog.mjs';
+import {servicePauses} from '../businesses/service-pause-state.mjs';
 import { nativeConsent, inTrial, paidFrom, trialMessage, walletOnly } from './trial.mjs';
 import { periodEnd, selectionStart, walletLine } from './calendar.mjs';
 
@@ -90,6 +91,10 @@ export function selectionConflict(db,order,lines,records=coverageFor(db,order.co
   return '';
 }
 export function checkSelection(db,order,lines) {
+  const pauses=servicePauses(db,order.company_id);
+  for(const line of lines)for(const item of line.items){
+    requireThat(!pauses.has(serviceArea(item.service)),'Hay un servicio en pausa o con baja programada. Revísalo en Mis servicios antes de contratar.',409);
+  }
   const message=selectionConflict(db,order,lines);
   requireThat(!message,message,409);
 }

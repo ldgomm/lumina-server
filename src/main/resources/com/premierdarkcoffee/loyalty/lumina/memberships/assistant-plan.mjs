@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {servicePaused} from '../businesses/service-pause-state.mjs';
 import {pauseEnded} from '../assistant/channels.mjs';
 import {requireOwner} from '../access/accounts.mjs';
 import {requireOperating} from '../businesses/control.mjs';
@@ -16,6 +17,13 @@ export function assistantCut(start,day=start) {
 }
 
 export function assistantPlan(db,company,day=localDay()){
+  const plan=acceptedAccess(db,company,day);
+  if(!plan.prepared||!servicePaused(db,company,'AI',day))return plan;
+  // Retain signed terms and the trial clock. Neither channel may consume or send.
+  return {...plan,paused:true,whatsapp:false,web:false,available:false,tracked:true,
+    label:'En pausa',summary:'Las respuestas están en pausa. '+(plan.summary||'La ficha se conserva.')};
+}
+function acceptedAccess(db,company,day){
   const profile=db.get(`SELECT p.review_state,p.connected,l.company_id AS prior,t.started_on,t.ends_before,
     EXISTS(SELECT 1 FROM assistant_channel_terms WHERE company_id=p.company_id AND channel='AI') AS wa_access,
     EXISTS(SELECT 1 FROM assistant_channel_terms WHERE company_id=p.company_id AND channel='AI_WEB') AS site_access
@@ -89,7 +97,7 @@ export function trialQuote(actor,profile,plan){
 export function assistantQuote(db,actor,code,day=localDay()){
   owner(db,actor);
   const plan=assistantPlan(db,actor.company_id,day);
-  requireThat(code==='AI_WEB'&&plan.approved&&!plan.web,'Revisa de nuevo el acceso al chat web.',409);
+  requireThat(!plan.paused&&code==='AI_WEB'&&plan.approved&&!plan.web,'Revisa de nuevo el acceso al chat web.',409);
   const profile=db.get('SELECT revision,sheet_revision FROM assistant_profiles WHERE company_id=?',actor.company_id);
   return channelTerms(actor,profile,plan,code);
 }
@@ -110,6 +118,7 @@ function saveTerms(db,actor,plan,data,q){
 export function activateAssistantTrial(db,actor,profile,data,day=localDay()){
   owner(db,actor);
   const id=actor.company_id,plan=assistantPlan(db,id,day);
+  requireThat(!plan.paused,'Revisa la pausa de Lúmina IA desde Mis servicios.',409);
   if(plan.whatsapp){
     requireThat(data.plan_key===undefined&&data.fingerprint===undefined,'El acceso cambió. Revisa de nuevo WhatsApp.',409);
     return;

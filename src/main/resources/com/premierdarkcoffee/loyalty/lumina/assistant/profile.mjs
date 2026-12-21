@@ -43,7 +43,8 @@ export function pauseExpiredChannels(db,day){
     WHERE coalesce(b.state,'ACTIVE')='ACTIVE' AND b.pending_id IS NULL AND b.archived_at IS NULL AND (p.enabled_since IS NOT NULL OR w.enabled=1) AND p.company_id IN (
       SELECT t.company_id FROM assistant_trials t WHERE t.ends_before<=?
         AND NOT EXISTS(SELECT 1 FROM assistant_channel_terms u WHERE u.company_id=t.company_id AND u.channel='AI')
-      UNION SELECT company_id FROM assistant_agreements WHERE stops_before<=?)`,day,day);
+      UNION SELECT company_id FROM assistant_agreements WHERE stops_before<=?
+      UNION SELECT company_id FROM latest_service_pauses WHERE service='AI' AND action='pause' AND starts_on<=?)`,day,day,day);
   for(const line of ended){
     pauseEnded(db,line.company_id,assistantPlan(db,line.company_id,day));
   }

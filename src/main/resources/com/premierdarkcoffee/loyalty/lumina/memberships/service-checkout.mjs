@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { event, integer, isId, localDay, now, requireThat, text, uuid } from '../shared/domain.mjs';
 import { requireOwner } from '../access/accounts.mjs';
+import {pauseChoice} from '../businesses/service-pause-state.mjs';
 import { requireOperating } from '../businesses/control.mjs';
 import { checkSelection } from './coverage.mjs';
 import { createRequest } from '../production/production.mjs';
@@ -16,6 +17,8 @@ export function serviceQuote(db,actor,company,input,day=localDay()) {
   ownerAccount(db,actor,company);
   const area=input.area;
   requireThat(['WEB','MAPS','SOCIAL','BRAND'].includes(area),'Elige un servicio del catálogo.');
+  requireThat(pauseChoice(db,company.id,area)?.action!=='pause',
+    'Revisa la pausa de este servicio en Mis servicios antes de contratar.',409);
   const item=rates[area],months=integer(input.months||'0','período',{max:12});
   const units=integer(input.quantity||'1','cantidad',{min:1,max:area==='SOCIAL'?100:1});
   requireThat(item.unit?months===0:[1,12].includes(months),'Elige una frecuencia válida.');
