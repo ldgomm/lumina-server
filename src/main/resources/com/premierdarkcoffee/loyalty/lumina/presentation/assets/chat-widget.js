@@ -18,7 +18,12 @@
   });
   log.addEventListener('scroll',()=>{if(unread&&atEnd())indicate(0);},{passive:true});
   let after=0,pending=null,active=null,closed=false,mode=false,timer;
-  let checkOnce=false,interrupted=false;
+  let interrupted=false;
+  // A first receipt can arrive while the reply still holds its 90 s lease.
+  // Only read acknowledgements. Sending always requires a visitor action.
+  const delays=[4000,8000,15000,30000,35000];
+  let nextCheck=delays.length;
+  function watchReceipt(){nextCheck=0;}
   const offline=()=>navigator.onLine===false;
   const status=()=>mode?'Atiende el equipo. Deja esta página abierta.':'Evita datos sensibles. Recargar inicia otro chat.';
   // Keep a provisional bubble separate from the messages acknowledged by
@@ -62,6 +67,7 @@
     restored=true;
   }
   function feedback(){
+    if(nextCheck<delays.length)return 'Envío sin confirmar. Volveremos a comprobar si llegó.';
     return restored?'No se pudo confirmar el envío. Reintenta con el mismo texto.':
       'Envío sin confirmar. Puedes reintentar el anterior o enviar tu borrador.';
   }
@@ -114,7 +120,9 @@
   function schedule(){
     clearTimeout(timer);
     if(closed||active||offline()||document.hidden)return;
-    if(pending&&checkOnce)timer=setTimeout(()=>exchange(null),4000);
+    if(pending&&nextCheck<delays.length){
+      timer=setTimeout(()=>{if(!document.hidden)exchange(null);},delays[nextCheck]);
+    }
     else if(after&&!pending)timer=setTimeout(()=>exchange(null),mode?5000:15000);
   }
   async function exchange(turn){
@@ -124,7 +132,8 @@
     active?.controller.abort();
     const verify=!turn&&pending;
     const request={turn,controller:new AbortController()};
-    if(turn||verify)checkOnce=false;
+    if(turn)nextCheck=delays.length;
+    else if(verify&&nextCheck<delays.length)nextCheck++;
     active=request;
     clearTimeout(timer);
     const timeout=setTimeout(()=>request.controller.abort(),turn?65000:12000);
@@ -149,7 +158,11 @@
       if(active!==request)return;
       if(!response.ok){
         if([403,404,410].includes(response.status))closed=true;
-        if(turn)restore();
+        if(turn){
+          restore();
+          if([408,409].includes(response.status)||response.status>=500)watchReceipt();
+        }
+        if(verify&&response.status===429)nextCheck=delays.length;
         note.textContent=closed?'Chat cerrado. Copia el texto pendiente antes de recargar.':data.message||'Vuelve a intentarlo.';
         return;
       }
@@ -184,7 +197,7 @@
       }else if(fresh)indicate(unread+fresh);
     }catch{
       if(active===request){
-        if(turn){restore();checkOnce=true;}
+        if(turn){restore();watchReceipt();}
         note.textContent=turn||verify?feedback():
           'Conexión interrumpida. Volveremos a consultar el chat.';
       }
@@ -222,7 +235,6 @@
   }
   window.addEventListener('offline',()=>{
     interrupted=Boolean(active);
-    if(active?.turn)checkOnce=true;
     active?.controller.abort();
     connection();
   });

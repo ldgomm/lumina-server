@@ -39,6 +39,7 @@ try{
   await ctx.addCookies([{url:origin,name,value}]);
   let embed='',lose=true,attempts=[],holdSend=null;
   const checks=[];
+  let delayNext=false,delayed=null;
   ctx.on('page',p=>p.on('pageerror',err=>errors.push(err.message)));
   await ctx.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
@@ -58,6 +59,19 @@ try{
         holdSend=null;
         if(await gate(request.postDataJSON()))return route.abort('failed');
       }
+      // The transport disappears before the answer is committed. Deliver
+      // the original request to the isolated server after its first receipt.
+      if(send&&request.postDataJSON().action==='send'&&delayNext){
+        delayNext=false;
+        const payload=request.postData();
+        attempts.push(request.postDataJSON().message);
+        delayed=async()=>{
+          const result=await fetch(origin+url.pathname+url.search,{method:'POST',headers,body:payload,redirect:'manual'});
+          assert.equal(result.status,200);
+          await result.arrayBuffer();
+        };
+        return route.abort('failed');
+      }
       const response=await fetch(origin+url.pathname+url.search,{method:request.method(),headers,
         body:send?request.postData():undefined,redirect:'manual'});
       if(send&&request.postDataJSON().action==='send'){
@@ -75,6 +89,11 @@ try{
         assert.deepEqual(Object.keys(check).sort(),['action','after','receipt','token']);
         assert.equal(check.action,'updates');
         checks.push(check.receipt);
+        if(delayed){
+          assert.equal(check.receipt,attempts.at(-1));
+          assert.equal((await response.clone().json()).received,false);
+          await delayed();delayed=null;
+        }
       }
       const reply=Object.fromEntries(response.headers);
       delete reply['transfer-encoding'];
@@ -418,7 +437,8 @@ try{
   await site.setViewportSize({width:296,height:610});
   await site.emulateMedia({colorScheme:'dark'});
   const draft='Mi segunda pregunta sigue aquí';
-  lose=true;
+  delayNext=true;
+  const initialChecks=checks.length;
   turn=await hold('Otro día también me sirve');
   await writing.fill(draft);
   turn.release();
@@ -426,8 +446,10 @@ try{
   await again.waitFor();
   assert.equal(await writing.inputValue(),draft);
   assert.ok(await again.evaluate(e=>e.getBoundingClientRect().height>=44&&document.body.scrollWidth<=innerWidth+1));
-  await widget.getByText(/Mensaje recibido/).waitFor({timeout:16000});
+  await widget.getByText(/Mensaje recibido/).waitFor({timeout:30000});
   assert.equal(checks.at(-1),turn.message);
+  assert.deepEqual(checks.slice(initialChecks),[turn.message,turn.message]);
+  assert.equal(delayed,null);
   assert.equal(await writing.inputValue(),draft);
   assert.equal(attempts.length,6);
   assert.equal(await widget.locator('.visitor').count(),5);
