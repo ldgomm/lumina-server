@@ -225,3 +225,52 @@
     html:root body #app .gp-field[data-seconds=true] input:focus::-webkit-calendar-picker-indicator {display:none}
   }
 }
+
+/* The original field remains the single submitted value. */
+@media screen {
+  #content .gp-quantity {
+    display:grid;align-content:end;gap:4px;width:100%;min-width:0;
+    container:quantity / inline-size;position:relative;
+  }
+  #content .gp-quantity .gp-quantity-line {
+    display:grid;position:relative;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;min-width:0;
+  }
+  #content .gp-quantity .gp-quantity-line>label {display:grid;grid-column:1/-1;min-width:0;margin:0}
+  #content .gp-quantity .gp-quantity-line input[type=number] {
+    font-size:max(16px,1rem);font-variant-numeric:tabular-nums;text-align:center;
+    border-radius:18px;min-height:50px;margin:0;appearance:textfield;-moz-appearance:textfield;
+  }
+  #content .gp-quantity input::-webkit-inner-spin-button,
+  #content .gp-quantity input::-webkit-outer-spin-button {-webkit-appearance:none;margin:0}
+  #content .gp-quantity .gp-quantity-line>button {
+    display:grid;place-items:center;min-width:0;width:100%;min-height:44px;height:44px;
+    padding:0;margin:0;grid-column:auto;touch-action:manipulation;cursor:pointer;
+    background:var(--field-lustre),var(--field-face);color:var(--ui-link);
+    box-shadow:var(--field-edge);border:1px solid var(--field-line);border-radius:15px;
+    font-size:1.4rem;font-weight:650;line-height:1;
+  }
+  #content .gp-quantity .gp-quantity-line>button[aria-disabled=true] {
+    background:var(--ui-raised);color:var(--ui-secondary);cursor:default;box-shadow:none;
+  }
+  #content .gp-quantity .gp-quantity-line>button[aria-disabled=false]:is(:active,:focus-visible) {
+    background:var(--ui-action);color:var(--ui-action-text)
+  }
+  #content .gp-quantity .gp-quantity-line>button:focus-visible {outline:3px solid var(--ui-focus);outline-offset:1px}
+  #content .gp-quantity .gp-limit {display:block;color:var(--ui-secondary);opacity:1;font-size:.8rem;line-height:1.25}
+  #content .gp-quantity .gp-announced {position:absolute;inset:0 auto auto 0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  @container quantity (min-width: 11rem) {
+    #content .gp-quantity .gp-quantity-line input[type=number] {padding-inline:3.1rem}
+    #content .gp-quantity .gp-quantity-line>button {position:absolute;bottom:3px;width:44px}
+    #content .gp-quantity .gp-quantity-line>.gp-decrease {left:3px}
+    #content .gp-quantity .gp-quantity-line>.gp-increase {right:3px}
+  }
+  #content .ag-space .ag-query.ag-quantity:has(.gp-quantity),
+  #content .rt-fields:has(.gp-quantity),
+  #content #booking-settings .bs-stage .bs-two:has(.gp-quantity) {
+    grid-template-columns:repeat(auto-fit,minmax(min(11.5rem,100%),1fr));align-items:start
+  }
+}
+@media print {
+  .gp-quantity,.gp-quantity-line {display:contents}
+  .gp-quantity :is(button,.gp-limit,.gp-announced) {display:none!important}
+}

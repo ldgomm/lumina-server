@@ -420,10 +420,69 @@ function ready(){
     });
   }catch{return false;}
 }
+// Keep the original labelled number input and all native validation.
+// Place the two buttons outside its label. Only quantities use a step of one.
+const amountFields=':is(.ag-form,.rt-fields,#booking-settings) input[type="number"]:is([name="units"],[name="nights"],[name="capacity"])';
+const adjustments=new WeakMap();
+function bindAmount(field){
+  if(adjustments.has(field)||field.readOnly||field.disabled||field.step&&field.step!=='1')return;
+  const label=field.parentElement,min=Number(field.min),max=Number(field.max);
+  if(!label?.matches('label')||min!==1||!Number.isSafeInteger(max)||max<=min)return;
+  const group=part('div','quantity'),row=part('div','quantity-line'),spoken=part('span','announced');
+  const down=part('button','decrease','−'),up=part('button','increase','+');
+  const title=field.name==='units'?'personas':field.name==='nights'?'noches':'capacidad';
+  const amount=field.name==='units'?'una persona':field.name==='nights'?'una noche':'la capacidad en uno';
+  const noEdit=()=>field.matches(':disabled,[readonly]')||field.form?.getAttribute('aria-busy')==='true';
+  const can=delta=>{
+    const n=field.valueAsNumber;
+    if(noEdit()||field.validity.badInput)return false;
+    if(!field.value)return delta>0;
+    return field.validity.valid&&(delta<0?n>min:n<max);
+  };
+  spoken.setAttribute('role','status');
+  spoken.setAttribute('aria-atomic','true');
+  label.before(group);
+  group.append(row,spoken);
+  row.append(label,down,up);
+  if(field.name!=='capacity'){
+    const range=part('small','limit','De 1 a '+max+' '+title);
+    group.append(range);
+  }
+  field.inputMode='numeric';
+  function sync(){
+    down.setAttribute('aria-disabled',String(!can(-1)));
+    up.setAttribute('aria-disabled',String(!can(1)));
+  }
+  for(const [button,delta] of [[down,-1],[up,1]]){
+    button.setAttribute('aria-label',(field.name==='capacity'?(delta<0?'Reducir ':'Aumentar '):(delta<0?'Quitar ':'Añadir '))+amount);
+    button.addEventListener('click',()=>{
+      if(!can(delta)){sync();return;}
+      if(!field.value)field.value=field.min;
+      else if(delta>0)field.stepUp();else field.stepDown();
+      notify(field);
+      sync();
+      spoken.textContent=(field.name==='capacity'?'Capacidad: ':'')+field.value+
+        (field.name==='capacity'?'':field.value==='1'?(field.name==='units'?' persona':' noche'):' '+title);
+    });
+  }
+  adjustments.set(field,sync);
+  for(const name of ['input','change'])field.addEventListener(name,()=>{spoken.textContent='';sync();});
+  sync();
+}
+function updateAmounts(root){
+  for(const field of root.querySelectorAll(amountFields)){
+    const update=adjustments.get(field);
+    if(update)update();else bindAmount(field);
+  }
+}
 if (typeof document.createElement('dialog').showModal==='function'&&CSS.supports('selector(:has(*))')&&
     matchMedia('screen').matches&&ready()) {
   document.querySelectorAll(selector).forEach(enhance);
-  document.addEventListener('lumina:agenda',e=>e.target.querySelectorAll(selector).forEach(enhance));
+  updateAmounts(document);
+  document.addEventListener('lumina:agenda',e=>{
+    e.target.querySelectorAll(selector).forEach(enhance);
+    updateAmounts(e.target);
+  });
   // Wallet replaces whole forms after its authenticated reads. Observe only
   // the workspace and inspect new subtrees, never re-scan all installed cards.
   const workspace=document.getElementById('app');
@@ -441,8 +500,9 @@ if (typeof document.createElement('dialog').showModal==='function'&&CSS.supports
       group.querySelectorAll?.(selector).forEach(enhance);
     }
   }).observe(periods,{childList:true});
-  document.addEventListener('reset',event=>requestAnimationFrame(()=>refresh(event.target)));
-  window.addEventListener('pageshow',()=>refresh(document));
+  const sync=root=>{refresh(root);updateAmounts(root);};
+  document.addEventListener('reset',event=>requestAnimationFrame(()=>sync(event.target)));
+  window.addEventListener('pageshow',()=>sync(document));
 }
 
 /* All booking days remain ordinary links without script. With a keyboard,

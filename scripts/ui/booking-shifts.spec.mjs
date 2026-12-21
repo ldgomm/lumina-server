@@ -9,6 +9,12 @@ await workspaceBrowser(async ({page,world,business,visit,resize,fit,theme,browse
   await resize(320,710);
   await visit('/bookings?tab=settings&preset=party');
   await form.locator('[name=capacity]').fill('5');
+  const limit=form.locator('[name=capacity]');
+  await form.getByRole('button',{name:'Aumentar la capacidad en uno'}).click();
+  assert.equal(await limit.inputValue(),'6');
+  await form.getByRole('button',{name:'Reducir la capacidad en uno'}).press('Enter');
+  assert.equal(await limit.inputValue(),'5');
+  assert.equal(await limit.evaluate(el=>new FormData(el.form).getAll('capacity').length),1);
   await form.locator('[name=duration]').fill('45');
   await form.locator('[name=mode]').selectOption('review');
   assert.equal(await first.locator('input:checked').count(),0);

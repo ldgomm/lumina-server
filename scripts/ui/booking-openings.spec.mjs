@@ -122,6 +122,34 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme})=>{
     if(req.headers()['x-lumina-agenda']==='1')partial.push(req);
   });
   const units=lookup.locator('[name=units]');
+  const less=lookup.getByRole('button',{name:'Quitar una persona'}),more=lookup.getByRole('button',{name:'Añadir una persona'});
+  const checkStepper=async root=>{
+    assert.equal(await root.locator('.gp-quantity').count(),1);
+    assert.ok(await root.locator('.gp-quantity button').evaluateAll(controls=>controls.length===2&&controls.every(b=>{
+      const r=b.getBoundingClientRect();
+      return b.type==='button'&&r.width>=44&&r.height>=44&&!b.closest('label');
+    })));
+    await fit();
+  };
+  await checkStepper(lookup);
+  assert.equal(await more.getAttribute('aria-disabled'),'true');
+  await less.click();
+  assert.equal(await units.inputValue(),'2');
+  assert.equal(await bookings.isVisible(),false);
+  await less.press('Space');
+  assert.equal(await units.inputValue(),'1');
+  assert.equal(await less.getAttribute('aria-disabled'),'true');
+  assert.equal(await lookup.locator('.gp-announced').textContent(),'1 persona');
+  await less.press('Enter');
+  assert.equal(await units.inputValue(),'1');
+  await units.fill('9');
+  await more.press('Enter');
+  assert.equal(await units.inputValue(),'9');
+  await units.fill('');
+  await more.press('Enter');
+  assert.equal(await units.inputValue(),'1');
+  await units.fill('3');
+  assert.ok(await bookings.isVisible());
   await units.fill('2');
   assert.equal(await bookings.isVisible(),false);
   assert.match(await page.locator('.ag-recheck').innerText(),/Consultar cupos/);
@@ -136,6 +164,7 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme})=>{
     await fit();
   };
   await availableAt('10:00','capacity');
+  await checkStepper(lookup);
   assert.ok(!await explain.getByText('Preparar reserva').count());
   assert.ok(!(await explain.innerText()).includes(name));
   assert.ok((await explain.locator('a[href^="#slot-"]').getAttribute('href')).startsWith('#slot-'));
@@ -173,6 +202,11 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme})=>{
   assert.match(await explain.innerText(),/2 noches/);
   const opened=await page.evaluate(()=>performance.timeOrigin);
   const nights=lookup.locator('[name=nights]');
+  await checkStepper(lookup);
+  await lookup.getByRole('button',{name:'Quitar una noche'}).click();
+  assert.equal(await nights.inputValue(),'1');
+  await lookup.getByRole('button',{name:'Añadir una noche'}).click();
+  assert.equal(await nights.inputValue(),'2');
   await nights.fill('1');
   assert.ok(!await bookings.isVisible());
   await lookup.getByText('Consultar cupos').click();
