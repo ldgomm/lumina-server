@@ -1,3 +1,4 @@
+import {usageReport} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/assistant-usage.mjs';
 import {provider as fakeGoogle} from './calendar-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -208,6 +209,7 @@ test('ambiguous delivery is retained for review instead of sending a second copy
   const ref=w.f.sends[0].body.biz_opaque_callback_data;
   await webhook(w,batch('401',[],{statuses:[{id:'outgoing',status:'delivered',biz_opaque_callback_data:ref}]}));
   assert.equal(w.db.get('SELECT state FROM assistant_messages').state,'SENT');
+  assert.equal(usageReport(w.db,a.id).periods[0].whatsapp,1);
 });
 
 test('coexistence and new Cloud numbers use their separate registration flows; username-only contacts can receive replies',async t=>{
@@ -1169,11 +1171,12 @@ async function visitor(w,b,referer=siteA){
     body:JSON.stringify({token,action:'send',body,message:randomUUID(),...extra})});
   return {token,page,url,html,send};
 }
-test('canales · precios mensuales claros, sin contratación al visitar y límites de la ficha',async t=>{
+test('canales · consumo informativo sin tarifa, sin contratación al visitar y límites de la ficha',async t=>{
   const w=await world(t),a=await business(w,1,'Lavado | $20');
   for(const path of ['/','/services','/assistant','/plans',webPath]){
     const res=await a.client.get(path);assert.equal(res.status,200,path);
-    assert.ok(res.body.includes('WhatsApp $5 al mes · Primer mes gratis · WhatsApp + chat web $25 al mes en total'),path);
+    assert.doesNotMatch(res.body,/WhatsApp \$5 al mes|chat web \$25|\$25 al mes en total|Lúmina IA · Desde/,path);
+    assert.match(res.body,/sin cobro por ahora|ver consumo/i,path);
   }
   const edit=(await a.client.get('/assistant?edit=1')).body;
   for(const n of [4000,2500,350,800]){
@@ -1291,6 +1294,7 @@ test('canales · una pausa durante la inferencia impide publicar y preserva la l
   assert.match(w.f.prompts[0].instructions,/chat de la página/);
   assert.doesNotMatch(w.f.prompts[0].instructions,/Ya atiendes por WhatsApp/);
   assert.deepEqual(line(),before);
+  assert.equal(usageReport(w.db,a.id).periods[0].web,0);
   assert.equal(w.db.get('SELECT count(*) n FROM assistant_web_messages').n,0);
   assert.equal(w.f.sends.length,0);
 });
@@ -1690,4 +1694,106 @@ test('atención del negocio · filtros de la línea y el sitio actual, por cuent
   assert.doesNotMatch(await hub(employee.session),/data-queue="web"/);
   assert.equal((await a.post('replies',{mode:'off'})).status,303);
   assert.equal(await hub(employee.session),'');
+});
+
+test('consumo · solo una entrega o lectura firmada de la línea correcta cuenta una respuesta',async t=>{
+  const w=await world(t),a=await business(w,1,'Lavado | $20'),b=await business(w,2,'Reparación | $30');
+  await enable(a);await enable(b);
+  const report=business=>usageReport(w.db,business.id).periods[0];
+  const m=message('unique','Precio del lavado');
+  await webhook(w,batch('401',[m,m]));
+  await until(()=>w.db.get("SELECT state FROM assistant_messages WHERE external_id='unique'")?.state==='SENT');
+  const ref=w.f.sends[0].body.biz_opaque_callback_data;
+  const update=(status,id='accepted-1',reference=ref,line='401')=>batch(line,[],{statuses:[{id,status,biz_opaque_callback_data:reference}]});
+  assert.equal(report(a).total,0);
+  assert.equal((await webhook(w,update('delivered'),'sha256='+'0'.repeat(64))).status,403);
+  for(const payload of [update('sent'),update('delivered',''),update('read','other'),update('delivered','accepted-1','lumina-ai-99'),update('read','accepted-1',ref,'402')]){
+    assert.equal((await webhook(w,payload)).status,200);
+  }
+  assert.equal(report(a).total+report(b).total,0);
+  await webhook(w,update('delivered'));
+  await webhook(w,update('delivered'));
+  await webhook(w,update('read','accepted-1',null));
+  assert.deepEqual(report(a),{length:1,whatsapp:1,web:0,total:1});
+  assert.equal(report(b).total,0);assert.equal(w.f.sends.length,1);
+  assert.match((await a.client.get('/assistant')).body,/1 respuesta de IA hoy/);
+  assert.match((await b.client.get('/assistant')).body,/0 respuestas de IA hoy/);
+  const html=(await a.client.get('/plans/assistant')).body;
+  assert.match(html,/data-channel="whatsapp"><dt>WhatsApp<\/dt><dd>1<\/dd>/);
+  assert.doesNotMatch(html,/Precio del lavado|accepted-1|593000000099|lumina-ai-/);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_charges').n,0);
+});
+
+test('consumo · una lectura que se adelanta al acuse de envío solo se registra una vez',async t=>{
+  const w=await world(t),a=await business(w,1,'Taller');await enable(a);
+  let complete=false;
+  w.f.sendHook=async()=>{
+    const status={id:'accepted-1',status:'read',biz_opaque_callback_data:w.f.sends[0].body.biz_opaque_callback_data};
+    await webhook(w,batch('401',[],{statuses:[status,status]}));
+    complete=true;
+  };
+  await webhook(w,batch('401',[message('fast')]));
+  await until(()=>complete);
+  await webhook(w,batch('401',[],{statuses:[{id:'accepted-1',status:'delivered'}]}));
+  assert.equal(usageReport(w.db,a.id).periods[0].total,1);
+  assert.equal(w.db.get("SELECT count(*) n FROM assistant_reply_usage WHERE confirmed_on IS NOT NULL").n,1);
+  w.f.sendHook=null;
+  await webhook(w,batch('401',[message('another')]));
+  await until(()=>w.db.get("SELECT state FROM assistant_messages WHERE external_id='another'")?.state==='SENT');
+  await webhook(w,batch('401',[],{statuses:[{id:'accepted-2',status:'failed'}]}));
+  assert.equal(usageReport(w.db,a.id).periods[0].total,1);
+});
+
+test('consumo · simulaciones, derivaciones y respuestas manuales no aumentan el contador',async t=>{
+  const {w,a,thread}=await pausedExample(t,'5');
+  await a.post('preview',{source:'approved',question:'¿Qué ofrecen?'});
+  assert.equal((await a.client.post('/assistant/thread',{thread,action:'reply',key:randomUUID(),answer:'Atención personal'})).status,303);
+  await until(()=>w.db.get("SELECT state FROM assistant_messages WHERE source='TEAM'")?.state==='SENT');
+  for(const [i,item] of w.f.sends.entries()){
+    await webhook(w,batch('401',[],{statuses:[{id:'accepted-'+(i+1),status:'read',biz_opaque_callback_data:item.body.biz_opaque_callback_data}]}));
+  }
+  assert.equal(w.f.sends.length,2);
+  assert.equal(usageReport(w.db,a.id).periods[0].total,0);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_reply_usage').n,0);
+});
+
+test('consumo · el chat web cuenta una publicación, ignora los reintentos y separa empresas y canales',async t=>{
+  const w=await world(t),a=await business(w,1,'Lavado | $20'),b=await business(w,2,'Taller');
+  assert.equal((await setupWeb(a)).status,303);
+  const v=await visitor(w,a),message=randomUUID();
+  for(let i=0;i<2;i++)assert.equal((await v.send('Precio del lavado',{message})).status,200);
+  assert.equal((await v.send('Otro',{message})).status,409);
+  assert.equal((await v.send('Quiero hablar con una persona')).status,200);
+  assert.equal((await v.send('Hola')).status,200);
+  assert.deepEqual(usageReport(w.db,a.id).periods[0],{length:1,whatsapp:0,web:1,total:1});
+  assert.equal(usageReport(w.db,b.id).periods[0].total,0);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_agreements').n,0);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_charges').n,0);
+});
+
+test('retorno · el ajuste de cinco minutos no reactiva antes de tiempo ni envía mensajes en el barrido',async t=>{
+  const {w,sweep,human,armed}=await pausedExample(t,'5');
+  await phoneReply(w,'cell-five');
+  const start=armed().answered_at;
+  assert.equal(sweep(start+299),0);assert.equal(human(),1);
+  assert.equal(sweep(start+300),1);assert.equal(human(),0);
+  assert.equal(sweep(start+301),0);assert.equal(w.f.sends.length,1);
+  assert.equal(w.db.get("SELECT count(*) n FROM assistant_team_turns").n,0);
+});
+
+test('agenda · perder el acuse de Google tras crear por WhatsApp no duplica el evento al sincronizar de nuevo',async t=>{
+  const {db,b,g,send,rows}=await bookingWithCalendar(t,'auto');
+  g.drop=true;
+  assert.match(await send(explicitTable),/¡Reserva confirmada!/);
+  await until(()=>Boolean(db.get('SELECT failure FROM agenda_google').failure));
+  const [booking]=rows();
+  const status=()=>db.get('SELECT dirty,synced,event_id FROM agenda_exports WHERE booking_id=?',booking.id);
+  assert.equal(status().dirty,1);assert.equal(g.events.size,1);
+  assert.equal((await b.client.post('/bookings/google/sync')).status,303);
+  await until(()=>status().dirty===0);
+  assert.equal(status().synced,booking.revision);
+  assert.equal(status().event_id,'la'+booking.id);
+  assert.equal(g.events.size,1);assert.equal(rows().length,1);
+  assert.equal(g.calls.filter(c=>c.method==='POST'&&c.url.endsWith('/events')).length,1);
+  assert.equal(db.get('SELECT failure FROM agenda_google').failure,'');
 });

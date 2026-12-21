@@ -1,4 +1,5 @@
 import { assistantPlan } from '../memberships/assistant-plan.mjs';
+import { usageToday } from '../memberships/assistant-usage.mjs';
 import { googleStatus } from '../agenda/google.mjs';
 import { attentionToday } from '../assistant/attention.mjs';
 import { activityVersion } from '../assistant/activity.mjs';
@@ -77,7 +78,8 @@ export async function assistantRoutes({db,key,platform,queue,compactPreview=fals
     const saved = query.get('saved');
     const conversation=actor.kind==='OWNER'&&p.review_state!=='DRAFT'&&caseFolder(db,actor,p.company_id,'ai',p.company_id)!=='removed'?casePath('ai',p.company_id):null;
     return render(assistantPage({actor,offer,profile:p,web,canReply,attention:attentionToday(db,actor),plan:actor.kind==='OWNER'?plan:null,
-      ...(actor.kind==='OWNER'&&p.review_state==='APPROVED'?{bookings:resources(db,p.company_id),google:googleStatus(db,p.company_id)}:{}),
+      ...(actor.kind==='OWNER'&&p.review_state==='APPROVED'?{bookings:resources(db,p.company_id),google:googleStatus(db,p.company_id),
+        usage:usageToday(db,p.company_id,plan.day)}:{}),
       teamTimer,teamSaved:query.get('saved'),prefs:optionsFor(db,p.company_id),platform,conversation,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,edit:query.get('edit')==='1',notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
   };
   if (method === 'GET' && path === '/assistant') return view();

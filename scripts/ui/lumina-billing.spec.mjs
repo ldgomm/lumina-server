@@ -98,7 +98,7 @@ try {
             const rect=el.getBoundingClientRect();
             return rect.width>0&&rect.left>=0&&rect.right<=innerWidth;
           }),true);
-          assert.ok(!page.url().includes('802'));
+          assert.equal(page.url(),world.origin+path,'La búsqueda de pagos no modifica la URL.');
           assert.equal(await page.evaluate(()=>[localStorage,sessionStorage].some(store=>JSON.stringify(store).includes('pa-802'))),false);
           await fit();
           await find.press('Escape');

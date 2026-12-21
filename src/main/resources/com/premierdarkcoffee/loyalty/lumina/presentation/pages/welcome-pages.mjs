@@ -17,8 +17,8 @@ function channelChoices(selected){
     ${['AI','AI_WEB'].map(assistantOffer).map(option=>`<label class="welcome-channel">
       <input type="radio" name="offer" value="${option.code}"${selected===option.code?' checked':''}>
       <span><strong>${esc(option.label)}</strong>
-        <span class="welcome-price">${esc(option.price)} al mes${option.web?' en total':''}</span>
-        <small>${option.web?'Incluye el chat para tu página web.':'Primer mes gratis. Después continúa automáticamente hasta que canceles.'}</small>
+        <span class="welcome-price">Sin cobro por ahora</span>
+        <small>${option.web?'Autoriza por separado el chat de tu página.':'Primer mes gratis. Sin renovación de pago.'}</small>
       </span></label>`).join('')}</fieldset>`;
 }
 
@@ -26,7 +26,7 @@ function welcomeOptions({offer,wantsWallet,trial}){
   const chosen=offer?'AI':wantsWallet?'WALLET':'';
   const option=code=>{
     const item=serviceCatalog[code];
-    const note=code==='AI'?'WhatsApp desde '+assistantOffer('AI').price+' al mes. Elige si quieres incluir tu página.':
+    const note=code==='AI'?'Elige tus canales y consulta cuántas respuestas envía la IA.':
       code==='WALLET'&&trial?.available&&!trial.used?'Primer mes gratis. Elige mensual o anual antes de activar.':item.description;
     const tile=`<label class="welcome-option">
       <input type="radio" name="service" value="${code}"${chosen===code?' checked':''}>
@@ -71,8 +71,9 @@ export function inactiveServicePage(actor,service) {
 }
 
 export function assistantStart(actor,offer) {
-  return card(offer.label+' · '+offer.price+' al mes'+(offer.web?' en total':''),
-    (offer.trial?'<p><strong>Primer mes gratis.</strong> Empieza al activar las respuestas de WhatsApp. Después se activa automáticamente el plan de '+offer.price+' al mes. Puedes cancelar la continuidad antes de que termine la prueba sin pagar.</p>':'')+
+  return card(offer.label+' · Sin cobro por ahora',
+    '<p>'+(offer.trial?'<strong>Primer mes gratis.</strong> Empieza al activar las respuestas de WhatsApp. ':'Cada canal se activa por separado. ')+
+    'Podrás ver tu consumo. Cualquier tarifa futura requerirá tu aceptación.</p>'+
     '<p>Prepara la ficha con tus productos, precios y horarios. Cuando Lúmina la apruebe, podrás conectar tu WhatsApp'+
     (offer.web?' y copiar el código del chat para tu página web':'')+'.</p><p>Preparar la ficha no genera cargos.</p>'+
     form('/services/activate',actor,hidden('service','AI')+hidden('offer',offer.code)+button('Preparar mi ficha'))+

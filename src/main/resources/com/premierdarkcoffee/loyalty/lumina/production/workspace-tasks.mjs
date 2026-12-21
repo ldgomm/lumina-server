@@ -60,8 +60,8 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
             'calendar','/bookings?tab=settings','agenda turnos horarios dias cupos capacidad servicios duracion automaticas mesas habitaciones');
           add('calendar-sync','services','Vincular Google Calendar','Revisa la conexión y el envío de las reservas de tu agenda.',
             'googleCalendar','/bookings?tab=google','sincronizar calendario eventos enviar automaticos');
-          add('assistant-plan','services','Ver mi plan de Lúmina IA','Consulta la prueba y las opciones para WhatsApp y chat web.',
-            'plans','/plans/assistant','precio mensual gratis activar cancelar renovar suscripcion tarifa asistente inteligencia artificial');
+          add('assistant-plan','services','Ver consumo de Lúmina IA','Consulta las respuestas por WhatsApp y chat web.',
+            'plans','/plans/assistant','consumo respuestas uso mensajes por canal whatsapp chat web condiciones asistente inteligencia artificial');
         }
       }
       const walletService=actor.services?.includes('WALLET');

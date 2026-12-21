@@ -35,10 +35,6 @@
   #content .web-desk .web-transcript{max-height:44vh}
 }
 
-#content .web-desk .web-price{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.25rem 1rem;border-radius:1rem;background:var(--tint);padding:.85rem 1rem}
-#content .web-desk .web-price strong{font-size:1rem}
-#content .web-desk .web-price span{font-size:.9rem}
-#content .web-desk .web-price b{font-size:1.6rem;letter-spacing:-.04em}
 #content .web-desk .web-compare{border:none;margin:0;padding:0}
 #content .web-desk .web-compare summary{font-size:.93rem;text-decoration:underline;text-underline-offset:.15em}
 #content .web-desk .site-config .ai-terms{margin-bottom:.5rem}

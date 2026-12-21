@@ -1,9 +1,8 @@
-import { planLink,assistantConsent } from './assistant-plan.mjs';
+import { assistantConsent,todayLink } from './assistant-plan.mjs';
 import { trialQuote } from '../../memberships/assistant-plan.mjs';
 import { attentionStrip } from './attention-strip.mjs';
 import { icon } from './icons.mjs';
 import { seconds } from '../../assistant/profile.mjs';
-import { assistantPrice } from '../../memberships/rates.mjs';
 import { catalogView } from '../../assistant/catalog.mjs';
 import { legalLinks } from './legal-links.mjs';
 import { appearanceAssets, appearanceControl } from './appearance.mjs';
@@ -29,21 +28,25 @@ function preferences(actor,prefs,hasAgenda) {
     button('Guardar preferencias','secondary')));
 }
 
-function linePanel(actor,p,platform,prefs,hasAgenda,plan) {
+function linePanel(actor,p,platform,prefs,hasAgenda,plan,teamTimer) {
   const open = p.enabled_since !== null;
   const approved=p.review_state==='APPROVED';
-  const stage=approved&&plan?.tracked&&!plan.whatsapp?plan.label:assistantStage(p,platform);
+  const stage=assistantStage(p,platform);
   let controls = '';
   if (!approved) {
     controls='<p>Cuando Admin apruebe la ficha, podrás vincular WhatsApp y configurar el chat de tu página web.</p>';
   } else if (p.connected) {
     const ready = p.offering && platform.aiReady && platform.metaReady;
-    if(plan?.available&&!ready)controls+='<p>El primer mes de WhatsApp es gratis desde que activas las respuestas. Antes de comenzar, revisa el precio y la continuidad automática.</p>';
-    if(plan?.tracked)controls+='<p>'+esc(plan.summary)+' '+planLink()+'</p>';
+    if(plan?.available&&!ready)controls+='<p>WhatsApp está disponible sin cobro por ahora. Cualquier tarifa futura requerirá tu aceptación.</p>';
+    if(open&&ready&&teamTimer)controls+=
+      '<a class="ai-timer-link" href="#atencion-personal">'+icon('clock')+'<span>Tras responder el equipo<strong>'+
+      (teamTimer.minutes?'La IA vuelve tras '+teamTimer.minutes+' min sin actividad':'Retorno manual a la IA')+
+      '</strong></span>'+icon('chevron')+'</a>';
+    if(plan?.tracked&&(!open||plan.agreement))controls+='<p>'+esc(plan.summary)+'</p>';
     if(!open&&ready&&plan&&(plan.whatsapp||plan.available)){
       const q=plan.available?trialQuote(actor,p,plan):null;
       controls+=form('/assistant/replies',actor,rev(p)+hidden('mode','on')+
-        (q?assistantConsent(q):'')+button(q?'Activar respuestas y mes gratis':'Activar respuestas'),q?'ai-activation':'');
+        (q?assistantConsent(q):'')+button(q?.trial?'Activar respuestas y mes gratis':'Activar respuestas'),q?'ai-activation':'');
     }
     if (!p.offering) controls += '<p>Guarda los productos o servicios que puede ofrecer tu negocio.</p>';
     if (!platform.metaReady || !platform.aiReady) controls+='<p>Lúmina debe completar la conexión con '+[!platform.metaReady?'Meta':'',!platform.aiReady?'el proveedor de IA':''].filter(Boolean).join(' y ')+'.</p>';
@@ -58,7 +61,7 @@ function linePanel(actor,p,platform,prefs,hasAgenda,plan) {
   else controls += '<p>La ficha está aprobada. Lúmina debe completar la conexión con Meta para que puedas vincular tu número.</p>';
   if (p.phone_id) {
     if(approved) controls+=preferences(actor,prefs,hasAgenda);
-    const pause=approved&&p.connected&&open?'<p>Al pausar las respuestas, la IA dejará de atender por WhatsApp. El plan se mantiene.</p>'+
+    const pause=approved&&p.connected&&open?'<p>Al pausar, la IA dejará de atender por WhatsApp. El chat web y los acuerdos anteriores se mantienen.</p>'+
       form('/assistant/replies',actor,rev(p)+hidden('mode','off')+button('Pausar respuestas','secondary')):'';
     controls += disclosure(pause?'Pausa y conexión':'Administrar conexión',pause+
       (approved&&platform.metaReady?localLink('/assistant/connect','Renovar autorización con Meta'):'')+
@@ -211,7 +214,8 @@ function reservationPanel(profile,platform,bookings,google) {
     '<div class="ai-book-links">'+localLink('/bookings?tab=settings',bookings.length?'Editar horarios y cupos':'Configurar reservas',bookings.length?'btn secondary':'')+
     (bookings.length?localLink('/bookings?tab=availability','Consultar disponibilidad'):'')+'</div>'+
     '<p class="ai-sync">'+icon('googleCalendar')+'<span>'+localLink('/bookings?tab=google',sync)+
-    (google.connected?'':'<small>Recibe un evento por cada reserva confirmada.</small>')+'</span></p>')+'</div>';
+    (google.connected?'<small>Las reservas confirmadas se guardan en el calendario de Lúmina del negocio. Las pendientes esperan tu aprobación.</small>':
+      '<small>Recibe un evento por cada reserva confirmada.</small>')+'</span></p>')+'</div>';
 }
 
 function channelLinks(profile,web,conversation) {
@@ -222,7 +226,7 @@ function channelLinks(profile,web,conversation) {
     (conversation?link(conversation,'inbox','Conversación de la solicitud'):'')+'</nav>';
 }
 
-export function assistantPage({actor,offer=null,plan=null,attention=null,profile,platform,web={},google={},bookings=[],prefs=defaults,threads,pageNo,more,preview,notice,values,error,attempt,edit=false,conversation=null,
+export function assistantPage({actor,offer=null,plan=null,attention=null,profile,platform,web={},google={},bookings=[],usage=null,prefs=defaults,threads,pageNo,more,preview,notice,values,error,attempt,edit=false,conversation=null,
   canReply=false,teamTimer={minutes:0,version:0},teamSaved='',teamError=''}) {
   const owner = actor.kind === 'OWNER';
   const inbox=teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,teamError});
@@ -231,7 +235,7 @@ export function assistantPage({actor,offer=null,plan=null,attention=null,profile
   const previous=attempt?compareAttempt(attempt,editorSheet(profile)):'';
   const alert=error?`<section class="notice" role="alert"><p>${esc(error)}</p>${previous}</section>`:'';
   const approved=profile.review_state==='APPROVED';
-  const selection=owner&&offer&&!approved?`<p class="ai-plan">${esc(offer.label)} · ${esc(offer.price)} al mes${offer.web?' en total':' · Primer mes gratis desde que activas las respuestas. Después el plan continúa automáticamente salvo que lo canceles'}. Con tu ficha aprobada podrás conectar WhatsApp${offer.web?' y configurar el chat de tu sitio web':''}.</p>`:'';
+  const selection=owner&&offer&&!approved?`<p class="ai-plan">${esc(offer.label)} · Sin cobro por ahora. Cualquier tarifa futura requerirá tu aceptación. Con tu ficha aprobada podrás conectar WhatsApp${offer.web?' y configurar el chat de tu sitio web':''}.</p>`:'';
   const showEditor=owner && (!approved || edit);
   const editor=showEditor?profilePanel(actor,profile,values||editorSheet(profile),Boolean(values&&error&&!attempt)):'';
   const script=showEditor?'<script defer src="/assets/assistant-draft.js"></script>'+
@@ -242,18 +246,18 @@ export function assistantPage({actor,offer=null,plan=null,attention=null,profile
   }
   let columns='';
   if (owner) {
-    const review=reviewPanel(profile),line=linePanel(actor,profile,platform,prefs,bookings.length>0,plan);
+    const review=reviewPanel(profile),line=linePanel(actor,profile,platform,prefs,bookings.length>0,plan,teamTimer);
     const booking=reservationPanel(profile,platform,bookings,google);
     const integrated=card('Chat para tu página web',badge(web.enabled?(platform.aiReady?'Activo':'Revisar conexión de Lúmina'):web.version?'En pausa':'Sin configurar',web.enabled&&platform.aiReady?'success':'')+
       '<p>'+esc(web.origin||'Integra el asistente en la página de tu negocio con un bloque de código.')+'</p>'+
       localLink('/assistant/web',web.enabled?'Ver conversaciones web':'Configurar chat web','btn secondary'));
-    columns=approved?`<div class="ai-grid ai-approved"><div>${line}${integrated}<div id="profile-sheet" tabindex="-1">${review}</div></div><div>${booking}${trial}</div></div><p class="ai-plan">${esc(assistantPrice)}</p>`
+    columns=approved?`<div class="ai-grid ai-approved"><div>${line}${integrated}<div id="profile-sheet" tabindex="-1">${review}</div></div><div>${booking}${trial}</div></div>`
       :`<div class="ai-grid"><div>${review}${editor}</div><div>${line}${trial}</div></div>`;
   }
   const controls=attention?attentionStrip(attention):channelLinks(profile,web,conversation);
   const related=attention&&conversation?localLink(conversation,'Conversación de la solicitud','ai-back ai-case-link'):'';
   return {title:'Lúmina IA',notice,omitCourtesy:true,body:`<div class="ai-workspace">
-    <div class="ai-top">${controls}${shortcut}${related}</div>${selection}${alert}${columns}
+    <div class="ai-top">${controls}${owner&&approved&&usage?todayLink(usage):''}${shortcut}${related}</div>${selection}${alert}${columns}
     ${profile.phone_id||threads.length?inbox:''}
     <div class="actions">${pageNo?localLink('/assistant?page='+(pageNo-1)+'#atencion-personal','← Anterior'):''}${more?localLink('/assistant?page='+(pageNo+1)+'#atencion-personal','Siguiente →'):''}</div></div>${script}`};
 }

@@ -244,3 +244,21 @@ html:root body dialog.gp-panel button.gp-price-submit {background:var(--ui-actio
     border-style:solid;border-width:2px 2px 0 0;border-color:currentColor;
   }
 }
+
+#content .ai-top .ai-today,#content .ai-approved .ai-timer-link {
+  display:flex;align-items:center;gap:.65rem;min-height:48px;padding:.65rem .85rem;color:var(--ui-ink);
+  background:var(--field-lustre),var(--field-face);border:1px solid var(--ui-glass-edge);box-shadow:var(--field-edge);
+  border-radius:1.12rem;text-decoration:none;line-height:1.35;font-size:.89rem;font-weight:530
+}
+#content .ai-top .ai-today {flex:1 1 100%;margin-block-start:.35rem;font-variant-numeric:tabular-nums}
+#content .ai-workspace :is(.ai-today,.ai-timer-link) svg{width:1.16rem;height:1.16rem;color:var(--ui-link);flex:none}
+#content .ai-workspace :is(.ai-today,.ai-timer-link)>span:first-of-type{min-width:0;flex:1}
+#content .ai-workspace .ai-today small{display:block;color:var(--ui-secondary);font-size:.84rem}
+#content .ai-workspace .ai-today span+span{font-size:.85rem;color:var(--ui-link);font-weight:650}
+#content .ai-workspace .ai-timer-link strong{display:block}
+#content .ai-workspace :is(.ai-today,.ai-timer-link):is(:hover,:focus-visible){background:var(--field-accent);border-color:var(--ui-focus)}
+@media(max-width:420px) {
+  #content .ai-workspace .ai-today svg:first-child{display:none}
+  #content .ai-top .ai-today{gap:.35rem}
+}
+@media(max-width:375px){#content .ai-workspace .ai-today span+span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}

@@ -1,4 +1,5 @@
 import { assistantPlan } from '../memberships/assistant-plan.mjs';
+import { confirmReply, stageReply } from '../memberships/assistant-usage.mjs';
 import { agendaTurn, dueReminders, validAlert } from '../agenda/chat.mjs';
 import { randomUUID } from 'node:crypto';
 import { unseal } from '../access/security.mjs';
@@ -54,17 +55,21 @@ function enqueue(db, profile, message) {
 }
 
 function deliveryStatus(db, profile, status) {
-  if (typeof status.id !== 'string') return;
+  if (typeof status.id !== 'string'||!status.id.trim()||status.id.length>500) return;
   const seq = /^lumina-ai-(\d+)$/.exec(status.biz_opaque_callback_data || '')?.[1] || null;
+  // Prefer an already acknowledged outbound ID over a hint. If both are supplied
+  // they must identify the same send, including while another request is in flight.
   const row = db.get(`SELECT m.seq,m.thread_id,m.state FROM assistant_messages m JOIN assistant_threads t ON t.id=m.thread_id
-    WHERE t.company_id=? AND t.phone_id=? AND ((m.seq=? AND (m.outbound_id IS NULL OR m.outbound_id=?)) OR m.outbound_id=?)`,
-    profile.company_id,profile.phone_id,seq,status.id,status.id);
-  if (!row || !['SENDING','REVIEW','SENT'].includes(row.state)) return;
+    WHERE t.company_id=? AND t.phone_id=? AND m.outbound_id=?`,profile.company_id,profile.phone_id,status.id)
+    || (seq&&db.get(`SELECT m.seq,m.thread_id,m.state FROM assistant_messages m JOIN assistant_threads t ON t.id=m.thread_id
+      WHERE t.company_id=? AND t.phone_id=? AND m.seq=? AND m.outbound_id IS NULL`,profile.company_id,profile.phone_id,seq));
+  if (!row || seq&&String(row.seq)!==seq || !['SENDING','REVIEW','SENT'].includes(row.state)) return;
   if (status.status === 'failed') {
     db.run("UPDATE assistant_messages SET state='REVIEW',outbound_id=?,claim=NULL WHERE seq=?",status.id,row.seq);
     pause(db,row.thread_id,'review');
   } else if (['sent','delivered','read'].includes(status.status)) {
     db.run("UPDATE assistant_messages SET state='SENT',outbound_id=?,claim=NULL WHERE seq=?",status.id,row.seq);
+    if(status.status==='delivered'||status.status==='read')confirmReply(db,profile.company_id,row.seq,status.id);
   }
 }
 
@@ -245,6 +250,10 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
       const changed = db.run("UPDATE assistant_messages SET state='SENDING',available=?,response=? WHERE seq=? AND claim=? AND state='WORKING'",
         seconds()+90,answer,job.seq,job.claim).changes;
       if(changed && handoff) pause(db,job.thread_id,reason);
+      if(changed&&job.source==='CUSTOMER'){
+        if(!handoff)stageReply(db,job);
+        else if(job.attempts>1)db.run('DELETE FROM assistant_reply_usage WHERE seq=? AND confirmed_on IS NULL',job.seq);
+      }
       return Boolean(changed);
     });
     if (!sending) return;

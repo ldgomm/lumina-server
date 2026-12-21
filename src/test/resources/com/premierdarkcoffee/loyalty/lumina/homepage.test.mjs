@@ -184,16 +184,17 @@ test('Wallet y Lúmina IA encabezan la portada, los dos menús y los ejemplos an
  assert.match(home,/Wallet · Primer mes gratis/);
  assert.match(home,/\$5 al mes.*\$50 al año.*por sucursal/);
  for(const code of ['WALLET','AI','AI_WEB'])assert.ok(home.includes('href="/register?service='+code+'"'));
- assert.match(home,/WhatsApp \$5 al mes · Primer mes gratis · WhatsApp \+ chat web \$25 al mes en total/);
+ assert.match(home,/Ambos canales están disponibles sin cobro por ahora/);
+ assert.doesNotMatch(home,/WhatsApp \$5 al mes|chat web \$25|Lúmina IA · Desde/);
  assert.doesNotMatch(home,/href="\/requests/);
 });
 
 test('los dos canales conservan la elección al registrarse o ingresar y requieren la aprobación de la ficha',async t=>{
- for(const [code,price] of [['AI','$5'],['AI_WEB','$25']]){
+ for(const code of ['AI','AI_WEB']){
   const w=await portal(t),admin=await agency(w),client=w.session(),document=documentFor(code);
   for(const route of ['login','register']){
     const html=(await client.get('/'+route+'?service='+code)).body;
-    assert.ok(html.includes('name="service" value="'+code+'"')&&html.includes(price+' al mes'));
+    assert.ok(html.includes('name="service" value="'+code+'"')&&html.includes('Sin cobro por ahora')&&!html.includes('$25 al mes'));
     assert.ok(html.includes('href="/'+(route==='login'?'register':'login')+'?service='+code+'"'));
   }
   const failed=await client.post('/login',{document,password,service:code});
@@ -205,7 +206,7 @@ test('los dos canales conservan la elección al registrarse o ingresar y requier
   assert.equal(w.db.get('SELECT count(*) n FROM assistant_profiles').n,0);
   const path='/assistant?offer='+code;
   assert.equal((await client.post('/welcome',{service:'AI',offer:code})).location,path);
-  assert.ok((await client.get(path)).body.includes(price+' al mes'));
+  assert.ok((await client.get(path)).body.includes('Sin cobro por ahora'));
   assert.equal((await w.session().post('/login',{document,password,service:code})).location,path);
   assert.equal((await client.get('/assistant?offer=AI_WEB')).location,null);
   assert.equal((await client.post('/assistant/profile',{revision:'1',offering:'Café',details:'Horario de prueba',voice:'Cercano',escalation:'Pide ayuda al equipo.'})).status,303);

@@ -19,8 +19,8 @@ const services = [
 
 const questions = [
   ['¿Cómo funciona la tarjeta de Wallet?', 'El cliente guarda la tarjeta en su celular. Tu equipo registra la compra en caja y, según la promoción que armes, el cliente acumula puntos o sellos para canjear un premio.'],
-  ['¿Cuándo empieza mi mes gratis de Lúmina IA?', 'Al activar por primera vez las respuestas de WhatsApp. Preparar la ficha, esperar la aprobación y vincular el número no consumen tu prueba. Al aceptar la prueba, el plan continúa automáticamente por '+assistantOffer('AI').price+' al mes. Puedes cancelar antes de que termine el mes gratis y pagar $0. El chat web pertenece al plan combinado.'],
-  ['¿Puedo integrar Lúmina IA en la página que ya tengo?', 'Sí. El plan de WhatsApp + chat web cuesta '+assistantOffer('AI_WEB').price+' al mes en total. Con la ficha aprobada, abre Configurar chat web, indica la dirección HTTPS de tu sitio y pega el código en tu página. El diseño y el alojamiento del sitio se contratan aparte.'],
+  ['¿Cuándo empieza mi mes gratis de Lúmina IA?', 'Al activar por primera vez las respuestas de WhatsApp. Preparar la ficha, esperar la aprobación y vincular el número no consumen tu prueba. Después sigues sin cobros por ahora. Si se propone una tarifa, podrás revisarla y decidir antes de que se aplique.'],
+  ['¿Puedo integrar Lúmina IA en la página que ya tengo?', 'Sí. El chat web está disponible sin cobro por ahora. El consumo de cada canal se muestra por separado. Con la ficha aprobada, abre Configurar chat web, indica la dirección HTTPS de tu sitio y pega el código en tu página. El diseño y el alojamiento del sitio se contratan aparte.'],
   ['¿Quién controla las respuestas de Lúmina IA?', 'Tú preparas la ficha con los datos de tu negocio. El equipo de Lúmina revisa los cambios antes de publicarlos. Mientras tanto, los canales activos usan la última versión aprobada. Tu equipo puede retomar los chats.'],
   ['¿Puedo empezar con un solo servicio?', 'Sí. Puedes pedir un trabajo puntual, elegir un plan o combinar servicios. Después puedes sumar otros desde la misma cuenta.'],
   ['¿Dónde veo cuánto cuesta?', 'Consulta los precios por servicio aquí mismo. En tu cuenta encontrarás también los paquetes disponibles. Si necesitas algo a medida, puedes pedir una propuesta y revisar el precio, el alcance y las fechas antes de aceptar.'],
@@ -55,16 +55,16 @@ function chatDemo() {
 
 function assistantFeature(signedIn,role) {
   const plans=['AI','AI_WEB'].map(code=>{
-    const {label,price,web}=assistantOffer(code);
+    const {label,web}=assistantOffer(code);
     const href=!signedIn?'/register?service='+code:role==='OWNER'?'/assistant?offer='+code:role==='AGENCY'?'/admin/assistant':'/home';
     const action=!signedIn?'Empezar':role==='OWNER'?'Configurar':role==='AGENCY'?'Administrar':'Ir a mi espacio';
-    return `<a class="channel-offer" href="${href}" aria-label="${action} · Lúmina IA · ${label} · ${price} al mes${web?' en total':' · Primer mes gratis'}"><span>${label}${web?'':'<small class="channel-free">Primer mes gratis</small>'}</span><strong>${price}<small>/mes${web?' en total':''}</small></strong>${arrow}</a>`;
+    return `<a class="channel-offer" href="${href}" aria-label="${action} · Lúmina IA · ${label} · Sin cobro por ahora"><span>${label}<small class="channel-free">${web?'Integra el chat en tu página':'Primer mes gratis'}</small></span>${arrow}</a>`;
   }).join('');
   return `<article id="service-assistant" class="feature assistant-feature" aria-labelledby="ia-title">
     ${chatDemo()}
     <div class="feature-copy"><p class="kicker">Lúmina IA</p><h3 id="ia-title">Responde mientras trabajas.</h3>
       <p>Atiende preguntas sobre precios, productos y horarios en tu WhatsApp y en tu web con la misma ficha aprobada. Por WhatsApp, Lúmina también confirma reservas según tus horarios y cupos y las sincroniza con Google Calendar. Tu equipo puede tomar la conversación cuando haga falta.</p>
-      <div class="channel-plans">${plans}</div><p class="install-info">Al terminar el mes gratis, WhatsApp continúa automáticamente por ${assistantOffer('AI').price} al mes salvo que canceles. ¿Ya tienes página web? Copia el código de Lúmina IA y pégalo en tu sitio. El diseño y el alojamiento van aparte.</p></div></article>`;
+      <div class="channel-plans">${plans}</div><p class="install-info">Ambos canales están disponibles sin cobro por ahora. Consulta el consumo por canal. Cualquier tarifa futura requerirá tu aceptación. El diseño y el alojamiento de la página van aparte.</p></div></article>`;
 }
 
 export function homepage({signedIn = false, role = '', origin = ''} = {}) {
@@ -75,7 +75,7 @@ export function homepage({signedIn = false, role = '', origin = ''} = {}) {
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Lúmina Digital · Wallet y Lúmina IA para tu negocio</title>
     <meta name="application-name" content="Lúmina ${portalVersion}">
-    <meta name="description" content="Prueba Wallet un mes gratis y premia cada visita. Con Lúmina IA, prueba WhatsApp un mes gratis y continúa por ${assistantOffer('AI').price} al mes o suma el chat en tu web por ${assistantOffer('AI_WEB').price} al mes en total.">
+    <meta name="description" content="Prueba Wallet un mes gratis y premia cada visita. Con Lúmina IA, responde por WhatsApp y en tu página web sin cobro por ahora.">
     <meta property="og:type" content="website"><meta property="og:title" content="Lúmina Digital · Wallet y Lúmina IA"><meta property="og:description" content="Responde en WhatsApp y en tu web con Lúmina IA. Premia las compras de tus clientes con una tarjeta digital de Wallet.">
     <meta property="og:locale" content="es_EC"><meta name="twitter:card" content="summary_large_image">
     <meta property="og:image" content="${esc(origin)}/assets/portada-social.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
@@ -89,7 +89,7 @@ export function homepage({signedIn = false, role = '', origin = ''} = {}) {
       <div class="wrap hero-inner"><div class="hero-copy"><p class="kicker hero-kicker">Las supernovedades de Lúmina</p>
       <h1 id="hero-title">Wallet y<br><em>Lúmina IA</em></h1>
       <p class="hero-description">Lúmina IA responde a tus clientes en WhatsApp y en tu web. Con Wallet, cada compra los acerca a su próximo premio.</p>
-      <div class="hero-actions"><a class="hero-secondary" href="#loyalty">Wallet · Primer mes gratis <span aria-hidden="true">↓</span></a><a class="hero-secondary" href="#service-assistant">Lúmina IA · Desde ${assistantOffer('AI').price}/mes <span aria-hidden="true">↓</span></a></div>
+      <div class="hero-actions"><a class="hero-secondary" href="#loyalty">Wallet · Primer mes gratis <span aria-hidden="true">↓</span></a><a class="hero-secondary" href="#service-assistant">Lúmina IA · Sin cobro por ahora <span aria-hidden="true">↓</span></a></div>
       ${cta}</div></div></section>
     <section class="wrap section services-section" id="services" aria-labelledby="services-title"><p class="kicker">Prueba Wallet y Lúmina IA</p>
       <div class="section-heading"><h2 id="services-title">Una pregunta.<br><em>Una visita más.</em></h2><p>Mira cómo funcionan en una cafetería. Simula una visita para ganar un café o elige una pregunta para el asistente.</p></div>

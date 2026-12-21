@@ -1,4 +1,5 @@
-import { assistantPlan,assistantQuote,acceptAssistant,stopAssistant } from '../memberships/assistant-plan.mjs';
+import { usageReport } from '../memberships/assistant-usage.mjs';
+import { assistantPlan,stopAssistant } from '../memberships/assistant-plan.mjs';
 import { assistantPlanPage } from '../presentation/pages/assistant-plan.mjs';
 import { assistantOffer } from '../memberships/rates.mjs';
 import { activityQuery } from '../assistant/activity.mjs';
@@ -1420,28 +1421,29 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if (path.startsWith('/plans')) {
         requireThat(actor.kind!=='COLLABORATOR','Tu acceso no incluye contratos ni precios.',403);
         if(path==='/plans/assistant'||path==='/plans/assistant/stop'){
-          requireThat(actor.company_id===company?.id&&!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre tu plan desde el negocio.',403);
+          requireOwner(actor);
+          requireThat(actor.company_id===company?.id&&!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre el consumo desde tu negocio.',403);
           const stop=path.endsWith('/stop');
           let issue;
           if(method==='POST'){
             try{
-              db.transaction(()=>stop?stopAssistant(db,actor,data):acceptAssistant(db,actor,'AI',data));
-              return redirect(res,'/plans/assistant?saved='+(stop?'stopped':'accepted'));
+              requireThat(stop,'Esta oferta ya no está disponible. Revisa el consumo y configura cada canal desde Lúmina IA.',409);
+              db.transaction(()=>stopAssistant(db,actor,data));
+              return redirect(res,'/plans/assistant?saved=stopped');
             }catch(error){
               if(!(error instanceof Problem&&[400,409].includes(error.status)))throw error;
               issue=error;
             }
           }else requireThat(!stop&&method==='GET','Acción no disponible.',405);
           const plan=assistantPlan(db,company.id);
-          const quote=plan.connected&&!plan.available&&!plan.agreement?assistantQuote(db,actor,'AI',plan.day):null;
+          const usage=usageReport(db,company.id,plan.day);
           const history=db.all(`SELECT a.*,
             (SELECT count(*) FROM assistant_charges c WHERE c.agreement_id=a.id AND c.invoice_id IS NOT NULL) issued,
             (SELECT sum(amount_minor) FROM assistant_charges c WHERE c.agreement_id=a.id AND c.invoice_id IS NULL) pending
             FROM assistant_agreements a WHERE company_id=? ORDER BY a.accepted_at DESC,a.rowid DESC`,company.id);
           const saved=target.searchParams.get('saved');
-          const notice=saved==='accepted'&&plan.agreement&&!plan.agreement.stops_before?'Plan confirmado.':
-            saved==='stopped'&&history[0]?.stops_before?'Renovación detenida.':'';
-          return render(assistantPlanPage(actor,company,plan,quote,history,issue?'':notice,issue?.message),issue?.status||200);
+          const notice=saved==='stopped'&&history[0]?.stops_before?'Renovación detenida.':'';
+          return render(assistantPlanPage(actor,company,plan,usage,history,issue?'':notice,issue?.message),issue?.status||200);
         }
         if(path==='/plans/combine'){
           requireOwner(actor);

@@ -48,7 +48,10 @@ await workspaceBrowser(async({page,world,business,resize,theme,visit,fit})=>{
   await target(2,'.bs-days input[data-conflict]');
   await later.locator('[data-from]').fill('13:00');
   await target(3,'[data-week] summary');
-  const summary=form.locator('details:not([data-week])>summary').first();
+  const summary=form.locator('summary').filter({hasText:'Anticipación y aviso mínimo'});
+  assert.equal(await summary.count(),1);
+  assert.ok(await summary.isVisible());
+  assert.ok(await form.locator('[data-raw]').isHidden());
   await summary.click();
   await item('horizon').fill('0');
   await summary.click();

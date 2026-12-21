@@ -82,24 +82,14 @@ for(const deck of document.querySelectorAll('[data-rate-deck]')){
     announce();
   });
   const assistant=deck.querySelector('#plan-assistant');
-  const monthly=()=>{
+  function reveal(){
+    if(location.hash!=='#plan-assistant'||!assistant||assistant.getClientRects().length)return;
     const plans=deck.querySelector('[name=rate-kind][value=plans]');
-    const term=deck.querySelector('[name=rate-term][value="1"]');
-    if(!assistant||!plans||!term)return;
+    if(!plans)return;
     plans.checked=true;
-    term.checked=true;
-    term.dispatchEvent(new Event('change',{bubbles:true}));
+    plans.dispatchEvent(new Event('change',{bubbles:true}));
     assistant.focus({preventScroll:true});
     assistant.scrollIntoView({block:'start'});
-  };
-  deck.querySelector('.rate-month-only a[href$="#plan-assistant"]')?.addEventListener('click',event=>{
-    if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
-    event.preventDefault();
-    history.replaceState(history.state,'',event.currentTarget.href);
-    monthly();
-  });
-  function reveal(){
-    if(location.hash==='#plan-assistant'&&assistant&&!assistant.getClientRects().length)monthly();
   }
   window.addEventListener('hashchange',reveal);
   window.addEventListener('pageshow',reveal);

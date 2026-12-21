@@ -23,7 +23,13 @@ try{
   assert.equal((await client.post('/assistant/web',{action:'enable',origin:publicSite,version:'0',...consent})).status,303);
   const now=Math.floor(Date.now()/1000);
   db.run(`UPDATE assistant_profiles SET connected=1,display_phone='+12025550101',phone_id='401',waba_id='201',
-    sealed_token='fixture',enabled_since=?,linked_at=? WHERE company_id=?`,now,now,id);
+    sealed_token='fixture',linked_at=? WHERE company_id=?`,now,id);
+  {
+    const line=await planConsent(client,'/assistant');
+    assert.ok(line.fingerprint);
+    const revision=db.get("SELECT revision FROM assistant_profiles WHERE company_id=?",id).revision;
+    assert.equal((await client.post('/assistant/replies',{mode:'on',revision:String(revision),...line})).status,303);
+  }
   const thread=db.get("INSERT INTO assistant_threads(company_id,phone_id,peer,last_in,human) VALUES(?,'401','593000000099',?,1) RETURNING id",id,now).id;
   db.run("INSERT INTO assistant_pauses VALUES(?,'person',?)",thread,now);
   const incoming=(key,body)=>db.run("INSERT INTO assistant_messages(thread_id,external_id,source,body,received,state) VALUES(?,?,'CUSTOMER',?,?,'HELD')",thread,key,body,now);

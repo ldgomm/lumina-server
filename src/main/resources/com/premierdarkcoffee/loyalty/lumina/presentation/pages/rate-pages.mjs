@@ -1,4 +1,3 @@
-import { assistantOffer, assistantPrice } from '../../memberships/rates.mjs';
 import { combination, rateMark } from './selection-pages.mjs';
 import { decodePick } from '../../memberships/service-selection.mjs';
 export { servicePanel } from './payment-schedule.mjs';
@@ -36,25 +35,19 @@ function recurring(area,months,{day,publicPage,signedIn,admin,history,plans}) {
     <div class="rate-note">${detail}</div></div></article>`;
 }
 function assistantCard({publicPage,signedIn,admin,assistant}) {
-  const basic=assistantOffer('AI'),bundle=assistantOffer('AI_WEB');
   const href=code=>admin?'/admin/assistant':publicPage?(signedIn?'#service-assistant':'/register?service='+code):'/assistant?offer='+code;
   const review=assistant?.tracked;
-  const path=review?'/plans/assistant':href(basic.code);
-  const title=admin?'Administrar Lúmina IA':review?'Ver mi plan de IA':assistant?.prepared?'Continuar en Lúmina IA':publicPage&&signedIn?'Ver Lúmina IA':'Probar Lúmina IA';
-  const intro=!review||assistant.free;
-  const managed=assistant?.web;
-  const kind=assistant?.prior?'':intro?price(0,'primer mes'):price(assistant.agreement?.rate_minor??basic.rate,assistant.agreement?'/ mes':'/ mes al reactivar');
-  const note=review?assistant.summary:'La prueba empieza al activar las respuestas. Luego el plan continúa automáticamente hasta que lo canceles.';
-  return `<article class="rate-card rate-highlight rate-assistant" data-plan="AI" id="plan-assistant" tabindex="-1">
-    <div class="rate-ribbon">${review?esc(assistant.label):'Primer mes gratis'}</div>
-    <div class="rate-inside"><div class="rate-heading"><span class="rate-mark" aria-hidden="true" data-mark="AI">${icon('chat')}</span><h3>Lúmina IA</h3></div>
-    <p>Responde por WhatsApp y toma reservas.</p>
-    ${kind}
-    <p class="rate-save">${intro&&!review?'Después, <strong>'+esc(basic.price)+'</strong> / mes. ':''}${esc(note)}</p>
-    ${pill(path,title)}
-    <ul><li>${icon('check')}Respuestas con tu ficha aprobada</li><li>${icon('check')}Horarios y cupos que tú defines</li><li>${icon('check')}Tu equipo puede retomar el chat</li></ul>
-    <div class="rate-note">${managed?'<b>Chat web incluido</b><span>'+localLink('/assistant/web','Configurar chat web')+'</span>':
-      '<b>'+esc(bundle.label)+' · '+esc(bundle.price)+' al mes en total</b><span>Para tu página existente. '+localLink(href(bundle.code),admin?'Ver canales':'Ver combo')+'</span>'}</div></div></article>`;
+  const path=review?'/plans/assistant':href('AI');
+  const title=admin?'Administrar Lúmina IA':review?'Ver consumo de IA':assistant?.prepared?'Continuar en Lúmina IA':publicPage&&signedIn?'Ver Lúmina IA':'Probar Lúmina IA';
+  const web=assistant?.approved||assistant?.prior?'/assistant/web':href('AI_WEB');
+  const note=review?assistant.summary:'Primer mes gratis de WhatsApp, sin renovación de pago. Cualquier tarifa futura requerirá tu aceptación.';
+  return `<article class="rate-card rate-assistant" data-plan="AI" id="plan-assistant" tabindex="-1">
+    <div class="rate-inside"><div class="rate-heading"><span class="rate-mark" aria-hidden="true" data-mark="AI">${icon('chat')}</span>
+    <h3>Lúmina IA</h3><span class="rate-access">${review?esc(assistant.label):'Sin cobro por ahora'}</span></div>
+    <div class="rate-channels"><strong>WhatsApp + chat web</strong>
+    <p>${esc(note)}</p></div>
+    <div class="rate-channel-links">${pill(path,title)}
+    ${admin||publicPage&&signedIn?'':localLink(web,assistant?.prepared?'Configurar chat web':'Incluir chat web')}</div></div></article>`;
 }
 function fixed(area,{publicPage,signedIn,admin,units}) {
   const item=rates[area],video=area==='SOCIAL';
@@ -83,11 +76,11 @@ export function priceDeck({publicPage=false,signedIn=true,admin=false,history=[]
     <header class="rate-top"><h2 id="price-title">${publicPage?'Precios por servicio':'Elige tus servicios'}</h2>
     ${switcher('rate-kind','Tipo de servicio',[['plans','Suscripciones'],['once','Pagos únicos'],['mix','Combinar']],chosen||selection.kind==='mix'?'mix':selection.kind==='once'?'once':'plans')}</header>
     <div class="rate-periods">
+      ${assistantCard(options)}
       <div class="rate-tools">${switcher('rate-term','Frecuencia de pago',[['1','Mensual'],['12','Anual']],term)}
       <span>Ahorra dos meses en Wallet, Web y Google Maps</span></div>
-      <div data-cycle="1" class="rate-grid">${assistantCard(options)}${['WALLET','WEB','MAPS'].map(area=>recurring(area,1,options)).join('')}</div>
+      <div data-cycle="1" class="rate-grid">${['WALLET','WEB','MAPS'].map(area=>recurring(area,1,options)).join('')}</div>
       <div data-cycle="12" class="rate-grid">${['WALLET','WEB','MAPS'].map(area=>recurring(area,12,options)).join('')}</div>
-      <p class="rate-help rate-month-only">${icon('chat')}<span>Lúmina IA solo tiene planes mensuales. ${esc(assistantPrice)}. ${localLink(admin?'/admin/assistant':publicPage?'#service-assistant':selection.months==='1'?'/plans#plan-assistant':'/plans?months=1#plan-assistant','Ver Lúmina IA')}</span></p>
       <p class="rate-help">${icon('calendar')}<span>Web y Google Maps se pagan el día 1 de cada mes o el 1 de enero. El primer pago cubre solo los días desde tu alta, incluido ese día.</span></p>
     </div>
     <div class="rate-singles"><div class="rate-grid">${['SOCIAL','BRAND'].map(area=>fixed(area,options)).join('')}</div>

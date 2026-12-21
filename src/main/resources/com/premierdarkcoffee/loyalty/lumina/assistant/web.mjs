@@ -1,3 +1,4 @@
+import { countWebReply } from '../memberships/assistant-usage.mjs';
 import { assistantPlan,acceptAssistant } from '../memberships/assistant-plan.mjs';
 import { createHmac } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -47,14 +48,14 @@ export function configureWeb(db,actor,data,portal,platform) {
     const origin=enable?normalizeOrigin(data.origin,portal):site.origin;
     if(enable&&!assistantPlan(db,company).web){
       acceptAssistant(db,actor,'AI_WEB',data);
-      requireThat(assistantPlan(db,company).web,'Revisa la vigencia del plan combinado.',409);
+      requireThat(assistantPlan(db,company).web,'Revisa el acceso al chat web.',409);
     }
     if(site.enabled===Number(enable)&&origin===site.origin)return;
     const embed=site.origin===origin?site.embed_id:uuid();
     db.run(`INSERT INTO assistant_web_sites(company_id,embed_id,origin,enabled,version) VALUES(?,?,?,?,1)
       ON CONFLICT(company_id) DO UPDATE SET embed_id=excluded.embed_id,origin=excluded.origin,
       enabled=excluded.enabled,version=assistant_web_sites.version+1`,company,embed,origin,Number(enable));
-    event(db,actor,company,'SERVICE','AI',enable?'CHAT_WEB_ACTIVADO':'CHAT_WEB_PAUSADO','','AI');
+    event(db,actor,company,'SERVICE','AI',enable?'CHAT_WEB_HABILITADO':'CHAT_WEB_PAUSADO','','AI');
   });
 }
 
@@ -74,7 +75,9 @@ function published(db,embed) {
 // Only the owner's optional embed opts in to publishing the verified line.
 // A copied tag cannot select a number or grant access to either conversation.
 export function widgetWhatsApp(db,key,site,platform){
-  if(!site.enabled||!platform.metaReady||!platform.aiReady||!assistantPlan(db,site.company_id).web)return null;
+  if(!site.enabled||!platform.metaReady||!platform.aiReady)return null;
+  const plan=assistantPlan(db,site.company_id);
+  if(!plan.web||!plan.whatsapp)return null;
   const line=db.get(`SELECT phone_id,waba_id,display_phone,linked_at FROM assistant_profiles
     WHERE company_id=? AND connected=1 AND enabled_since IS NOT NULL AND review_state='APPROVED'`,site.company_id);
   if(!line?.phone_id||!line.waba_id||!/^\+[1-9]\d{5,14}$/.test(line.display_phone))return null;
@@ -163,6 +166,7 @@ export async function webTurn(db,key,platform,embed,data) {
         'El chat cambió. Vuelve a intentarlo.',409);
       record(db,id,'visitor',question,data.message);
       if(result)record(db,id,'ai',result.answer,data.message);
+      if(result&&!result.handoff)countWebReply(db,company);
       const draft=result?.handoff?null:result?.draft===undefined?thread.draft:JSON.stringify(result.draft);
       db.run(`UPDATE assistant_web_threads SET last_at=?,lease=NULL,lease_until=0,human=?,draft=?,revision=revision+1 WHERE id=?`,
         seconds(),Number(Boolean(thread.human||result?.handoff)),draft,id);

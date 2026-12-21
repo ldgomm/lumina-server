@@ -27,7 +27,9 @@ export function setReplies(db, actor, data, platform) {
     if (enable) requireApproved(profile);
     if (enable) requireThat(platform.metaReady && platform.aiReady && profile.connected && profile.offering,'Guarda la información del negocio y completa la conexión antes de activar las respuestas.',409);
     if (enable) activateAssistantTrial(db,actor,profile,data);
-    if (enable === (profile.enabled_since !== null)) return;
+    // Accepting new terms can close a stale line that expired before the daily sweep.
+    const current=enable?profileFor(db,actor.company_id):profile;
+    if (enable === (current.enabled_since !== null)) return;
     if (!enable) stopPending(db,actor.company_id);
     db.run('UPDATE assistant_profiles SET enabled_since=?,revision=revision+1 WHERE company_id=?',enable ? seconds() : null,actor.company_id);
     event(db,actor,actor.company_id,'SERVICE','AI',enable ? 'RESPUESTAS_ACTIVADAS':'RESPUESTAS_PAUSADAS','','AI');
@@ -39,7 +41,8 @@ export function pauseExpiredChannels(db,day){
   const ended=db.all(`SELECT p.company_id FROM assistant_profiles p
     LEFT JOIN assistant_web_sites w USING(company_id) LEFT JOIN business_controls b USING(company_id)
     WHERE coalesce(b.state,'ACTIVE')='ACTIVE' AND b.pending_id IS NULL AND b.archived_at IS NULL AND (p.enabled_since IS NOT NULL OR w.enabled=1) AND p.company_id IN (
-      SELECT company_id FROM assistant_trials WHERE ends_before<=?
+      SELECT t.company_id FROM assistant_trials t WHERE t.ends_before<=?
+        AND NOT EXISTS(SELECT 1 FROM assistant_channel_terms u WHERE u.company_id=t.company_id AND u.channel='AI')
       UNION SELECT company_id FROM assistant_agreements WHERE stops_before<=?)`,day,day);
   for(const line of ended){
     pauseEnded(db,line.company_id,assistantPlan(db,line.company_id,day));

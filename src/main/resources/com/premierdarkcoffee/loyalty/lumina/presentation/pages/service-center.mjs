@@ -1,5 +1,5 @@
 import { assistantPlan } from '../../memberships/assistant-plan.mjs';
-import { assistantPrice } from '../../memberships/rates.mjs';
+import { assistantAccess } from '../../memberships/rates.mjs';
 import { serviceCatalog, serviceState } from '../../businesses/services.mjs';
 import { serviceHistory } from '../../memberships/service-checkout.mjs';
 import { serviceAgenda, serviceTotal } from '../../memberships/service-agenda.mjs';
@@ -23,8 +23,8 @@ const navLink=(href,mark,name)=>`<a href="${esc(href)}">${icon(mark)}<span>${esc
 export function serviceInfo(code,active,model){
   const {wallet,status,assistant,agenda,packages}=model;
   const copy=serviceCatalog[code].description;
-  if(code==='AI')return {tag:assistant?.label||'',line:model.aiPlan?.summary||assistantPrice,
-    more:(model.aiPlan?.tracked?detail('/plans/assistant','Mi plan de IA'):detail('/plans#plan-assistant','Ver planes'))+
+  if(code==='AI')return {tag:assistant?.label||'',line:model.aiPlan?.summary||assistantAccess,
+    more:(model.aiPlan?.tracked?detail('/plans/assistant','Ver consumo de IA'):detail('/plans#plan-assistant','Ver canales'))+
       (assistant?.approved?detail('/assistant/web','Chat web'):'')};
   if(code==='WALLET'){
     const last=status.trial?.used && status.key==='TRIAL_ACTIVE' && status.trial.lastDay;

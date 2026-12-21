@@ -1,5 +1,4 @@
 import { assistantConsent,planLink } from './assistant-plan.mjs';
-import { assistantPrice,assistantOffer } from '../../memberships/rates.mjs';
 import { badge, button, card, esc, form, hidden, input, localLink, message, textarea, conversationHead, conversationTime as time } from './components.mjs';
 
 export function widget(model){
@@ -79,12 +78,8 @@ function settings(actor,site,origin,whatsapp,plan,quote,setup,name) {
     ${snippet(url+'?whatsapp='+whatsapp.tag,true)}
     <p class="muted">Si reactivas el sitio o cambias de línea, vuelve a copiar esta versión.</p></div>`:
     '<p class="web-connect">'+localLink('/assistant#whatsapp-line','Activar WhatsApp')+'<span>Al vincular tu línea podrás ofrecer también ese canal en tu página.</span></p>';
-  const combo=assistantOffer('AI_WEB');
-  const offer=plan?.web?'':`<div class="web-price"><strong>${esc(combo.label)}</strong><span><b>${esc(combo.price)}</b> al mes en total</span></div>
-    <details class="web-add web-compare"><summary>Comparar los dos planes</summary><p>${esc(assistantPrice)}</p>
-    <p>El combo incluye ambos canales. Puedes instalar el chat antes de conectar tu línea.</p></details>`;
-  const entry=plan?.agreement&&!plan.web&&!quote?'<p>Ya tienes un plan de WhatsApp. Puedes cambiar al combo cuando termine tu período. '+planLink()+'</p>':
-    `<p>Incluye https y usa www si forma parte del dominio. Omite las rutas y los parámetros.${site.version?' Un cambio de dominio cierra las sesiones del chat y requiere otro código.':''}</p>`+
+  const offer=plan?.web?'':'<p>Activa el chat de tu página por separado. Tu configuración de WhatsApp se mantiene.</p>';
+  const entry=`<p>Incluye https y usa www si forma parte del dominio. Omite las rutas y los parámetros.${site.version?' Un cambio de dominio cierra las sesiones del chat y requiere otro código.':''}</p>`+
     form(path,actor,version+hidden('action','enable')+field+
       `<div class="web-check" data-registered="${esc(site.origin)}">
         <p id="web-domain-hint" role="status"></p>
@@ -103,11 +98,11 @@ function settings(actor,site,origin,whatsapp,plan,quote,setup,name) {
     </div>
     <details class="web-add" ${setup?'open':''}><summary>Cambiar el dominio</summary>${entry}</details>
     <details class="web-add"><summary>Pausar el chat web</summary>
-      <p>Se cerrarán las sesiones del sitio. El historial se conserva. WhatsApp y el plan siguen igual.</p>
+      <p>Se cerrarán las sesiones del sitio. El historial se conserva. WhatsApp conserva su configuración.</p>
       ${form(path,actor,version+hidden('action','pause')+button('Pausar chat web','secondary'))}</details>`:entry;
   return '<div id="web-install">'+card('Instalar en tu página',offer+
     (setup?'<p role="alert" class="notice">'+esc(setup.message)+'</p>':'')+install+
-    (plan?.web?'<p>'+esc(plan.summary)+' '+planLink()+'</p>':''))+'</div>';
+    '<p>'+(plan?.web?esc(plan.summary)+' ':'')+planLink()+'</p>')+'</div>';
 }
 
 const state={closed:'Sesión cerrada',team:'Con el equipo',ai:'Atiende la IA'};

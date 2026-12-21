@@ -1,4 +1,6 @@
-// The line and the two plans live only in an in-memory portal in this test.
+// In-memory business and reports only. This test never contacts WhatsApp or Google.
+import {readable} from './render-contrast.mjs';
+import {localDay} from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/shared/domain.mjs';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {agency,owner,portal} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
@@ -25,26 +27,32 @@ try{
     assert.equal(res.status(),200,page.url());
     await fit();
   };
-  const checkDates=async count=>{
-    const rows=await page.locator('.ai-terms dl div').evaluateAll(els=>els.map(el=>{
-      const {top,bottom,width}=el.getBoundingClientRect();
-      return {top,bottom,width};
-    }));
-    assert.equal(rows.length,count);
-    assert.ok(rows.every((r,i)=>r.width>180&&(!i||r.top>=rows[i-1].bottom)),JSON.stringify(rows));
-    assert.equal(await page.locator('[name="consent"]').isChecked(),false);
+  const initialChecks=async form=>{
+    assert.equal(await form.locator('a[href="/terms#assistant-plan"]').count(),1);
+    assert.equal(await form.locator('[name=consent]').evaluate(el=>el.required&&!el.checked),true);
+    assert.match(await form.innerText(),/No autorizo cobros futuros/);
+    assert.doesNotMatch(await form.innerText(),/\$|USD|Primer cargo|plan de pago/);
+    for(const width of [320,375,820,1280]){
+      await page.setViewportSize({width,height:800});
+      assert.equal(await form.locator('[name="consent"]').isChecked(),false);
+      await fit();
+    }
+    await page.setViewportSize({width:375,height:810});
   };
   await visit('/plans');
   const card=page.locator('#plan-assistant');
   assert.ok(await card.isVisible());
-  assert.match(await card.innerText(),/Primer mes gratis[\s\S]+\$5[\s\S]+\$25/i);
+  assert.match(await card.innerText(),/Sin cobro por ahora[\s\S]*WhatsApp \+ chat web[\s\S]*Primer mes gratis/i);
+  assert.doesNotMatch(await card.innerText(),/\$|USD/);
   const initial=await page.evaluate(()=>performance.timeOrigin);
   await page.locator('[name="rate-term"][value="12"]').check();
-  assert.equal(await card.isVisible(),false);
-  await page.locator('.rate-month-only a').click();
   assert.equal(await page.evaluate(()=>performance.timeOrigin),initial);
   assert.ok(await card.isVisible());
-  assert.ok(await page.locator('[name="rate-term"][value="1"]').isChecked());
+  await page.locator('[name="rate-kind"][value="once"]').check();
+  assert.ok(!await card.isVisible());
+  await page.evaluate(()=>{location.hash='plan-assistant';});
+  await card.waitFor();
+  assert.ok(await page.locator('[name="rate-term"][value="12"]').isChecked());
   assert.equal(await page.evaluate(()=>document.activeElement.id),'plan-assistant');
   await submit(card.locator('a.rate-cta'));
   await submit(page.getByRole('button',{name:'Preparar mi ficha',exact:true}));
@@ -58,66 +66,23 @@ try{
   const count=table=>db.get('SELECT count(*) n FROM '+table).n;
   assert.equal(count('assistant_trials'),0);
   const start=page.locator('form[action="/assistant/replies"]');
-  assert.match(await start.innerText(),/Primer mes gratis.*Hoy pagas \$0/i);
-  assert.match(await start.innerText(),/se activa automáticamente el plan de \$5 al mes/);
-  assert.match(await start.innerText(),/Puedes cancelar la continuidad sin cargo/);
-  assert.match(await start.innerText(),/Acepto los términos de uso y cobro/);
-  assert.equal(await start.locator('a[href="/terms#assistant-plan"]').count(),1);
-  for(const width of [320,375,820,1280]){
-    await page.setViewportSize({width,height:800});
-    await checkDates(3);
-    await fit();
-  }
-  const dates=await start.locator('time').evaluateAll(group=>group.map(n=>n.dateTime));
-  await page.setViewportSize({width:375,height:810});
+  assert.match(await start.innerText(),/Primer mes gratis.*Al terminar, no se activa ningún cobro/i);
+  await initialChecks(start);
   await start.locator('button').click();
   assert.equal(count('assistant_trials')+count('assistant_agreements')+count('assistant_charges'),0);
-  assert.equal(await start.locator('[name=consent]').evaluate(el=>el.required&&!el.checked),true);
   await start.locator('[name=consent]').check();
   await submit(start.locator('button'));
   assert.equal(count('assistant_trials'),1);
-  assert.equal(count('assistant_agreements'),1);
-  assert.equal(count('assistant_charges'),0);
-  const plan=db.get('SELECT * FROM assistant_agreements');
-  assert.equal(plan.rate_minor,500);
-  assert.equal(plan.starts_on,dates[1]);
-  assert.equal(plan.starts_on,db.get('SELECT ends_before FROM assistant_trials').ends_before);
-  assert.match(plan.terms,/términos de uso y cobro/);
-  await visit('/plans/assistant');
+  assert.equal(count('assistant_channel_terms'),1);
+  assert.equal(count('assistant_agreements')+count('assistant_charges'),0);
+  const first=db.get('SELECT * FROM assistant_trials');
+  await submit(page.locator('.ai-top a[href="/plans/assistant"]'));
   const terms=page.locator('.ai-membership');
-  assert.match(await terms.innerText(),/activa automáticamente/);
-  assert.equal(await terms.locator('form[action="/plans/assistant"]').count(),0);
-  await page.getByText('Cancelar continuidad',{exact:true}).click();
-  const cancel=page.locator('form[action="/plans/assistant/stop"]');
-  assert.equal(await cancel.locator('[name=confirm]').isChecked(),false);
-  await cancel.locator('[name=confirm]').check();
-  await submit(cancel.locator('button'));
-  assert.equal(count('assistant_charges'),0);
-  assert.equal(db.get('SELECT count(*) n FROM assistant_agreements WHERE stops_before IS NULL').n,0);
-  assert.match(await terms.innerText(),/Mes gratis activo/);
-  // After an explicit cancellation, a new agreement still requires its own consent.
-  for(const width of [320,375,820,1280]){
-    await page.setViewportSize({width,height:800});
-    await checkDates(3);
-    await fit();
-  }
-  await page.setViewportSize({width:375,height:810});
-  await page.locator('form[action="/plans/assistant"] button').click();
-  assert.equal(count('assistant_agreements'),1);
-  assert.equal(db.get('SELECT count(*) n FROM assistant_agreements WHERE stops_before IS NULL').n,0);
-  await page.locator('[name="consent"]').check();
-  await submit(page.locator('form[action="/plans/assistant"] button'));
-  assert.equal(db.get('SELECT rate_minor FROM assistant_agreements WHERE stops_before IS NULL').rate_minor,500);
-  await page.getByText('Cancelar continuidad',{exact:true}).click();
-  const stop=page.locator('form[action="/plans/assistant/stop"]');
-  await stop.locator('[name="confirm"]').check();
-  await submit(stop.locator('button'));
-  assert.equal(db.get('SELECT count(*) AS ended FROM assistant_agreements WHERE starts_on=stops_before').ended,2);
+  assert.match(await terms.innerText(),/Todavía no se han registrado respuestas/);
+  assert.equal(await terms.locator('form[action^="/plans/assistant"]').count(),0);
   await visit('/plans?kind=mix');
   await submit(page.locator('a[href="/assistant?offer=AI_WEB"]:visible').first());
-  await checkDates(2);
-  assert.match(await page.locator('.web-price').innerText(),/\$25/);
-  assert.match(await page.locator('.ai-transition').innerText(),/termina hoy tu prueba/);
+  await initialChecks(page.locator('form.site-config'));
   await page.locator('[name="origin"]').fill('http://cafe.example.test/carta?personal=1');
   assert.ok(!await page.locator('[name="consent"]').isChecked());
   assert.equal(await page.locator('[data-use-domain]').innerText(),'Usar https://cafe.example.test');
@@ -127,9 +92,65 @@ try{
   assert.equal(count('assistant_web_sites'),0);
   await page.locator('[name="consent"]').check();
   await submit(page.locator('form.site-config button[type="submit"]'));
-  assert.equal(db.get('SELECT rate_minor FROM assistant_agreements WHERE stops_before IS NULL').rate_minor,2500);
-  assert.equal(count('assistant_charges'),0);
+  assert.equal(count('assistant_channel_terms'),2);
+  assert.equal(count('assistant_agreements')+count('assistant_charges'),0);
+  assert.deepEqual(db.get('SELECT * FROM assistant_trials'),first);
   assert.ok(await page.locator('#widget-code').isVisible());
+  const day=localDay();
+  for(const [days,n] of [[0,3],[6,9],[7,5],[29,2],[30,99]]){
+    const date=new Date(Date.parse(day)-days*86400000).toISOString().slice(0,10);
+    db.run('INSERT INTO assistant_web_usage VALUES(?,?,?)',id,date,n);
+  }
+  await visit('/plans/assistant');
+  const active=page.locator('.ai-period:visible');
+  assert.equal(await active.count(),1);
+  assert.match(await active.innerText(),/19\s+respuestas de IA/);
+  assert.doesNotMatch(await terms.innerText(),/\$|USD|Primer cargo/);
+  const radio=page.getByRole('radio',{name:'30 días'});
+  await radio.press('ArrowLeft');
+  assert.match(await active.innerText(),/12\s+respuestas de IA/);
+  await page.getByRole('radio',{name:'Hoy'}).check();
+  assert.match(await active.innerText(),/3\s+respuestas de IA/);
+  await radio.check();
+  await active.locator('summary').click();
+  assert.equal(await active.locator('tbody tr').count(),4);
+  await page.getByText('Cómo se cuentan las respuestas',{exact:true}).click();
+  for(const [width,mode,finish] of [[320,'light','glass'],[390,'dark','tinted'],[800,'light','solid'],[1280,'dark','glass']]){
+    await page.setViewportSize({width,height:820});
+    await page.evaluate(([mode,finish])=>{
+      for(const [key,value] of [['lumina.appearance',mode],['lumina.finish',finish]]){
+        localStorage.setItem(key,value);
+        window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}));
+      }
+    },[mode,finish]);
+    await fit();
+    await readable(page,'#usage-30 .ai-range');
+    await readable(page,'#usage-30 .ai-count dt');
+    await readable(page,'.ai-conditions p');
+    await readable(page,'.ai-conditions a.rate-cta');
+  }
+  const plain=await browser.newContext({javaScriptEnabled:false,viewport:{width:320,height:660}});
+  try{
+    await plain.addCookies([{url:origin,name,value}]);
+    const other=await plain.newPage();
+    await other.goto(origin+'/plans/assistant');
+    await other.locator('[name=usage][value="7"]').check();
+    assert.match(await other.locator('.ai-period:visible').innerText(),/12\s+respuestas de IA/);
+    assert.ok(await other.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }finally{await plain.close();}
+  assert.equal(count('assistant_agreements')+count('assistant_charges'),0);
+  // Keep controls for a business that signed a monthly plan before this release.
+  const key=crypto.randomUUID();
+  db.run("INSERT INTO assistant_agreements(id,company_id,owner_id,offer,rate_minor,accepted_at,terms,fingerprint,starts_on,next_start) VALUES(?,?,?,'AI',500,?,'Acuerdo anterior','legacy',?,?)",
+    key,id,first.owner_id,new Date().toISOString(),first.ends_before,first.ends_before);
+  await visit('/plans/assistant');
+  await page.getByText('Cancelar continuidad',{exact:true}).click();
+  const cancel=page.locator('form[action="/plans/assistant/stop"]');
+  assert.equal(await cancel.locator('[name=confirm]').isChecked(),false);
+  await cancel.locator('[name=confirm]').check();
+  await submit(cancel.locator('button'));
+  assert.equal(count('assistant_charges'),0);
+  assert.equal(db.get('SELECT count(*) n FROM assistant_agreements WHERE stops_before IS NULL').n,0);
   assert.deepEqual(errors,[]);
   console.log('RESULTADO=ASSISTANT_PRICING_BROWSER_PASS');
 }finally{

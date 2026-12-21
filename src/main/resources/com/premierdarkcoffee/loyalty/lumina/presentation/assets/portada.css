@@ -303,7 +303,7 @@ html body.agency-home .hero .hero-actions a[href="#service-assistant"] {backgrou
   align-items:center;flex-wrap:wrap;gap:4px 10px;min-height:50px;font-weight:660;line-height:1.3;
 }
 .channel-offer {font-size:.95rem;color:var(--ui-ink,var(--ink));background:var(--ui-surface,var(--paper))}
-.channel-offer strong {margin-left:auto;font-size:1.16rem}
+.channel-offer svg {margin-inline-start:auto}
 .channel-offer small {font-size:.79rem;font-weight:510}
 .channel-offer .channel-free {display:block;margin-top:3px;color:var(--ui-link,currentColor);font-weight:660}
 .agency-home .wallet-feature .text-link,.agency-home .channel-offer:last-child {
@@ -323,7 +323,6 @@ html body.agency-home .hero .hero-actions a[href="#service-assistant"] {backgrou
 }
 @media(max-width:460px),(min-width:761px) and (max-width:1040px) {
   .channel-offer {display:grid;grid-template-columns:1fr auto;padding:10px 13px}
-  .channel-offer strong {margin-left:0}
   .channel-offer svg {grid-area:1/2/3/3}
 }
 @media(max-width:760px) {

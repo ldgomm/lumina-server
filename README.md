@@ -2,7 +2,7 @@
 
 La [guía de Lúmina 10](docs/lumina-10.md) explica cómo usar los controles Liquid Glass, encontrar tareas, configurar cupos y seguir una reserva desde WhatsApp hasta Google Calendar. También incluye los cambios de Solicitudes, la atención por chat web, los combos y Wallet.
 
-En **Paquetes y servicios** puedes [probar Lúmina IA en WhatsApp](docs/lumina-ia.md#canales-y-tarifas) un mes gratis desde que activas las respuestas. Al aceptar la prueba, autorizas la continuidad automática por USD 5 al mes. Puedes cancelarla antes del primer período de pago sin costo. El combo de WhatsApp y chat web cuesta USD 25 al mes en total.
+En **Paquetes y servicios** puedes [preparar Lúmina IA](docs/lumina-ia.md#canales-y-tarifas) y consultar el consumo de WhatsApp y el chat web por separado. Las nuevas activaciones están disponibles sin cobro por ahora. Cualquier tarifa futura requerirá la aceptación del dueño.
 
 El dueño ya puede [comparar promociones por sucursal y período](docs/lumina-wallet.md#resultados-de-las-promociones), consultar quién volvió en otro día y estimar cuánto costaron los premios. Una compra compartida se reparte entre las promociones aplicadas y se cuenta una vez en el total.
 

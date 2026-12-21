@@ -102,7 +102,7 @@ export function combination({day,publicPage,signedIn,admin,history,selection,ter
     <div class="mix-select" id="selection" tabindex="-1">
       ${presets(active)}
       <div class="mix-channel">${icon('chat')}<div><b>Lúmina IA · ${esc(combo.label)}</b>
-        <span>${esc(combo.price)} al mes en total para tu sitio actual. Se gestiona aparte.</span></div>${localLink(comboHref,'Ver combo')}</div>
+        <span>Sin cobro por ahora. Consulta el consumo por canal.</span></div>${localLink(comboHref,'Ver canales')}</div>
       <a href="#budget" class="mix-jump" data-mix-jump hidden><span data-mix-short></span><b>Ver presupuesto ↓</b></a>
       ${pick&&[...active].some(area=>pick[area.toLowerCase()])?'<p class="mix-saving" role="status">Excluimos las suscripciones que ya tienes.</p>':''}
       <div class="mix-options" hidden data-mix-options>

@@ -15,7 +15,7 @@ await workspaceBrowser(async({page,world,visit,fit,resize,theme,actor,agencyUser
   assert.match(await preset('101-0').innerText(),/\$20\/mes \+ \$50 al entregar/);
   assert.match(await preset('001-1').innerText(),/\$60 al entregar/);
   const channel=mix.locator('.mix-channel');
-  assert.match(await channel.innerText(),/WhatsApp \+ chat web[\s\S]*\$25 al mes en total/);
+  assert.match(await channel.innerText(),/WhatsApp \+ chat web[\s\S]*Sin cobro por ahora/);
   assert.equal(await channel.locator('a').getAttribute('href'),'/assistant?offer=AI_WEB');
   const maps=mix.locator('[data-mix=MAPS]');
   await maps.evaluate(el=>el.scrollIntoView({block:'center'}));

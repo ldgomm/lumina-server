@@ -41,14 +41,11 @@ export function activePeriod(row,today=localDay()) {
   return calendarPrice(start,row.months,row.rate_minor,row.stops_before);
 }
 
-// Monthly catalogue prices in USD cents. The bundle is a total, never an add-on to the WhatsApp rate.
-export const assistantRates=Object.freeze({whatsapp:500,bundle:2500});
-export const assistantPrice=`WhatsApp ${money(assistantRates.whatsapp)} al mes · Primer mes gratis · WhatsApp + chat web ${money(assistantRates.bundle)} al mes en total`;
+export const assistantAccess='WhatsApp y chat web sin cobro por ahora. Consulta las respuestas de cada canal.';
 
 // The public selection only guides setup. Both variants share the AI service and one approved profile.
 export function assistantOffer(code) {
   if(code!=='AI' && code!=='AI_WEB') return null;
   const web=code==='AI_WEB';
-  return {code,web,trial:!web,label:web?'WhatsApp + chat web':'WhatsApp',
-    rate:web?assistantRates.bundle:assistantRates.whatsapp,price:money(web?assistantRates.bundle:assistantRates.whatsapp)};
+  return {code,web,trial:!web,label:web?'WhatsApp + chat web':'WhatsApp'};
 }

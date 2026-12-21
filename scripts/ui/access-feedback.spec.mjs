@@ -30,7 +30,7 @@ await workspaceBrowser(async({page,world,actor,browser,business,visit,resize,the
         .filter(r=>new URL(r.name).pathname==='/assets/studio-small.webp').length),1);
     }
     const offer=await form.locator('.access-help').innerText();
-    assert.match(offer,/WhatsApp.*\$5 al mes.*Primer mes gratis/);
+    assert.match(offer,/WhatsApp.*Sin cobro por ahora.*Primer mes gratis/s);
     const hint=form.locator('#password-hint'),password=form.locator('[name=password]');
     assert.ok(await y(hint)>=await y(password)+(await password.boundingBox()).height+4);
     assert.match(await page.locator('.access-story').textContent(),/activas las respuestas por primera vez/);
@@ -81,7 +81,7 @@ await workspaceBrowser(async({page,world,actor,browser,business,visit,resize,the
   await page.evaluate(()=>document.documentElement.style.fontSize='125%');
   await page.emulateMedia({forcedColors:'active'});
   await fit();
-  assert.match(await form.locator('.access-help').innerText(),/\$25 al mes en total/);
+  assert.match(await form.locator('.access-help').innerText(),/WhatsApp.*chat web.*Sin cobro por ahora/s);
   await doc.fill('1791234567001');
   assert.equal(await meter(doc).evaluate(el=>el.classList.contains('near-limit')),false);
   await doc.blur();

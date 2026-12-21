@@ -47,10 +47,12 @@ export function ownerAssistantStatus(db, actor, platform) {
     ) END AS last_line_action FROM assistant_profiles p LEFT JOIN assistant_web_sites w USING(company_id) LEFT JOIN assistant_sheet_updates u USING(company_id) WHERE p.company_id=?`,actor.company_id);
   if(!profile)return null;
   const approved=profile.review_state==='APPROVED';
-  const status={...assistantStatus(profile,platform),approved,activation:approved && (profile.enabled_since!==null||profile.web_enabled)?'ACTIVE':'SETUP'};
   const plan=assistantPlan(db,actor.company_id);
-  if(approved&&plan.tracked&&!plan.whatsapp)Object.assign(status,{label:plan.label,title:'Lúmina IA en pausa',
-    detail:plan.summary,action:'Ver mi plan de IA',href:'/plans/assistant',activation:'SETUP'});
+  if(plan.tracked&&!plan.whatsapp)profile.enabled_since=null;
+  if(!plan.web)profile.web_enabled=0;
+  const status={...assistantStatus(profile,platform),approved,activation:approved && (profile.enabled_since!==null||profile.web_enabled)?'ACTIVE':'SETUP'};
+  if(approved&&plan.tracked&&!plan.whatsapp&&!plan.web)Object.assign(status,{label:plan.label,title:'Lúmina IA en pausa',
+    detail:plan.summary,action:'Revisar canales',href:'/assistant',activation:'SETUP'});
   if(profile.editing)Object.assign(status,{title:profile.editing==='PENDING'?'Cambios en revisión':'Admin solicitó correcciones',
     detail:'La última ficha aprobada sigue en uso en tus canales.',action:'Revisar ficha',href:'/assistant'});
   if(profile.review_state==='PENDING'){

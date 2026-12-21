@@ -65,6 +65,14 @@ class ProductionTests(unittest.TestCase):
                 self.assertIn('source_plan_id',[row[1] for row in db.execute('PRAGMA table_info(package_order_lines)')])
                 self.assertIn('after_trial',[row[1] for row in db.execute('PRAGMA table_info(package_orders)')])
                 self.assertIn('lumina/infrastructure/extensions/wallet-after-trial.sql',p.MEMBERSHIP_SQL)
+                usage='lumina/infrastructure/extensions/assistant-usage.sql'
+                self.assertIn(usage,p.MEMBERSHIP_SQL)
+                self.assertNotIn('assistant-usage',p.PG_EXTENSIONS)
+                self.assertEqual(db.execute("SELECT checksum FROM lumina_extensions WHERE name='assistant-usage'").fetchone(),(p.file_digest(p.SQL_ROOT/usage),))
+                for table in ['assistant_channel_terms','assistant_reply_usage','assistant_web_usage']:
+                    self.assertEqual(db.execute('SELECT count(*) FROM '+table).fetchone(),(0,))
+                    columns={row[1] for row in db.execute('PRAGMA table_info('+table+')')}
+                    self.assertTrue({'rate_minor','amount_minor','invoice_id','body','peer'}.isdisjoint(columns))
                 published='lumina/infrastructure/extensions/wallet-published-offers.sql'
                 self.assertIn(published,p.MEMBERSHIP_SQL)
                 self.assertEqual(db.execute("SELECT checksum FROM lumina_extensions WHERE name='wallet-published-offers'").fetchone(),(p.file_digest(p.SQL_ROOT/published),))
