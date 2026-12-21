@@ -33,6 +33,42 @@ function channel(name,key,n,total){
   return `<div class="ai-count" data-channel="${key}"><dt>${name}</dt><dd>${count(n)}</dd>
     <dd aria-hidden="true"><meter min="0" max="${total||1}" value="${n}"></meter></dd></div>`;
 }
+function trend(usage,period){
+  if(period.length===1||!period.total)return '';
+  // The tabular detail below remains available to keyboard and screen
+  // reader users. Never infer usage before recording began.
+  const days=usage.days.slice(0,period.length).reverse();
+  const active=days.filter(d=>d.whatsapp+d.web>0).length;
+  const peak=Math.max(...days.map(d=>d.whatsapp+d.web));
+  const latest=days.findLastIndex(d=>d.whatsapp+d.web===peak);
+  const focus=days[latest];
+  const columns=days.map(({day,whatsapp,web},i)=>{
+    const green=Math.round(64*whatsapp/peak),height=Math.round(64*(whatsapp+web)/peak);
+    return `<g transform="translate(${i*12} 0)" data-date="${esc(readableDay(day))}" data-phone="${whatsapp}" data-site="${web}"${i===latest?' data-selected':''}>
+      <rect class="usage-track" x="1" y="2" width="10" height="70" rx="2"/>
+      <rect class="usage-phone" x="2" y="${69-green}" width="8" height="${green}"/>
+      <rect class="usage-site" x="2" y="${69-height}" width="8" height="${height-green}"/>
+    </g>`;
+  }).join('');
+  const fmt=d=>d.day.slice(5).split('-').reverse().join('/');
+  return `<figure class="ai-trend">
+    <figcaption>Actividad diaria <small>${active===1?'1 día con respuestas':active+' días con respuestas'}</small></figcaption>
+    <div class="usage-chart">
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 ${days.length*12} 74" preserveAspectRatio="none">${columns}</svg>
+      <input type="range" aria-label="Consultar respuestas por día" min="0" max="${days.length-1}" value="${latest}" step="1" hidden>
+    </div>
+    <div class="usage-axis" aria-hidden="true"><span>${fmt(days[0])}</span><span>Hoy</span></div>
+    <div class="usage-daily">
+      <button hidden type="button" aria-label="Día anterior" data-step="-1">${icon('chevron')}</button>
+      <div class="usage-readout" aria-live="polite" aria-atomic="true">
+        <strong>${esc(readableDay(focus.day).replace(/ \d{4}$/,''))} · ${count(peak)} ${peak===1?'respuesta':'respuestas'}</strong>
+        <div><span>WhatsApp <b>${count(focus.whatsapp)}</b></span><span>Chat web <b>${count(focus.web)}</b></span></div>
+      </div>
+      <button hidden type="button" aria-label="Día siguiente" data-step="1">${icon('chevron')}</button>
+    </div>
+  </figure>`;
+}
+
 function period(usage,p){
   const start=usage.days[p.length-1].day;
   const days=usage.days.slice(0,p.length).filter(d=>d.whatsapp||d.web);
@@ -46,7 +82,7 @@ function period(usage,p){
     <h2><strong>${count(p.total)}</strong> ${p.total===1?'respuesta de IA':'respuestas de IA'}</h2>
     <dl>${channel('WhatsApp','whatsapp',p.whatsapp,p.total)}${channel('Chat web','web',p.web,p.total)}</dl>
     ${p.total?'':'<p class="ai-empty">Todavía no se han registrado respuestas en este período.</p>'}
-    ${detail}</section>`;
+    ${trend(usage,p)}${detail}</section>`;
 }
 
 function dashboard(usage){
@@ -78,7 +114,9 @@ export function assistantPlanPage(actor,company,plan,usage,history,notice,error)
     '<p>'+esc(row.terms)+'</p>'+(row.stops_before?'<p>'+esc(row.stops_before===row.starts_on?'Cancelado antes del inicio.':
       'Último día de servicio · '+readableDay(through(row.stops_before)))+'</p>':'')+
     '<p>'+esc('Cargos registrados · '+row.issued+(row.pending?' · Pendientes de envío · '+money(row.pending):''))+'</p>')).join('');
-  return {title:'Consumo de Lúmina IA',omitCourtesy:true,walletStatusBelow:true,notice,
+  const sectionAssets=usage.periods.some(p=>p.total>0)?
+    '<link rel="stylesheet" href="/assets/assistant-usage.css"><script defer src="/assets/assistant-usage.js"></script>':'';
+  return {title:'Consumo de Lúmina IA',sectionAssets,omitCourtesy:true,walletStatusBelow:true,notice,
     body:`<section class="rate-ui rate-review ai-membership">${localLink('/plans#plan-assistant','← Paquetes y servicios')}
     ${error?'<p class="notice" role="alert">'+esc(error)+'</p>':''}
     <div class="rate-grid">${dashboard(usage)}

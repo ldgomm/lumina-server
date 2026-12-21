@@ -403,6 +403,11 @@ test('consumo por canal y fecha de Ecuador, con límites inclusivos de 7 y 30 d�
   const page=await w.client.get(path);
   assert.equal(page.status,200);
   assert.match(page.body,/Consumo de Lúmina IA/);assert.match(page.body,/<strong>25<\/strong> respuestas de IA/);
+  const columns=page.body.match(/<g transform="translate\(\d+ 0\)" data-date="[^"]+" data-phone="0" data-site="(\d+)"/g);
+  assert.equal(columns.length,37);
+  assert.equal(columns.filter(c=>c.endsWith('data-site="8"')).length,2);
+  assert.match(page.body,/assistant-usage\.js\?v=[a-f0-9]{20}/);
+  assert.doesNotMatch((await outsider.client.get(path)).body,/class="ai-trend"|assistant-usage\.js/);
   assert.doesNotMatch(page.body,/12025550101|fixture|2028-01-30|2028-03-01|chat web \$25|WhatsApp \$5/);
   noCharge(w);
 });
