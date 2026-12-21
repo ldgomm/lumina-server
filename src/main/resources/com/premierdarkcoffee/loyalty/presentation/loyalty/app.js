@@ -656,6 +656,25 @@ function sharedRewardImpact(chosen, rewards, currency) {
     return 'Con el saldo restante aún alcanzaría para ' + stillReady + ' de los otros ' + other.length + ' premios, cada uno por separado.';
 }
 
+// Use only the exact current goal on this member's card. A preview is
+// discarded with the confirmation when a reward or branch changes.
+function redemptionPreview(member, reward, currency) {
+    const rewards = counterRewards(member);
+    const choice = rewards.find(item => item.reward.id === reward.id);
+    if (!choice?.ready || reward.benefit) return '';
+    const units = number => rewardUnits(number, choice.kind, currency);
+    const line = (label, value) => '<div><dt>' + label + '</dt><dd>' + esc(units(value)) + '</dd></div>';
+    const shared = sharedRewardImpact(choice, rewards, currency);
+    const terms = reward.protection;
+    const protectedGoal = terms && Number.isSafeInteger(Number(terms.standardCost)) && Number(terms.standardCost)>0 ?
+        protectedGoalLabel(reward, units) : '';
+    return '<section class="redemption-summary" aria-label="Saldo al confirmar el canje">' +
+        '<strong>' + esc(choice.name) + '</strong>' +
+        '<dl>' + line('Saldo actual', choice.available) + line('Costo del premio', reward.cost) +
+        line('Quedaría', choice.available - reward.cost) + '</dl>' +
+        (protectedGoal ? '<p>' + esc(protectedGoal) + '</p>' : '') +
+        (shared ? '<p>' + esc(shared) + '</p>' : '') + '</section>';
+}
 function counterRewardSummary(member, business) {
     const rewards = counterRewards(member), first = rewards[0];
     if (!first?.exact) return '';
@@ -1080,7 +1099,7 @@ function renderSales() {
             if (!reward) throw new Error('Selecciona un premio disponible.');
             const payload = {memberId: m.member.id, branchId: p.branchId, rewardId: reward.id, expectedRevision: m.member.revision, expectedRewardVersion: reward.version, identityVerified: true, customerConfirmed: true};
             const review = document.querySelector('#counterReview');
-            review.innerHTML = `<hr><h3>Confirmar ${esc(reward.name)}</h3><p>${esc(m.member.name)} · ${rewardCost(reward, m.balances)} · ${esc(d.branches.find(b => b.id === p.branchId)?.name)}</p><p>El saldo se descontará al confirmar. Entrega el premio solo después de ver el recibo.</p><form id="counterConfirm" data-require-valid data-counter-commit="redemption"><label class="check"><input type="checkbox" name="identityVerified" required>Verifiqué al titular de la tarjeta.</label><label class="check"><input type="checkbox" name="customerConfirmed" required>El cliente solicitó este premio y acepta el descuento.</label><button>Confirmar canje y descontar</button></form>`;
+            review.innerHTML = `<hr><h3>Confirmar ${esc(reward.name)}</h3><p>${esc(m.member.name)} · ${rewardCost(reward, m.balances)} · ${esc(d.branches.find(b => b.id === p.branchId)?.name)}</p>${redemptionPreview(m,reward,d.business.currency)}<p>El saldo se descontará al confirmar. Entrega el premio solo después de ver el recibo.</p><form id="counterConfirm" data-require-valid data-counter-commit="redemption"><label class="check"><input type="checkbox" name="identityVerified" required>Verifiqué al titular de la tarjeta.</label><label class="check"><input type="checkbox" name="customerConfirmed" required>El cliente solicitó este premio y acepta el descuento.</label><button>Confirmar canje y descontar</button></form>`;
             focusCounterReview(review);
             form('counterConfirm', async (confirmation, f) => {
                 if (ticket !== counterRevision || !f.isConnected) throw new Error('El premio o la sucursal cambió. Revisa el canje otra vez.');

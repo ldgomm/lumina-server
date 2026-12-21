@@ -149,6 +149,10 @@ async function run() {
         await pick('direct2').click(); assert.equal(await page.locator('#counterConfirm').count(), 0);
         await page.locator('#counterChoose button').click(); await page.locator('#counterConfirm').waitFor();
         assert.equal(await page.locator('#counterConfirm [name=identityVerified]').isChecked(), false);
+        const balanceReview = page.locator('#counterReview .redemption-summary');
+        assert.deepEqual(await balanceReview.locator('dd').allTextContents(), ['110 puntos','90 puntos','20 puntos']);
+        assert.match(await balanceReview.innerText(), /Bolsa de regalo.*faltarían 80 puntos/);
+        assert.equal(calls.filter(c=>c.path==='/api/staff/counter-redemptions').length,0);
         await page.locator('#counterConfirm [name=identityVerified]').check(); await page.locator('#counterConfirm [name=customerConfirmed]').check();
         await page.locator('#counterConfirm button').click();
         await waitPending(() => pendingRedemption);

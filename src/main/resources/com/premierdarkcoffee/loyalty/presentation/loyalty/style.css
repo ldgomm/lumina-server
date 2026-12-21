@@ -986,3 +986,24 @@ input[data-money]{appearance:textfield;-moz-appearance:textfield}input[data-mone
   .wallet-design-panel .studio-retry-gallery[hidden]{display:none!important}
   .wallet-design-panel .studio-retry-gallery::before{content:"↻";font-size:1.24em}
 }
+
+/* Review precedes the two required acknowledgements. */
+#counterReview .redemption-summary {
+  padding:1rem; margin-block:1rem; border-radius:20px;
+  color:var(--ui-ink,#142b50); border:1px solid var(--crystal-stroke,#bdcfe6);
+  background:var(--field-lustre,linear-gradient(150deg,#fff9,transparent)),var(--field-face,#f0f6ff);
+  box-shadow:var(--field-edge,0 1px 2px #17366212); line-height:1.4; overflow-wrap:anywhere;
+}
+#counterReview .redemption-summary dl {display:grid;gap:.4rem;margin:.72rem 0 0}
+#counterReview .redemption-summary dl div {
+  display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.16rem .62rem
+}
+#counterReview .redemption-summary :is(dt,dd) {font-size:.95rem;margin:0;min-width:0}
+#counterReview .redemption-summary dd {font-weight:670;font-variant-numeric:tabular-nums}
+#counterReview .redemption-summary dl div:last-child {
+  color:var(--ui-link,#173f75);border-top:1px solid var(--crystal-stroke,#bdcfe6);
+  padding-top:.64rem;margin-top:.2rem;font-weight:700
+}
+#counterReview .redemption-summary dl div:last-child dd {font-size:1.08rem}
+#counterReview .redemption-summary p {font-size:.9rem;color:inherit;margin:.6rem 0 0;line-height:1.48}
+@media print {#counterReview .redemption-summary {display:none}}

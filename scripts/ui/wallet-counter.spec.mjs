@@ -76,5 +76,42 @@ await workspaceBrowser(async({page,visit,theme,resize,fit})=>{
   assert.equal(await field.getAttribute('aria-expanded'),'false');
   assert.equal(await field.inputValue(),'');
   assert.deepEqual(requests,[]);
+  await page.route('**/api/staff/members/lookup',route=>route.fulfill({json:{
+    member:{id:'fixture',name:'Ana Pérez',cardCode:'DEMO-WALLET',revision:3},
+    balances:[{name:'Un café más cerca',programId:'visits',kind:'STAMPS',available:9},
+      {name:'Descuento',programId:'money',kind:'CASHBACK',available:605}],
+    rewards:[
+      {id:'tea',programId:'visits',active:true,name:'Té',version:2,cost:8,protection:{uses:'1',standardCost:14}},
+      {id:'cookie',programId:'visits',active:true,name:'Galleta <prueba>',version:2,cost:3},
+      {id:'cash',programId:'money',active:true,name:'Descuento',version:1,cost:605}
+    ]
+  }}));
+  await page.selectOption('#kind','cardCode');
+  await field.fill('DEMO-WALLET');
+  await page.locator('#findCustomer').click();
+  await page.locator('[data-counter-mode=redemption]').click();
+  const review=page.locator('#counterReview .redemption-summary');
+  const present=async id=>{
+    await page.selectOption('#rewardId',id);
+    assert.equal(await page.locator('#counterConfirm').count(),0);
+    await page.locator('#counterChoose button').click();
+    await review.waitFor();
+    assert.equal(await page.locator('#counterConfirm :checked').count(),0);
+  };
+  await present('tea');
+  assert.deepEqual(await review.locator('dd').allTextContents(),['9 sellos','8 sellos','1 sello']);
+  assert.match(await review.innerText(),/Meta protegida de 8 sellos/);
+  assert.match(await review.innerText(),/Galleta <prueba>.*faltarían 2 sellos/);
+  for(const [width,color,finish] of [[320,'dark','tinted'],[390,'light','glass'],[1280,'light','solid']]){
+    await resize(width);
+    await theme(color,finish);
+    await fit();
+    assert.ok(await review.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  }
+  await page.locator('#counterConfirm [name=identityVerified]').check();
+  await present('cash');
+  assert.deepEqual(await review.locator('dd').allTextContents(),['6.05 USD','6.05 USD','0.00 USD']);
+  assert.doesNotMatch(await review.innerText(),/sello|Galleta|protegida/);
+  assert.deepEqual(requests,['POST']);
 });
 console.log('RESULTADO=WALLET_COUNTER_BROWSER_PASS');
