@@ -67,7 +67,7 @@ try{
   assert.equal(await scan.getAttribute('aria-label'),'Escanear QR con cámara');
   // The scan button must be fully tappable before a customer is chosen,
   // even with the trial notice and mobile navigation both visible.
-  for(const [width,height,font] of [[320,540,1.25],[320,540,1],[320,568,1.25],[320,568,1],[320,660,1],[320,640,1.25],[320,700,1.25],[360,740,1.25],[390,780,1],[390,844,1]]){
+  for(const [width,height,font] of [[320,540,1.25],[320,540,1],[320,568,1.25],[320,568,1],[320,590,1],[320,610,1],[320,660,1],[320,640,1.25],[320,700,1.25],[320,800,1.25],[320,844,1.25],[360,740,1.25],[375,667,1],[375,812,1.25],[390,780,1],[390,800,1.25],[390,844,1],[414,896,1]]){
     await page.setViewportSize({width,height});
     const visible=await scan.evaluate(async(button,scale)=>{
       const root=document.documentElement;
@@ -78,13 +78,28 @@ try{
       const foot=dock?.getBoundingClientRect();
       const gap=(foot?.height?foot.top:innerHeight)-rect.bottom;
       const touch=[.14,.5,.86].every(v=>button.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height*v)));
-      return {gap,touch,height:rect.height,overflow:root.scrollWidth-innerWidth};
+      const method=document.querySelector('#kind'),box=method.getBoundingClientRect();
+      const access=(foot?.height?foot.top:innerHeight)-box.bottom;
+      const pick=[.14,.5,.86].every(v=>method.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height*v)));
+      const mark=button.parentElement.querySelector('.scan-mark').getBoundingClientRect();
+      const icon=button.contains(document.elementFromPoint(mark.x+mark.width/2,mark.y+mark.height/2));
+      return {gap,touch,height:rect.height,overflow:root.scrollWidth-innerWidth,access,pick,icon,pickerHeight:box.height};
     },font);
     assert.ok(visible.gap>=6&&visible.touch&&visible.height>=44&&visible.overflow<=1,
+      JSON.stringify({width,height,font,visible}));
+    assert.ok(visible.icon&&visible.access>=6&&visible.pick&&visible.pickerHeight>=44,
       JSON.stringify({width,height,font,visible}));
     assert.equal(await page.locator('.counter-steps li').count(),3);
     assert.ok(await page.locator('#lookup').isVisible());
     assert.ok(await page.getByRole('heading',{name:'Caja',exact:true}).count());
+  }
+  await page.setViewportSize({width:320,height:590});
+  await scan.focus();await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'kind');
+  for(const [kind,title] of [['cardCode','Código de la tarjeta'],['name','Nombre del cliente'],['document','Cédula del cliente']]){
+    await page.locator('#kind').selectOption(kind);
+    assert.equal(await page.locator('label[for=value]').innerText(),title);
+    assert.ok(await page.locator('#kind').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   }
   assert.equal(loads,2);
   assert.ok(await page.locator('#value').isEnabled());

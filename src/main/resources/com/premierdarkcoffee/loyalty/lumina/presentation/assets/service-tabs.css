@@ -324,21 +324,57 @@
     position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;
     padding:0;margin:0;border:0
   }
-  #wallet-workspace .lookup-panel .counter-scan-title .scan-mark {width:28px;height:28px}
-  #wallet-workspace .lookup-panel #scanWallet {scroll-margin-block:6rem;padding-inline:.43rem;letter-spacing:-.012em}
-}
-@media screen and (max-width:700px) and (max-height:699px) {
-  #wallet-workspace .lookup-panel .counter-scan:has(#scanWallet[aria-expanded=false]) {
-    display:flex;flex-direction:column;gap:.55rem
-  }
-  #wallet-workspace .counter-scan:has(#scanWallet[aria-expanded=false])>p {order:1;margin:0}
-  #wallet-workspace .lookup-panel .counter-scan #scannerMount:empty {display:none}
 }
 @media screen and (max-width:700px) and (max-height:609px) {
   #wallet-workspace:has(.counter-steps) .module-tabs,
   #wallet-workspace .workspace-main:has(.counter-steps) [data-wallet-context],
   #wallet-workspace .counter-steps {margin-bottom:8px}
   #wallet-workspace #app .panel.lookup-panel {padding:10px}
-  #wallet-workspace .lookup-panel .counter-scan:has(#scanWallet[aria-expanded=false]) {gap:6px;padding:10px}
   #wallet-workspace .workspace-main:has(.counter-steps) .wallet-brief>summary {padding-block:.5rem}
+}
+
+/* A single QR control leaves the manual selector reachable above the dock.
+   Restore the scanner layout for live video, permission help and errors. */
+@media screen and (max-width:700px) {
+  #wallet-workspace .lookup-panel .counter-scan:has(#scanWallet[aria-expanded=false]+#scannerMount:empty) {
+    display:grid;position:relative;align-items:center;gap:0;padding:0
+  }
+  #wallet-workspace .counter-scan:has(#scanWallet[aria-expanded=false]+#scannerMount:empty) .counter-scan-title {
+    position:absolute;inset-inline-start:.94rem;z-index:1;pointer-events:none
+  }
+  #wallet-workspace .counter-scan:has(#scanWallet[aria-expanded=false]+#scannerMount:empty) :is(#scanTitle,p) {
+    position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;
+    padding:0;margin:0;border:0;white-space:nowrap
+  }
+  #wallet-workspace .counter-scan:has(#scannerMount:empty) #scanWallet[aria-expanded=false] {
+    width:100%;padding:.8rem .72rem .8rem 2.92rem;min-height:56px;text-align:center;
+    border:1px solid #beddfb7d;border-radius:inherit;background:transparent;color:#fff
+  }
+  #wallet-workspace .counter-scan:has(#scannerMount:empty) #scanWallet[aria-expanded=false]:enabled:hover {
+    background:#ffffff14;box-shadow:none
+  }
+  #wallet-workspace .counter-scan:has(#scannerMount:empty) #scanWallet[aria-expanded=false]:focus-visible {
+    outline:3px solid var(--ui-focus);outline-offset:3px
+  }
+  #wallet-workspace .counter-scan #scannerMount:empty {display:none}
+}
+@media screen and (max-width:700px) and (max-height:694px) {
+  #wallet-workspace .lookup-panel:has(#scanWallet[aria-expanded=false]+#scannerMount:empty) #lookupTitle,
+  #wallet-workspace .workspace-main:has(.counter-steps) .wallet-brief:not([open])>summary:has([data-plan-date]:not([hidden]))>span {
+    position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;
+    padding:0;margin:0;border:0
+  }
+  #wallet-workspace .lookup-panel:has(#scanWallet[aria-expanded=false]+#scannerMount:empty) #lookup {margin-top:0}
+  #wallet-workspace .workspace-main:has(.counter-steps) .wallet-brief:not([open])>summary [data-plan-date] {
+    font-weight:680;font-size:.83rem;color:var(--ui-ink);text-wrap:balance
+  }
+}
+@media screen and (max-width:700px) {
+  #wallet-workspace .counter-steps li:not(.current,.complete) {color:var(--ui-secondary);font-weight:560}
+  #wallet-workspace .lookup-panel .counter-scan-title .scan-mark {width:28px;height:28px}
+  #wallet-workspace .lookup-panel #scanWallet {scroll-margin-block:6rem;letter-spacing:-.012em}
+  @media(forced-colors:active) {
+    #wallet-workspace .counter-scan .scan-mark {display:none}
+    #wallet-workspace .counter-scan:has(#scannerMount:empty) #scanWallet[aria-expanded=false] {border-color:ButtonText;padding-inline:.72rem}
+  }
 }
