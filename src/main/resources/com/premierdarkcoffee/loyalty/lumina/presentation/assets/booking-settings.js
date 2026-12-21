@@ -29,6 +29,55 @@
     return clone;
   }
   const write=(element,value)=>{if(element.textContent!==value)element.textContent=value;};
+  // Read the first possible start in the draft. This teaching example has
+  // no names, no form values and never asks for or reserves actual inventory.
+  const sample=get('[data-load-sample]');
+  let lastRule=null;
+  function explainLoad(){
+    if(!sample.open||!lastRule)return;
+    const {week,night,step,duration,capacity,type}=lastRule;
+    const i=[1,2,3,4,5,6,0].find(day=>week[day].length);
+    if(!night&&i===undefined)return;
+    const [start,end]=night?[0,0]:week[i][0];
+    const day=night?'':field('day'+i).parentElement.querySelector('span').textContent;
+    const when=night?'Una noche · '+field('arrival').value+' a '+field('departure').value+' del día siguiente':
+      day+' · '+time(start)+' a '+time(start+duration);
+    write(get('[data-scene]'),when);
+    const choices=sample.querySelector('.bs-choice');
+    const options=[...new Set([1,Math.ceil(capacity/2),capacity])];
+    function choose(taken){
+      for(const button of choices.children)button.setAttribute('aria-pressed',String(Number(button.value)===taken));
+      const left=capacity-taken;
+      const total=left===0?'Sin cupos libres':left===1?'Queda 1 cupo libre':'Quedan '+left+' cupos libres';
+      write(get('[data-balance]'),total+(night?' esa noche.':' hasta las '+time(start+duration)+'.'));
+      const bar=sample.querySelector('progress');
+      bar.max=capacity;bar.value=left;
+      bar.setAttribute('aria-valuetext',left+' de '+capacity+' libres');
+      let next;
+      if(night)next='Al día siguiente se liberan las unidades para la próxima hora de ingreso.';
+      else{
+        const full=start+Math.ceil(duration/step)*step;
+        const overlap=step<duration&&start+step+duration<=end;
+        next=overlap?'A las '+time(start+step)+' se cruzan los turnos. ':'';
+        next+=full+duration<=end?'A las '+time(full)+' vuelve a estar libre toda la capacidad.':
+          'En esta franja no hay otro inicio con toda la capacidad libre.';
+      }
+      write(get('[data-next-free]'),next);
+    }
+    choices.replaceChildren();
+    for(const taken of options){
+      const button=document.createElement('button');
+      button.type='button';
+      button.value=String(taken);
+      const label=type==='party'?(taken===1?' persona':' personas'):
+        type==='night'?(taken===1?' unidad':' unidades'):taken===1?' cita':' citas';
+      button.textContent=taken+label;
+      button.addEventListener('click',()=>choose(taken));
+      choices.append(button);
+    }
+    choose(options.length===3?options[1]:1);
+  }
+  sample.addEventListener('toggle',explainLoad);
   let weekKey;
   // This is a model of the working hours only. Actual stock also depends on
   // active reservations, blocks, minimum notice, date limits and Google sync.
@@ -42,6 +91,9 @@
     if(key===weekKey)return;
     weekKey=key;
     box.hidden=!ready;
+    sample.hidden=!ready;
+    lastRule=ready?{week,night,step,duration,capacity,type}:null;
+    explainLoad();
     rows.replaceChildren();
     if(!ready)return;
     const unit=type==='party'?(capacity===1?'persona':'personas'):night?(capacity===1?'unidad':'unidades'):capacity===1?'cita':'citas';
@@ -206,6 +258,13 @@
     const example=night?'Ingreso a las '+field('arrival').value+' y salida a las '+field('departure').value+'.':
       warning?'':first+(groups().length>1?' Hay '+groups().length+' horarios configurados.':'');
     write(preview,(warning?warning+' ':example?example+' ':'')+result+connection);
+    const exports=get('[data-export-rule]');
+    const notice=mode==='closed'?'Las reservas que ya guardaste conservan su estado.':
+      exports.dataset.google==='off'?'Sin Google Calendar vinculado, las reservas se guardan en Lúmina.':
+      mode==='review'?'El cupo queda apartado. El evento se envía a Google Calendar cuando apruebas la reserva.':
+      mode==='manual'?'Cuando tu equipo registra una reserva, Lúmina envía el evento a Google Calendar.':
+      'Una vez confirmada la reserva, Lúmina envía el evento a Google Calendar automáticamente.';
+    write(exports,notice);
     if(get('.bs-summary').hidden)get('.bs-summary').hidden=false;
     if(!warning){if(!error.hidden)error.hidden=true;}
     else if(!error.hidden)write(error,warning);

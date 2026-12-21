@@ -82,12 +82,22 @@ export function settings(v){
     </div></details>`);
   const third=stage('Confirmación',`
       <label><span class="bs-sr">Modo de confirmación</span><select name="mode">${options(modes,mode)}</select></label>
-      <div class="bs-summary" data-line="${v.wa?'active':'paused'}" aria-live="polite" hidden><strong>Así quedará tu agenda</strong><p data-preview></p></div>
+      <div class="bs-summary" data-line="${v.wa?'active':'paused'}" aria-live="polite" hidden><strong>Así quedará tu agenda</strong><p data-preview></p><p data-export-rule data-google="${g.connected?'on':'off'}"></p></div>
       <button type="button" class="bs-plain" data-complete hidden></button>
       <details class="bs-week" data-week hidden>
         <summary>Revisar mi semana</summary>
         <strong data-rule></strong><ul data-slots></ul>
         <small>Esta vista muestra las reglas que vas a guardar. Consulta la disponibilidad guardada para ver los cupos libres después de descontar reservas y bloqueos.</small>
+      </details>
+      <details class="bs-sample" data-load-sample hidden>
+        <summary>¿Cómo se ocupan los cupos?</summary>
+        <small>Ejemplo sin reservas previas. Cambiarlo no guarda horarios ni ocupa cupos.</small>
+        <p data-scene></p>
+        <div class="bs-choice" role="group" aria-label="Cupos ocupados en el ejemplo"></div>
+        <div class="bs-free" role="status" aria-atomic="true">
+          <strong data-balance></strong><progress aria-label="Cupos libres en el ejemplo"></progress>
+          <p data-next-free></p>
+        </div>
       </details>
       <div class="bs-state">${icon('chat')}${v.wa?'WhatsApp activo':localLink('/assistant','Activar respuestas en Lúmina IA')}</div>
       <div class="bs-state">${icon('googleCalendar')}${!g.connected?localLink('/bookings?tab=google','Vincular Google Calendar (opcional)'):g.error||g.busy||!g.last||v.now-g.last>300?

@@ -47,6 +47,30 @@ await workspaceBrowser(async ({page,world,business,visit,resize,fit,theme,browse
   assert.equal(await week.count(),7);
   assert.match(await week.first().innerText(),/11:00[\s\S]+14:30/);
   assert.match(await week.last().innerText(),/Cerrado/);
+  const example=form.locator('[data-load-sample]');
+  const savedFields=()=>form.evaluate(form=>Array.from(new FormData(form)));
+  const beforeExample=await savedFields();
+  await example.locator('summary').click();
+  await example.getByRole('button',{name:'3 personas',exact:true}).click();
+  assert.match(await example.locator('[data-scene]').textContent(),/09:00 a 09:45/);
+  assert.match(await example.locator('[data-balance]').textContent(),/Quedan 2 cupos libres hasta las 09:45/);
+  assert.match(await example.locator('[data-next-free]').textContent(),/09:30.*cruzan.*10:00/);
+  assert.equal(await example.locator('progress').evaluate(p=>p.value/p.max),.4);
+  const fullExample=example.getByRole('button',{name:'5 personas'});
+  assert.ok((await fullExample.boundingBox()).height>=44);
+  await fullExample.click();
+  assert.match(await example.locator('[data-balance]').textContent(),/Sin cupos/);
+  assert.deepEqual(await savedFields(),beforeExample);
+  assert.match(await form.locator('[data-export-rule]').innerText(),/Sin Google Calendar vinculado/);
+  await fit();
+  await form.locator('[name=duration]').fill('31');
+  assert.match(await example.locator('[data-next-free]').textContent(),/10:00/);
+  await form.locator('[name=duration]').fill('30');
+  assert.match(await example.locator('[data-next-free]').textContent(),/09:30/);
+  assert.doesNotMatch(await example.locator('[data-next-free]').textContent(),/cruzan/);
+  await form.locator('[name=duration]').fill('45');
+  await example.locator('summary').click();
+  assert.deepEqual(await savedFields(),beforeExample);
   // Editing the service details should leave the visible rules and the
   // live region alone. Changing a real scheduling input must refresh both.
   const before=await week.first().elementHandle();
