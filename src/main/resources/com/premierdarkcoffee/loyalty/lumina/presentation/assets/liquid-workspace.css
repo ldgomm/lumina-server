@@ -24,9 +24,22 @@
   .signed-in dialog::backdrop {background:rgb(9 21 51 / 31%)}
   .signed-in .lw-loading {
     position:fixed;inset:0 0 auto;height:3px;z-index:2000;pointer-events:none;overflow:hidden;
-    text-indent:-9999px;background:var(--ui-active)
+    background:var(--ui-active)
   }
   .lw-loading::after {content:'';position:absolute;inset:0;background:linear-gradient(90deg,#36b7fc,#4c67ef,#8adfff)}
+  .signed-in .lw-loading:not(.lw-slow) span {
+    position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap
+  }
+  .signed-in .lw-loading.lw-slow span {
+    position:fixed;inset:auto 0 calc(98px + env(safe-area-inset-bottom));margin:auto;
+    display:block;inline-size:fit-content;max-inline-size:calc(100% - 2rem);padding:.62rem 1rem;
+    box-sizing:border-box;text-align:center;font-size:.875rem;font-weight:700;line-height:1.4;
+    color:var(--ui-ink);background:var(--ui-glass-solid);border:1px solid var(--lens-edge);
+    border-radius:2rem;box-shadow:var(--lens-bevel),var(--lens-depth)
+  }
+  .signed-in :is(.mobile-shortcuts,#workspace-nav) a[data-opening] span {
+    text-decoration:underline;text-underline-offset:.22em;text-decoration-thickness:.12em
+  }
   @media (min-width:761px) {
     .signed-in .workspace-topbar {gap:14px}
     .signed-in .workspace-topbar>span {flex:1;line-height:1.35}

@@ -74,6 +74,42 @@ await workspaceBrowser(async({page,actor,business,agencyUser,visit,theme,resize,
   await visit('/home');
   await theme('light','glass');
   await check(320,'inicio');
+  // Keep the active lens in place until the next page really opens. Delayed
+  // navigations identify their destination without blocking another action.
+  const target=nav.locator('a[href="/requests"]');
+  let release,visits=0;
+  const hold=new Promise(r=>{release=r;});
+  await page.route('**/requests',async route=>{visits++;await hold;await route.continue();},{times:1});
+  const bar=page.locator('.lw-loading');
+  try{
+    // Observe the old document from within it. Playwright's next locator
+    // would wait for navigation to finish before inspecting the indicator.
+    const state=await page.evaluate(async()=>{
+      const dock=document.querySelector('.mobile-shortcuts'),link=dock.querySelector('a[href="/requests"]');
+      link.click();
+      await new Promise(r=>setTimeout(r,1100));
+      const label=document.querySelector('.lw-loading.lw-slow span');
+      if(!label)return {missing:true};
+      const b=label.getBoundingClientRect();
+      return {active:dock.querySelector('a[aria-current]').getAttribute('href'),label:label.innerText,
+        pending:link.hasAttribute('data-opening'),fits:b.width>100&&b.left>=0&&b.right<=innerWidth&&b.top>0&&
+          b.bottom<=dock.getBoundingClientRect().top&&document.documentElement.scrollWidth<=innerWidth+1,
+        events:getComputedStyle(label).pointerEvents,motion:getComputedStyle(label.parentNode,'::after').animationName};
+    });
+    assert.deepEqual(state,{active:'/home',label:'Abriendo Solicitudes…',pending:true,fits:true,events:'none',motion:'none'});
+  }finally{release();}
+  await page.waitForURL('**/requests');
+  assert.equal(visits,1);
+  assert.equal(await bar.isVisible(),false);
+  await visit('/home');
+  await target.evaluate(a=>{
+    // A late handler can still keep the user on the draft.
+    window.addEventListener('click',e=>e.preventDefault(),{once:true});
+    a.click();
+  });
+  await page.waitForTimeout(260);
+  assert.equal(await bar.isVisible(),false);
+  assert.equal(await target.getAttribute('data-opening'),null);
   const cdp=await ctx.newCDPSession(page);
   await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
   await page.emulateMedia({reducedMotion:'no-preference'});

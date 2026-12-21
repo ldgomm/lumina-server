@@ -2,11 +2,13 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 
-function variants(body,type) {
+// Precompress static files once, keeping the faster setting for Wallet
+// assets that are produced on the first authenticated request.
+function variants(body,type,quality) {
   const version=createHash('sha256').update(body).digest('hex').slice(0,20);
   const asset={body,type,version,tag:'W/"'+version+'"'};
   if(type.startsWith('text/') && body.length>=512){
-    asset.br=brotliCompressSync(body,{params:{[constants.BROTLI_PARAM_QUALITY]:4}});
+    asset.br=brotliCompressSync(body,{params:{[constants.BROTLI_PARAM_QUALITY]:quality}});
     asset.gzip=gzipSync(body);
   }
   return asset;
@@ -38,7 +40,7 @@ export function loadAssets(files) {
         }));
     }
     loading.delete(path);
-    return loaded[path]=variants(body,type);
+    return loaded[path]=variants(body,type,8);
   }
   for(const path of Object.keys(files))load(path);
   return loaded;
@@ -97,7 +99,7 @@ export function walletAssetResponder(files) {
     }
     let asset=encodings.get(name);
     if(!asset?.body.equals(body)){
-      asset=variants(body,files[name]);
+      asset=variants(body,files[name],5);
       encodings.set(name,asset);
     }
     return writeAsset(req,res,asset,'private, no-cache, must-revalidate','Cookie, Accept-Encoding');

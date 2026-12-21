@@ -140,27 +140,49 @@
   bar.className='lw-loading';
   bar.hidden=true;
   bar.setAttribute('role','status');
+  const label=document.createElement('span');
+  bar.append(label);
   document.body.appendChild(bar);
-  let wait,expiry;
+  // Only use known module names. A link may contain a customer's name
+  // or a private search and may be opened in a separate tab.
+  const destinations=new Map([
+    ['/home','Inicio'],['/dashboard','Inicio'],['/wallet','Wallet'],['/cashier','Caja'],
+    ['/requests','Solicitudes'],['/content','Contenido'],['/services','Mis servicios'],
+    ['/assistant','Lúmina IA'],['/assistant/threads','WhatsApp'],['/assistant/web','Chat web'],
+    ['/bookings','Agenda'],['/calendar','Calendario'],['/plans','Paquetes y servicios'],
+    ['/account','Mi cuenta'],['/notifications','Avisos'],['/businesses','Negocios']
+  ]);
+  let wait,slow,expiry,opening;
   function reset(){
     clearTimeout(wait);
+    clearTimeout(slow);
     clearTimeout(expiry);
+    opening?.removeAttribute('data-opening');
+    opening=null;
     bar.hidden=true;
-    bar.textContent='';
+    bar.classList.remove('lw-slow');
+    label.textContent='';
   }
   document.addEventListener('click',event=>{
     const link=event.target.closest?.('a[href]');
     if(!link||event.defaultPrevented||event.button||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey||
         link.hasAttribute('download')||link.target&&link.target!=='_self'||link.origin!==location.origin||
-        link.pathname.endsWith('.ics')||link.pathname===location.pathname&&link.search===location.search)return;
+        !/^https?:$/.test(link.protocol)||link.pathname.endsWith('.ics')||
+        link.pathname===location.pathname&&link.search===location.search)return;
     reset();
     wait=setTimeout(()=>{
-      if(event.defaultPrevented)return;
+      if(event.defaultPrevented||!link.isConnected)return;
+      const destination=destinations.get(link.pathname);
+      opening=link;
+      link.setAttribute('data-opening','');
       bar.hidden=false;
-      bar.textContent='Cargando…';
+      label.textContent=destination?'Abriendo '+destination+'…':'Cargando…';
+      slow=setTimeout(()=>bar.classList.add('lw-slow'),650);
       expiry=setTimeout(reset,12000);
-    },200);
+    },120);
   });
+  window.navigation?.addEventListener?.('navigateerror',reset);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')reset();});
   window.addEventListener('pagehide',reset);
   window.addEventListener('pageshow',()=>{reset();read();sync();});
 })();

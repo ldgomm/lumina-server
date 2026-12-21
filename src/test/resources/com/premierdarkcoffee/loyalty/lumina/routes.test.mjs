@@ -123,6 +123,24 @@ test('recursos compartidos · compresión, cambio de versión y revalidación si
   assert.equal(response.body,raw.body);
   if(encoding)assert.ok(Number(response.headers.get('content-length'))<Buffer.byteLength(raw.body)/2);
  }
+ // Measure the actual compressed responses of the shared shell, independent of
+ // browser caches. A module page may add its own styles or functionality.
+ const shared=['appearance.js','portal-base.css','practical.css','portal-workspace.css','appearance.css',
+   'appearance-dark.css','liquid-glass.css','workspace-surfaces.css','liquid-workspace.css','lumina.js'];
+ let sharedBytes=0;
+ for(const key of shared){
+  const url=page.body.match(/(?:src|href)="(\/assets\/[^"]+\?v=[a-f0-9]{20})"/g)
+    .find(tag=>tag.includes('/'+key+'?'))?.split('"')[1];
+  assert.ok(url,key);
+  const file=await guest.get(url,{headers:{'Accept-Encoding':'br'}});
+  assert.equal(file.status,200);
+  assert.equal(file.headers.get('content-encoding'),'br');
+  const bytes=Number(file.headers.get('content-length'));
+  assert.ok(bytes>0,key);
+  sharedBytes+=bytes;
+ }
+ assert.ok(sharedBytes<86*1024,'Apertura del portal · '+sharedBytes+' bytes');
+ assert.equal((page.body.match(/<img [^>]*loading="lazy"[^>]*fetchpriority="low"/g)||[]).length,2);
  const plain=href.split('?')[0];
  for(const path of [plain,plain+'?v=old',href+'&ignored=1']){
   const previous=await client.get(path);
