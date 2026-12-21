@@ -163,6 +163,21 @@ await workspaceBrowser(async({world,business,agencyUser,actor,page,ctx,resize,th
   assert.match(await reservations.innerText(),/Por confirmar/);
   assert.doesNotMatch(await reservations.innerText(),/Contacto privado|Persona del ejemplo/);
   assert.equal(await reservations.locator('a[href^="/bookings/open/"]').count(),1);
+  // The first appointment must be reachable without another swipe past the dock.
+  const linkVisible=async()=>page.waitForFunction(()=>{
+    const link=document.querySelector('.ia-bookings[open] a[href^="/bookings/open/"]');
+    if(!link)return false;
+    const r=link.getBoundingClientRect(),x=(r.left+r.right)/2;
+    return [r.top+2,r.bottom-2].every(y=>link.contains(document.elementFromPoint(x,y)));
+  });
+  await linkVisible();
+  const toggle=reservations.locator('summary');
+  await toggle.press('Enter');
+  assert.equal(await reservations.evaluate(el=>el.open),false);
+  await toggle.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().top-innerHeight+176,behavior:'instant'}));
+  await toggle.press('Enter');
+  await linkVisible();
+  assert.ok(await toggle.evaluate(el=>document.activeElement===el));
   await theme('dark','tinted');
   await readable(page,'.ia-bookings summary');
   await fit();

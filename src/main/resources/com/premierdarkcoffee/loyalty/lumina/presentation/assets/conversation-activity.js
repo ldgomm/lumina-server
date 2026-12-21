@@ -236,6 +236,12 @@
     }
   }
   desk.addEventListener('click',event=>{
+    // Follow only a disclosure the reader opened. Restoring its open state
+    // during a chat refresh must not move a draft or a search result.
+    const bookings=!web&&event.target.closest('#mensajes .ia-bookings>summary')?.parentElement;
+    if(bookings&&!bookings.open&&!event.defaultPrevented)requestAnimationFrame(()=>{
+      if(bookings.isConnected&&bookings.open)bookings.querySelector('li')?.scrollIntoView({block:'nearest',behavior:'instant'});
+    });
     const target=event.target.closest('.conversation-refresh,.conversation-news button');
     if(!target||stopped||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
     event.preventDefault();
