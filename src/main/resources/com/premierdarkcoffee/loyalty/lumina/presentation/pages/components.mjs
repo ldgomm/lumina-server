@@ -124,6 +124,7 @@ export function navigationSearch(placeholder='Equipo, pagos…') {
 const enhancements = [
   ['requests', /data-request-composer/],
   ['answer-tools', /class="(?:ia-answer|web-answer)"| data-activity="[^"]+"[\s\S]*?class="(?:ia-transcript|web-transcript)"/],
+  ['inbox-list', /class="case-inbox" data-inbox-context=/],
   ['inbox-conversation', /class="inbox-composer"/],
   ['packages', /catalog-layout/],
   ['offers', /data-offer-editor/],

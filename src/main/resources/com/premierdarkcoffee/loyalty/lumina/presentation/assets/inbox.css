@@ -474,3 +474,8 @@ html[data-material="solid"] .case-inbox .inbox-response { background: var(--ui-r
     #content .case-inbox .inbox-list .inbox-when[data-quick] .inbox-own {flex-basis:100%;height:auto}
   }
 }
+
+.inbox-feedback {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#content .case-inbox :is(.inbox-totals,h2)[tabindex]:focus-visible {
+  outline:2px solid var(--ui-link);outline-offset:4px;border-radius:.45rem
+}

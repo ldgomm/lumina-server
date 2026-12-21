@@ -424,3 +424,49 @@ test('atención del negocio · la bandeja prioriza mi turno antes de novedades a
   assert.ok(escalation.indexOf(newer.path)<escalation.indexOf(first.path));
   assert.equal(records((await w.client.get('/requests?waiting=mine')).body).includes(newer.path),false);
 });
+
+test('filtrar en la bandeja devuelve solo la vista vigente y aplica sesión, permisos y negocio',async t=>{
+  const w=await setup(t),item=await job(w.client,'Taller <prueba>'),sheet=await ai(w);
+  const elsewhere=await owner(w,'Privado','inbox-live');
+  await job(elsewhere.client,'Solo de otra cuenta');
+  const member=await colleague(w,w.client,{name:'Lectura',document:documentFor('inbox-web'),'SOCIAL.VIEW':'yes'});
+  const headers={Accept:'application/json','X-Lumina-Inbox':'1'};
+  const read=(client,url='/requests',extra)=>client.get(url,{headers:{...headers,...extra}});
+  const html=async(client,url)=>{
+    const res=await read(client,url);
+    assert.equal(res.status,200);
+    assert.match(res.headers.get('content-type'),/^application\/json/);
+    assert.equal(res.headers.get('cache-control'),'no-store');
+    const {html}=JSON.parse(res.body);
+    assert.match(html,/^<div class="case-inbox" data-inbox-context=/);
+    assert.doesNotMatch(html,/<script|<html|<footer|workspace-chrome|Solo de otra cuenta/);
+    const full=await client.get(url);
+    assert.ok(full.body.includes(html));
+    return html;
+  };
+  const cross=await read(w.client,'/requests?area=SOCIAL&q=taller&company='+elsewhere.id);
+  assert.equal(cross.status,404);
+  assert.doesNotMatch(cross.body,/case-inbox|Solo de otra cuenta/);
+  const mine=await html(w.client,'/requests?area=SOCIAL&q=taller');
+  assert.ok(mine.includes(item.path));
+  assert.match(mine,/Taller &lt;prueba&gt;/);
+  assert.doesNotMatch(mine,/<prueba>/);
+  assert.doesNotMatch(await html(w.client,'/requests?folder=trash'),/Taller &lt;/);
+  assert.ok((await html(w.client,'/requests')).includes(sheet));
+  const team=await html(member.session,'/requests');
+  assert.ok(team.includes(item.path)&&!team.includes(sheet));
+  assert.doesNotMatch(team,/Organizar solicitud|\/folder\?/);
+  assert.doesNotMatch(await html(w.admin,'/requests?company='+w.id),/\/folder\?/);
+  assert.match(await html(w.admin,'/agency/requests?company='+w.id),/\/agency\/requests\/cases\/work\/[^/]+\/folder\?/);
+  for(const extra of [{'X-Lumina-CSRF':''},{'X-Lumina-CSRF':elsewhere.client.csrf},{Accept:'text/html'}]){
+    const denied=await read(w.client,'/requests',extra);
+    assert.equal(denied.status,403);assert.doesNotMatch(denied.body,/case-inbox|Taller/);
+  }
+  assert.equal((await read(w.session())).status,401);
+  w.db.run("INSERT INTO business_controls(company_id,state,revision,reason,updated_at) VALUES(?,'SUSPENDED',1,'Prueba',CURRENT_TIMESTAMP) ON CONFLICT(company_id) DO UPDATE SET state='SUSPENDED'",w.id);
+  for(const client of [w.client,member.session]){
+    const denied=await read(client);
+    assert.equal(denied.status,423);
+    assert.doesNotMatch(denied.body,/case-inbox|Taller/);
+  }
+});

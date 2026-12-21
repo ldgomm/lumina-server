@@ -1,7 +1,7 @@
 import { can } from '../../access/accounts.mjs';
 import { workHold } from '../../businesses/operation-state.mjs';
 import { caseListParams, casePath, folderToken, inboxAreas, inboxSide, inboxStates, listParams, mayReply, replyHours } from '../../production/inbox.mjs';
-import { areas, localDay, searchText, uuid, zone } from '../../shared/domain.mjs';
+import { areas, localDay, portalVersion, searchText, uuid, zone } from '../../shared/domain.mjs';
 import { badge, button, card, check, esc, form, hidden, input, localLink, localValue, select, textarea, timestamp } from './components.mjs';
 import { icon } from './icons.mjs';
 import { requestNextStep } from './work-progress.mjs';
@@ -142,7 +142,11 @@ export function inboxPage({actor,company,url,filters,result,notice=''}) {
   const byStage=(key,n)=>n+({open:' en curso',blocked:n===1?' detenida':' detenidas',closed:n===1?' cerrada':' cerradas'})[key];
   const countText=view==='all'?[byStage('open',counts.open),counts.blocked&&byStage('blocked',counts.blocked),
     byStage('closed',counts.closed)].filter(Boolean).join(' · '):byStage(view,total);
-  return {title:'Solicitudes',notice,omitCourtesy:true,walletStatusBelow:true,body:'<div class="case-inbox"><div class="inbox-heading">'+directory+compact+
+  // If the surrounding navigation would change, the browser opens a fresh document.
+  // The server always checks access independently of this presentation marker.
+  const context=JSON.stringify([portalVersion,actor.kind,actor.revision,actor.agencyWork,actor.businessState,
+    company?.name,actor.services,(actor.grants||[]).map(g=>g.scope+'.'+g.action).sort()]);
+  return {title:'Solicitudes',notice,omitCourtesy:true,walletStatusBelow:true,body:'<div class="case-inbox" data-inbox-context="'+esc(context)+'"><div class="inbox-heading">'+directory+compact+
     (create?'<a class="btn" href="'+esc(url('/requests/new'))+'" aria-label="Nueva solicitud"><span class="inbox-create">Nueva<span class="inbox-extra"> solicitud</span></span></a>':'')+'</div><section class="card inbox-list"><header class="mail-intro"><div><h2>'+folderNames[folder]+'</h2><p>'+descriptions[folder]+'</p></div><nav class="inbox-tabs" aria-label="Servicios">'+tabs+'</nav></header>'+
     '<form method="get" class="inbox-filters" action="'+esc(url('/requests').split('?')[0])+'">'+filterFields+'</form>'+
     replyPicker+

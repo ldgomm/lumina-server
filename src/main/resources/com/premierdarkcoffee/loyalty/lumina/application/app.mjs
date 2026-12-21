@@ -237,6 +237,7 @@ const assets = {
   '/assets/conversation-activity.css':['conversation-activity.css','text/css; charset=utf-8'],
   '/assets/answer-tools.js':['answer-tools.js','text/javascript; charset=utf-8'],
   '/assets/message-search.js':['message-search.js','text/javascript; charset=utf-8'],
+  '/assets/inbox-list.js':['inbox-list.js','text/javascript; charset=utf-8'],
   '/assets/inbox-conversation.js':['inbox-conversation.js','text/javascript; charset=utf-8'],
   '/assets/inbox.css':['inbox.css','text/css; charset=utf-8'],
   '/assets/requests.js': ['requests.js','text/javascript; charset=utf-8'],
@@ -355,7 +356,8 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       const agendaRead=path==='/bookings/sync-status'||path==='/bookings/openings';
       const activityPath=path==='/assistant/web'||/^\/assistant\/threads(?:\/\d+)?$/.test(path);
       const watching=activityPath&&req.headers['x-lumina-activity']!==undefined;
-      api = watching || agendaRead || path==='/notifications/device' || path==='/notifications/summary' || path==='/plans/wallet/status' || path.startsWith('/api/') || path.startsWith('/wallet-api/') || path.startsWith('/management-api/');
+      const inboxRead=method==='GET' && (path==='/requests'||path==='/agency/requests') && req.headers['x-lumina-inbox']==='1';
+      api = inboxRead || watching || agendaRead || path==='/notifications/device' || path==='/notifications/summary' || path==='/plans/wallet/status' || path.startsWith('/api/') || path.startsWith('/wallet-api/') || path.startsWith('/management-api/');
       securityHeaders(res,['/cashier','/platform','/wallet','/wallet/management','/management/view'].includes(path),path.startsWith('/management'));
       const activity=watching?activityQuery(req):null;
       const documentPath = path.endsWith('/') ? path.slice(0, -1) : path;
@@ -581,7 +583,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         if(actor.company_id)requireOperating(db,actor.company_id);
         return json(res,200,await (method==='GET'?notices.status(actor):notices.change(actor,input)));
       }
-      if (api && !watching && !agendaRead && path!=='/plans/wallet/status' && path!=='/notifications/summary') {
+      if (api && !inboxRead && !watching && !agendaRead && path!=='/plans/wallet/status' && path!=='/notifications/summary') {
         const input = method==='POST' ? await readJson(req) : undefined;
         actor=getSession(db,cookie);
         requireThat(actor,'Tu sesión terminó. Ingresa nuevamente.',401);
@@ -821,7 +823,17 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if((path==='/requests'&&method==='GET')||caseMatch) {
         if(actor.kind!=='AGENCY'||scopedCompany)company=companyFor(db,actor,scopedCompany);
         if(actor.kind==='AGENCY'&&company&&!agencyWork)actor={...actor,readOnlyCompany:true};
-        return inboxRoutes({db,actor,company,query:target.searchParams,method,data,match:caseMatch,render,redirect:where=>redirect(res,where)});
+        // Filter the same authenticated inbox. The partial response goes through
+        // the same lifecycle, company, grant, folder and read-snapshot checks.
+        if(inboxRead){
+          requireThat(req.headers.accept==='application/json'&&equal(actor.csrf,req.headers['x-lumina-csrf']),
+            'La sesión cambió. Abre de nuevo Solicitudes.',403);
+          const selected=target.searchParams.getAll('company');
+          requireThat(!req.headers['x-lumina-company']&&(!selected.length||selected.length===1&&selected[0]===company?.id),
+            'Abre de nuevo la bandeja del negocio.',404);
+        }
+        return inboxRoutes({db,actor,company,query:target.searchParams,method,data,match:caseMatch,
+          render:inboxRead?view=>json(res,200,{html:view.body}):render,redirect:where=>redirect(res,where)});
       }
       if(['/assistant/web','/admin/assistant/web'].includes(path)){
         requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre el chat desde tu espacio.',403);

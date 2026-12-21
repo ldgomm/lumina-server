@@ -152,13 +152,14 @@
     ['/bookings','Agenda'],['/calendar','Calendario'],['/plans','Paquetes y servicios'],
     ['/account','Mi cuenta'],['/notifications','Avisos'],['/businesses','Negocios']
   ]);
-  let wait,slow,expiry,opening;
+  let wait,slow,expiry,opening,filtering=false;
   function reset(){
     clearTimeout(wait);
     clearTimeout(slow);
     clearTimeout(expiry);
     opening?.removeAttribute('data-opening');
     opening=null;
+    filtering=false;
     bar.hidden=true;
     bar.classList.remove('lw-slow');
     label.textContent='';
@@ -181,6 +182,17 @@
       expiry=setTimeout(reset,12000);
     },120);
   });
+  // Reuse the navigation indicator, including its reduced-motion behavior.
+  document.addEventListener('lumina:inbox-start',()=>{
+    reset();
+    filtering=true;
+    wait=setTimeout(()=>{
+      bar.hidden=false;
+      label.textContent='Filtrando solicitudes…';
+      slow=setTimeout(()=>bar.classList.add('lw-slow'),650);
+    },150);
+  });
+  document.addEventListener('lumina:inbox-end',()=>{if(filtering)reset();});
   window.navigation?.addEventListener?.('navigateerror',reset);
   document.addEventListener('keydown',e=>{if(e.key==='Escape')reset();});
   window.addEventListener('pagehide',reset);
@@ -189,7 +201,7 @@
 
 // Links stay available through native disclosures even before the workspace loads.
 (()=>{
-  for(const group of document.querySelectorAll('.ag-views,.ag-resources,.inbox-response-menu,.inbox-compact,.case-inbox .inbox-more,.directory-follow,.directory-options')){
+  function bind(group,signal){
     const min=group.matches('.directory-follow')?1025:group.matches('.ag-views')?821:
       group.matches('.inbox-response-menu')?441:0;
     if(min&&window.matchMedia){
@@ -204,13 +216,24 @@
         }
       }
       fit();
-      wide.addEventListener?.('change',fit);
+      wide.addEventListener?.('change',fit,{signal});
     }
     group.addEventListener('keydown',event=>{
       if(event.key!=='Escape'||event.defaultPrevented||!group.open||group.classList.contains('is-wide'))return;
       event.preventDefault();event.stopPropagation();
       group.open=false;
       group.querySelector('summary').focus();
-    });
+    },{signal});
   }
+  for(const group of document.querySelectorAll('.ag-views,.ag-resources,.directory-follow,.directory-options'))bind(group);
+  let current;
+  function inbox(){
+    current?.abort();
+    const groups=document.querySelectorAll('.inbox-response-menu,.inbox-compact,.case-inbox .inbox-more');
+    if(!groups.length)return;
+    current=new AbortController();
+    for(const group of groups)bind(group,current.signal);
+  }
+  inbox();
+  document.addEventListener('lumina:inbox',inbox);
 })();
