@@ -139,12 +139,18 @@ try {
     if (role === 'agency') {
       await page.goto(world.origin + '/businesses');
       await page.getByLabel('Buscar negocio o contacto').fill('aurora'); await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+      // The old list can contain this same business. Wait for the filtered
+      // document and its responsive navigation before choosing the action.
+      await page.waitForURL(url=>url.pathname==='/businesses'&&url.searchParams.get('q')==='aurora'&&url.hash==='#directory-matches',{waitUntil:'load'});
       assert.equal(await page.locator('.business-directory-row').count(), 1);
       const businessRow = page.locator('.business-directory-row');
       assert.equal(await businessRow.getByRole('link', { name: 'Equipo y permisos', exact: true }).getAttribute('href'), base + '/team');
       assert.equal(await businessRow.getByRole('link', { name: 'Cobros de Wallet', exact: true }).getAttribute('href'), base + '?view=wallet');
-      const follow=page.locator('.directory-follow>summary');
-      if(await follow.isVisible())await follow.click();
+      const group=page.locator('.directory-follow');
+      const wide=page.viewportSize().width>=1025;
+      assert.equal(await group.evaluate(el=>el.open),wide);
+      assert.equal(await group.locator('summary').isVisible(),!wide);
+      if(!wide)await group.locator('summary').click();
       await page.getByRole('link',{name:'Cobros pendientes de Wallet',exact:true}).click();
       await page.getByRole('link',{name:/^Vencidos 1$/}).click();
       assert.match(await page.locator('.collection-rows').innerText(),/6,61 pendientes/);
