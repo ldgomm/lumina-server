@@ -42,7 +42,7 @@ function walletPeriod(db,company,today){
   const cut=end&&current&&s.ends_before&&s.ends_before<end?s.ends_before:end;
   const sync=db.get('SELECT revision,sent FROM wallet_calendar_sync WHERE company_id=?',company);
   const previous=db.get("SELECT legacy_until FROM wallet_choices WHERE company_id=? AND legacy_until>?",company,today);
-  const info={legacy:!!previous,end:cut,trial:!!inTrial,schedule,revision:sync?.revision??0,pending:sync?.sent<sync?.revision};
+  const info={legacy:!!previous,end:cut,trial:!!inTrial,trialPaused:!!inTrial&&!trial.enabled,schedule,revision:sync?.revision??0,pending:sync?.sent<sync?.revision};
   // Cancelling a future replacement can restore the previous schedule.
   // Keep complex changes in their own reviewed workflow.
   if(!s)return {...info,needsReview:!inTrial};

@@ -36,7 +36,8 @@ function trialPauseForm(actor,trial,next,revision) {
       choice('cancel','Cancelar también el plan','El importe a pagar por este plan quedará en '+displayAmount(0)+'.')+
       packageScope(next)+'</fieldset>';
   }
-  const detail='<p>Las tarjetas se pausarán ahora. Puedes reanudar la prueba hasta el '+esc(trialDate(trial.lastDay))+' y tus clientes conservarán sus puntos.</p>';
+  const detail=(next?'<p>Para evitar el primer cobro sin interrumpir la prueba, usa «Cancelar renovación».</p>':'')+
+    '<p>Las tarjetas se pausarán ahora. Puedes reanudar la prueba hasta el '+esc(trialDate(trial.lastDay))+' y tus clientes conservarán sus puntos.</p>';
   return disclosure('Pausar mi prueba',detail+form('/plans/wallet/choice',actor,binding+options+button('Confirmar pausa','secondary'),'wallet-trial-pause'));
 }
 

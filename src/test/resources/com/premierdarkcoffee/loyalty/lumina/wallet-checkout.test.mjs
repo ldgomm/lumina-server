@@ -1892,3 +1892,31 @@ test('Mis servicios · un paquete se cancela como unidad con sus componentes a l
   assert.match(again.body,/Este cambio cubre el paquete completo/);
   assert.doesNotMatch(again.body,/Confirmar cancelación/);
 });
+
+test('Mis servicios · la baja de un plan anual conserva las tarjetas en pausa y no inicia otro mes gratis',async t=>{
+  const w=await world(t,{},'2026-12-10T16:00:00Z',false);
+  const order=await selection(w,[standardIds[1]],{start_when:'AFTER_TRIAL'});
+  assert.equal((await w.client.post(order.path+'/accept',order.data)).status,303);
+  const previous=await serviceReview(w.client,'wallet');
+  const page=await w.client.get('/plans/wallet');
+  assert.match(page.body,/Para evitar el primer cobro sin interrumpir la prueba, usa «Cancelar renovación»/);
+  const keep={...await reviewedPause(w),continuation:'keep'};
+  assert.equal((await w.client.post('/plans/wallet/choice',keep)).status,303);
+  assert.equal((await w.client.post(previous.path,previous.data)).status,409);
+  const review=await serviceReview(w.client,'wallet');
+  assert.match(review.body,/Tus tarjetas están en pausa\. Puedes reanudar la prueba hasta el 10 de enero de 2027/);
+  assert.doesNotMatch(review.body,/Podrás usar el servicio hasta|type="radio"|type="date"/);
+  const response=await w.client.post(review.path,review.data);
+  assert.equal(response.status,303);
+  const receipt=await w.client.get(response.location);
+  assert.match(receipt.body,/Tus tarjetas siguen en pausa\. La prueba termina el 10 de enero de 2027 sin cobro/);
+  assert.doesNotMatch(receipt.body,/Tu último día de acceso será|Confirmar cancelación/);
+  assert.equal(trialChoice(w.db,w.id).enabled,false);
+  assert.equal((await w.client.get('/wallet')).location,'/plans/wallet');
+  assert.equal(w.db.get('SELECT count(*) n FROM contracts WHERE cancelled_at IS NULL').n,0);
+  assert.equal(count(w,'wallet_trials'),1);
+  assert.equal((await w.client.post('/plans/wallet/choice',{choice:'start'})).status,303);
+  assert.equal(trialChoice(w.db,w.id).lastDay,'2027-01-10');
+  assert.equal(count(w,'wallet_trials'),1);
+  assert.equal(w.db.get('SELECT count(*) n FROM contracts WHERE cancelled_at IS NULL').n,0);
+});

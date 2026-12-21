@@ -33,7 +33,8 @@ function consequences({code,billing:b}){
   const note=[];
   if(b.shared)note.push('El cambio se aplica al paquete completo. Al finalizar el período se termina la cobertura de todos los servicios incluidos.');
   if(b.end){
-    note.push(b.trial?'Conservas el tiempo de prueba restante. Al terminar, no se activará ningún cobro.':
+    note.push(b.trialPaused?'El plan de pago no se activará. La fecha de la prueba se mantiene.':
+      b.trial?'Conservas el tiempo de prueba restante. Al terminar, no se activará ningún cobro.':
       (b.stop?'La renovación se detiene. ':'')+'Se conservan los cargos de este período y cualquier saldo pendiente.');
     if(code==='WALLET'&&b.perBranch&&!b.trial)note.push('El total depende de las sucursales de este período y de la fecha de inicio de cada una.');
   }else if(code!=='AI')note.push('Este espacio no tiene una renovación pendiente. Se cierra el acceso del equipo al confirmar.');
@@ -86,6 +87,7 @@ export function serviceControlPage(actor,state,{saved='',error=''}={}){
     const cutoff=closed?last.period_end:end;
     heading=paused||!cutoff?'Servicio desactivado':(last?.renewal==='stop'||code==='WALLET')?'Sin renovación':'Desactivación programada';
     detail=paused||!cutoff?'El acceso está en pausa. Conservas la configuración y el historial.':
+      b.trialPaused?'Tus tarjetas siguen en pausa. La prueba termina el '+esc(trialDate(through(cutoff)))+' sin cobro.':
       'Tu último día de acceso será el '+esc(trialDate(through(cutoff)))+'. '+(b.trial?'La prueba terminará sin cobro.':'Se facturará únicamente el período contratado.');
     if(b.shared)detail+=' Este cambio cubre el paquete completo.';
     if(b.pending)detail+=' Wallet todavía debe confirmar la sincronización. Lúmina volverá a intentarlo automáticamente.';
@@ -97,7 +99,8 @@ export function serviceControlPage(actor,state,{saved='',error=''}={}){
     actionArea=review(actor,state);
   }else if(action==='pause'){
     heading=b.stop?'Cancelar al finalizar '+(b.trial?'la prueba':'el período'):b.end?'Desactivar al finalizar '+(b.trial?'la prueba':'el período'):'Desactivar '+name;
-    detail=b.end?'Podrás usar el servicio hasta el '+esc(trialDate(through(b.end)))+' inclusive.':'El acceso se desactivará al confirmar.';
+    detail=b.trialPaused?'Tus tarjetas están en pausa. Puedes reanudar la prueba hasta el '+esc(trialDate(through(b.end)))+' inclusive.':
+      b.end?'Podrás usar el servicio hasta el '+esc(trialDate(through(b.end)))+' inclusive.':'El acceso se desactivará al confirmar.';
     facts=terms(state)+'<ul>'+consequences(state)+'</ul>';
     actionArea=review(actor,state);
   }else if(code==='AI'){
