@@ -217,6 +217,53 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme,browser
     assert.match(await plain.locator('.ag-matches').innerText(),/José Pérez/);
     await Promise.all([plain.waitForURL(u=>u.hash==='#booking-'+review),plain.locator('.ag-matches a').click()]);
     assert.equal(new URL(plain.url()).searchParams.get('date'),plus(tomorrow,1));
+
+    // Leave the editors of the other 24 reservations untouched. Following a
+    // deep link must still expose a native, keyboard-operable move form.
+    const many=saveResource(db,business.id,{kind:'party',mode:'auto',capacity:8,notice:0,horizon:14,
+      duration:60,step:30,name:'Mesas de la tarde',...Object.fromEntries(Array.from({length:7},(_,i)=>['day'+i,'09:00-18:00']))});
+    const busy=plus(tomorrow,3);
+    let last;
+    for(let i=0;i<25;i++){
+      last='beda'+String(i).padStart(6,'0')+'b'.repeat(22);
+      const from=midnight(busy)+9*3600+Math.floor(i/4)*1800;
+      db.run("INSERT INTO agenda_bookings(id,company_id,resource_id,code,name,contact,start_at,end_at,units,status,source,created_at,updated_at) VALUES(?,?,?,?,?,'',?,?,1,'confirmed','portal',?,?)",
+        last,business.id,many,last.slice(0,10).toUpperCase(),'Reserva '+i,from,from+3600,clock(),clock());
+    }
+    const jump='/bookings/open/'+last;
+    const loaded=await page.goto(origin+jump);
+    assert.equal(loaded.status(),200);
+    assert.equal(new URL(page.url()).hash,'#booking-'+last);
+    await fit();
+    const target=page.locator('#booking-'+last);
+    await target.waitFor();
+    assert.equal(await page.locator('.ag-item').count(),25);
+    assert.equal(await page.locator('.ag-item .gp-field,.ag-item .gp-quantity').count(),0);
+    await page.waitForFunction(()=>{const b=document.querySelector('.ag-item:target')?.getBoundingClientRect();return b?.top>54&&b?.top<innerHeight-82;});
+    const editor=target.locator('.ag-actions details').first();
+    const open=editor.locator('summary');
+    await open.focus();await page.keyboard.press('Enter');
+    await editor.locator('.gp-increase').waitFor();
+    assert.equal(await page.locator('.ag-item .gp-field').count(),2);
+    await editor.locator('.gp-increase').click();
+    assert.equal(await editor.locator('[name=units]').inputValue(),'2');
+    await editor.locator('input[type=date]').press('Alt+ArrowDown');
+    await page.locator('dialog[open]').waitFor();
+    await page.keyboard.press('Escape');
+    await open.click();await open.click();
+    await editor.locator('[data-booking-times]').waitFor();
+    assert.equal(await page.locator('.ag-item .gp-field').count(),2);
+    assert.equal(await page.locator('.ag-item .gp-increase').count(),1);
+    assert.equal(await editor.locator('[name=units]').inputValue(),'2');
+    await fit();
+    await plain.goto(origin+jump);
+    const original=plain.locator('.ag-item:target .ag-actions details').first();
+    await original.locator('summary').click();
+    assert.equal(await original.locator('input[type=date]').inputValue(),busy);
+    assert.ok(await original.locator('input[type=time]').isVisible());
+    assert.ok(await original.locator('input[name=units]').isEditable());
+    assert.deepEqual(network,['/bookings/find','/bookings/find','/bookings/find']);
+    assert.equal(db.get('SELECT count(*) n FROM agenda_log').n,0);
   }finally{await noJs.close();}
 });
 console.log('RESULTADO=AGENDA_MENSUAL_OK');

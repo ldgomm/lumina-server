@@ -11,6 +11,7 @@
   let index=0;
   let dispose=[];
   function bind(tools){
+    if(!tools.hidden||tools.closest('.ag-actions>details:not([open])'))return;
     const form=tools.closest('form');
     const field=name=>form.elements.namedItem(name);
     const date=field('date'),time=field('time'),quantity=field('units')||field('nights');
@@ -149,6 +150,9 @@
     root.querySelectorAll('[data-booking-times]').forEach(bind);
   }
   mount(document);
+  document.addEventListener('toggle',event=>{
+    if(event.target.matches('.ag-actions>details[open]'))event.target.querySelectorAll('[data-booking-times]').forEach(bind);
+  },true);
   document.addEventListener('lumina:agenda',e=>mount(e.target));
   window.addEventListener('pagehide',clearAll);
 })();

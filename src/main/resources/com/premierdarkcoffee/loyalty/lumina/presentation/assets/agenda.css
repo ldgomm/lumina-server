@@ -616,3 +616,14 @@
 #booking-settings .bs-free progress {accent-color:var(--ui-link);width:100%;height:.65rem}
 #booking-settings [data-export-rule] {border-top:1px solid var(--ui-rule);padding-top:.55rem;font-size:.9rem}
 @media(forced-colors:active){#booking-settings .bs-choice button[aria-pressed=true]{border:3px double Highlight}}
+
+/* Keep offscreen appointments lightweight in long days, reserving their
+   approximate height until the browser has seen the actual row. */
+@supports(content-visibility:auto){
+  @media screen{
+    .ag-space .ag-item:nth-of-type(n+5):not(:target,:focus-within,:has(details[open])){
+      content-visibility:auto;
+      contain-intrinsic-block-size:auto 17rem
+    }
+  }
+}

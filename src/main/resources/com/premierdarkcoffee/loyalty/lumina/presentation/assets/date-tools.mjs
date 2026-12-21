@@ -361,6 +361,9 @@ function refresh(root) {
   for (const input of root.querySelectorAll(selector)) displays.get(input)?.();
 }
 function enhance(field) {
+  // A busy day can have 25 closed forms. Keep their native fields in the
+  // document and enhance a move editor the first time it opens.
+  if(field.closest('.ag-actions>details:not([open])'))return;
   const timed=['time','datetime-local'].includes(field.type);
   if (!['date','month'].includes(field.type)&&!timed||field.closest('.gp-field,[data-native-picker]')||field.readOnly||field.hidden) return;
   // The advanced Wallet editor accepts seconds. Leave fractional precision
@@ -425,6 +428,7 @@ function ready(){
 const amountFields=':is(.ag-form,.rt-fields,#booking-settings) input[type="number"]:is([name="units"],[name="nights"],[name="capacity"])';
 const adjustments=new WeakMap();
 function bindAmount(field){
+  if(field.closest('.ag-actions>details:not([open])'))return;
   if(adjustments.has(field)||field.readOnly||field.disabled||field.step&&field.step!=='1')return;
   const label=field.parentElement,min=Number(field.min),max=Number(field.max);
   if(!label?.matches('label')||min!==1||!Number.isSafeInteger(max)||max<=min)return;
@@ -477,6 +481,12 @@ function updateAmounts(root){
 }
 if (typeof document.createElement('dialog').showModal==='function'&&CSS.supports('selector(:has(*))')&&
     matchMedia('screen').matches&&ready()) {
+  document.addEventListener('toggle',event=>{
+    const panel=event.target;
+    if(!panel.matches('.ag-actions>details[open]'))return;
+    panel.querySelectorAll(selector).forEach(enhance);
+    updateAmounts(panel);
+  },true);
   document.querySelectorAll(selector).forEach(enhance);
   updateAmounts(document);
   document.addEventListener('lumina:agenda',e=>{
