@@ -262,3 +262,48 @@ html:root body dialog.gp-panel button.gp-price-submit {background:var(--ui-actio
   #content .ai-top .ai-today{gap:.35rem}
 }
 @media(max-width:375px){#content .ai-workspace .ai-today span+span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}
+
+/* The status summary belongs to the heading. Each link goes directly
+   to the setting it describes, even when scripts are unavailable. */
+#content .page-title:has(>.ai-guide) {display:block;margin-block-end:.72rem;padding-block-end:.62rem}
+#content .page-title .ai-guide {width:100%;padding:0;margin:.5rem 0 0;background:none;border:0;box-shadow:none}
+#content .ai-guide summary,#content .ai-guide a {
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.6rem;
+  box-sizing:border-box;min-height:46px;margin:0;padding:.57rem .72rem;
+  color:var(--ui-link);text-decoration:none;text-align:start;font-size:.9rem;line-height:1.32;
+  border:1px solid var(--ui-glass-edge);border-radius:1rem;background:var(--field-lustre),var(--field-face);
+  white-space:normal;overflow-wrap:anywhere;min-width:0
+}
+#content .ai-guide summary {
+  grid-template-columns:auto minmax(0,1fr) auto auto;gap:.44rem;
+  list-style:none;cursor:pointer;box-shadow:var(--field-edge);font-weight:660
+}
+#content .ai-guide summary::-webkit-details-marker {display:none}
+#content .ai-guide summary::before,#content .ai-guide summary::after {content:none}
+#content .ai-guide :is(summary,a):is(:hover,:focus-visible) {border-color:var(--ui-link);background:var(--ui-active)}
+#content .ai-guide strong {display:block;color:var(--ui-ink);letter-spacing:-.012em}
+#content .ai-guide :is(summary,a)>svg:last-child {height:16px;width:16px}
+#content .ai-guide[open] summary svg:last-child {transform:rotate(90deg)}
+#content .ai-guide summary span {font-size:.84rem}
+#content .ai-guide:not([open]) .ai-hide,#content .ai-guide[open] .ai-see {display:none}
+#content .page-title:has(>.ai-guide[open]) {background-size:auto,cover,auto}
+#content .ai-workspace #atencion-personal {scroll-margin-top:6rem}
+#content .ai-top .today-strip a[data-queue] {white-space:normal}
+#content .ai-guide nav {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.42rem;margin:.5rem 0 .24rem}
+#content .ai-guide small {display:block;font-size:.85rem;font-weight:500;color:var(--ui-secondary);margin-top:.12rem}
+#content .ai-guide :is(summary,a)[data-ready]>svg:first-child {color:var(--ui-good)}
+#content .ai-top .ai-support {margin-block-start:.33rem;display:flex;flex:1 1 100%;gap:.44rem;justify-content:end}
+#content .ai-top .ai-support a {flex:0 1 auto;font-size:.85rem;min-height:44px;padding:.5rem .84rem;margin:0;justify-content:center;text-align:center}
+#content .ai-approved :is(#whatsapp-line,#reservas) {scroll-margin-top:6rem}
+@media(max-width:760px) {
+  #content .ai-top .ai-support a {flex:1 1 42%;padding:.4rem .3rem}
+  #content .ai-guide nav {grid-template-columns:1fr}
+}
+@media(max-width:24rem) {
+  #content .ai-guide summary {font-size:.85rem;padding-inline:.52rem;gap:.32rem}
+  #content .ai-guide summary>svg:first-child {display:none}
+  #content .ai-guide summary {grid-template-columns:minmax(0,1fr) auto auto}
+}
+@media(forced-colors:active) {
+  #content .ai-guide :is(summary,a) {border-color:ButtonText}
+}

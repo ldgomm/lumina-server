@@ -356,6 +356,14 @@ test('WhatsApp registra términos de uso sin acuerdo de cobro y sigue sin cargos
 
 test('aceptaciones caducadas, cruzadas o repetidas no autorizan el otro canal',async t=>{
   const w=await ready(t);
+  const guide=async expected=>{
+    const state=(await w.client.get('/assistant')).body.match(/<details class="ai-guide">[\s\S]*?<\/details>/)?.[0];
+    assert.ok(state);
+    assert.ok(state.includes('<strong>'+expected+'</strong>'),expected);
+    assert.equal((state.match(/<a href=/g)||[]).length,4);
+    assert.doesNotMatch(state,/fixture|example\.test|<form|\$|1202555/);
+  };
+  await guide('Respuestas apagadas');
   const webForm=await planConsent(w.client,web);
   assert.equal((await w.toggle('on',webForm)).status,409);
   const first=await useWa(w);
@@ -365,8 +373,11 @@ test('aceptaciones caducadas, cruzadas o repetidas no autorizan el otro canal',a
   assert.equal((await w.client.post(web,{...site,...fresh,plan_key:first.plan_key})).status,409);
   assert.equal(countTerms(w),1);
   const month=w.db.get('SELECT * FROM assistant_trials');
+  await guide('WhatsApp activo');
   assert.equal((await w.client.post(web,{...site,...fresh})).status,303);
+  await guide('WhatsApp y chat web activos');
   assert.equal((await w.toggle('off')).status,303);
+  await guide('Chat web activo');
   assert.equal(w.db.get('SELECT enabled FROM assistant_web_sites').enabled,1);
   assert.equal((await w.toggle('on',first)).status,409);
   assert.equal((await w.toggle('on')).status,303);

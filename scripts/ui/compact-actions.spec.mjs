@@ -9,6 +9,15 @@ await workspaceBrowser(async({page,agencyUser,business,visit,fit,resize,theme})=
   page.on('request',r=>{if(r.method()!=='GET')writes.push(new URL(r.url()).pathname);});
   const check=async (url,selectors)=>{
     await visit(url);
+    if(url==='/assistant'){
+      const guide=page.locator('.ai-guide');
+      assert.match(await guide.innerText(),/Ficha aprobada/);
+      assert.equal(await guide.locator('nav').isVisible(),false);
+      await guide.locator('summary').focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await guide.locator('nav a').count(),4);
+      assert.equal(await guide.locator('nav a').first().getAttribute('href'),'#whatsapp-line');
+    }
     for(const selector of selectors)await page.locator(selector).first().waitFor();
     for(const [w,scale,a,b] of [[320,125,'dark','tinted'],[390,100,'light','glass'],[768,100,'light','tinted'],[820,110,'dark','solid'],[1310,100,'light','tinted']]){
       await resize(w,780);
@@ -32,7 +41,7 @@ await workspaceBrowser(async({page,agencyUser,business,visit,fit,resize,theme})=
     }
   };
   await check('/services',['.sc-links a','.sc-buttons .sc-detail']);
-  await check('/assistant',['.ai-destinations a','.ai-book-types a','.ai-edit-link','.ai-sync a']);
+  await check('/assistant',['.ai-guide summary','.ai-guide nav a','.ai-top [data-queue]','.ai-destinations a','.ai-book-types a','.ai-edit-link','.ai-sync a']);
   await check('/assistant?edit=1',['.ai-workspace>.ai-back']);
   await check('/wallet?section=design',['.studio-steps button']);
   await resize(320,720);

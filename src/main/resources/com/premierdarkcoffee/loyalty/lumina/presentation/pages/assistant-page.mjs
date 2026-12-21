@@ -1,6 +1,7 @@
 import { assistantConsent,todayLink } from './assistant-plan.mjs';
 import { trialQuote } from '../../memberships/assistant-plan.mjs';
 import { attentionStrip } from './attention-strip.mjs';
+import { channelGuide } from './assistant-guide.mjs';
 import { icon } from './icons.mjs';
 import { seconds } from '../../assistant/profile.mjs';
 import { catalogView } from '../../assistant/catalog.mjs';
@@ -180,12 +181,10 @@ function teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,te
   return '<div id="atencion-personal" tabindex="-1">'+card('Atención personal',feedback+pending+config+hint)+'</div>';
 }
 
-function reservationPanel(profile,platform,bookings,google) {
+function reservationPanel(bookings,google,ready,stale) {
   const automatic=bookings.filter(r=>r.mode==='auto').length;
   const review=bookings.filter(r=>r.mode==='review').length;
   const paused=bookings.length&&bookings.every(r=>r.mode==='closed');
-  const ready=profile.connected&&profile.enabled_since!==null&&platform.aiReady&&platform.metaReady;
-  const stale=google.connected&&(!google.last||seconds()-google.last>300);
   const status=!bookings.length?'Sin configurar':paused?'Reservas en pausa':
     !automatic&&!review?'Solo el equipo':!ready?'WhatsApp en pausa':stale?'Falta sincronizar':
     (automatic?'Automáticas · '+automatic:'Con tu aprobación · '+review)+' de '+bookings.length;
@@ -209,7 +208,7 @@ function reservationPanel(profile,platform,bookings,google) {
     google.pending?'Cambios pendientes en Google Calendar · '+google.pending:
     !bookings.length?'Google Calendar vinculado · Falta definir la disponibilidad':
     'Google Calendar al día · '+shortTime(google.last);
-  return '<div class="ai-booking" id="reservas">'+card('Reservas por WhatsApp',badge(status,(automatic||review)&&ready&&!stale?'success':'')+
+  return '<div class="ai-booking" id="reservas" tabindex="-1">'+card('Reservas por WhatsApp',badge(status,(automatic||review)&&ready&&!stale?'success':'')+
     '<p>'+intro+'</p>'+(list?'<ul class="ai-booking-list">'+list+'</ul>':shortcuts)+
     '<div class="ai-book-links">'+localLink('/bookings?tab=settings',bookings.length?'Editar horarios y cupos':'Configurar reservas',bookings.length?'btn secondary':'')+
     (bookings.length?localLink('/bookings?tab=availability','Consultar disponibilidad'):'')+'</div>'+
@@ -244,20 +243,26 @@ export function assistantPage({actor,offer=null,plan=null,attention=null,profile
   if (approved && showEditor) {
     return {title:'Editar ficha de Lúmina IA',notice,omitCourtesy:true,body:`<div class="ai-workspace">${localLink('/assistant','← Lúmina IA','ai-back')}${alert}<div class="ai-grid">${editor}${trial}</div></div>${script}`};
   }
-  let columns='';
+  let columns='',titleAction='';
   if (owner) {
     const review=reviewPanel(profile),line=linePanel(actor,profile,platform,prefs,bookings.length>0,plan,teamTimer);
-    const booking=reservationPanel(profile,platform,bookings,google);
+    const ready=approved&&profile.connected&&profile.enabled_since!==null&&platform.aiReady&&platform.metaReady&&Boolean(profile.offering?.trim());
+    const stale=google.connected&&(!google.last||seconds()-google.last>300);
+    const booking=reservationPanel(bookings,google,ready,stale);
+    if(approved)titleAction=channelGuide({profile,platform,web,bookings,google,teamTimer,ready,stale});
     const integrated=card('Chat para tu página web',badge(web.enabled?(platform.aiReady?'Activo':'Revisar conexión de Lúmina'):web.version?'En pausa':'Sin configurar',web.enabled&&platform.aiReady?'success':'')+
       '<p>'+esc(web.origin||'Integra el asistente en la página de tu negocio con un bloque de código.')+'</p>'+
       localLink('/assistant/web',web.enabled?'Ver conversaciones web':'Configurar chat web','btn secondary'));
     columns=approved?`<div class="ai-grid ai-approved"><div>${line}${integrated}<div id="profile-sheet" tabindex="-1">${review}</div></div><div>${booking}${trial}</div></div>`
       :`<div class="ai-grid"><div>${review}${editor}</div><div>${line}${trial}</div></div>`;
   }
-  const controls=attention?attentionStrip(attention):channelLinks(profile,web,conversation);
-  const related=attention&&conversation?localLink(conversation,'Conversación de la solicitud','ai-back ai-case-link'):'';
-  return {title:'Lúmina IA',notice,omitCourtesy:true,body:`<div class="ai-workspace">
-    <div class="ai-top">${controls}${owner&&approved&&usage?todayLink(usage):''}${shortcut}${related}</div>${selection}${alert}${columns}
+  const setup=owner&&approved;
+  const controls=setup?attentionStrip(attention||{owner:true,phone:null,web:null},{configure:true}):
+    attention?attentionStrip(attention):channelLinks(profile,web,conversation);
+  const related=(attention||setup)&&conversation?localLink(conversation,setup?'Ver solicitud':'Conversación de la solicitud','ai-back ai-case-link'):'';
+  const support=setup&&(shortcut||related)?'<nav class="ai-destinations ai-support" aria-label="Equipo y solicitud">'+shortcut+related+'</nav>':shortcut+related;
+  return {title:'Lúmina IA',notice,titleAction,omitCourtesy:true,body:`<div class="ai-workspace">
+    <div class="ai-top">${controls}${owner&&approved&&usage?todayLink(usage):''}${support}</div>${selection}${alert}${columns}
     ${profile.phone_id||threads.length?inbox:''}
     <div class="actions">${pageNo?localLink('/assistant?page='+(pageNo-1)+'#atencion-personal','← Anterior'):''}${more?localLink('/assistant?page='+(pageNo+1)+'#atencion-personal','Siguiente →'):''}</div></div>${script}`};
 }

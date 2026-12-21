@@ -1449,6 +1449,8 @@ test('agenda · Google por sí solo no inventa horarios ni aforo y el dueño ve 
   const board=(await b.client.get('/assistant')).body;
   assert.match(board,/Faltan los horarios y los cupos/);
   assert.match(board,/Google Calendar vinculado · Falta definir la disponibilidad/);
+  assert.match(board,/class="ai-guide"[^]*?href="\/bookings\?tab=settings"[^]*?Define los horarios y cupos[^]*?Vinculado. Aún faltan los horarios/);
+  assert.doesNotMatch(board,/fake-token|fake-generation/);
   for(const kind of ['party','night','slot'])assert.ok(board.includes('new=1&amp;preset='+kind));
   assert.match((await b.client.get('/bookings?tab=google')).body,/Configurar reservas/);
   const page=await b.client.get('/bookings?tab=settings&preset=party');
@@ -1572,6 +1574,9 @@ test('agenda · solo simula confirmaciones en WhatsApp y refleja el estado de si
     b.id,'test-only','fake-token','fake-generation',stamp()-305,stamp()+600);
   const blocked=(await b.client.get('/assistant')).body;
   assert.match(blocked,/Falta sincronizar/);assert.doesNotMatch(blocked,/Google Calendar al día|fake-token/);
+  const guide=blocked.match(/<details class="ai-guide">([\s\S]*?)<\/details>/)?.[1];
+  assert.match(guide,/Falta actualizar Google antes de ofrecer horas/);
+  assert.equal((guide.match(/href="\/bookings\?tab=google"/g)||[]).length,2);
   assert.equal(rows().length,0);assert.equal(w.f.sends.length,0);
   assert.equal(w.db.get('SELECT COUNT(*) n FROM agenda_exports').n,0);
 });
@@ -1675,6 +1680,7 @@ test('atención del negocio · filtros de la línea y el sitio actual, por cuent
     return res.body.match(/<section class="today-strip"[\s\S]*?<\/section>/)?.[0]||'';
   };
   const count=w.db.get('SELECT count(*) n FROM audit').n;
+  assert.doesNotMatch((await employee.session.get('/assistant')).body,/class="ai-guide"|Configurar chat web/);
   for(const client of [a.client,employee.session]){
     for(const url of ['/home','/assistant']){
       const strip=await hub(client,url);

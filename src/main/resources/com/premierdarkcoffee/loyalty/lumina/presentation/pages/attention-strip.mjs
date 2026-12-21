@@ -2,7 +2,7 @@ import { timeAt } from '../../agenda/bookings.mjs';
 import { esc,localLink } from './components.mjs';
 import { icon } from './icons.mjs';
 
-export function attentionStrip(data,{home=false}={}){
+export function attentionStrip(data,{home=false,configure=false}={}){
   if(!data)return '';
   const {phone,web,agenda,owner,calendar}=data;
   function tile(kind,mark,title,base,filter,n,label,rest){
@@ -12,8 +12,8 @@ export function attentionStrip(data,{home=false}={}){
       (n?'<b>'+n+'</b>':icon('chevron'))+'<small>'+(n?label:rest)+'</small></a>';
   }
   const items=[
-    phone===null?'':tile('whatsapp','chat','WhatsApp','/assistant/threads','?status=team',phone,'Con el equipo','Ver chats'),
-    web===null?'':tile('web','web','Chat web','/assistant/web','?status=team',web,'Con el equipo','Ver chats'),
+    phone===null?(configure&&owner?tile('whatsapp','chat','WhatsApp','#whatsapp-line','',0,'','Conectar'):''):tile('whatsapp','chat','WhatsApp','/assistant/threads','?status=team',phone,'Con el equipo','Ver chats'),
+    web===null?(configure&&owner?tile('web','web','Chat web','/assistant/web','',0,'','Configurar'):''):tile('web','web','Chat web','/assistant/web','?status=team',web,'Con el equipo','Ver chats'),
     agenda?tile('agenda','calendar','Agenda','/bookings','?tab=pending',agenda.pending,'Por confirmar',
       agenda.today?(agenda.today===1?'1 reserva hoy':agenda.today+' reservas hoy'):'Ver el día'):
       owner?tile('settings','calendar','Agenda','/bookings?tab=settings','',0,'','Definir cupos'):''
