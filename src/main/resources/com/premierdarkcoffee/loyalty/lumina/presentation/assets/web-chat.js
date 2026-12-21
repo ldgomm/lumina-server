@@ -62,8 +62,7 @@
         trigger=button;
         const both=button.closest('[data-code]').dataset.code==='both';
         mount();
-        const link=shadow.querySelector('.jump');
-        if(link)link.hidden=!both;
+        for(const link of shadow.querySelectorAll('.jump,.reserve'))link.hidden=!both;
         demo.querySelector('#demo-name').textContent=both?'Chat + WhatsApp':'Solo chat';
         demo.showModal();
         demo.querySelector('.web-demo-scroll').scrollTop=0;

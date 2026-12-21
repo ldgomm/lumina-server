@@ -1949,3 +1949,36 @@ test('chat web · recepción solo con un mensaje del visitante en la configuraci
   assert.equal(w.db.get("SELECT count(*) n FROM assistant_web_messages WHERE author='visitor'").n,2);
   assert.equal(w.f.sends.length,0);
 });
+
+test('chat web · iniciar una reserva en la línea autorizada no comparte mensajes ni adelanta la confirmación',async t=>{
+  const {w,b,send,rows}=await automated(t,'party','review');
+  assert.equal((await setupWeb(b)).status,303);
+  const owner=(await b.client.get(webPath)).body;
+  const tag=owner.match(/\?whatsapp=([\w-]{43})&quot;/)[1];
+  const demo=owner.match(/<template id="web-sample">([\s\S]*?)<\/template>/)[1];
+  assert.match(demo,/Reservar por WhatsApp/);
+  assert.doesNotMatch(demo,/data-session|wa\.me|1202555|whatsapp=|<form/);
+  const v=await visitor(w,b);
+  assert.doesNotMatch(v.html,/Reservar por WhatsApp|wa\.me/);
+  const open=async()=>await (await fetch(v.url+'?whatsapp='+tag,{headers:{referer:siteA+'/'}})).text();
+  const initial=await open();
+  const address=new URL(initial.match(/class="reserve" href="([^"]+)"/)[1]);
+  assert.equal(address.origin+address.pathname,'https://wa.me/12025550101');
+  assert.deepEqual([...address.searchParams],[['text','Quiero reservar']]);
+  assert.equal(w.f.sends.length,0);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_web_messages').n,0);
+  assert.match(await send(address.searchParams.get('text')),/cuántas personas/i);
+  assert.equal(rows().length,0);
+  w.db.run("UPDATE agenda_resources SET mode='manual' WHERE company_id=?",b.id);
+  assert.doesNotMatch(await open(),/class="reserve"/);
+  assert.match(await open(),/class="jump"/);
+  w.db.run("UPDATE agenda_resources SET mode='auto' WHERE company_id=?",b.id);
+  w.db.run('INSERT INTO agenda_google(company_id,calendar,token,generation,last_sync,next_sync) VALUES(?,?,?,?,?,?)',
+    b.id,'agenda','fixture','local',stamp()-301,stamp()+3600);
+  assert.doesNotMatch(await open(),/class="reserve"/);
+  w.db.run('UPDATE agenda_google SET last_sync=? WHERE company_id=?',stamp(),b.id);
+  assert.match(await open(),/class="reserve"/);
+  await b.post('replies',{mode:'off'});
+  assert.doesNotMatch(await open(),/class="reserve"|wa\.me/);
+  assert.equal(rows().length,0);
+});

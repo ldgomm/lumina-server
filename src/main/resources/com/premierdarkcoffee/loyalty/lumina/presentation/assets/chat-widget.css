@@ -92,3 +92,13 @@ main:focus-visible{outline-offset:-4px}
   .chat-sample header:has(.jump:not([hidden]))>span{display:none}
   .chat-sample .jump{padding-inline:8px}
 }
+
+.starters .reserve{
+  flex-basis:100%;display:block;width:fit-content;max-width:100%;min-height:46px;
+  padding:8px 13px;color:var(--green);background:var(--team);border:1px solid var(--rule);
+  border-radius:16px;font-weight:680;font-size:.9rem;line-height:1.37;text-decoration:none;
+  box-shadow:inset 0 1px var(--shine),var(--lift)
+}
+.starters .reserve small{display:block;font-size:.79rem;font-weight:500}
+.starters .reserve:is(:hover,:focus-visible){border-color:currentColor;text-decoration:underline}
+@media(forced-colors:active){.starters .reserve{border-color:LinkText}}

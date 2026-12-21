@@ -11,8 +11,11 @@ export function widget(model){
 
 // The owner sees the same initial layout. Preview markup has no visitor
 // session, navigation, submission target or chat client.
-function chatBody({name,token,whatsapp},preview=false){
+function chatBody({name,token,whatsapp,booking},preview=false){
   const action='WhatsApp ↗<small>Chat aparte</small>';
+  const caption='Reservar por WhatsApp ↗<small>Se abre otro chat. Tú envías el mensaje.</small>';
+  const reserve=!whatsapp||!booking?'':preview?'<a class="reserve" hidden>'+caption+'</a>':
+    '<a class="reserve" href="'+esc(whatsapp+'?text=Quiero%20reservar')+'" target="_blank" rel="noopener noreferrer">'+caption+'</a>';
   const jump=!whatsapp?'':preview?`<a class="jump" hidden>${action}</a>`:
     `<a class="jump" href="${esc(whatsapp)}" target="_blank" rel="noopener noreferrer"
       aria-label="Abrir WhatsApp en otra ventana, sin compartir el historial">${action}</a>`;
@@ -22,6 +25,7 @@ function chatBody({name,token,whatsapp},preview=false){
         <button type="button" data-question="¿Cuáles son sus precios?">Precios</button>
         <button type="button" data-question="¿Qué horarios tienen?">Horarios</button>
         <button type="button" data-question="Quiero hablar con una persona">Hablar con el equipo</button>
+        ${reserve}
       </div></main>
     <footer>${preview?'':'<button type="button" data-latest aria-controls="conversation" hidden></button>'}
     <p role="status">Evita datos sensibles. Recargar inicia otro chat.</p>
@@ -32,7 +36,7 @@ function chatBody({name,token,whatsapp},preview=false){
       <small id="limit"><span data-count>0</span>/1000<span class="sr"> caracteres</span></small></div></footer>`;
 }
 
-function widgetPreview(name,linked) {
+function widgetPreview(name,linked,booking) {
   return `<dialog class="web-demo" id="web-demo" aria-labelledby="demo-name" aria-describedby="demo-note">
     <div class="web-demo-top"><div><small>Vista previa</small><h3 id="demo-name">Solo chat</h3></div>
       <button type="button" class="secondary" data-demo-close>Cerrar</button></div>
@@ -47,7 +51,7 @@ function widgetPreview(name,linked) {
     </div>
   </dialog>
   <template id="web-sample"><link rel="stylesheet" href="/assets/chat-widget.css">
-    <div class="chat-sample">${chatBody({name,whatsapp:linked},true)}</div>
+    <div class="chat-sample">${chatBody({name,whatsapp:linked,booking},true)}</div>
   </template>`;
 }
 const path='/assistant/web';
@@ -94,6 +98,7 @@ function settings(actor,site,origin,whatsapp,plan,quote,setup,name,receipt,check
   const url=origin+'/chat/'+site.embed_id;
   const extra=whatsapp?`<div data-code="both">
     <p>Esta versión hace público el número <strong>${esc(whatsapp.phone)}</strong>. WhatsApp abre otro chat sin compartir el historial web.</p>
+    ${whatsapp.booking?'<p class="web-instructions">También incluye un acceso a reservas por WhatsApp cuando la Agenda admite solicitudes. Cada cliente decide si envía el mensaje.</p>':''}
     ${snippet(url+'?whatsapp='+whatsapp.tag,true)}
     <p class="muted">Si reactivas el sitio o cambias de línea, vuelve a copiar esta versión.</p></div>`:
     '<p class="web-connect">'+localLink('/assistant#whatsapp-line','Activar WhatsApp')+'<span>Al vincular tu línea podrás ofrecer también ese canal en tu página.</span></p>';
@@ -115,7 +120,7 @@ function settings(actor,site,origin,whatsapp,plan,quote,setup,name,receipt,check
       <div data-code="chat">${snippet(url)}</div>${extra}
       <p class="web-instructions">Pega un solo bloque en el HTML donde quieras mostrar el chat y publica los cambios.</p>
       ${installSteps(receipt,checked,site.version)}
-      ${widgetPreview(name,Boolean(whatsapp))}
+      ${widgetPreview(name,Boolean(whatsapp),Boolean(whatsapp?.booking))}
     </div>
     <details class="web-add" ${setup?'open':''}><summary>Cambiar el dominio</summary>${entry}</details>
     <details class="web-add"><summary>Pausar el chat web</summary>

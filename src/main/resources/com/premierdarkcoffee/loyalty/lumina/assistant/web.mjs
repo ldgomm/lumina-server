@@ -83,7 +83,13 @@ export function widgetWhatsApp(db,key,site,platform){
   if(!line?.phone_id||!line.waba_id||!/^\+[1-9]\d{5,14}$/.test(line.display_phone))return null;
   const tag=createHmac('sha256',key).update(JSON.stringify(['lumina/web/whatsapp/1',site.company_id,
     site.embed_id,site.origin,site.version,line.phone_id,line.waba_id,line.linked_at,line.display_phone])).digest('base64url');
-  return {tag,phone:line.display_phone};
+  // Offer only a shortcut. Availability, service choice and confirmation
+  // belong to a new WhatsApp conversation, never to the embedded chat.
+  const booking=Boolean(db.get(`SELECT 1 FROM agenda_resources r
+    WHERE r.company_id=? AND r.mode IN ('auto','review')
+      AND NOT EXISTS(SELECT 1 FROM agenda_google g WHERE g.company_id=r.company_id
+        AND g.token IS NOT NULL AND g.last_sync<?) LIMIT 1`,site.company_id,seconds()-300));
+  return {tag,phone:line.display_phone,booking};
 }
 export function openWeb(db,key,embed,referer,platform,tag) {
   const {site,profile}=published(db,embed);
@@ -94,7 +100,7 @@ export function openWeb(db,key,embed,referer,platform,tag) {
   const value=uuid()+'.'+(seconds()+3600);
   const line=tag&&widgetWhatsApp(db,key,site,platform);
   const whatsapp=line&&equal(tag,line.tag)?'https://wa.me/'+line.phone.slice(1):'';
-  return {name:profile.name,origin:site.origin,token:value+'.'+sign(key,site,value),whatsapp};
+  return {name:profile.name,origin:site.origin,token:value+'.'+sign(key,site,value),whatsapp,booking:Boolean(whatsapp&&line.booking)};
 }
 function visibleMessages(db,id,after) {
   return db.all('SELECT seq,author,body,sent FROM assistant_web_messages WHERE thread_id=? AND seq>? ORDER BY seq LIMIT 150',id,after);

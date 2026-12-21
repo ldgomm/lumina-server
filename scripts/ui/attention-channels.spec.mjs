@@ -222,6 +222,7 @@ try{
     await sample.waitFor();
     assert.equal(await demo.locator('#demo-name').textContent(),both?'Chat + WhatsApp':'Solo chat');
     assert.equal(await demo.locator('.jump').isVisible(),both);
+    assert.equal(await demo.locator('.reserve').isVisible(),both);
     assert.ok(await demo.locator('.web-sample').evaluate(el=>el.inert));
     assert.ok(await demo.locator('[data-demo-close]').evaluate(button=>{
       const range=document.createRange();range.selectNodeContents(button);
@@ -252,6 +253,12 @@ try{
   await site.goto(publicSite);
   const widget=site.frameLocator('iframe');
   await widget.getByRole('link',{name:/Abrir WhatsApp/}).waitFor();
+  const startBooking=widget.getByRole('link',{name:/Reservar por WhatsApp/});
+  assert.equal(await startBooking.getAttribute('href'),'https://wa.me/12025550101?text=Quiero%20reservar');
+  assert.equal(await startBooking.getAttribute('rel'),'noopener noreferrer');
+  assert.equal(await startBooking.getAttribute('target'),'_blank');
+  assert.ok((await startBooking.boundingBox()).height>=44);
+  assert.equal(db.get('SELECT count(*) n FROM agenda_bookings').n,0);
   await shot('widget',site);
   const writing=widget.getByRole('textbox',{name:'Tu mensaje'}),reading=widget.getByRole('log');
   for(const width of [280,290,320,390,460]){
