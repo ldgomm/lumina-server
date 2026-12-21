@@ -89,6 +89,51 @@
     });
   }
 
+  const files=document.getElementById('workspace-files')?.content;
+  if(files&&document.createElement('link').relList.supports?.('prefetch')){
+    const reduced=matchMedia('(prefers-reduced-data: reduce)');
+    let timer,waiting;
+    function stop(){
+      clearTimeout(timer);
+      waiting=null;
+    }
+    function prepare(link){
+      if(waiting===link)return;
+      stop();
+      if(!link||link.origin!==location.origin||link.pathname===location.pathname||
+         !['/assistant','/bookings'].includes(link.pathname)||link.hasAttribute('download'))return;
+      waiting=link;
+      timer=setTimeout(()=>{
+        waiting=null;
+        if(!link.isConnected||document.hidden||navigator.onLine===false||navigator.connection?.saveData||
+           reduced.matches||link.origin!==location.origin||link.pathname===location.pathname)return;
+        for(const item of files.querySelectorAll('link')){
+          if(item.dataset.go!==link.pathname)continue;
+          const path=item.getAttribute('href');
+          if(!/^\/assets\/[a-z0-9.-]+\.(?:css|m?js)\?v=[0-9a-f]{20}$/.test(path)||
+             document.querySelector('link[href="'+path+'"],script[src="'+path+'"]'))continue;
+          const asset=document.createElement('link');
+          asset.rel='prefetch';
+          asset.href=path;
+          asset.referrerPolicy='no-referrer';
+          document.head.appendChild(asset);
+        }
+      },110);
+    }
+    document.addEventListener('pointerover',event=>{
+      if(event.pointerType==='mouse'&&!event.buttons)prepare(event.target.closest?.('a[href]'));
+    });
+    document.addEventListener('focusin',event=>{
+      if(event.target.matches?.('a[href]:focus-visible'))prepare(event.target);
+    });
+    for(const name of ['pointerout','focusout'])document.addEventListener(name,event=>{
+      if(waiting?.contains(event.target)&&!waiting.contains(event.relatedTarget))stop();
+    });
+    document.addEventListener('pointerdown',stop,{passive:true});
+    window.addEventListener('pagehide',stop);
+    window.addEventListener('blur',stop);
+  }
+
   // Only announce slow same-site navigations. Leave the browser in charge of history,
   // downloads, validation, form submissions and the existing unsaved-changes prompt.
   const bar=document.createElement('div');

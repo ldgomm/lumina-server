@@ -23,6 +23,44 @@ const searches=[
 ];
 
 await workspaceBrowser(async({page,visit,resize,actor,agencyUser,fit,theme})=>{
+  // Deliberate navigation may prepare public files only. Merely rendering a
+  // menu, moving through it or using data saver must make no requests.
+  await resize(1120,850);
+  await visit('/requests');
+  const menu=page.locator('#workspace-nav');
+  const bookings=menu.locator('a[href="/bookings"]');
+  const prefetch=page.locator('head link[rel=prefetch]');
+  const pageAtStart=page.url(),documents=[];
+  page.on('request',r=>{if(r.isNavigationRequest())documents.push(r.url());});
+  const settle=()=>page.waitForTimeout(200);
+  assert.equal(await prefetch.count(),0);
+  await bookings.dispatchEvent('pointerover',{pointerType:'touch'});
+  await settle();
+  assert.equal(await prefetch.count(),0);
+  await bookings.evaluate(a=>{
+    for(const name of ['pointerover','pointerout'])a.dispatchEvent(new PointerEvent(name,{pointerType:'mouse',bubbles:true}));
+  });
+  await settle();
+  assert.equal(await prefetch.count(),0);
+  await page.evaluate(()=>Object.defineProperty(navigator.connection,'saveData',{value:true,configurable:true}));
+  await bookings.hover();
+  await settle();
+  assert.equal(await prefetch.count(),0);
+  await page.evaluate(()=>delete navigator.connection.saveData);
+  await page.mouse.move(1100,100);
+  await menu.locator('[data-nav-search]').fill('reservas');
+  await page.keyboard.press('ArrowUp');
+  await prefetch.first().waitFor({state:'attached'});
+  const warmed=await prefetch.evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href')));
+  assert.ok(warmed.some(path=>path.startsWith('/assets/agenda.css?')));
+  for(const path of warmed)assert.match(path,/^\/assets\/(?:agenda\.css|date-tools\.(?:css|mjs)|booking-settings\.js)\?v=[0-9a-f]{20}$/);
+  await page.keyboard.press('Escape');
+  await bookings.hover();
+  await settle();
+  assert.equal(await prefetch.count(),warmed.length);
+  assert.deepEqual(documents,[]);
+  assert.equal(page.url(),pageAtStart);
+  await page.mouse.move(1100,100);
   await resize(320,650);
   await visit('/home');
   await theme('dark','tinted');
@@ -86,6 +124,7 @@ await workspaceBrowser(async({page,visit,resize,actor,agencyUser,fit,theme})=>{
   await nav.press('Escape');
   assert.equal(await nav.inputValue(),'');
   await actor(agencyUser);await visit('/dashboard');
+  assert.equal(await page.locator('#workspace-files').count(),0);
   await nav.fill('whatsapp');
   assert.equal(await match.count(),1);
   assert.equal(await match.getAttribute('href'),'/admin/assistant');
