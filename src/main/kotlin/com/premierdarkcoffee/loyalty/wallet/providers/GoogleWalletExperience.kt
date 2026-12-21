@@ -105,7 +105,7 @@ fun WalletPass.googleExperienceFields(): JsonObject {
             val branch = event["branch"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
             "$date\n${event.getValue("label").jsonPrimitive.content}" + (branch?.let { "\nSucursal: $it" } ?: "")
         }.ifEmpty { listOf("Tu primera compra aparecerá aquí.") }
-    val featured = target?.detail(currency, design.stampSymbol, paused)
+    val featured = target?.detail(currency, design.detailStampSymbol, paused)
         ?: first?.let { "${it.getValue("name").jsonPrimitive.content}\nSaldo: ${walletBalance(it, currency)}" }
         ?: design.welcome
     // At most ten object modules: featured 1 + balances 2 + rewards 2 + history 2 + status 1 + usage 1 + news 1.
@@ -118,7 +118,7 @@ fun WalletPass.googleExperienceFields(): JsonObject {
     val modules = listOf(headline,journeyModule,obj("id" to "featured", "header" to when { paused -> "Operaciones pausadas"; target == null -> "Tu promoción"; target.remaining == 0L -> "Tu premio disponible"; else -> "Tu próximo premio" }, "body" to featured)) +
         googleModules("balances", "Saldos por promoción", balances.map { "${it.getValue("name").jsonPrimitive.content}\n${walletBalance(it, currency)}" }, if(earning==null) 2 else 1) +
         (earning?.let { listOf(obj("id" to "earning", "header" to "Cómo acumular", "body" to it)) }.orEmpty()) +
-        googleModules("rewards", "Otros premios", rewards.filter { it != target }.map { it.detail(currency, design.stampSymbol, paused) }, 1) +
+        googleModules("rewards", "Otros premios", rewards.filter { it != target }.map { it.detail(currency, design.detailStampSymbol, paused) }, 1) +
         googleModules("activity", "Últimos consumos y canjes", activity, 2) + listOf(
             obj("id" to "status", "header" to "Tu tarjeta", "body" to "Titular: ${snapshot.getValue("name").jsonPrimitive.content}\n" +
                 (if (paused) "Operaciones pausadas. Tus saldos se conservan." else "Válida en todas las sucursales de este negocio.") +

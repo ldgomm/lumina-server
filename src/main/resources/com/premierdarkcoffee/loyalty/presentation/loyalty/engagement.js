@@ -35,7 +35,7 @@
                 root.innerHTML=`<button type="button" class="quiet promotion-back" id="backToPromotions">← Volver a promociones</button><section class="panel promotion-wizard"><div class="eyebrow">Nueva promoción</div><h2>Una razón para que vuelvan.</h2><p>Agrega un beneficio a la tarjeta actual. Puedes combinarlo con las demás promociones del negocio.</p><ol class="registration-steps" aria-label="Pasos de la promoción"><li data-promotion-step="0">1 <span>Beneficio</span></li><li data-promotion-step="1">2 <span>Reglas</span></li><li data-promotion-step="2">3 <span>Revisión</span></li></ol><form id="promotionTemplate" novalidate><fieldset data-wizard-panel="0"><legend>¿Qué quieres ofrecer?</legend>${categoryExamples}<h3>O crea tu propia idea</h3><p class="small">Empieza desde cero con cualquiera de estas opciones.</p><div class="promotion-choice-grid">${[['STAMPS','Un producto o servicio gratis','El cliente suma sellos por producto o por compra.','★'],['DISCOUNT','Un descuento por volver','El cliente suma sellos. Tú eliges el porcentaje de descuento.','%'],['POINTS','Puntos por sus compras','Define cuánto acumula y qué premio puede canjear.','✦'],['CASHBACK','Saldo promocional','Ofrece cashback para canjear por un premio.','$']].map(([key,title,body,icon])=>`<button type="button" data-promotion-method="${key}" aria-pressed="${method===key}"><span aria-hidden="true">${icon}</span><strong>${title}</strong><small>${body}</small></button>`).join('')}</div></fieldset>
             <fieldset data-wizard-panel="1" hidden><legend>Dale forma a tu promoción</legend><p id="selectedBusinessExample" class="selected-business-example" role="status" hidden></p>${field('promoName','Nombre que verá el cliente','text','','required maxlength="120" placeholder="Por ejemplo: Gracias por volver"')}<div data-wizard-kind="STAMPS DISCOUNT">${field('group','Producto, servicio o categoría que cuenta','text','','required maxlength="60" list="promotionCategories" placeholder="' + esc((suggestions.productExamples || []).slice(0,3).join(', ') || 'Producto o servicio elegible') + '"')}<datalist id="promotionCategories">${[...new Set([...(suggestions.productExamples||[]),...state.data.programs.map(p=>p.config.productGroup).filter(Boolean)])].map(g=>`<option value="${esc(g)}">`).join('')}</datalist>${select('mode','Cómo cuenta cada sello',[['units','Una unidad pagada = un sello'],['visits','Una compra de esta categoría = un sello']])}<div class="row"><div>${field('nth','Número de la compra o unidad premiada','number',6,'required min="2" max="101" step="1"')}<small>Si eliges 6, acumula 5 sellos y canjea en la compra siguiente.</small></div><div>${field('percent','Descuento del premio (%)','number',100,'required min="0.01" max="100" step="0.01"')}<small>100% equivale a gratis para el alcance elegido.</small></div></div></div>
             <div data-wizard-kind="POINTS"><div class="row"><div>${field('unitAmount','Por cada monto pagado ('+esc(currency)+')','number',1,'data-money required min="0.01" max="10000000" step="any"')}</div><div>${field('pointsPerUnit','Puntos que gana','number',1,'required min="1" max="1000000" step="1"')}</div></div>${field('pointCost','Puntos necesarios para el premio','number',10,'required min="1" max="1000000000" step="1"')}</div>
-            <div data-wizard-kind="CASHBACK">${field('cashback','Porcentaje que vuelve como saldo (%)','number',5,'required min="0.01" max="100" step="0.01"')}${field('cashbackCost','Saldo necesario para el premio ('+esc(currency)+')','number',5,'data-money required min="0.01" max="10000000" step="any"')}<p class="small">Es saldo promocional del negocio; no es una transferencia bancaria.</p></div><div data-wizard-kind="POINTS CASHBACK">${field('minimumAmount','Compra mínima que acumula ('+esc(currency)+')','number',1,'data-money required min="0.01" max="10000000" step="any"')}</div>${field('rewardName','Premio que recibirá','text','','required maxlength="120" placeholder="Describe con claridad qué vas a entregar"')}<aside class="promotion-explanation" id="templateExplanation" aria-live="polite"></aside><section class="promo-wallet-model"><h3>Así se verá en Wallet</h3><div id="promotionModeChoice" hidden>${select('walletProgressMode','Diseño de esta promoción',[['AUTOMATIC','Libreta de sellos'],['BAR','Progreso continuo']],'AUTOMATIC')}</div><div id="promotionModel" aria-live="polite"></div><p class="small">La tarjeta de cada cliente muestra primero un premio listo para canjear. Si aún está acumulando, muestra el que lleva mayor porcentaje de avance.</p></section><details><summary>Cuándo y dónde estará disponible</summary><div class="row"><div>${field('startsAt','Comienza (opcional)','datetime-local')}</div><div>${field('endsAt','Termina (opcional)','datetime-local')}</div></div><p class="small">Sin fechas: disponible desde ahora. Zona horaria ${esc(state.data.business.timezone)}.</p><fieldset><legend>Sucursales</legend><p class="small">Sin marcar: todas las sucursales actuales y futuras.</p>${state.data.branches.map(b=>`<label class="check"><input type="checkbox" name="promotionBranch" value="${esc(b.id)}">${esc(b.name)}</label>`).join('')}</fieldset></details></fieldset>
+            <div data-wizard-kind="CASHBACK">${field('cashback','Porcentaje que vuelve como saldo (%)','number',5,'required min="0.01" max="100" step="0.01"')}${field('cashbackCost','Saldo necesario para el premio ('+esc(currency)+')','number',5,'data-money required min="0.01" max="10000000" step="any"')}<p class="small">Es saldo promocional del negocio; no es una transferencia bancaria.</p></div><div data-wizard-kind="POINTS CASHBACK">${field('minimumAmount','Compra mínima que acumula ('+esc(currency)+')','number',1,'data-money required min="0.01" max="10000000" step="any"')}</div>${field('rewardName','Premio que recibirá','text','','required maxlength="120" placeholder="Describe con claridad qué vas a entregar"')}<aside class="promotion-explanation" id="templateExplanation" aria-live="polite"></aside><section class="promo-wallet-model"><h3>Avance en Wallet</h3><div id="promotionModeChoice" hidden>${select('walletProgressMode','Cómo se muestra el avance',[['AUTOMATIC','Libreta de sellos'],['BAR','Progreso continuo']],'AUTOMATIC')}</div><div id="promotionModel" aria-live="polite"></div><p class="small">La tarjeta muestra primero el premio disponible o la meta con mayor avance. Personaliza los diseños de sellos y puntos en Mi tarjeta.</p></section><details><summary>Cuándo y dónde estará disponible</summary><div class="row"><div>${field('startsAt','Comienza (opcional)','datetime-local')}</div><div>${field('endsAt','Termina (opcional)','datetime-local')}</div></div><p class="small">Sin fechas: disponible desde ahora. Zona horaria ${esc(state.data.business.timezone)}.</p><fieldset><legend>Sucursales</legend><p class="small">Sin marcar: todas las sucursales actuales y futuras.</p>${state.data.branches.map(b=>`<label class="check"><input type="checkbox" name="promotionBranch" value="${esc(b.id)}">${esc(b.name)}</label>`).join('')}</fieldset></details></fieldset>
             <fieldset data-wizard-panel="2" hidden><legend>Así funcionará para tu cliente</legend><div id="promotionReview" class="promotion-review"></div><p class="small">La promoción y su premio se crean juntos. Puedes pausarlos o ajustar fechas, horarios y bonos después.</p></fieldset><div class="registration-actions"><button type="button" class="quiet" id="promotionBack" hidden>Volver</button><button type="submit" id="promotionNext">Continuar →</button></div></form><details class="promotion-advanced-link"><summary>Necesito configurar una regla avanzada</summary><p>Permite administrar acumulación y premios por separado, con horarios, días y bonos.</p><button type="button" class="quiet" id="advancedPromotion">Abrir editor avanzado</button></details></section>`;;
         const f=root.querySelector('#promotionTemplate'),busy=()=>f.getAttribute('aria-busy')==='true';
         const isStamps=()=>['STAMPS','DISCOUNT'].includes(method);
@@ -119,6 +119,30 @@
         return target ? '#ffffff' : '#000000';
     }
 
+    // The sample, comparison and redemption preview must choose the same artwork.
+    const designScopes = [
+        {id:'general', label:'General'},
+        {id:'stampDesign', label:'Sellos', kind:'STAMPS'},
+        {id:'pointDesign', label:'Puntos', kind:'POINTS'}
+    ];
+    const variants = designScopes.slice(1);
+    const appearanceFields = ['composition','background','foreground','label','stampSymbol','artworkStyle','artworkAccent'];
+    const appearanceOf = source => Object.fromEntries(appearanceFields.map(key => {
+        const value = source[key] ?? null;
+        return [key, typeof value === 'string' && value.startsWith('#') ? value.toLowerCase() : value];
+    }));
+    const sameAppearance = (a,b) => a === b || !!a && !!b && appearanceFields.every(key => a[key] === b[key]);
+    function studioModel(design,kind,goal,mode) {
+        const scope = variants.find(item => item.kind === kind);
+        const custom = scope && design[scope.id];
+        const look = custom || design;
+        const model = walletPromotionDisplay(kind,goal,mode,look.composition);
+        const stamps = model.type === 'stamps';
+        const layout = stamps && !custom ? 'STAMPBOOK' : look.composition;
+        const label = stamps && layout !== 'STAMPBOOK' ? 'Sellos individuales' : model.label;
+        return {look,layout,label,stamps,scope:custom ? scope : designScopes[0]};
+    }
+
     function setupWalletComparison(panel, programs, rewardsFor, currency, refresh) {
         const groups = programs.map(program => ({program,rewards:rewardsFor(program).filter(r=>Number.isSafeInteger(r.cost) && r.cost>0)}))
             .filter(group=>group.rewards.length);
@@ -139,6 +163,36 @@
         }).join('');
         const fields = new Map([...balances.querySelectorAll('input')].map(input=>[input.dataset.program,input]));
         let leader = null, lastChange = null;
+        const examples = variants.map(({kind,label})=>({kind,label,group:groups.find(g=>g.program.config.kind===kind)}));
+        const shortcuts = [];
+        if (examples.every(item=>item.group)) {
+            const buttons=document.createElement('div');
+            buttons.className='comparison-actions comparison-examples';
+            buttons.setAttribute('role','group');
+            buttons.setAttribute('aria-label','Rellenar saldos de ejemplo');
+            for (const example of examples) {
+                const button=document.createElement('button');
+                button.className='quiet';
+                button.type='button';
+                button.dataset.comparisonExample=example.kind;
+                button.textContent='Ejemplo con '+example.label.toLowerCase();
+                button.onclick=()=>{
+                    if(button.disabled) return;
+                    // Use each promotion's cheapest active reward. Even a one-unit goal can lead.
+                    for(const field of fields.values()) field.value='0';
+                    for(const {group} of examples) {
+                        const cost=BigInt(group.rewards[0].cost);
+                        const amount=group===example.group ? (cost===1n ? 1n : cost*4n/5n) : cost/4n;
+                        fields.get(group.program.id).value=String(amount);
+                    }
+                    lastChange=null;
+                    refresh();
+                };
+                shortcuts.push(button);
+                buttons.append(button);
+            }
+            balances.before(buttons);
+        }
         panel.addEventListener('toggle',()=>{ if (panel.isConnected) refresh(); });
         balances.addEventListener('input',()=>{ lastChange=null; refresh(); });
         redeem.onclick=()=>{
@@ -154,8 +208,9 @@
             if (!lastChange || undo.disabled) return;
             const {field,before}=lastChange; field.value=before; lastChange=null; refresh(); field.focus();
         };
-        return function read(preferredProgram,preferredReward,locked,composition) {
+        return function read(preferredProgram,preferredReward,locked,design) {
             if (!panel.open) return null;
+            for(const button of shortcuts) button.disabled=locked;
             const values=new Map();
             let invalid=null;
             for (const {program} of groups) {
@@ -203,7 +258,7 @@
             redeem.textContent=canRedeem?'Simular canje de «'+leader.reward.name+'»':'Simular canje';
             message.textContent=invalid || ((lastChange?'Canje simulado de «'+lastChange.name+'». ':'')+
                 (ready ? (ready===1?'Un premio tiene':'Hay '+ready+' premios con')+' saldo suficiente. ' : 'El premio más cercano es el que lleva mayor porcentaje de avance. ')+
-                'La tarjeta muestra «'+leader.reward.name+'» con '+walletPromotionDisplay(leader.program.config.kind,leader.reward.cost,leader.program.config.walletProgressMode,composition).label.toLocaleLowerCase('es')+'.'+
+                'La tarjeta muestra «'+leader.reward.name+'» con '+studioModel(design,leader.program.config.kind,leader.reward.cost,leader.program.config.walletProgressMode).label.toLocaleLowerCase('es')+'.'+
                 tieMessage);
             return {leader};
         };
@@ -565,7 +620,7 @@
             electronics:['PRECISION','MOSAIC','RIBBON'], phone:['MOSAIC','PRECISION','EDITORIAL'], books:['STAMPBOOK','EDITORIAL','ATELIER'], florist:['ATELIER','PANORAMA','EDITORIAL'], grocery:['TICKET','STAMPBOOK','MOSAIC'], hotel:['PANORAMA','EDITORIAL','TICKET']
         };
         const lookLayouts = layoutSets[businessPalette.id] || ['PANORAMA','EDITORIAL','MOSAIC'];
-        const appearanceFields = ['composition','background','foreground','label','stampSymbol','artworkStyle','artworkAccent'];
+
         const lightPalette = '#' + [1,3,5].map(i => Math.round(parseInt(businessPalette.background.slice(i,i+2),16)*.12+255*.88).toString(16).padStart(2,'0')).join('');
         const looks = lookLayouts.map((composition,i) => ({
             id:String(i), name:compositions.find(c => c[0]===composition)[1],
@@ -599,11 +654,24 @@
         const initialProgram = availablePrograms().find(p=>p.id===d.featuredProgramId) || automaticProgram;
         const programOptions = [['', 'Automática'], ...availablePrograms().map(p=>[p.id,p.config.name])];
         if(d.featuredProgramId && !programOptions.some(([id])=>id===d.featuredProgramId)) programOptions.push([d.featuredProgramId, (state.data.programs.find(p=>p.id===d.featuredProgramId)?.config.name || 'Promoción guardada')+' · no disponible']);
-                root.innerHTML = `<section class="panel wallet-design-panel"><div class="wallet-studio-heading"><div><span class="eyebrow">ESTUDIO DE TARJETAS</span><h2>Diseña tu tarjeta</h2><p>Elige su estructura, dale tu identidad y revisa Apple y Google antes de guardar.</p></div><div class="wallet-studio-navigation"><button type="button" class="quiet" id="jumpToDesign">Diseñar</button><button type="button" class="quiet" id="jumpToPreview">Ver tarjeta</button></div></div><div class="wallet-design-layout"><form id="walletDesign" novalidate><div class="studio-steps" role="group" aria-label="Pasos para diseñar la tarjeta">${['Diseño','Marca','Promoción y textos'].map((name,i) => `<button type="button" data-studio-step="${i}" aria-controls="studioStep${i}" aria-expanded="${i===0}"><span aria-hidden="true">${i+1}</span><strong>${name}</strong></button>`).join('')}</div><div class="studio-step-toolbar"><p id="studioStepStatus" role="status">Paso 1 de 3 · Elige una estructura</p><button type="button" id="studioShowAll" class="text-button" aria-expanded="false">Ver todo</button></div><fieldset id="designFields"><section class="studio-step-panel" id="studioStep0" aria-labelledby="studioStep0Title">
+                root.innerHTML = `<section class="panel wallet-design-panel"><div class="wallet-studio-heading"><div><span class="eyebrow">ESTUDIO DE TARJETAS</span><h2>Diseña tu tarjeta</h2><p>Una tarjeta y un QR por cliente. El frente cambia al alcanzar un premio o al avanzar más en otra promoción.</p></div><div class="wallet-studio-navigation"><button type="button" class="quiet" id="jumpToDesign">Diseñar</button><button type="button" class="quiet" id="jumpToPreview">Ver tarjeta</button></div></div>
+            <section class="studio-variants" aria-label="Diseños por tipo de promoción">
+                <div class="studio-scope-options" role="group" aria-label="Diseño que quieres editar">
+                    ${designScopes.map(({id,label})=>`<button type="button" data-design-scope="${id}" aria-pressed="${id==='general'}" aria-controls="walletDesign studioPreview">
+                        <span class="scope-symbol" aria-hidden="true"></span><span><strong>${label}</strong><small></small></span>
+                    </button>`).join('')}
+                </div>
+                <div class="studio-scope-info">
+                    <p id="scopeHint" role="status"></p>
+                    <button type="button" id="scopeDefault" class="text-button" hidden>Volver a automático</button>
+                    <button type="button" id="scopeCompare" class="quiet" hidden>Probar alternancia</button>
+                </div>
+            </section>
+            <div class="wallet-design-layout"><form id="walletDesign" novalidate><div class="studio-steps" role="group" aria-label="Pasos para diseñar la tarjeta">${['Diseño','Marca','Promoción y textos'].map((name,i) => `<button type="button" data-studio-step="${i}" aria-controls="studioStep${i}" aria-expanded="${i===0}"><span aria-hidden="true">${i+1}</span><strong>${name}</strong></button>`).join('')}</div><div class="studio-step-toolbar"><p id="studioStepStatus" role="status">Paso 1 de 3 · Elige una estructura</p><button type="button" id="studioShowAll" class="text-button" aria-expanded="false">Ver todo</button></div><fieldset id="designFields"><section class="studio-step-panel" id="studioStep0" aria-labelledby="studioStep0Title">
             <h3 class="design-colors-heading" id="studioStep0Title" tabindex="-1">Elige una estructura</h3>
             <section class="studio-stamp-card" aria-labelledby="stampCardTitle">
                 <figure><img id="stampCardCover" loading="lazy" width="516" height="406" alt=""><figcaption id="stampCardCaption">Ejemplo · 4 de 7 sellos</figcaption></figure>
-                <div><h4 id="stampCardTitle">Tarjeta de sellos</h4><p>Cada visita o producto puede llenar una casilla. Configura el diseño de cada promoción desde Promociones.</p>
+                <div><h4 id="stampCardTitle">Tarjeta de sellos</h4><p>Elige Sellos para cambiar sus colores, símbolo y composición. En Promociones eliges entre casillas y avance continuo.</p>
                 <p class="design-help" id="stampCardHint"></p><button type="button" class="text-button" id="stampCardPromotions" hidden>Ir a Promociones</button></div>
             </section>
             <section class="studio-looks" aria-labelledby="studioLooksTitle"><div class="studio-looks-intro"><span class="eyebrow">UN PUNTO DE PARTIDA</span><h4 id="studioLooksTitle">${categoryId==='GENERAL' ? 'Tres formas de empezar' : 'Ideas para '+esc(category.name)}</h4><p>Combinaciones de composición, colores, símbolo y acabado. Elige una y ajústala a tu marca.</p></div><div class="studio-look-grid">${looks.map(look => `<button type="button" class="studio-look" data-wallet-look="${look.id}" aria-pressed="false"><img loading="lazy" width="516" height="406" alt=""><span><strong>${look.name}</strong><small>${look.id==='0' ? 'Con carácter' : look.id==='1' ? 'Clara y ligera' : 'Contraste nocturno'}</small><span class="studio-look-colors" aria-hidden="true">${[look.background,look.artworkAccent,look.foreground].map(color=>`<i style="background:${color}"></i>`).join('')}</span></span></button>`).join('')}</div><p class="design-help">Solo cambia la apariencia del borrador. Tu logo, nombre, textos y promociones se conservan.</p><div class="studio-look-feedback"><p id="studioLookStatus" role="status"></p><button type="button" class="quiet" id="undoWalletLook" hidden>Deshacer combinación</button></div></section>
@@ -614,26 +682,26 @@
             <div class="wallet-compositions" role="group" aria-label="Composición de la tarjeta">${compositions.map(([id,name,description],i) => `<button type="button" data-composition="${id}" aria-pressed="false"><img loading="lazy" width="516" height="406" alt=""><span class="composition-caption"><small>${i < 3 ? 'NUEVO' : id === 'SIGNATURE' ? 'ORIGINAL' : 'DISEÑO '+String(i+1).padStart(2,'0')}</small><strong>${name}</strong><span>${description}</span></span><span class="composition-check" aria-hidden="true">✓</span></button>`).join('')}</div>
             <button type="button" id="compositionMore" class="quiet" aria-expanded="false">Explorar todas las composiciones</button>
             <p id="compositionStatus" class="design-help" aria-live="polite"></p>
-            </section><section class="studio-step-panel" id="studioStep1" aria-labelledby="studioStep1Title" hidden><h3 class="design-colors-heading" id="studioStep1Title" tabindex="-1">Hazla tuya</h3>${field('displayName', 'Nombre en la tarjeta', 'text', d.displayName, 'maxlength="80"')}<h4>Colores y símbolo de tu negocio</h4><p class="design-help">Estas 32 paletas cambian colores y símbolo. La composición que elegiste se conserva. Todo se guarda al pulsar Guardar diseño.</p><div class="wallet-style-search"><label for="walletStyleSearch">Busca tu tipo de negocio<input id="walletStyleSearch" type="search" placeholder="Ej. zapatos, mascotas, pasteles…" maxlength="60" autocomplete="off"></label><label for="walletStyleGroup">Categoría<select id="walletStyleGroup"><option value="">Todas las categorías</option>${[...new Set(presets.map(p => p.group))].map(group => `<option value="${group}">${group}</option>`).join('')}</select></label></div><p id="walletStyleResults" class="design-help" aria-live="polite"></p><div class="wallet-style-presets" role="group" aria-label="Paletas por tipo de negocio">${presets.map(p => `<button type="button" data-wallet-style="${p.id}" aria-pressed="false"><span class="wallet-style-swatch" style="--swatch:${p.background};--swatch-ink:${p.foreground}" aria-hidden="true"><span>${p.symbol}</span></span><strong>${p.name}</strong><small>${p.group}</small></button>`).join('')}</div><button type="button" class="quiet" id="walletStylesMore" aria-expanded="false">Ver todas las paletas</button><p id="presetStatus" class="design-help" aria-live="polite"></p><h3 class="design-colors-heading">Colores</h3>
+            </section><section class="studio-step-panel" id="studioStep1" aria-labelledby="studioStep1Title" hidden><h3 class="design-colors-heading" id="studioStep1Title" tabindex="-1">Hazla tuya</h3>${field('displayName', 'Nombre en la tarjeta · compartido', 'text', d.displayName, 'maxlength="80"')}<h4 id="scopePalette">Colores y símbolo de tu negocio</h4><p class="design-help">Estas 32 paletas cambian colores y símbolo. La composición que elegiste se conserva. Todo se guarda al pulsar Guardar diseño.</p><div class="wallet-style-search"><label for="walletStyleSearch">Busca tu tipo de negocio<input id="walletStyleSearch" type="search" placeholder="Ej. zapatos, mascotas, pasteles…" maxlength="60" autocomplete="off"></label><label for="walletStyleGroup">Categoría<select id="walletStyleGroup"><option value="">Todas las categorías</option>${[...new Set(presets.map(p => p.group))].map(group => `<option value="${group}">${group}</option>`).join('')}</select></label></div><p id="walletStyleResults" class="design-help" aria-live="polite"></p><div class="wallet-style-presets" role="group" aria-label="Paletas por tipo de negocio">${presets.map(p => `<button type="button" data-wallet-style="${p.id}" aria-pressed="false"><span class="wallet-style-swatch" style="--swatch:${p.background};--swatch-ink:${p.foreground}" aria-hidden="true"><span>${p.symbol}</span></span><strong>${p.name}</strong><small>${p.group}</small></button>`).join('')}</div><button type="button" class="quiet" id="walletStylesMore" aria-expanded="false">Ver todas las paletas</button><p id="presetStatus" class="design-help" aria-live="polite"></p><h3 class="design-colors-heading">Colores</h3>
             ${field('background', 'Color de fondo', 'color', d.background, 'aria-describedby="backgroundHelp"')}
             <p id="backgroundHelp" class="design-help">Puedes usar cualquier fondo. El texto y las etiquetas deben distinguirse sobre él.</p>
             <label class="check"><input id="autoContrast" type="checkbox" checked>Ajustar texto y etiquetas al cambiar el fondo</label>
-            <p class="design-help">El fondo se aplica a ambas Wallet. Apple usa estos colores de texto y etiquetas; Google elige los suyos. Puedes corregir los colores automáticamente o elegirlos abajo.</p>
+            <p class="design-help">Apple aplica estos colores al pase. Google usa el fondo de este diseño en la ilustración y el fondo general en el resto de la tarjeta. Google elige el color del texto.</p>
             <div class="design-color-fields"><div>${field('foreground', 'Color del texto', 'color', d.foreground, 'aria-describedby="foregroundStatus"')}<p id="foregroundStatus" class="design-color-status"></p></div><div>${field('label', 'Color de las etiquetas', 'color', d.label, 'aria-describedby="labelStatus"')}<p id="labelStatus" class="design-color-status"></p></div></div>
             <div class="design-feedback" aria-live="polite" aria-atomic="true"><p id="contrastStatus"></p><p id="contrastAdjustment" class="design-help"></p></div>
             <button type="button" class="quiet" id="fixContrast">Corregir colores</button>
-            <label>Logo PNG o JPG<input id="designLogo" type="file" accept="image/png,image/jpeg"></label><p id="logoStatus">${logo ? 'Logo personalizado guardado.' : 'Se usa el logo predeterminado.'}</p><button type="button" class="quiet" id="removeLogo">Usar logo predeterminado</button>
+            <label>Logo PNG o JPG · compartido<input id="designLogo" type="file" accept="image/png,image/jpeg"></label><p id="logoStatus">${logo ? 'Logo personalizado guardado.' : 'Se usa el logo predeterminado.'}</p><button type="button" class="quiet" id="removeLogo">Usar logo predeterminado</button>
             
-            ${select('stampSymbol', 'Símbolo de tu negocio', stampOptions, d.stampSymbol)}
+            ${select('stampSymbol', 'Símbolo del diseño', stampOptions, d.stampSymbol)}
             ${select('artworkStyle', 'Acabado de la ilustración', [['GRADIENT','Cálido · luz y profundidad'],['AURORA','Aurora · reflejos fríos'],['SOLID','Plano · sin degradados']], d.artworkStyle || 'GRADIENT')}
             <section class="studio-accent" aria-labelledby="studioAccentTitle"><h4 id="studioAccentTitle">Color de la ilustración</h4><p class="design-help">Personaliza los trazos y el avance en ambas Wallet. El logo y los colores del texto tienen sus propios ajustes.</p><label class="check"><input id="autoArtworkAccent" type="checkbox" ${d.artworkAccent ? '' : 'checked'}>Automático según el acabado</label><div class="studio-accent-controls"><div>${field('artworkAccent','Mi color de acento','color',d.artworkAccent || d.label,'aria-describedby="artworkAccentStatus"')}</div><div class="studio-accent-applied"><span>COLOR APLICADO</span><span id="artworkAccentSwatch" aria-hidden="true"></span><strong id="artworkAccentApplied"></strong></div></div><p id="artworkAccentStatus" class="design-help" role="status"></p></section>
             <p class="design-help">Cada composición representa el avance de forma propia. Hasta 20 sellos se muestran por unidad; puntos, cashback y metas mayores se representan proporcionalmente. El saldo exacto siempre aparece en texto. La tipografía de los campos la controla cada Wallet.</p>
             </section><section class="studio-step-panel" id="studioStep2" aria-labelledby="studioStep2Title" hidden><h3 class="design-colors-heading" id="studioStep2Title" tabindex="-1">Qué verá tu cliente</h3>
-            <section class="studio-focus" aria-labelledby="studioFocusTitle"><span class="eyebrow">UNA MIRADA, UNA IDEA CLARA</span><h4 id="studioFocusTitle">¿Qué quieres destacar primero?</h4><p class="design-help">Elige el orden del avance y el premio en Apple y Google. Conserva la composición y las reglas de tu promoción.</p><input type="hidden" id="frontFocus" name="frontFocus" value="${esc(d.frontFocus || 'AUTO')}"><div class="studio-focus-options" role="group" aria-label="Foco del frente de la tarjeta">${[['AUTO','Según el diseño','La composición elige el orden.'],['PROGRESS','Primero el avance','Cuánto lleva y cuánto le falta.'],['REWARD','Primero el premio','El beneficio que puede alcanzar.']].map(([id,title,help])=>`<button type="button" data-front-focus="${id}" aria-pressed="false"><span class="studio-focus-diagram focus-${id.toLowerCase()}" aria-hidden="true"><i></i><i></i><i></i></span><strong>${title}</strong><small>${help}</small><span class="studio-focus-check" aria-hidden="true">✓</span></button>`).join('')}</div><p id="studioFocusHint" class="design-help" role="status"></p></section><div class="wallet-priority-panel"><h4>Qué premio aparece en la tarjeta</h4><p class="design-help">Si el cliente tiene saldo suficiente, verá el premio que ya puede canjear. Si todavía está acumulando, verá el que esté más cerca de alcanzar.</p><input type="hidden" name="automaticPriority" value="PROGRESS"><p id="walletPriorityPreview" class="design-help">La vista previa muestra un ejemplo. Cada tarjeta usa los saldos de su cliente.</p></div>${select('featuredProgramId', 'Promoción preferida si hay empate', programOptions, d.featuredProgramId || '')}<section class="studio-reward-choice" aria-labelledby="studioRewardTitle"><div class="studio-reward-heading"><div><span class="eyebrow">UN PREMIO, UNA META CLARA</span><h4 id="studioRewardTitle">Si hay dos premios con el mismo avance</h4></div><span id="studioRewardMode" class="studio-reward-mode"></span></div><p class="design-help">Puedes dar preferencia a uno de esta promoción.</p>${select('featuredRewardId','Premio preferido',rewardOptions(initialProgram,d.featuredRewardId || ''),d.featuredRewardId || '')}<div class="studio-reward-feedback"><p id="studioRewardSelectionHint" class="design-help" role="status"></p><button type="button" id="useAutomaticReward" class="text-button" hidden>Usar automático</button></div><div class="studio-featured-summary"><span class="eyebrow">ASÍ APARECERÁ</span><strong id="studioFeaturedName"></strong><p id="studioFeaturedRule"></p><p id="studioFeaturedHint" class="design-help"></p></div><p class="design-help studio-reward-note">Los demás premios y saldos se pueden consultar en los detalles de la tarjeta.</p></section>${field('welcome', 'Texto de bienvenida', 'text', d.welcome, 'required maxlength="80"')}
+            <section class="studio-focus" aria-labelledby="studioFocusTitle"><span class="eyebrow">UNA MIRADA, UNA IDEA CLARA</span><h4 id="studioFocusTitle">¿Qué quieres destacar primero?</h4><p class="design-help">El orden, la preferencia en empates y los textos se comparten. Con el orden automático, Apple sigue el diseño destacado y Google usa la estructura general.</p><input type="hidden" id="frontFocus" name="frontFocus" value="${esc(d.frontFocus || 'AUTO')}"><div class="studio-focus-options" role="group" aria-label="Foco del frente de la tarjeta">${[['AUTO','Según el diseño','La composición elige el orden.'],['PROGRESS','Primero el avance','Cuánto lleva y cuánto le falta.'],['REWARD','Primero el premio','El beneficio que puede alcanzar.']].map(([id,title,help])=>`<button type="button" data-front-focus="${id}" aria-pressed="false"><span class="studio-focus-diagram focus-${id.toLowerCase()}" aria-hidden="true"><i></i><i></i><i></i></span><strong>${title}</strong><small>${help}</small><span class="studio-focus-check" aria-hidden="true">✓</span></button>`).join('')}</div><p id="studioFocusHint" class="design-help" role="status"></p></section><div class="wallet-priority-panel"><h4>Qué premio aparece en la tarjeta</h4><p class="design-help">Si el cliente tiene saldo suficiente, verá el premio que ya puede canjear. Si todavía está acumulando, verá el que esté más cerca de alcanzar.</p><input type="hidden" name="automaticPriority" value="PROGRESS"><p id="walletPriorityPreview" class="design-help">La vista previa muestra un ejemplo. Cada tarjeta usa los saldos de su cliente.</p></div>${select('featuredProgramId', 'Promoción preferida si hay empate', programOptions, d.featuredProgramId || '')}<section class="studio-reward-choice" aria-labelledby="studioRewardTitle"><div class="studio-reward-heading"><div><span class="eyebrow">UN PREMIO, UNA META CLARA</span><h4 id="studioRewardTitle">Si hay dos premios con el mismo avance</h4></div><span id="studioRewardMode" class="studio-reward-mode"></span></div><p class="design-help">Puedes dar preferencia a uno de esta promoción.</p>${select('featuredRewardId','Premio preferido',rewardOptions(initialProgram,d.featuredRewardId || ''),d.featuredRewardId || '')}<div class="studio-reward-feedback"><p id="studioRewardSelectionHint" class="design-help" role="status"></p><button type="button" id="useAutomaticReward" class="text-button" hidden>Usar automático</button></div><div class="studio-featured-summary"><span class="eyebrow">ASÍ APARECERÁ</span><strong id="studioFeaturedName"></strong><p id="studioFeaturedRule"></p><p id="studioFeaturedHint" class="design-help"></p></div><p class="design-help studio-reward-note">Los demás premios y saldos se pueden consultar en los detalles de la tarjeta.</p></section>${field('welcome', 'Texto de bienvenida', 'text', d.welcome, 'required maxlength="80"')}
             ${field('usage', 'Cómo usar la tarjeta', 'text', d.usage, 'required maxlength="350"')}
             <p class="design-help">Configura títulos, mensajes y felicitaciones automáticas desde Eventos y cumpleaños.</p>
-            </section></fieldset><div class="studio-step-footer"><button type="button" class="quiet" id="studioPrevious">Anterior</button><button type="button" id="studioNext">Siguiente: Marca</button></div><details class="studio-change-review" id="studioReviewChanges" hidden><summary><span>Revisar mis cambios</span><strong id="studioChangeCount"></strong></summary><p class="design-help">Compara lo guardado con tu borrador. El envío a ambas Wallet empieza al guardar.</p><ul id="studioChangeList"></ul></details><p id="designSaveError" class="design-error" role="alert" hidden></p><div class="studio-savebar"><div><strong id="designChangeStatus" role="status">Diseño guardado</strong><p id="designSaveHint" class="design-help"></p></div><div class="studio-save-actions"><button id="designFixColors" class="quiet" type="button" hidden>Revisar colores</button><button id="restoreDesign" class="quiet" type="button">Restaurar guardado</button><button id="saveDesign" type="submit" aria-describedby="designSaveHint">Guardar diseño</button></div></div></form>
-            <aside class="design-preview-wrap" id="studioPreview" tabindex="-1"><h3>Así vive tu tarjeta</h3><p class="studio-current-design" id="studioCurrentDesign"></p><p class="design-help">Promociones reales, saldos ficticios. Cada Wallet decide la distribución final.</p><div id="studioSampleProgram" class="studio-sample-program"${availablePrograms().length < 2 ? ' hidden' : ''}>${select('sampleProgramId','Promoción de ejemplo',previewChoices,'')}</div><details class="studio-comparison" id="studioComparison"><summary>Comparar promociones</summary><p>Prueba saldos de ejemplo. Lúmina, Apple Wallet y Google Wallet destacan el mismo premio. Los premios de una promoción comparten saldo.</p><div class="comparison-balances"></div><p role="status" data-comparison-message></p><div class="comparison-actions"><button type="button" data-comparison-redeem hidden>Simular canje</button><button type="button" class="quiet" data-comparison-undo hidden>Deshacer el último canje</button></div></details><div class="wallet-preview-platforms" role="group" aria-label="Wallet de la vista previa"><button type="button" data-preview-provider="apple">Apple Wallet</button><button type="button" data-preview-provider="google">Google Wallet</button><button type="button" data-preview-provider="both">Comparar ambas</button></div><p id="previewPlatformHint" class="design-help"></p><button type="button" id="studioBackToEditing" class="quiet" hidden>Volver a editar</button><details class="studio-preview-controls" id="studioPreviewControls"><summary><span>Probar avance y canjes</span><strong id="studioSimulationStatus"></strong></summary><div class="wallet-apple-layouts" role="group" aria-label="Formato de Apple"><button type="button" data-apple-layout="poster">Póster · iOS 27+</button><button type="button" data-apple-layout="classic">Clásica · versiones anteriores</button></div>
+            </section></fieldset><div class="studio-step-footer"><button type="button" class="quiet" id="studioPrevious">Anterior</button><button type="button" id="studioNext">Siguiente: Marca</button></div><details class="studio-change-review" id="studioReviewChanges" hidden><summary><span>Revisar mis cambios</span><strong id="studioChangeCount"></strong></summary><p class="design-help">Compara lo guardado con tu borrador. El envío a ambas Wallet empieza al guardar.</p><ul id="studioChangeList"></ul></details><p id="designSaveError" class="design-error" role="alert" hidden></p><div class="studio-savebar"><div><strong id="designChangeStatus" role="status">Diseño guardado</strong><p id="designSaveHint" class="design-help"></p></div><div class="studio-save-actions"><button id="designFixColors" class="quiet" type="button" hidden>Revisar colores</button><button id="restoreDesign" class="quiet" type="button">Descartar cambios</button><button id="saveDesign" type="submit" aria-describedby="designSaveHint">Guardar diseño</button></div></div></form>
+            <aside class="design-preview-wrap" id="studioPreview" tabindex="-1"><h3>Así vive tu tarjeta</h3><p class="studio-current-design" id="studioCurrentDesign"></p><p class="design-help" id="scopePreviewHint"></p><div id="studioSampleProgram" class="studio-sample-program"${availablePrograms().length < 2 ? ' hidden' : ''}>${select('sampleProgramId','Promoción de ejemplo',previewChoices,'')}</div><details class="studio-comparison" id="studioComparison"><summary>Comparar promociones</summary><p>Prueba saldos de ejemplo. Lúmina, Apple Wallet y Google Wallet destacan el mismo premio. Los premios de una promoción comparten saldo.</p><div class="comparison-balances"></div><p role="status" data-comparison-message></p><div class="comparison-actions"><button type="button" data-comparison-redeem hidden>Simular canje</button><button type="button" class="quiet" data-comparison-undo hidden>Deshacer el último canje</button></div></details><div class="wallet-preview-platforms" role="group" aria-label="Wallet de la vista previa"><button type="button" data-preview-provider="apple">Apple Wallet</button><button type="button" data-preview-provider="google">Google Wallet</button><button type="button" data-preview-provider="both">Comparar ambas</button></div><p id="previewPlatformHint" class="design-help"></p><button type="button" id="studioBackToEditing" class="quiet" hidden>Volver a editar</button><details class="studio-preview-controls" id="studioPreviewControls"><summary><span>Probar avance y canjes</span><strong id="studioSimulationStatus"></strong></summary><div class="wallet-apple-layouts" role="group" aria-label="Formato de Apple"><button type="button" data-apple-layout="poster">Póster · iOS 27+</button><button type="button" data-apple-layout="classic">Clásica · versiones anteriores</button></div>
             <div class="wallet-preview-modes" role="group" aria-label="Estado de ejemplo de la tarjeta"><button type="button" data-wallet-example="new">Nueva</button><button type="button" data-wallet-example="half">A mitad</button><button type="button" data-wallet-example="progress" class="active">Cerca del premio</button><button type="button" data-wallet-example="ready">Con premio</button><button type="button" data-wallet-example="surplus">Saldo extra</button><button type="button" data-wallet-example="paused">Pausada</button></div>
             <div class="studio-simulator"><label for="walletSampleProgress">Prueba el avance de un cliente</label><input id="walletSampleProgress" type="range" min="0" max="100" step="1" value="50" aria-describedby="sampleProgressHint"><div class="studio-progress-metrics"><div><span>ACUMULADO</span><strong id="sampleEarned"></strong></div><div><span>META</span><strong id="sampleGoal"></strong></div><div><span>FALTAN</span><strong id="sampleRemaining"></strong></div></div><p id="sampleProgressHint" class="design-help">Simulación. No cambia saldos ni promociones.</p></div>
             <section class="studio-canje" id="studioCanje" aria-labelledby="studioCanjeTitle"><span class="eyebrow">SIMULACIÓN · SIN MOVIMIENTOS</span><h4 id="studioCanjeTitle">Después de un canje</h4><p id="studioCanjeHint" class="design-help"></p><dl class="studio-canje-metrics"><div><dt>ANTES</dt><dd id="studioCanjeBefore"></dd></div><div><dt>COSTO</dt><dd id="studioCanjeCost"></dd></div><div><dt>QUEDA</dt><dd id="studioCanjeAfter"></dd></div></dl><div class="studio-canje-actions"><button type="button" id="prepareWalletRedemption" class="quiet">Probar con saldo suficiente</button><button type="button" id="simulateWalletRedemption">Ver después de un canje</button><button type="button" id="restoreWalletSimulation" class="quiet" hidden>Volver al saldo inicial</button></div><p id="studioCanjeStatus" role="status" aria-live="polite"></p></section></details><div class="studio-wallet-pair"><section class="studio-provider-card" id="studioAppleCard" aria-label="Vista previa de Apple Wallet"><h4 class="studio-provider-caption" hidden>Apple Wallet</h4><div id="designPreview" class="design-preview signature-poster"><div class="signature-brand-row"><div class="design-preview-brand"><img id="previewLogo" alt="" hidden><strong id="previewName"></strong></div><div class="apple-preview-fields"><div class="wallet-preview-status"><span id="previewStatusLabel" class="design-preview-label"></span><strong id="previewStatus"></strong></div><div class="wallet-preview-balance"><span id="previewProgram" class="design-preview-label"></span><span id="previewWelcome" class="design-preview-hero"></span></div></div></div><img id="appleStampArtwork" class="stamp-artwork apple-stamp-artwork" alt=""><div class="wallet-preview-code" aria-hidden="true"><span>QR personal</span></div><div class="signature-copy"><div class="wallet-native-journey" id="appleJourney" hidden><span id="appleJourneyLabel"></span><strong id="appleJourneyValue"></strong></div><div id="previewPrizeWrap"><span id="previewPrizeLabel" class="design-preview-label"></span><strong id="previewPrize"></strong></div></div><div class="signature-member"><span class="design-preview-label">TITULAR</span><span>Cliente de ejemplo</span></div></div>
@@ -670,22 +738,53 @@
             journey: root.querySelector('#googleJourney'), hero: root.querySelector('#googleStampArtwork')
         };
         const persistedFields = ['displayName','frontFocus','automaticPriority','composition','background','foreground','label','featuredProgramId','featuredRewardId','stampSymbol','artworkStyle','artworkAccent','welcome','usage'];
-        const designValues = () => {
+        const readForm = () => {
             const values = Object.fromEntries(persistedFields.map(name => [name, f.elements[name].value]));
             return {...d, ...values, featuredProgramId: values.featuredProgramId || null, featuredRewardId: values.featuredRewardId || null, artworkAccent: root.querySelector('#autoArtworkAccent').checked ? null : values.artworkAccent, logoPng: logo};
         };
+        // Only the appearance changes with the editor. Names, logo, terms and tie-breaks stay common.
+        let editing = designScopes[0];
+        let draft = readForm();
+        for (const {id} of variants) draft[id] = d[id] ? appearanceOf(d[id]) : null;
+        const scopes = [...root.querySelectorAll('[data-design-scope]')];
+        const comparisonPanel = root.querySelector('#studioComparison');
+        const scopeDefault = root.querySelector('#scopeDefault'), scopeCompare = root.querySelector('#scopeCompare');
+        const sampleProgram = root.querySelector('#sampleProgramId');
+        const eligibleFor = kind => availablePrograms().filter(p=>p.config.kind===kind && rewardsFor(p).length);
+        const defaultAppearance = (values,scope) => {
+            const look = appearanceOf(values);
+            if (scope.kind==='STAMPS' && (stampPrograms.length || !eligibleFor('STAMPS').length)) look.composition='STAMPBOOK';
+            return look;
+        };
+        function designValues(current = readForm()) {
+            const values = {...draft, ...current, stampDesign:draft.stampDesign, pointDesign:draft.pointDesign};
+            if (editing.kind) {
+                Object.assign(values,appearanceOf(draft));
+                const look = appearanceOf(current);
+                const own = draft[editing.id] || !sameAppearance(look,defaultAppearance(values,editing));
+                values[editing.id] = own ? look : null;
+            }
+            return values;
+        }
+        const sameField = (a,b,key) => variants.some(item=>item.id===key) ? sameAppearance(a[key],b[key]) : a[key]===b[key];
         let savedDesign=designValues(),reviewed,reviewedBase;
-        const designKeys=[...persistedFields,'logoPng'];
+        const designKeys=[...persistedFields,'logoPng',...variants.map(item=>item.id)];
         const textKeys=new Set(['displayName','welcome','usage']);
-        const sameDesign=(a,b)=>a&&b&&designKeys.every(key=>a[key]===b[key]);
+        const sameDesign=(a,b)=>a&&b&&designKeys.every(key=>sameField(a,b,key));
         const hasChanges=(values=designValues())=>!sameDesign(values,savedDesign);
         const focusNames = {AUTO:'Según el diseño',PROGRESS:'Primero el avance',REWARD:'Primero el premio'};
         const reviewFields = [
+            ...variants.map(({id,label})=>[id,'Diseño de '+label.toLowerCase(),0]),
             ['composition','Composición',0],['background','Fondo',1],['foreground','Texto',1],['label','Etiquetas',1],['artworkAccent','Acento',1],
             ['stampSymbol','Símbolo',1],['artworkStyle','Acabado',1],['logoPng','Logo',1],['displayName','Nombre',1],
             ['automaticPriority','Prioridad automática',2],['frontFocus','Foco del frente',2],['featuredProgramId','Promoción destacada',2],['featuredRewardId','Premio preferido',2],['welcome','Bienvenida',2],['usage','Instrucciones',2]
         ];
         function reviewValue(key,value) {
+            if (variants.some(item=>item.id===key)) {
+                if (!value) return 'Automático · sigue el diseño general';
+                return [reviewValue('composition',value.composition),value.stampSymbol,reviewValue('artworkStyle',value.artworkStyle),
+                    'Fondo '+value.background,'Texto '+value.foreground,'Etiquetas '+value.label,'Acento '+reviewValue('artworkAccent',value.artworkAccent)].join(' · ');
+            }
             if(key==='composition') return compositions.find(c=>c[0]===value)?.[1] || 'Medallón';
             if(key==='automaticPriority') return 'Disponible o más cercano';
             if(key==='frontFocus') return focusNames[value || 'AUTO'];
@@ -699,7 +798,7 @@
         }
         function reviewChanges(values) {
             if(reviewedBase===savedDesign&&reviewed){
-                const keys=designKeys.filter(key=>reviewed[key]!==values[key]);
+                const keys=designKeys.filter(key=>!sameField(reviewed,values,key));
                 if(!keys.length)return;
                 // Keep the review buttons and selection intact while typing.
                 if(keys.every(key=>textKeys.has(key)&&reviewed[key]!==savedDesign[key]&&values[key]!==savedDesign[key])){
@@ -710,7 +809,7 @@
             }
             reviewed=values;
             reviewedBase=savedDesign;
-            const changed=reviewFields.filter(([key])=>savedDesign[key]!==values[key]);
+            const changed=reviewFields.filter(([key])=>!sameField(savedDesign,values,key));
             root.querySelector('#studioReviewChanges').hidden=!changed.length;
             root.querySelector('#studioChangeCount').textContent=`${changed.length} ${changed.length===1?'cambio':'cambios'}`;
             root.querySelector('#studioChangeList').innerHTML=changed.map(([key,label,step])=>{
@@ -828,7 +927,88 @@
             input.value=selected || '';
             return program;
         }
-        const comparison = setupWalletComparison(root.querySelector('#studioComparison'),availablePrograms(),rewardsFor,state.data.business.currency,update);
+        const comparison = setupWalletComparison(comparisonPanel,availablePrograms(),rewardsFor,state.data.business.currency,update);
+        // Reuse the form controls, leaving the other drafts in memory and the saved version untouched.
+        function editScope(scope, values = designValues()) {
+            if (saving || loadingLogo || !scope) return;
+            clearTimeout(progressTimer);
+            draft=values;
+            editing=scope;
+            setAppearance(draft[scope.id] || defaultAppearance(draft,scope));
+            previousLook=null;
+            root.querySelector('#studioLookStatus').textContent='';
+            adjustment.textContent='';
+            root.querySelector('#presetStatus').textContent='';
+            comparisonPanel.open=false;
+            const choices=scope.kind ? [['','Según el editor'],...eligibleFor(scope.kind).map(p=>[p.id,p.config.name])] : previewChoices;
+            sampleProgram.replaceChildren(...choices.map(([id,text])=>new Option(text,id)));
+            sampleProgram.value='';
+            example='progress'; simulatedCanje=false;
+            clearError();
+            update();
+        }
+        scopes.forEach((button,i) => {
+            button.onclick = () => {
+                if (saving || loadingLogo) return;
+                if (studioStep===2 && !showAllSteps) openStep(0,false);
+                editScope(designScopes[i]);
+            };
+        });
+        scopeDefault.onclick=()=>{
+            if (!editing.kind || saving || loadingLogo) return;
+            editScope(editing,{...designValues(),[editing.id]:null});
+            scopes[designScopes.indexOf(editing)].focus();
+        };
+        scopeCompare.onclick=()=>{
+            if (saving || loadingLogo || comparisonPanel.hidden) return;
+            comparisonPanel.open=true;
+            update();
+            root.querySelector('#jumpToPreview').click();
+            comparisonPanel.querySelector('input')?.focus({preventScroll:true});
+        };
+        function invalidScope(values) {
+            return designScopes.find(scope=>{
+                const look=scope.kind ? values[scope.id] : values;
+                return look && specs.some(s=>walletColorContrast(look.background,look[s.input.name])<s.min);
+            });
+        }
+        function showInvalidColors() {
+            const scope=invalidScope(designValues());
+            if (scope && scope!==editing) editScope(scope);
+            openStep(1,false);
+            root.querySelector('#fixContrast').focus();
+        }
+        function syncScopes(values) {
+            const busy = saving || loadingLogo;
+            scopes.forEach((button,i)=>{
+                const scope=designScopes[i], custom=values[scope.id];
+                const look=custom || values;
+                const symbol=button.querySelector('.scope-symbol');
+                symbol.style.backgroundColor=look.background;
+                symbol.style.color=look.foreground;
+                showText(symbol,look.stampSymbol);
+                const dirty=scope.kind ? !sameAppearance(custom,savedDesign[scope.id]) : !sameAppearance(appearanceOf(values),appearanceOf(savedDesign));
+                const text=dirty?'Borrador':!scope.kind?'Base':custom?'Propio':'Automático';
+                showText(button.querySelector('small'),text);
+                button.setAttribute('aria-pressed',String(editing===scope));
+                button.disabled=busy;
+            });
+            scopeDefault.hidden=!editing.kind || !values[editing.id] || !!root.querySelector('[data-lumina-readonly]');
+            scopeDefault.disabled=busy;
+            scopeCompare.hidden=comparisonPanel.hidden;
+            showText(scopeCompare,comparisonPanel.querySelector('[data-comparison-example]') ? 'Probar alternancia' : 'Comparar premios');
+            scopeCompare.disabled=busy;
+            const name=editing.label.toLowerCase();
+            showText(root.querySelector('#scopeHint'),!editing.kind
+                ? 'El diseño general se usa en cashback y en las promociones sin diseño propio. El nombre y el logo se comparten.'
+                : values[editing.id]
+                    ? 'Estás editando solo '+name+'. El nombre, el logo y los textos se comparten.'
+                    : 'Cambia la composición, los colores o el símbolo para crear un diseño solo de '+name+'.');
+            showText(root.querySelector('#scopePalette'),'Colores y símbolo · '+editing.label);
+            root.querySelector('.studio-stamp-card').hidden=!!editing.kind;
+            showText(root.querySelector('#studioStep0Title'),editing.kind?'Diseño de '+name:stepNames[0]);
+            showText(root.querySelector('#studioStep1Title'),editing.kind?'Personaliza '+name:stepNames[1]);
+        }
         // Keep the same resource while editing text, including after a failed
         // download. Retrying a preview never submits or rebuilds the draft.
         // The native renderer makes a real illustration for each combination.
@@ -974,16 +1154,20 @@
             const characters=[...headline.trim().replace(/\s+/g,' ')];
             showText(root.querySelector('#googlePreviewReward'),characters.length>44?characters.slice(0,43).join('')+'…':characters.join(''));
         }
-        function syncDesignState(values,failed,title) {
+        function syncDesignState(values,title) {
             const changed=hasChanges(values),busy=saving||loadingLogo;
-            const locked=busy||!!failed.length||!changed;
+            const invalid=invalidScope(values);
+            const locked=busy||!!invalid||!changed;
+            syncScopes(values);
+            root.querySelector('#designFixColors').hidden=!invalid;
+            root.querySelector('#designFixColors').disabled=busy;
             reviewChanges(values);
             for(const button of root.querySelectorAll('[data-review-step]'))if(button.disabled!==busy)button.disabled=busy;
             if(save.disabled!==locked)save.disabled=locked;
             showText(save,saving?'Guardando…':'Guardar diseño');
             showText(root.querySelector('#designSaveHint'),saving?'Guardando el diseño…':loadingLogo?'Espera a que termine de preparar el logo.':
-                failed.length?'Para guardar, pulsa «Corregir colores» o ajusta los que falten.':
-                changed?'Al guardar se enviará a Apple y Google. Conserva QR y saldos.':'Prueba composiciones o colores. Las simulaciones no se guardan.');
+                invalid?'Revisa los colores en '+invalid.label+' antes de guardar.':
+                changed?'Se guardarán juntos todos los cambios. Se conservan el QR y los saldos.':'Prueba composiciones o colores. Las simulaciones no se guardan.');
             const indicator=root.querySelector('#designChangeStatus');
             showText(indicator,saving?'Guardando…':changed?'Cambios sin guardar':'Diseño guardado');
             indicator.classList.toggle('is-dirty',changed);
@@ -995,8 +1179,10 @@
         function update(movingColor=false) {
             syncRewardChoices();
             syncSteps();
-            const rendered=designValues();
+            const currentForm=readForm();
+            const rendered=designValues(currentForm);
             const frontFocus=f.elements.frontFocus.value;
+            const editingLook=appearanceOf(currentForm);
             root.querySelectorAll('[data-front-focus]').forEach(button=>{button.setAttribute('aria-pressed',String(button.dataset.frontFocus===frontFocus));button.disabled=saving || loadingLogo;});
             root.querySelector('#studioFocusHint').textContent=frontFocus==='AUTO' ? 'El orden sigue la composición elegida.' : frontFocus==='PROGRESS' ? 'El avance va primero; el premio permanece a la vista.' : 'El premio va primero; el avance permanece a la vista.';
             const failed = invalidColors();
@@ -1011,7 +1197,7 @@
             root.querySelector('#artworkAccentStatus').textContent = automaticAccent ? 'El acabado elige el acento. Desactiva Automático para usar tu color.' : appliedAccent!==accentInput.value ? `Tu color ${accentInput.value.toUpperCase()} se ajusta a ${appliedAccent.toUpperCase()} para distinguirse del fondo. Se conserva tu elección y el ajuste se recalcula si cambias el fondo.` : 'Tu color se distingue del fondo y se aplica sin ajustes.';
             root.querySelectorAll('[data-wallet-look]').forEach(button => {
                 const look=looks.find(x=>x.id===button.dataset.walletLook);
-                button.setAttribute('aria-pressed',String(appearanceFields.every(key=>look[key]===rendered[key]))); button.disabled=saving || loadingLogo;
+                button.setAttribute('aria-pressed',String(appearanceFields.every(key=>look[key]===editingLook[key]))); button.disabled=saving || loadingLogo;
             });
             const undoLook=root.querySelector('#undoWalletLook');undoLook.hidden=!previousLook;undoLook.disabled=saving || loadingLogo;
             for (const s of specs) {
@@ -1024,20 +1210,27 @@
             status.textContent = failed.length ? `Falta corregir: ${failed.map(s => s.field.toLowerCase()).join(' y ')}. Puedes conservar el fondo elegido.` : 'Esta combinación se lee bien. Puedes guardar el diseño.';
             status.parentElement.classList.toggle('design-feedback-error', !!failed.length);
             fix.disabled = saving || loadingLogo || !failed.length;
-            root.querySelector('#designFixColors').hidden = !failed.length; root.querySelector('#designFixColors').disabled = saving || loadingLogo;
-            preview.style.backgroundColor = background.value; preview.style.color = foreground.value;
-            preview.style.setProperty('--preview-label', labels.value);
+
+
+
             root.querySelector('#previewName').textContent = f.elements.displayName.value.trim() || state.data.business.name;
             const preferred = availablePrograms().find(p => p.id === f.elements.featuredProgramId.value) || automaticProgram;
             const rewards = rewardsFor(preferred), selectedReward = f.elements.featuredRewardId.value;
             const chosenReward = preferred?.id === f.elements.featuredProgramId.value ? rewards.find(r=>r.id===selectedReward) : null;
             const preferredReward = chosenReward || rewards[0];
             const sampleId = root.querySelector('#sampleProgramId').value;
-            const composition = f.elements.composition.value;
-            const sampleComparison = comparison(f.elements.featuredProgramId.value,selectedReward,saving || loadingLogo,composition);
-            const program = sampleComparison ? sampleComparison.leader?.program : availablePrograms().find(p => p.id === sampleId) || preferred;
-            const reward = sampleComparison ? sampleComparison.leader?.reward : program === preferred ? preferredReward : rewardsFor(program)[0];
-            root.querySelector('#studioSampleProgram').hidden = !!sampleComparison || availablePrograms().length < 2;
+            const composition = rendered.composition; // Google rows belong to the shared class.
+            const sampleComparison = comparison(f.elements.featuredProgramId.value,selectedReward,saving || loadingLogo,rendered);
+            const matching = editing.kind ? eligibleFor(editing.kind) : availablePrograms();
+            const sampleOnly = !!editing.kind && !matching.length && !sampleComparison;
+            const exampleProgram = {config:{kind:editing.kind,name:editing.label+' de ejemplo'}};
+            const fallbackProgram = matching.includes(preferred) ? preferred : matching[0];
+            const program = sampleComparison ? sampleComparison.leader?.program :
+                sampleOnly ? exampleProgram : matching.find(p => p.id === sampleId) || fallbackProgram;
+            const reward = sampleComparison ? sampleComparison.leader?.reward :
+                sampleOnly ? {cost:editing.kind==='STAMPS'?8:100,name:'Premio de ejemplo'} :
+                program === preferred ? preferredReward : rewardsFor(program)[0];
+            root.querySelector('#studioSampleProgram').hidden = !!sampleComparison || matching.length < 2;
             const singleControls = root.querySelector('#studioPreviewControls');
             singleControls.hidden = !!sampleComparison && previewProvider === 'google';
             singleControls.querySelector('summary span').textContent = sampleComparison ? 'Formato de Apple' :
@@ -1097,34 +1290,48 @@
             root.querySelector('#previewRewardName').textContent = reward ? `${paused ? 'Premio pausado' : remaining === 0 ? 'Premio disponible' : 'Próximo premio'} · ${reward.name}` : 'Tu tarjeta, a tu medida';
             root.querySelector('#previewRewardDetail').textContent = paused ? 'Operaciones pausadas. Tus saldos se conservan; los canjes vuelven a estar disponibles cuando se reactive el negocio.' : reward ? `Saldo de ejemplo: ${unit(amount)}. Canje: ${unit(reward.cost)}. ${remaining === 0 ? `Si canjea este premio, le quedan ${unit(amount - reward.cost)}. Caja confirma el saldo vigente.` : `Te falta${remaining === 1 && kind !== 'CASHBACK' ? '' : 'n'} ${unit(remaining)}.`}` : program ? 'Esta promoción aún no tiene un premio activo. Puedes crearlo en Premios.' : 'Al activar una promoción, aparecerá su saldo. Hasta entonces se muestra tu bienvenida.';
             const artworkGoal = !paused && reward ? reward.cost : 0;
-            const model = walletPromotionDisplay(kind,artworkGoal,program?.config.walletProgressMode,composition);
-            const individual = model.type === 'stamps';
+            const model = studioModel(rendered,artworkGoal ? kind : null,artworkGoal,program?.config.walletProgressMode);
+            const look = model.look;
+            preview.style.backgroundColor = look.background;
+            preview.style.color = look.foreground;
+            preview.style.setProperty('--preview-label', look.label);
+            const sourceLabel = model.scope.kind ? 'Diseño de '+model.scope.label.toLowerCase() : 'Diseño general';
+            const scopeNote = sampleOnly ? 'Ejemplo sin promoción activa. No crea premios.' :
+                sampleComparison ? 'El frente sigue los saldos simulados. Puedes seguir editando '+editing.label+'.' :
+                model.scope.kind && editing !== model.scope ? 'Elige '+model.scope.label+' para editar esta ilustración. El saldo es de ejemplo.' :
+                'Saldo de ejemplo. Cada Wallet adapta los campos al teléfono.';
+            showText(root.querySelector('#scopePreviewHint'),sourceLabel+' · '+scopeNote);
+            const individual = model.stamps;
             const artworkTotal = !artworkGoal ? 0 : individual ? artworkGoal : 100;
             const artworkFilled = !artworkGoal ? 0 : individual ? Math.min(amount, artworkGoal) : Number.isSafeInteger(artworkGoal) && Number.isSafeInteger(amount) ? Number(BigInt(Math.min(amount,artworkGoal))*100n/BigInt(artworkGoal)) : Math.floor(Math.min(amount, artworkGoal) * 100 / artworkGoal);
-            const symbol = Math.max(0, stampOptions.findIndex(option => option[0] === f.elements.stampSymbol.value));
-            const artworkUrl = (layout, filled, total) => `/wallet/art/v32/${layout}/${style}/${symbol}/${background.value.slice(1)}/${automaticAccent ? 'auto' : accentInput.value.slice(1)}/${filled}/${total}.png`;
-            const artLayout = individual ? 'STAMPBOOK' : f.elements.composition.value;
-            const artworkPath = artworkUrl(artLayout, artworkFilled, artworkTotal);
+            const artworkUrl = (appearance,layout,filled,total) => {
+                const symbol = Math.max(0, stampOptions.findIndex(option => option[0] === appearance.stampSymbol));
+                return `/wallet/art/v32/${layout}/${appearance.artworkStyle}/${symbol}/${appearance.background.slice(1)}/${appearance.artworkAccent?.slice(1) || 'auto'}/${filled}/${total}.png`;
+            };
+
+
+            const artworkPath = artworkUrl(look,model.layout,artworkFilled,artworkTotal);
             root.querySelector('#sampleProgramId').disabled = saving || loadingLogo;
             const firstBook = stampPrograms[0];
             const firstGoal = rewardsFor(firstBook).find(r => walletPromotionDisplay('STAMPS',r.cost,firstBook.config.walletProgressMode).type === 'stamps');
             const miniGoal = individual ? artworkGoal : firstGoal?.cost || 7;
             const miniFilled = individual ? artworkFilled : Math.ceil(miniGoal / 2);
-            const mini = root.querySelector('#stampCardCover'), miniUrl = artworkUrl('STAMPBOOK', miniFilled, miniGoal);
+            const stampLook = rendered.stampDesign || rendered;
+            const mini = root.querySelector('#stampCardCover'), miniUrl = artworkUrl(stampLook,rendered.stampDesign?.composition || 'STAMPBOOK',miniFilled,miniGoal);
             root.querySelector('#stampCardCaption').textContent = `Ejemplo · ${miniFilled} de ${miniGoal} ${miniGoal === 1 ? 'sello' : 'sellos'}`;
             root.querySelector('#stampCardHint').textContent = stampPrograms.length
-                ? 'Promociones con libreta: ' + stampPrograms.map(p=>p.config.name).join(', ') + '.'
-                : 'La libreta está disponible para premios de 1 a 20 sellos.';
+                ? 'Promociones con casillas: ' + stampPrograms.map(p=>p.config.name).join(', ') + '.'
+                : 'Las casillas están disponibles para premios de 1 a 20 sellos.';
             root.querySelector('#stampCardPromotions').hidden = !document.querySelector('[data-tab="programs"]');
             const description=artworkGoal ? `Ejemplo: ${unit(amount)} de ${unit(artworkGoal)}. Caja confirma el canje.` : 'Diseño sin meta activa.';
             const drawArtwork=()=>{
                 if(!editorActive())return;
                 appleArt(artworkPath+(appleLayout==='poster'?'?layout=poster':'?layout=apple'),description,previewProvider!=='google');
                 googleArt(artworkPath,description,previewProvider!=='apple');
-                thumbnail(mini,miniUrl);
+                if (!editing.kind) thumbnail(mini,miniUrl);
                 for(const button of root.querySelectorAll('button[data-composition]')){
                     const layout=button.dataset.composition;
-                    thumbnail(button.querySelector('img'),galleryBrand?artworkUrl(layout,artworkFilled,artworkTotal):neutralCover(layout));
+                    thumbnail(button.querySelector('img'),galleryBrand?artworkUrl(editingLook,layout,artworkFilled,artworkTotal):neutralCover(layout));
                 }
                 startThumbnails();
             };
@@ -1134,13 +1341,15 @@
             if(movingColor===true)artTimer=setTimeout(drawArtwork,180);
             else drawArtwork();
             preview.classList.toggle('with-stamp-artwork', !!artworkGoal);
-            preview.dataset.composition = composition; googlePreview.dataset.composition = composition;
-            const selection = compositions.find(c => c[0] === composition);
+            preview.dataset.composition = look.composition; googlePreview.dataset.composition = composition;
+            const selection = compositions.find(c => c[0] === editingLook.composition);
             root.querySelector('#compositionStatus').textContent = selection ? `${selection[1]}: ${selection[2]} Cambiar la composición conserva tus colores, logo y promoción.` : '';
-            const designTitle = selection ? (individual ? 'Tarjeta de sellos · ' + program.config.name : selection[1] + (artworkGoal ? ' · ' + model.label : '')) : '';
+            const visibleName = compositions.find(c=>c[0]===model.layout)?.[1] || '';
+            const designTitle = individual ? (model.layout==='STAMPBOOK' ? 'Tarjeta de sellos' : visibleName+' · Sellos')+' · '+program.config.name :
+                visibleName + (artworkGoal ? ' · ' + model.label : '');
             root.querySelectorAll('button[data-composition]').forEach((button,index) => {
-                button.setAttribute('aria-pressed',String(button.dataset.composition === composition)); button.disabled = saving || loadingLogo;
-                button.hidden = !galleryExpanded && index >= 3 && button.dataset.composition !== composition;
+                button.setAttribute('aria-pressed',String(button.dataset.composition === editingLook.composition)); button.disabled = saving || loadingLogo;
+                button.hidden = !galleryExpanded && index >= 3 && button.dataset.composition !== editingLook.composition;
             });
             root.querySelector('#compositionMore').textContent = galleryExpanded ? 'Ver solo novedades y mi selección' : `Explorar las ${compositions.length} composiciones`;
             root.querySelector('#compositionMore').setAttribute('aria-expanded',String(galleryExpanded));
@@ -1148,9 +1357,9 @@
             root.querySelector('#galleryBrand').setAttribute('aria-pressed',String(galleryBrand));
             root.querySelector('#galleryBrand').disabled = saving || loadingLogo;
             root.querySelector('#galleryHint').textContent = galleryBrand ? 'Todas las miniaturas usan tus colores, símbolo, acabado y el mismo avance simulado.' : 'La libreta muestra sellos y las otras miniaturas muestran el avance hacia un premio.';
-            const rewardFirst = frontFocus==='REWARD' || frontFocus==='AUTO' && ['EDITORIAL','TICKET','RIBBON','PANORAMA','ATELIER'].includes(composition);
+            const prizeFirst = layout => frontFocus==='REWARD' || frontFocus==='AUTO' && ['EDITORIAL','TICKET','RIBBON','PANORAMA','ATELIER'].includes(layout);
             const appleCopy = preview.querySelector('.signature-copy');
-            if(rewardFirst) appleCopy.append(root.querySelector('#previewPrizeWrap'), root.querySelector('#appleJourney'));
+            if(prizeFirst(look.composition)) appleCopy.append(root.querySelector('#previewPrizeWrap'), root.querySelector('#appleJourney'));
             else appleCopy.append(root.querySelector('#appleJourney'), root.querySelector('#previewPrizeWrap'));
             preview.classList.toggle('signature-poster' , appleLayout === 'poster');
             preview.classList.toggle('signature-classic', appleLayout === 'classic');
@@ -1192,13 +1401,13 @@
             root.querySelector('#studioFeaturedHint').textContent = preferredReward ? (preferredReward.benefitText || 'El saldo y las condiciones vigentes se confirman en caja.') : preferred ? 'Crea el beneficio y su meta desde Premios. El editor no modifica las reglas.' : 'La tarjeta mostrará tu bienvenida hasta que haya una promoción activa.';
             root.querySelector('#previewPlatformHint').textContent = previewProvider === 'both' ? 'Mismo premio y saldo de ejemplo. Apple y Google adaptan los campos a cada teléfono. En Lúmina Wallet puedes consultar todos los beneficios.' : previewProvider === 'apple'
                 ? (appleLayout === 'poster' ? 'Póster para iOS 27 o posterior. Ilustración real del servidor; composición orientativa. Apple decide la tipografía y la distribución final.' : 'Formato clásico compatible con versiones anteriores. El mismo QR, saldo y premio; Apple decide la distribución final.')
-                : 'Google: saldo, avance y nombre del premio en el frente. Consumos y condiciones en los detalles. El color del texto lo decide Google.';
+                : 'Google adapta el texto. El fondo exterior y el orden de los campos son comunes. La ilustración cambia según el avance.';
             root.querySelectorAll('[data-apple-layout]').forEach(button => { button.disabled = saving || loadingLogo; });
             root.querySelectorAll('[data-preview-provider]').forEach(button => {
                 button.setAttribute('aria-pressed', String(button.dataset.previewProvider === previewProvider));
                 button.disabled = saving || loadingLogo;
             });
-            googlePreview.style.backgroundColor = background.value; googlePreview.style.color = recommended();
+            googlePreview.style.backgroundColor = rendered.background; googlePreview.style.color = readableOn(rendered.background);
             root.querySelector('#googlePreviewName').textContent = f.elements.displayName.value.trim() || state.data.business.name;
             root.querySelector('#googlePreviewMainLabel').textContent = kind === 'CASHBACK' ? state.data.business.currency : kind === 'STAMPS' ? 'Sellos' : kind === 'POINTS' ? 'Puntos' : 'Tarjeta';
             root.querySelector('#googlePreviewMain').textContent = !program ? (paused ? 'Pausada' : 'Activa') : reward && kind === 'STAMPS' && remaining > 0 ? `${amount}/${reward.cost}` : kind === 'CASHBACK' ? cashNumber(amount) : String(amount);
@@ -1235,7 +1444,7 @@
                 googlePreview.insertBefore(heroNode,rowTwo);values.hidden=true;
             }
             else if(composition === 'STAMPBOOK' || composition === 'ATELIER') { if(composition === 'ATELIER') rowTwo.append(headlineNode,journeyNode); else rowTwo.append(journeyNode,headlineNode); googlePreview.insertBefore(heroNode,rowOne); }
-            else if(rewardFirst) { rowOne.append(headlineNode); rowTwo.append(journeyNode,statusCell); googlePreview.insertBefore(heroNode,rowTwo); }
+            else if(prizeFirst(composition)) { rowOne.append(headlineNode); rowTwo.append(journeyNode,statusCell); googlePreview.insertBefore(heroNode,rowTwo); }
             else if(composition === 'PATH') { rowOne.append(journeyNode); rowTwo.append(headlineNode,statusCell); googlePreview.insertBefore(heroNode,rowTwo); }
             else { rowOne.append(values); rowTwo.append(headlineNode,journeyNode); googlePreview.insertBefore(heroNode,rowTwo); }
             rowOne.hidden = frontFocus==='AUTO' && (['STAMPBOOK','ATELIER'].includes(composition) || composition === 'PATH' && !hasJourney);
@@ -1254,13 +1463,13 @@
             detailRows.push(['Titular','Cliente de ejemplo'],['Estado de la tarjeta',paused ? 'Operaciones pausadas. Tus saldos se conservan.' : 'Válida en todas las sucursales de este negocio.'],['Cómo usar tu tarjeta',f.elements.usage.value]);
             const details=root.querySelector('#studioDetailsContent');
             details.innerHTML=detailRows.map(([title,body])=>`<div><dt>${esc(title)}</dt><dd>${esc(body)}</dd></div>`).join('');
-            syncDesignState(rendered,failed,designTitle);
+            syncDesignState(rendered,designTitle);
 
             // Text edits don't change the artwork, reward order or layout.
             // Patch only the labels, using the last fully rendered scenario.
             patchText=()=>{
                 const current=designValues();
-                if(!designKeys.every(key=>textKeys.has(key)||current[key]===rendered[key]))return false;
+                if(!designKeys.every(key=>textKeys.has(key)||sameField(current,rendered,key)))return false;
                 const name=current.displayName.trim()||state.data.business.name;
                 showText(root.querySelector('#previewName'),name);
                 showText(root.querySelector('#googlePreviewName'),name);
@@ -1270,10 +1479,10 @@
                 }
                 if(!paused&&!reward?.name&&!program?.config.name)googleHeadline(current.welcome);
                 showText(details.lastElementChild.lastElementChild,current.usage);
-                syncDesignState(current,failed,designTitle);
+                syncDesignState(current,designTitle);
                 return true;
             };
-            return !failed.length;
+            return !invalidScope(rendered);
         }
         root.querySelector('#prepareWalletRedemption').onclick=()=>{
             if(saving || loadingLogo || root.querySelector('#prepareWalletRedemption').hidden)return;
@@ -1299,21 +1508,24 @@
         root.querySelectorAll('[data-front-focus]').forEach(button=>{button.onclick=()=>{if(saving || loadingLogo)return;f.elements.frontFocus.value=button.dataset.frontFocus;clearError();update();};});
         root.querySelector('#studioChangeList').onclick=event=>{
             const button=event.target.closest('[data-review-step]');if(!button || saving || loadingLogo)return;
+            const scope=variants.find(item=>item.id===button.dataset.reviewField);
+            if(scope || editing.kind && appearanceFields.includes(button.dataset.reviewField)) editScope(scope || designScopes[0]);
             showAllSteps=false;openStep(Number(button.dataset.reviewStep));
-            const key=button.dataset.reviewField;
+            const key=scope?'composition':button.dataset.reviewField;
             const control=key==='composition' ? root.querySelector('[data-composition][aria-pressed="true"]') : key==='frontFocus' ? root.querySelector('[data-front-focus][aria-pressed="true"]') : key==='logoPng' ? root.querySelector('#designLogo') : key==='artworkAccent' && root.querySelector('#autoArtworkAccent').checked ? root.querySelector('#autoArtworkAccent') : f.elements[key];
             control?.focus();
         };
-        root.querySelector('#designFixColors').onclick = () => { if (saving || loadingLogo) return; openStep(1,false); root.querySelector('#fixContrast').focus(); };
+        root.querySelector('#designFixColors').onclick = () => { if (!saving && !loadingLogo) showInvalidColors(); };
         f.addEventListener('invalid', event => { if (event.target instanceof HTMLElement) revealField(event.target); }, true);
         root.querySelector('#compositionMore').onclick = () => { if(saving || loadingLogo)return; galleryExpanded=!galleryExpanded;update(); };
         root.querySelector('#galleryBrand').onclick = () => { if(saving || loadingLogo)return;galleryBrand=!galleryBrand;update(); };
         root.querySelector('#restoreDesign').onclick = () => {
             if(saving || loadingLogo)return;
+            draft=savedDesign;
             for(const name of persistedFields) if(name!=='featuredRewardId') f.elements[name].value = savedDesign[name] || '';
             syncRewardChoices(savedDesign.featuredRewardId || '');
             root.querySelector('#sampleProgramId').value = '';
-            f.elements.artworkAccent.value=savedDesign.artworkAccent || savedDesign.label;root.querySelector('#autoArtworkAccent').checked=!savedDesign.artworkAccent;
+            setAppearance(savedDesign[editing.id] || defaultAppearance(savedDesign,editing));
             previousLook=null;root.querySelector('#studioLookStatus').textContent='';
             simulatedCanje=false;
             logoRevision++;logo=savedDesign.logoPng;root.querySelector('#designLogo').value='';
@@ -1379,7 +1591,7 @@
         root.querySelectorAll('[data-wallet-look]').forEach(button => { button.onclick=()=>{
             if(saving || loadingLogo)return;
             const look=looks.find(x=>x.id===button.dataset.walletLook);
-            previousLook=Object.fromEntries(appearanceFields.map(key=>[key,designValues()[key]]));
+            previousLook=appearanceOf(readForm());
             setAppearance(look);clearError();correctColors();update();
             root.querySelector('#studioLookStatus').textContent=`${look.name} aplicado al borrador. Revisa ambas Wallet antes de guardar.`;
         }; });
@@ -1422,7 +1634,7 @@
         f.addEventListener('submit', async e => {
             e.preventDefault(); if (saving || loadingLogo || !hasChanges()) return;
             clearTimeout(progressTimer);
-            if (!update()) { revealField(invalidColors()[0].input); return; }
+            if (!update()) { showInvalidColors(); return; }
             if (!f.reportValidity()) return;
             const payload = {expectedVersion: data.version, design: designValues()};
             clearError(); saving = true; fields.disabled = true; f.setAttribute('aria-busy', 'true'); update();;
@@ -1430,7 +1642,7 @@
                 const result = await api('/api/staff/wallet-design', payload, 'PUT');
                 if (!editorActive()) return;
                 if (!Number.isSafeInteger(result.version) || result.version <= payload.expectedVersion) throw new Error('No pudimos comprobar la versión guardada. Conserva tu borrador y vuelve a cargar antes de guardar otra vez.');
-                data.version = result.version; savedDesign = {...payload.design}; previousLook=null;
+                data.version = result.version; savedDesign = {...payload.design}; draft=savedDesign; previousLook=null;
                 root.querySelector('#logoStatus').textContent = logo ? 'Logo personalizado guardado.' : 'Se usa el logo predeterminado.';
                 notice('Diseño guardado para Apple y Google. Las tarjetas se actualizarán cuando Wallet reciba el cambio.');
             } catch (issue) {

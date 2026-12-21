@@ -13,7 +13,7 @@ const walletTools = [
   ['customers','Buscar un cliente','Consulta su tarjeta, saldo e historial.','clients','persona cédula cedula clientes puntos contacto'],
   ['programs','Gestionar promociones','Configura cómo acumulan puntos, sellos o saldo.','social','crear editar promoción promociones sellos cafés cashback visitas'],
   ['rewards','Ver premios','Consulta las metas y recompensas de tus promociones.','check','premios recompensas canjes metas'],
-  ['design','Diseñar la tarjeta','Elige el diseño que verán tus clientes en Wallet.','wallet','modelo barra sellos personalizar colores apple google'],
+  ['design','Diseñar la tarjeta','Personaliza sellos y puntos por separado y prueba qué diseño verá cada cliente.','wallet','modelo barra sellos puntos personalizar colores apple google alternancia comparar promociones'],
   ['radar','Ver quién puede volver','Encuentra a clientes cerca de un premio o sin visitas recientes.','clients','radar regreso inactivos recuperar clientes'],
   ['events','Gestionar eventos y cumpleaños','Prepara los mensajes para las tarjetas de tus clientes.','calendar','cumpleaños fechas felicitar aniversario'],
   ['walletHealth','Consultar el estado de las tarjetas','Revisa el estado de las actualizaciones de Wallet.','wallet','estado apple google instaladas actualizaciones salud'],

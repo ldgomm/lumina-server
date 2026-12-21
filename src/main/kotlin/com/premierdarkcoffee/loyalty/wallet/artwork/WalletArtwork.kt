@@ -127,8 +127,9 @@ internal fun drawWalletStamp(g: Graphics2D, symbol: Int) {
 }
 
 fun WalletPass.artwork(): WalletArtwork {
-    val d=design()
     val reward = activeReward()
+    val design = design()
+    val d = design.appearance(reward?.kind)
     val individual = reward?.individualStamps == true
     val total = when { reward == null -> 0; individual -> reward.goal.toInt(); else -> 100 }
     val filled = when {
@@ -136,7 +137,8 @@ fun WalletPass.artwork(): WalletArtwork {
         individual -> minOf(reward.available,reward.goal).toInt()
         else -> reward.journey(snapshot.getValue("currency").jsonPrimitive.content).percent
     }
-    val composition = if (reward?.stampBooklet == true) "STAMPBOOK" else d.composition
+    // A chosen stamp composition can draw individual stamps too. Only the legacy default forces a booklet.
+    val composition = if (reward?.stampBooklet == true && design.stampDesign == null) "STAMPBOOK" else d.composition
     return WalletArtwork(d.artworkStyle,walletStampSymbols.indexOf(d.stampSymbol).coerceAtLeast(0),d.background.drop(1),filled,total,composition,d.artworkAccent?.removePrefix("#"))
 }
 

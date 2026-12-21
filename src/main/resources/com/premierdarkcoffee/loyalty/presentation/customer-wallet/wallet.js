@@ -264,7 +264,7 @@
     const stamps=goal>=1&&goal<=20&&(reward.individualStamps??(reward.kind==='STAMPS'&&reward.mode!=='BAR'));
     const columns=stamps&&goal>10?Math.ceil(goal/2):0;
     const track=stamps?`<div class="stamps" ${columns?'data-columns="'+columns+'"':''} aria-hidden="true">${Array.from({length:goal},(_,i)=>
-      `<span class="${i<Number(count)?'lit':''}">${i<Number(count)?esc(card.theme.symbol):i===goal-1?icon('gift'):''}</span>`).join('')}</div>`
+      `<span class="${i<Number(count)?'lit':''}">${i<Number(count)?esc(card.theme.stampSymbol ?? card.theme.symbol):i===goal-1?icon('gift'):''}</span>`).join('')}</div>`
       :`<progress value="${percent}" max="100" aria-label="${description}"></progress>`;
     return `<div class="progress${large?' large':''}">${track}<div class="values"><span>${description}</span>
       <b>${completed?icon('check'):Math.floor(percent)+'%'}</b></div></div>`;

@@ -11,6 +11,7 @@ import com.premierdarkcoffee.loyalty.shared.uuid
 import com.premierdarkcoffee.loyalty.wallet.artwork.walletCompositions
 import com.premierdarkcoffee.loyalty.wallet.artwork.walletStampSymbols
 
+import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.Serializable
 import java.time.*
 import java.util.Base64
@@ -48,23 +49,48 @@ import kotlin.math.pow
 @Serializable data class CustomerEvent(val title: String, val body: String, val startsAt: String, val endsAt: String) {
     fun validate() { text(title,80); text(body,500); try { need(Instant.parse(endsAt)>Instant.parse(startsAt),"INVALID_EVENT","El final debe ser posterior al inicio.") } catch (_: DateTimeException) { throw Problem(400,"INVALID_EVENT","Fecha de evento inválida.") } }
 }
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable data class WalletDesign(val displayName: String = "", val background: String = "#204e41",
     val foreground: String = "#ffffff", val label: String = "#dbf38b", val logoPng: String? = null,
     val featuredProgramId: String? = null, val stampSymbol: String = "●", val welcome: String = "Bienvenido",
     val usage: String = "Presenta tu tarjeta en caja para acumular y canjear.",
     val birthdayMessage: String = "¡Feliz cumpleaños! Gracias por ser parte de nuestro negocio.",
     val artworkStyle: String = "GRADIENT", val composition: String = "SIGNATURE", val artworkAccent: String? = null,
-    val frontFocus: String = "AUTO", val featuredRewardId: String? = null, val automaticPriority: String = "PROGRESS") {
+    val frontFocus: String = "AUTO", val featuredRewardId: String? = null, val automaticPriority: String = "PROGRESS",
+    // Omit absent overrides so an upgrade alone never changes an installed pass's snapshot.
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val stampDesign: WalletAppearance? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val pointDesign: WalletAppearance? = null) {
+    fun appearance(kind: String?): WalletAppearance = when (kind) {
+        "STAMPS" -> stampDesign
+        "POINTS" -> pointDesign
+        else -> null
+    } ?: WalletAppearance(composition, background, foreground, label, stampSymbol, artworkStyle, artworkAccent)
+
+    val detailStampSymbol get() = stampDesign?.stampSymbol ?: stampSymbol
+
     fun validate() {
         need(displayName.length<=80,"INVALID_DESIGN","Nombre demasiado largo."); text(welcome,80);text(usage,350);text(birthdayMessage,250)
         need(automaticPriority in setOf("ORDER", "PROGRESS"), "INVALID_PRIORITY", "Revisa la selección de prioridad de los premios.")
         featuredProgramId?.let(::uuid)
         featuredRewardId?.let(::uuid)
         need(featuredRewardId == null || featuredProgramId != null, "FEATURED_PROGRAM_REQUIRED", "Elige la promoción a la que pertenece el premio destacado.")
+        need(frontFocus in setOf("AUTO", "PROGRESS", "REWARD"), "INVALID_FOCUS", "Elige Automático, Avance o Premio como foco de la tarjeta.")
+        appearance(null).validate()
+        stampDesign?.validate()
+        pointDesign?.validate()
+        logoPng?.let(::validateWalletLogo)
+    }
+}
+
+/** The issuer, logo, text, reward preferences and Google class are shared by every appearance. */
+@Serializable data class WalletAppearance(
+    val composition: String, val background: String, val foreground: String, val label: String,
+    val stampSymbol: String, val artworkStyle: String, val artworkAccent: String? = null
+) {
+    fun validate() {
         need(stampSymbol in walletStampSymbols,"INVALID_STAMP","Elige un símbolo de sello disponible.")
         need(artworkStyle in setOf("SOLID","GRADIENT","AURORA"),"INVALID_ARTWORK","Elige Cálido, Aurora o Plano.")
         need(composition in walletCompositions,"INVALID_COMPOSITION","Elige una composición disponible.")
-        need(frontFocus in setOf("AUTO", "PROGRESS", "REWARD"), "INVALID_FOCUS", "Elige Automático, Avance o Premio como foco de la tarjeta.")
         artworkAccent?.let { need(it.matches(Regex("#[a-fA-F0-9]{6}")),"INVALID_COLOR","Elige un color de ilustración válido o usa Automático.") }
         for (color in listOf(background,foreground,label)) need(color.matches(Regex("#[a-fA-F0-9]{6}")),"INVALID_COLOR","Usa colores hexadecimales.")
         fun luminance(hex: String): Double { val channels=(1..5 step 2).map { hex.substring(it,it+2).toInt(16)/255.0 }.map { if(it<=0.04045)it/12.92 else ((it+0.055)/1.055).pow(2.4) };return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722 }
@@ -74,7 +100,6 @@ import kotlin.math.pow
         if (contrast(background,label)<3) unreadable.add("Color de las etiquetas")
         val suggested = if (contrast(background,"#000000")>=contrast(background,"#ffffff")) "negro (#000000)" else "blanco (#FFFFFF)"
         need(unreadable.isEmpty(),"LOW_CONTRAST","Revisa ${unreadable.joinToString(" y ")}: no se distingue sobre el fondo $background. Usa $suggested en esos campos o pulsa «Corregir colores». El fondo puede conservarse.")
-        logoPng?.let(::validateWalletLogo)
     }
 }
 @Serializable data class WalletDesignChange(val expectedVersion: Int, val design: WalletDesign)

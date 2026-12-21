@@ -137,12 +137,12 @@
   /* Wallet chrome only. Selectors target the editor and its controls, never a rendered pass. */
   body:is(.lumina-loyalty,.wallet-native) :is(button.quiet,.text-button,button.text-button) { color: var(--ui-link); }
   body:is(.lumina-loyalty,.wallet-native) button.quiet,
-  body:is(.lumina-loyalty,.wallet-native) :is(.studio-steps,.studio-look-grid,.wallet-compositions,.wallet-preview-platforms,
+  body:is(.lumina-loyalty,.wallet-native) :is(.studio-steps,.studio-scope-options,.studio-look-grid,.wallet-compositions,.wallet-preview-platforms,
     .wallet-preview-modes,.wallet-apple-layouts,.studio-focus-options,.studio-reward-mode,.promotion-choice-grid,
     .promotion-methods,.counter-mode,.wallet-desk) button {
     background: var(--work-sheen), var(--ui-raised); color: var(--ui-ink); border-color: var(--ui-field-edge);
   }
-  body:is(.lumina-loyalty,.wallet-native) :is(.studio-steps,.studio-look-grid,.wallet-compositions,.wallet-preview-platforms,
+  body:is(.lumina-loyalty,.wallet-native) :is(.studio-steps,.studio-scope-options,.studio-look-grid,.wallet-compositions,.wallet-preview-platforms,
     .wallet-preview-modes,.wallet-apple-layouts,.studio-focus-options,.studio-reward-mode,.promotion-choice-grid,
     .promotion-methods,.counter-mode,.wallet-desk) button:is([aria-pressed=true],[aria-current=step],.selected,.active) {
     background: var(--crystal-selection); color: var(--ui-link); border-color: var(--ui-link);

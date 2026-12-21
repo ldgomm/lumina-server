@@ -36,8 +36,15 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
 
-fun walletDesign(c:Connection,tenant:String):WalletDesign=c.one("SELECT config::text FROM wallet_designs WHERE tenant_id=?",tenant){json.decodeFromString<WalletDesign>(it.getString(1))}?:WalletDesign()
-fun WalletPass.design():WalletDesign=snapshot["design"]?.let{json.decodeFromString<WalletDesign>(it.toString())}?:WalletDesign()
+// Read both columns from one row version, including when a design is published during a refresh.
+private fun versionedDesign(c: Connection, tenant: String): Pair<Int, WalletDesign> =
+    c.one("SELECT version,config::text FROM wallet_designs WHERE tenant_id=?", tenant) {
+        it.getInt(1) to json.decodeFromString<WalletDesign>(it.getString(2))
+    } ?: (0 to WalletDesign())
+
+fun walletDesign(c: Connection, tenant: String): WalletDesign = versionedDesign(c, tenant).second
+fun WalletPass.design(): WalletDesign =
+    snapshot["design"]?.let { json.decodeFromJsonElement<WalletDesign>(it) } ?: WalletDesign()
 // Fifty fractional digits distinguish progress even for two near-equal BIGINT ratios before LIMIT.
 internal const val rewardProgressOrder = """
     least(coalesce(b.available,0),$effectiveGoal)::numeric(80,50)/$effectiveGoal DESC,
@@ -69,7 +76,7 @@ internal fun receiptWalletReward(c: Connection, member: Member): JsonObject? {
 }
 
 fun walletEngagement(c:Connection,member:Member,at:Instant,canOperate:Boolean=true):JsonObject {
-    val design=walletDesign(c,member.tenant)
+    val (version,design) = versionedDesign(c,member.tenant)
     val (zone, currency) = c.one("SELECT timezone,currency FROM tenants WHERE id=?",member.tenant) {
         ZoneId.of(it.getString(1)) to it.getString(2)
     }!!
@@ -90,7 +97,6 @@ fun walletEngagement(c:Connection,member:Member,at:Instant,canOperate:Boolean=tr
         if(preferences.celebrates(day))birthdayAnnouncement(c,member,design,day,at)?.let { announcements += it }
         announcements+=c.rows("SELECT id,title,body FROM customer_events WHERE tenant_id=? AND active AND starts_at<=? AND ends_at>? ORDER BY starts_at DESC,id LIMIT 4",member.tenant,Timestamp.from(at),Timestamp.from(at)){obj("id" to it.getString(1),"title" to it.getString(2),"body" to it.getString(3))}
     }
-    val version=c.one("SELECT version FROM wallet_designs WHERE tenant_id=?",member.tenant){it.getInt(1)}?:0
     val earningRules=if(!canOperate)emptyList() else c.rows("SELECT p.id,v.config::text FROM customer_programs p JOIN program_versions v ON v.tenant_id=p.tenant_id AND v.program_id=p.id AND v.version=p.current_version WHERE p.tenant_id=? ORDER BY p.id",member.tenant){
         val program=json.decodeFromString<Program>(it.getString(2))
         obj("programId" to it.getString(1),"programName" to program.name,"kind" to program.kind.name,"text" to walletEarningRules(program,currency,zone))
@@ -105,7 +111,7 @@ fun WalletPass.googleBrand(origin:String):JsonObject {
 }
 fun WalletPass.progressFields():List<JsonObject> = snapshot["rewardProgress"]?.jsonArray.orEmpty().map { value ->
     val p=value.jsonObject;val goal=p.getValue("goal").jsonPrimitive.long;val amount=p.getValue("available").jsonPrimitive.long
-    val stamps=if(usesIndividualStamps(p.getValue("kind").jsonPrimitive.content,goal,p["walletProgressMode"]?.jsonPrimitive?.contentOrNull)) "\n"+design().stampSymbol.repeat(minOf(amount,goal).toInt())+"○".repeat(maxOf(0,goal-amount).toInt()) else ""
+    val stamps=if(usesIndividualStamps(p.getValue("kind").jsonPrimitive.content,goal,p["walletProgressMode"]?.jsonPrimitive?.contentOrNull)) "\n"+design().detailStampSymbol.repeat(minOf(amount,goal).toInt())+"○".repeat(maxOf(0,goal-amount).toInt()) else ""
     val field=obj("key" to "reward_${p.getValue("id").jsonPrimitive.content}","label" to p.getValue("name"),"value" to (p.getValue("message").jsonPrimitive.content+stamps))
     // Account progress only; birthday and marketing text never use an Apple change message.
     if(snapshot["canOperate"]?.jsonPrimitive?.booleanOrNull!=false && p.getValue("remaining").jsonPrimitive.long<=1 && p.getValue("kind").jsonPrimitive.content=="STAMPS")JsonObject(field+obj("changeMessage" to "%@"))else field

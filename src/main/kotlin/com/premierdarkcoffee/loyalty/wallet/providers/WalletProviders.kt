@@ -82,11 +82,12 @@ interface AppleWalletProvider {
 }
 
 fun applePackage(pass: WalletPass, provider: AppleWalletProvider, origin: String): ByteArray {
-        val files = linkedMapOf("pass.json" to pass.appleJson(provider.passType, provider.team, origin).toString().toByteArray(),
+    val art = pass.artwork()
+    val files = linkedMapOf("pass.json" to pass.appleJson(provider.passType, provider.team, origin).toString().toByteArray(),
         "icon.png" to walletLogo(29), "icon@2x.png" to walletLogo(58), "icon@3x.png" to walletLogo(87),
         "logo.png" to pass.brandLogo(1), "logo@2x.png" to pass.brandLogo(2), "logo@3x.png" to pass.brandLogo(3),
-        "strip.png" to pass.artwork().png(1), "strip@2x.png" to pass.artwork().png(2), "strip@3x.png" to pass.artwork().png(3),
-        "artwork.png" to pass.artwork().posterPng(1), "artwork@2x.png" to pass.artwork().posterPng(2), "artwork@3x.png" to pass.artwork().posterPng(3))
+        "strip.png" to art.png(1), "strip@2x.png" to art.png(2), "strip@3x.png" to art.png(3),
+        "artwork.png" to art.posterPng(1), "artwork@2x.png" to art.posterPng(2), "artwork@3x.png" to art.posterPng(3))
     val manifest = JsonObject(files.mapValues { (_, bytes) -> JsonPrimitive(MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) }) }).toString().toByteArray()
     files["manifest.json"] = manifest; files["signature"] = provider.sign(manifest)
     return ByteArrayOutputStream().also { out -> ZipOutputStream(out).use { zip -> files.forEach { (name, bytes) -> zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry() } } }.toByteArray()
@@ -196,7 +197,8 @@ class ServiceAccountGoogleProvider(
     override fun sync(pass: WalletPass, origin: String) {
         val objectId = requireNotNull(pass.googleId); val classId = requireNotNull(pass.googleClass)
         require(objectId.startsWith("$issuer.") && classId.startsWith("$issuer."))
-        var response = call("PATCH", "loyaltyObject/$objectId", pass.googleJson(objectId, classId, origin))
+        val payload = pass.googleJson(objectId, classId, origin)
+        var response = call("PATCH", "loyaltyObject/$objectId", payload)
         if (response.status == 404) {
             val existing = call("GET", "loyaltyClass/$classId")
             if (existing.status == 404) {
@@ -204,17 +206,21 @@ class ServiceAccountGoogleProvider(
                     "programLogo" to obj("sourceUri" to obj("uri" to "$origin/wallet/logo.png"), "contentDescription" to obj("defaultValue" to obj("language" to "es", "value" to "Loyalty")))))
                 if (created.status !in setOf(200, 201, 409)) throw WalletDeliveryFailure("GOOGLE_CLASS_${created.status}")
             } else if (existing.status != 200) throw WalletDeliveryFailure("GOOGLE_CLASS_${existing.status}")
-            response = call("POST", "loyaltyObject", pass.googleJson(objectId, classId, origin))
-            if (response.status == 409) response = call("PATCH", "loyaltyObject/$objectId", pass.googleJson(objectId, classId, origin))
+            response = call("POST", "loyaltyObject", payload)
+            if (response.status == 409) response = call("PATCH", "loyaltyObject/$objectId", payload)
         }
         if (response.status !in setOf(200, 201)) throw WalletDeliveryFailure("GOOGLE_OBJECT_${response.status}")
         if(pass.snapshot.containsKey("design")) synchronized(classDesigns) {
             val brand=pass.googleBrand(origin);val fingerprint=Security.hash(brand.toString())
             val version=pass.snapshot["designVersion"]?.jsonPrimitive?.int?:0
             val previous=classDesigns[classId]
-            if(previous==null || (version>=previous.first && previous.second!=fingerprint)) {
-                val updated=call("PATCH","loyaltyClass/$classId",brand)
-                if(updated.status!=200)throw WalletDeliveryFailure("GOOGLE_DESIGN_${updated.status}")
+            if(previous==null || version>=previous.first) {
+                if (previous?.second != fingerprint) {
+                    val updated=call("PATCH","loyaltyClass/$classId",brand)
+                    if(updated.status!=200)throw WalletDeliveryFailure("GOOGLE_DESIGN_${updated.status}")
+                }
+                // A new per-promotion design may leave the shared brand untouched. Still
+                // advance the revision so a delayed update cannot roll the class back.
                 classDesigns[classId]=version to fingerprint
             }
         }

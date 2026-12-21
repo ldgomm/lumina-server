@@ -96,6 +96,10 @@ class EngagementGoogleTest {
         provider.sync(current, origin)
         provider.sync(current, origin)
         provider.sync(styled(3, "Marca actualizada"), origin)
+        val branded = styled(5, "Marca actualizada")
+        val custom = branded.design().copy(pointDesign = WalletDesign().appearance(null).copy(composition = "PRECISION"))
+        provider.sync(branded.copy(snapshot=JsonObject(branded.snapshot+obj("design" to json.encodeToJsonElement(custom)))), origin)
+        provider.sync(styled(4, "Marca anterior"), origin)
         val classRequests = requests.filter { it.second.contains("loyaltyClass/") }
         assertEquals(2, classRequests.size)
         assertTrue(classRequests.all { it.first == "PATCH" && it.second.endsWith(current.googleClass!!) })

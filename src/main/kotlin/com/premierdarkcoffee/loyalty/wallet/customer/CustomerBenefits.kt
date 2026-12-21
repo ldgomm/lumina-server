@@ -148,11 +148,13 @@ private fun LoyaltyService.describe(c: Connection, card: Card, now: Instant, det
     val first = rewards.firstOrNull() // rewardProgressOrder already ranks all affordable rewards first.
     val news = announcements(c, card, now, active)
     val design = card.design
+    val look = design.appearance(if (active) first?.get("kind")?.jsonPrimitive?.content else null)
     val base = obj("id" to card.id, "business" to card.company, "slug" to card.slug, "active" to active,
         "currency" to card.currency, "timezone" to card.zone.id,
-        "theme" to obj("name" to design.displayName.ifBlank { card.company }, "background" to design.background,
-            "foreground" to design.foreground, "accent" to design.artworkAccent, "symbol" to design.stampSymbol,
-            "logo" to card.logo, "logoVersion" to card.designVersion, "style" to design.artworkStyle, "composition" to design.composition),
+        "theme" to obj("name" to design.displayName.ifBlank { card.company }, "background" to look.background,
+            "foreground" to look.foreground, "accent" to look.artworkAccent, "symbol" to look.stampSymbol,
+            "stampSymbol" to design.detailStampSymbol,
+            "logo" to card.logo, "logoVersion" to card.designVersion, "style" to look.artworkStyle, "composition" to look.composition),
         "ready" to if (active) rewards.count { it.getValue("remaining").jsonPrimitive.content == "0" } else 0,
         "highlight" to first, "balance" to if (first != null) null else balances.firstOrNull(),
         "favorite" to card.favorite, "otherBalances" to otherBalances,

@@ -77,7 +77,7 @@ fun WalletPass.appleExperienceFields(): JsonObject {
         else -> "PRÓXIMO PREMIO"
     }, "value" to appleShort(target.name, 28))
     val rewardDetails = rewards.map { reward -> obj("key" to "reward_${reward.id}",
-        "label" to reward.name, "value" to reward.detail(currency, design.stampSymbol, paused)) }
+        "label" to reward.name, "value" to reward.detail(currency, design.detailStampSymbol, paused)) }
     val zone = ZoneId.of(snapshot["timezone"]?.jsonPrimitive?.content ?: "America/Guayaquil")
     val updated = updatedAt.atZone(zone).format(DateTimeFormatter.ofPattern("dd MMM yyyy · HH:mm", Locale.forLanguageTag("es-EC")))
     val fields = obj(
@@ -102,7 +102,7 @@ fun WalletPass.appleExperienceFields(): JsonObject {
         ))
     )
     val rewardFirst = design.frontFocus == "REWARD" || design.frontFocus == "AUTO" &&
-        design.composition in setOf("EDITORIAL","TICKET","RIBBON","PANORAMA","ATELIER")
+        design.appearance(if (paused) null else target?.kind).composition in setOf("EDITORIAL","TICKET","RIBBON","PANORAMA","ATELIER")
     return if(rewardFirst && progress != null) JsonObject(fields + obj(
         "secondaryFields" to fields.getValue("auxiliaryFields"),
         "auxiliaryFields" to fields.getValue("secondaryFields")

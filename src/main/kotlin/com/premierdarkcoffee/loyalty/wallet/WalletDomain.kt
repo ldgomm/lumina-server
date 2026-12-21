@@ -9,6 +9,7 @@ import com.premierdarkcoffee.loyalty.shared.id
 import com.premierdarkcoffee.loyalty.shared.json
 import com.premierdarkcoffee.loyalty.shared.obj
 import com.premierdarkcoffee.loyalty.wallet.artwork.googleArtwork
+import com.premierdarkcoffee.loyalty.wallet.presentation.activeReward
 import com.premierdarkcoffee.loyalty.wallet.presentation.appleStoreFields
 import com.premierdarkcoffee.loyalty.wallet.presentation.rewardFocus
 import com.premierdarkcoffee.loyalty.wallet.providers.applePosterFields
@@ -72,9 +73,10 @@ fun WalletPass.summary(): String {
 
 fun WalletPass.appleJson(passType: String, team: String, origin: String): JsonObject {
     val design = design()
+    val look = design.appearance(activeReward()?.kind)
     return obj("voided" to !snapshot.getValue("canOperate").jsonPrimitive.boolean, "formatVersion" to 1, "passTypeIdentifier" to passType, "serialNumber" to serial, "teamIdentifier" to team,
         "organizationName" to snapshot.getValue("businessName"), "description" to "Tarjeta de fidelización de ${snapshot.getValue("businessName").jsonPrimitive.content}",
-        "logoText" to design.displayName.ifBlank { snapshot.getValue("businessName").jsonPrimitive.content }, "backgroundColor" to walletRgb(design.background), "foregroundColor" to walletRgb(design.foreground), "labelColor" to walletRgb(design.label),
+        "logoText" to design.displayName.ifBlank { snapshot.getValue("businessName").jsonPrimitive.content }, "backgroundColor" to walletRgb(look.background), "foregroundColor" to walletRgb(look.foreground), "labelColor" to walletRgb(look.label),
         "sharingProhibited" to true, "webServiceURL" to "$origin/wallet/apple", "authenticationToken" to token,
         "barcodes" to listOf(obj("format" to "PKBarcodeFormatQR", "message" to snapshot.getValue("cardCode"), "messageEncoding" to "iso-8859-1")),
         "storeCard" to appleStoreFields(), "posterGeneric" to applePosterFields())
@@ -83,6 +85,6 @@ fun WalletPass.appleJson(passType: String, team: String, origin: String): JsonOb
 fun WalletPass.googleJson(objectId: String, classId: String, origin: String): JsonObject = JsonObject(obj(
     "id" to objectId, "classId" to classId, "state" to if(snapshot.getValue("canOperate").jsonPrimitive.boolean)"ACTIVE" else "INACTIVE", "accountId" to serial.take(8),
     "barcode" to obj("type" to "QR_CODE", "value" to snapshot.getValue("cardCode")),
-    "hexBackgroundColor" to design().background,
+    // Google owns the outer color on LoyaltyClass. Only the hero and fields vary per holder.
     "heroImage" to googleArtwork(origin),
     "linksModuleData" to obj("uris" to listOf(obj("id" to "account", "uri" to "$origin/join/${snapshot.getValue("slug").jsonPrimitive.content}", "description" to "Ayuda para recuperar tu tarjeta")))) + googleExperienceFields())

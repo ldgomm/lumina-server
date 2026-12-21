@@ -7,6 +7,7 @@ import com.premierdarkcoffee.loyalty.businesses.identity
 import com.premierdarkcoffee.loyalty.infrastructure.persistence.one
 import com.premierdarkcoffee.loyalty.marketing.WalletDesign
 import com.premierdarkcoffee.loyalty.marketing.design
+import com.premierdarkcoffee.loyalty.marketing.googleBrand
 import com.premierdarkcoffee.loyalty.shared.id
 import com.premierdarkcoffee.loyalty.shared.json
 import com.premierdarkcoffee.loyalty.shared.obj
@@ -174,7 +175,9 @@ class GoogleWalletExperienceTest {
         val data = p.googleJson(p.googleId!!, p.googleClass!!, "https://wallet.example.com")
         assertEquals("12345.member", data.text("id")); assertEquals("12345.business", data.text("classId"))
         assertEquals("same-qr", data.getValue("barcode").jsonObject.text("value"))
-        assertEquals("#173E34", data.text("hexBackgroundColor"))
+        assertEquals("#173E34", p.googleBrand("https://wallet.example.com").text("hexBackgroundColor"))
+        assertFalse(data.containsKey("hexBackgroundColor"))
+        assertContains(data.getValue("heroImage").toString(), "/173e34/")
         assertEquals("ACTIVE", data.text("state"))
         assertFalse(data.toString().contains("private-token")); assertFalse(data.containsKey("changeMessage"))
         assertFalse(data.containsKey("notifyPreference"))

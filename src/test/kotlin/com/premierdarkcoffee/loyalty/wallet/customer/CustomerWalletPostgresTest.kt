@@ -339,6 +339,94 @@ class CustomerWalletPostgresTest {
         assertTrue(after.list("rewards").filter{it.str("kind")=="STAMPS"}.all{it.str("balance")=="1"})
         assertTrue(after.list("programs").all{it.getValue("rules").jsonArray.isNotEmpty()})
     }
+    @Test fun `independent artwork follows purchases and redemption without replacing either installed card`() {
+        val shop=shop(kind=Kind.STAMPS)
+        val owner=shop.staff
+        val token=service.enrollWithoutPassword(shop.slug,WalletEnrollment("Sol","DEMO10002",true,phone="0992222222")).str("token")
+        val second=shop.copy(token=token,member=service.member(token))
+        val access=save(shop)
+        val other=save(second)
+        val wallet=nativeWallet()
+        val before=wallet.materialize(shop.member)
+        val beforeOther=wallet.materialize(second.member)
+        val points=service.createSimplePromotion(owner,SimplePromotionSetup(Program("Puntos",Kind.POINTS),"Postre",100),id())
+        val pointId=points.str("programId")
+        val base=WalletDesign(displayName="Café del Río",composition="PATH",featuredProgramId=shop.program)
+        val stamps=base.appearance(null).copy(composition="MOSAIC",stampSymbol="♥",background="#381544")
+        val purchases=base.appearance(null).copy(composition="PRECISION",stampSymbol="★",background="#082253")
+        val design=base.copy(stampDesign=stamps,pointDesign=purchases)
+        service.saveDesign(owner,WalletDesignChange(0,design))
+        fun sale(who:Shop, program:String, amount:Long) {
+            val request=Purchase(who.member.id,who.branch,id(),amount,"USD",programIds=setOf(program))
+            val review=service.receiptQuote(owner,request)
+            service.purchase(owner,request.copy(expectedEarningReview=review.str("earningReview")),id())
+        }
+        fun verify(who:Shop, card:Saved, original:WalletPass, expected:WalletAppearance):WalletPass {
+            val pass=wallet.materialize(who.member)
+            assertEquals(original.serial,pass.serial)
+            assertEquals(original.token,pass.token)
+            assertEquals(original.snapshot["cardCode"],pass.snapshot["cardCode"])
+            assertEquals(service.customerQr(card.cookie,card.card()),pass.snapshot.str("cardCode"))
+            val theme=card.summary().getValue("theme").jsonObject
+            assertEquals(theme,card.detail()["theme"])
+            assertEquals(expected.background,theme.str("background"))
+            assertEquals(expected.stampSymbol,theme.str("symbol"))
+            assertEquals(stamps.stampSymbol,theme.str("stampSymbol"))
+            assertEquals(expected.composition,theme.str("composition"))
+            assertEquals(expected.composition,pass.artwork().composition)
+            assertEquals(walletRgb(expected.background),pass.appleJson("pass.test","team","https://example.test").str("backgroundColor"))
+            val google=pass.googleJson("123."+original.serial,"123.shop","https://example.test")
+            assertContains(google.getValue("heroImage").toString(),pass.artwork().path())
+            return pass
+        }
+        repeat(4){sale(shop,shop.program,100)}
+        sale(shop,pointId,5000)
+        sale(second,pointId,9000)
+        val firstPass=verify(shop,access,before,stamps)
+        val otherPass=verify(second,other,beforeOther,purchases)
+        assertEquals(firstPass.googleBrand("https://example.test"),otherPass.googleBrand("https://example.test"))
+        sale(shop,pointId,5000)
+        assertTrue(verify(shop,access,before,purchases).tag>firstPass.tag)
+        val redemption=CounterRedemption(shop.member.id,shop.branch,points.str("rewardId"),access.detail().str("revision").toLong(),1,true,true)
+        val key=id()
+        service.redeemAtCounter(owner,redemption,key)
+        service.redeemAtCounter(owner,redemption,key)
+        assertEquals(4,verify(shop,access,before,stamps).artwork().filled)
+        assertEquals(mapOf(shop.program to "4",pointId to "0"),access.detail().list("programs").associate{ it.str("id") to it.str("balance") })
+        assertEquals(otherPass.tag,verify(second,other,beforeOther,purchases).tag)
+    }
+
+    @Test fun `design edits are atomic versioned scoped and reversible without changes to balances`() {
+        val company=shop()
+        val other=shop("Otra tienda")
+        val owner=company.staff
+        val wallet=nativeWallet()
+        buy(company)
+        val before=wallet.materialize(company.member)
+        val untouched=wallet.materialize(other.member)
+        val design=WalletDesign()
+        val look=design.appearance(null)
+        val custom=design.copy(stampDesign=look.copy(composition="ATELIER"),pointDesign=look.copy(composition="PRECISION"))
+        service.saveDesign(owner,WalletDesignChange(0,custom))
+        val after=wallet.materialize(company.member)
+        assertEquals(custom,after.design())
+        assertEquals("PRECISION",after.artwork().composition)
+        assertEquals(before.snapshot["balances"],after.snapshot["balances"])
+        assertEquals(before.serial,after.serial)
+        val saved=service.design(owner)
+        assertEquals(custom,json.decodeFromJsonElement<WalletDesign>(saved.getValue("design")))
+        denied(409){service.saveDesign(owner,WalletDesignChange(0,design))}
+        denied(400){service.saveDesign(owner,WalletDesignChange(1,custom.copy(stampDesign=look.copy(label=look.background),pointDesign=null)))}
+        assertEquals(saved,service.design(owner))
+        assertEquals(after.tag,wallet.materialize(company.member).tag)
+        service.saveDesign(owner,WalletDesignChange(1,custom.copy(pointDesign=null)))
+        val reset=wallet.materialize(company.member)
+        assertEquals(custom.stampDesign,reset.design().stampDesign)
+        assertNull(reset.design().pointDesign)
+        assertEquals(before.artwork(),reset.artwork())
+        assertEquals(untouched.tag,wallet.materialize(other.member).tag)
+    }
+
     @Test fun `one membership switches between stamps points and cashback across checkout app and both passes`() {
         val shop=shop(kind=Kind.STAMPS)
         val owner=shop.staff

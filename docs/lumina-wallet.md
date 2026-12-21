@@ -131,6 +131,16 @@ En **Caja** elige una, varias o ninguna de las promociones. Revisa lo que acumul
 
 Para cambiar de sellos a puntos, crea otra promoción. Las dos pueden seguir activas. Si pausas una, sus saldos quedan guardados y sus premios se ocultan hasta que la reactives. Eliminarla es irreversible. Si varios premios pertenecen a la misma promoción, todos consumen el mismo saldo.
 
-Con dos o más premios activos, abre **Mi tarjeta → Comparar promociones**. Prueba los saldos de la tabla anterior, compara las dos vistas y usa **Simular canje**. Puedes deshacer la simulación. Ninguno de estos pasos modifica cuentas de clientes ni emite un pase.
+### Personaliza sellos y puntos por separado
+
+1. En **Wallet → Mi tarjeta**, revisa **General**. El nombre, el logo, los textos y las preferencias en empates se comparten. El diseño general sirve de base para cashback y para las promociones sin diseño propio.
+2. En **Sellos**, elige la composición, los colores, el símbolo y el acabado. Si dejas el diseño automático, se conserva la libreta para metas de hasta 20 sellos con casillas. Las metas mayores y las promociones con avance continuo siguen mostrando el progreso proporcional.
+3. Pasa a **Puntos** y personaliza su apariencia. Puedes cambiar de pestaña sin perder el borrador. Cada diseño propio se aplica a todas las promociones de su tipo. Puedes prepararlo antes de crear la promoción.
+4. Con dos o más premios activos, pulsa **Probar alternancia** y **Comparar ambas**. Usa **Ejemplo con sellos** o **Ejemplo con puntos** para rellenar los saldos de prueba con las metas de tu negocio. En una tarjeta con 7 de 8 sellos y 40 de 100 puntos, verás sellos. Sube los puntos a 90 para ver el otro diseño. Al llegar a 100, pulsa **Simular canje** y volverán los 7 sellos. Puedes deshacer la simulación. Estas pruebas usan saldos ficticios.
+5. Abre **Revisar mis cambios** y pulsa **Guardar diseño**. Se guardan todos los cambios juntos. Para volver a la apariencia automática de un solo tipo, abre su pestaña, pulsa **Volver a automático** y guarda.
+
+El cliente conserva el mismo pase y el mismo QR. Al cambiar el premio destacado, Apple actualiza la ilustración y los colores del pase. Google actualiza la ilustración y el contenido de [la tarjeta de ese cliente](https://developers.google.com/wallet/reference/rest/v1/loyaltyobject). El fondo exterior y la distribución de Google pertenecen a [la plantilla del negocio](https://developers.google.com/wallet/reference/rest/v1/loyaltyclass). El momento en que aparece el cambio depende del dispositivo y de su conexión.
+
+### Comparte tu registro
 
 Abre [Lúmina Digital](https://lumina.premierdarkcoffee.com/home) y entra en **Wallet**. En **QR de registro** puedes copiar el enlace, imprimir el QR o descargar un cartel para el mostrador. Si el dispositivo lo permite, **Compartir invitación** abre el menú de tu teléfono con el registro de tu negocio. Para enviar la guía de instalación sin solicitar otro registro, abre **Si ya tiene una tarjeta** y elige **Compartir guía** o **Copiar guía**. Prueba el QR con la cámara y verifica que aparezca el nombre de tu negocio antes de imprimir. Comparte únicamente ese QR público. Si la persona ya está registrada y no tiene acceso, usa la recuperación de su ficha después de verificarla en persona.
