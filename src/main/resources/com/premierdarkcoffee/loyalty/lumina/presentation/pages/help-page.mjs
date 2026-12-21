@@ -93,6 +93,11 @@ export function helpPage(actor,catalog,provider) {
         'Si se interrumpe la conexión, revisa el movimiento con el responsable antes de volver a intentarlo.'
       ],'counter');
     }
+    guide('¿Qué chats de WhatsApp necesitan atención manual?',[
+      'En «Equipo» elige «Con reloj» para revisar los plazos. Abre el chat para saber si hace falta un mensaje nuevo.',
+      'En «Manual» quedan los chats que no vuelven a la IA por el paso del tiempo. Si el cliente pidió una persona, atiéndelo primero.',
+      'El vencimiento del reloj no envía mensajes al cliente. Si hay un envío por verificar, comprueba en WhatsApp si llegó antes de responder.'
+    ],'whatsapp-team','assistant-return');
     if(owner)guide('¿Qué datos debo poner en mi ficha de IA?',[
       'Abre «¿Qué escribo en mi ficha?» y elige un ejemplo. Los ejemplos nunca se copian a tu borrador.',
       'Escribe tus productos o servicios. Con «Añadir y seguir» puedes cargar varios precios con la misma moneda y unidad.',

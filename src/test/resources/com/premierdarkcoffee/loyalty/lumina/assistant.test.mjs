@@ -2071,6 +2071,15 @@ test('WhatsApp del negocio · separa las pausas manuales de las que tienen reloj
   const base='/assistant/threads',url=(status,extra='')=>base+'?status='+status+extra;
   const manual=url('manual','&q=59300'),timed=url('timed','&q=59300');
   const first=(await a.client.get(manual)).body;
+  const shortcut='href="/assistant/threads?status=team"';
+  const reader=await colleague(w,a.client,{name:'Lectura',document:documentFor('read-time'),'AI.VIEW':'yes'});
+  for(const client of [reader.session,a.client]){
+    assert.ok((await client.get('/help')).body.includes(shortcut));
+    assert.ok((await client.get('/actions')).body.includes(shortcut));
+  }
+  w.db.run("DELETE FROM grants WHERE account_id=? AND scope='AI'",reader.id);
+  assert.ok(!(await reader.session.get('/help')).body.includes(shortcut));
+  assert.ok(!(await reader.session.get('/actions')).body.includes(shortcut));
   assert.match(first,/Manual <b>1<\/b>/);
   assert.match(first,/Con reloj <b>0<\/b>/);
   assert.ok(first.includes('/'+thread+'?status=manual&amp;q=59300#mensajes'));
@@ -2113,6 +2122,7 @@ test('WhatsApp del negocio · separa las pausas manuales de las que tienen reloj
   assert.match((await a.client.get(manual)).body,/Manual <b>1<\/b>/);
   assert.equal((await a.post('replies',{mode:'off'})).status,303);
   const inactive=(await a.client.get(timed)).body;
+  assert.ok(!(await a.client.get('/help')).body.includes(shortcut));
   assert.doesNotMatch(inactive,/class="ia-peer"|class="ia-return"/);
   assert.match(inactive,/respuestas están inactivas/);
   assert.match((await a.client.get(url('team'))).body,/Equipo <b>28<\/b>/);

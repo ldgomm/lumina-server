@@ -40,7 +40,7 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
     const owner=actor.kind==='OWNER';
     if(!actor.businessBlocked) {
       if(owner || can(actor,'AI')){
-        const profile=db.get("SELECT enabled_since,review_state,coalesce(phone_id,'')<>'' AS has_phone,coalesce(offering,'')<>'' AS has_offering FROM assistant_profiles WHERE company_id=?",actor.company_id);
+        const profile=db.get("SELECT enabled_since,review_state,connected,coalesce(phone_id,'')<>'' AS has_phone,coalesce(offering,'')<>'' AS has_offering FROM assistant_profiles WHERE company_id=?",actor.company_id);
         const approved=profile?.review_state==='APPROVED'&&!!profile.has_offering;
         const plan=!owner&&profile?assistantPlan(db,actor.company_id):null;
         const hasWeb=approved&&(owner||webSite(db,actor.company_id,plan).enabled);
@@ -48,6 +48,11 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
         if(profile&&(owner||hasLine||hasWeb)){
           add('assistant','services','Abrir Lúmina IA',owner?'Revisa la ficha, WhatsApp y el chat web.':'Consulta las conversaciones del negocio.',
             'conversation','/assistant','whatsapp mensajes chat conversaciones asistente inteligencia artificial'+(owner?' configurar editar ficha precios':''));
+        }
+        if(approved&&profile.connected&&profile.has_phone&&hasLine){
+          add('whatsapp-team','services','Ver chats de WhatsApp del equipo',
+            'Distingue las conversaciones con reloj de las que requieren atención manual.',
+            'conversation','/assistant/threads?status=team','ver mensajes cliente persona atender asesor pendientes con reloj manual bandeja whatsapp pausas');
         }
         if(owner||hasWeb)add('assistant-web','services',hasWeb?'Abrir el chat web':'Preparar el chat web',
           owner?'Consulta el canal de tu página y los pasos para instalarlo.':'Consulta los mensajes de tu página.',

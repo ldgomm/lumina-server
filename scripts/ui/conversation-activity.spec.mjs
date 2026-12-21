@@ -27,6 +27,17 @@ await workspaceBrowser(async({world,business,agencyUser,actor,page,ctx,resize,th
   incoming('q-2','Busco una mesa para 4 a las 14:00, ¿hay cupo?');
 
   await resize(320,690);
+  await visit('/help');
+  const helper=page.locator('.help-filter input');
+  await helper.fill('chats con reloj');
+  await helper.press('Enter');
+  await page.locator('.help-topic[open] a[href="/assistant/threads?status=team"]').click();
+  await page.waitForURL('**/assistant/threads?status=team');
+  await page.keyboard.press('Control+k');
+  const palette=page.locator('#quick-tasks');
+  await palette.locator('input').fill('chats con reloj');
+  await palette.locator('[data-key=whatsapp-team]').waitFor();
+  await page.keyboard.press('Escape');
   await visit('/assistant/threads?status=team&q=59300');
   const returns=page.getByRole('navigation',{name:'Vuelta a la IA'});
   await returns.getByRole('link',{name:'Manual 1'}).click();
