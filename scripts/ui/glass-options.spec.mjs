@@ -109,5 +109,32 @@ await workspaceBrowser(async ({browser,page,actor,visit,resize,fit,theme,world,b
   await mobile.locator('.gp-item:visible').tap();
   assert.equal(await mobile.locator('select[name=category]').inputValue(),'CAFE');
   await mobile.close();
+
+  // The first invitation and the directory share the business and grants.
+  await visit('/team');
+  await page.locator('.team-start a[href="/team/new"]').waitFor();
+  assert.equal(await page.locator('.team-stats').count(),0);
+  const {documentFor}=await import('../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs');
+  const invite=await business.client.post('/team',{phone:'0999999999',name:'Valentina Suárez',
+    document:documentFor('team-glass-person'),'WEB.VIEW':'yes'});
+  assert.equal(invite.status,201);
+  await visit('/team');
+  await page.locator('select[name=state]').click();
+  await list.getByRole('option',{name:'Por activar'}).click();
+  await page.locator('.team-filters button[type=submit]').click();
+  assert.equal(await page.locator('[data-team-view=PENDING][aria-current] strong').innerText(),'1');
+  for(const [width,zoom] of [[320,100],[320,125],[390,125],[768,100],[1280,100]]){
+    await resize(width,800);
+    await page.evaluate(z=>document.documentElement.style.fontSize=z+'%',zoom);
+    await fit();
+    assert.ok(await page.locator('.team-stats a').evaluateAll(items=>items.length>=4&&
+      items.every(a=>a.offsetHeight>=44&&a.scrollWidth<=a.clientWidth+1)));
+    assert.ok(await page.locator('.team-people .table-wrap').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.ok(await page.locator('.team-manage').evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
+  }
+  await page.locator('[data-team-view=ACTIVE]').click();
+  assert.ok(await page.getByText('No hay personas con estos filtros.').isVisible());
+  await page.locator('[data-team-view=ALL]').click();
+  assert.ok(await page.getByText('Valentina Suárez').isVisible());
 });
 console.log('RESULTADO=BUSCADOR_DE_OPCIONES');

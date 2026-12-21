@@ -32,6 +32,14 @@ test('directorio: búsqueda, filtros, estados y paginación no mezclan personas 
   assert.match((await w.client.get('/team?page=1')).body,/Anterior/);
   assert.match((await w.client.get('/team?q=persona&state=ACTIVE&area=SOCIAL')).body,/1 persona/);
   assert.match((await w.client.get('/team?state=PENDING&area=WEB')).body,/21 personas/);
+  const filtered=await w.client.get('/team?q=Invitada&area=WEB&state=ACTIVE&page=90');
+  assert.match(filtered.body,/data-team-view="PENDING"><strong>21</);
+  assert.match(filtered.body,/href="\/team\?q=Invitada&amp;area=WEB&amp;state=PENDING"/);
+  assert.match(filtered.body,/data-team-view="ACTIVE" aria-current="page"><strong>0</);
+  assert.doesNotMatch(filtered.body,/Persona de prueba|Persona secreta/);
+  const last=await w.client.get('/team?area=WEB&state=PENDING&page=99');
+  assert.match(last.body,/Página 2/);
+  assert.match(last.body,/Invitada 20/);
   await write(w,m.id,'disable',{confirm:'yes'});
   assert.match((await w.client.get('/team?state=INACTIVE')).body,/Persona de prueba/);
   assert.equal((await w.client.get('/team?page=-1')).status,400);

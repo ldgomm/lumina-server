@@ -43,11 +43,40 @@ export function teamPage(actor, company, directory) {
       `<span class="team-state ${memberState(member).toLowerCase()}">${states[memberState(member)]}</span>${member.cash_status==='REVOKING'?'<span class="team-email">Caja bloqueada · retiro pendiente</span>':''}`,
       localLink(teamBase(actor)+'/'+member.id,'Gestionar →','team-manage')];
   }),q||state||area?'No hay personas con estos filtros.':'Añade a la primera persona de tu equipo.');
-  return `<div class="team-heading">${actor.kind==='AGENCY'?localLink('/teams','← Todos los equipos'):'<p>Cada persona, su cuenta y sus tareas.</p>'}${localLink(teamBase(actor)+'/new','Añadir persona','btn')}</div>
-    <div class="team-stats">${[[counts.total,'Personas'],[counts.active,'Accesos activos'],[counts.pending,'Por activar'],[counts.inactive,'Desactivados']].map(([value,title])=>`<div><strong>${value}</strong><span>${title}</span></div>`).join('')}</div>
+  const base=teamBase(actor);
+  const back=actor.kind==='AGENCY'?localLink('/teams','← Todos los equipos'):'';
+  const add=localLink(base+'/new','Añadir persona','btn');
+  const management=actor.kind==='AGENCY'?localLink('/admin/businesses/'+company.id,'Administrar negocio →','team-support'):
+    disclosure('Ayuda de acceso',localLink('/wallet/access','Revisar conexión con Wallet','team-support'));
+  if(!counts.total&&!q&&!state&&!area){
+    const step=(symbol,title,body)=>'<li>'+icon(symbol)+'<div><strong>'+title+'</strong><span>'+body+'</span></div></li>';
+    return '<section class="team-start">'+back+'<h2>Invita a tu equipo</h2>'+
+      '<p>Cada persona entra con su propia cuenta. Tú decides qué puede ver y hacer.</p>'+
+      '<ol>'+step('id','1. Identifica a la persona','Ten a mano su nombre, cédula y teléfono.')+
+      step('shield','2. Copia el código','Guárdalo antes de salir. Es de un solo uso y dura 48 horas.')+
+      step('controls','3. Elige sus tareas','Asigna los permisos y entrégale el código en privado.')+
+      '</ol><div>'+add+(directory.hasArchive?localLink(base+'?state=ARCHIVED','Ver personas eliminadas','team-archive'):'')+'</div></section>'+management;
+  }
+  const chip=(key,title,symbol)=>{
+    const params=new URLSearchParams();
+    if(q)params.set('q',q);
+    if(area)params.set('area',area);
+    if(key)params.set('state',key);
+    const href=base+(params.size?'?'+params:'');
+    const amount=key?counts[key.toLowerCase()]:counts.total;
+    return '<a href="'+esc(href)+'" data-team-view="'+(key||'ALL')+'"'+(key===state?' aria-current="page"':'')+'>'+
+      '<strong>'+amount+'</strong>'+icon(symbol)+'<span>'+title+'</span></a>';
+  };
+  const summary=chip('','Personas','clients')+chip('ACTIVE','Accesos activos','check')+
+    chip('PENDING','Por activar','clock')+chip('INACTIVE','Desactivados','lock')+
+    (counts.expired||state==='EXPIRED'?chip('EXPIRED','Necesitan código','refresh'):'')+
+    (counts.suspended||state==='SUSPENDED'?chip('SUSPENDED','Suspendidos','shield'):'')+
+    (state==='ARCHIVED'?chip('ARCHIVED','Eliminados','exit'):'');
+  return `<div class="team-heading">${back||'<p>Elige un estado para ver a las personas de ese grupo.</p>'}${add}</div>
+    <nav class="team-stats" aria-label="Filtrar equipo por estado">${summary}</nav>
     <form method="get" action="${esc(teamBase(actor))}" class="team-filters">${input('q','Buscar persona','search','maxlength="100"',q)}${select('state','Estado',[['','Todos'],...Object.entries(states)],state)}${select('area','Área',[['','Todas'],['CASH','Caja'],...Object.entries(areas)],area)}${button('Buscar','secondary')}${q||state||area?localLink(teamBase(actor),'Quitar filtros'):''}</form>
-    ${card(actor.kind==='AGENCY'?'Colaboradores de '+company.name:'Tu equipo',`<p class="team-help">${total} ${total===1?'persona':'personas'}${total?' · Página '+(page+1):''}</p>${list}<div class="team-pagination">${page?localLink(link(page-1),'← Anterior','btn secondary'):''}${more?localLink(link(page+1),'Siguiente →','btn secondary'):''}</div>`)}
-    ${actor.kind==='AGENCY'?localLink('/admin/businesses/'+company.id,'Administrar negocio →','team-support'):disclosure('Ayuda de acceso',localLink('/wallet/access','Revisar conexión con Wallet','team-support'))}`;
+    ${card(actor.kind==='AGENCY'?'Colaboradores de '+company.name:'Tu equipo',`<p class="team-help">${total} ${total===1?'persona':'personas'}${total?' · Página '+(page+1):''}</p><div class="team-people">${list}</div><div class="team-pagination">${page?localLink(link(page-1),'← Anterior','btn secondary'):''}${more?localLink(link(page+1),'Siguiente →','btn secondary'):''}</div>`)}
+    ${management}`;
 }
 function auditDetails(details) {
   let parsed;try{parsed=JSON.parse(details);}catch{return `<p>${esc(details)}</p>`;}
