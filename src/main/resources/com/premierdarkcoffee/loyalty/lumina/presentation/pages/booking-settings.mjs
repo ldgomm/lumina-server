@@ -72,7 +72,7 @@ export function settings(v){
       </div>
       <p class="ag-detail">Los días sin marcar quedan cerrados. Para terminar a medianoche, elige 00:00 como hora de cierre.</p>
       ${hoursTemplate()}</div>
-      <div data-raw><p>Deja los días cerrados en blanco. Puedes escribir dos franjas, por ejemplo 09:00-12:00, 14:00-18:00.</p>${daily}</div>
+      <details data-raw${v.issue||r?' open':''}><summary>Escribir horarios por día</summary><p>Deja en blanco los días de cierre. Puedes indicar dos turnos, por ejemplo 09:00-12:00, 14:00-18:00.</p>${daily}</details>
     </div><p data-night>Las estancias admiten llegadas todos los días. Bloquea fechas desde Agenda.</p>
     <div class="bs-spacing" data-timed>${number('step','Iniciar cada (min)',read('step',Array.isArray(h)?r.step:30),5,1440)}
       <p data-interval>El intervalo separa las horas de inicio. La duración indica cuánto tiempo se ocupa cada cupo.</p></div>
@@ -98,5 +98,5 @@ export function settings(v){
       ${r?localLink('/bookings?tab=availability&resource='+r.id,'Ver disponibilidad guardada'):''}`);
   const body=hidden('id',r?.id||'')+hidden('revision',r?.revision||'')+
     `<div class="bs-main">${guide}${first}${second}</div><div class="bs-side">${third}</div>`;
-  return tabs+error+form('/bookings/resource',actor,body,'bs-form','booking-settings')+'<script defer src="/assets/booking-settings.js"></script>';
+  return tabs+error+form('/bookings/resource',actor,body,'bs-form','booking-settings');
 }

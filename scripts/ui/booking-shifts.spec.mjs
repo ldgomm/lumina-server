@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {workspaceBrowser} from './workspace-browser.mjs';
 
-await workspaceBrowser(async ({page,world,business,visit,resize,fit,theme})=>{
+await workspaceBrowser(async ({page,world,business,visit,resize,fit,theme,browser,ctx})=>{
   const form=page.locator('#booking-settings');
   const rows=form.locator('.bs-period'),first=rows.first(),second=rows.nth(1);
   const saved=()=>world.db.get('SELECT * FROM agenda_resources WHERE company_id=?',business.id);
@@ -78,5 +78,34 @@ await workspaceBrowser(async ({page,world,business,visit,resize,fit,theme})=>{
   assert.equal(await value(1),full);
   assert.equal(world.db.get('SELECT count(*) n FROM agenda_bookings').n,0);
   await fit();
+  // A slow or unavailable enhancement must leave a usable seven-day editor.
+  const plain=await browser.newContext({viewport:{width:320,height:760},javaScriptEnabled:false,locale:'es-EC'});
+  try{
+    await plain.addCookies(await ctx.cookies(world.origin));
+    const fallback=await plain.newPage();
+    const openDay='/bookings?tab=settings&new=1';
+    const response=await fallback.goto(world.origin+openDay);
+    assert.equal(response.status(),200);
+    const base=fallback.locator('#booking-settings');
+    const day=base.locator('[name=day2]');
+    assert.ok(!await base.locator('[name=arrival]').isVisible());
+    await base.locator('.bs-kinds label').filter({hasText:'Por noche'}).click();
+    assert.ok(await base.locator('[name=arrival]').isVisible());
+    assert.ok(!await base.locator('[name=duration]').isVisible());
+    await base.locator('.bs-kinds label').filter({hasText:'Por cita'}).click();
+    if(!await day.isVisible())await base.locator('[data-raw] summary').click();
+    await base.locator('[name=name]').fill('Citas de la tarde');
+    await base.locator('[name=capacity]').fill('2');
+    await base.locator('[name=duration]').fill('60');
+    await base.locator('[name=mode]').selectOption('manual');
+    await day.fill('09:00-12:00, 14:00-17:00');
+    assert.ok(await fallback.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await base.locator('.bs-save').click();
+    await fallback.getByText('Ver disponibilidad guardada',{exact:true}).waitFor();
+    const fromServer=world.db.get('SELECT * FROM agenda_resources WHERE company_id=? AND name=?',business.id,'Citas de la tarde');
+    assert.equal(fromServer.capacity,2);assert.equal(fromServer.kind,'slot');
+    assert.deepEqual(JSON.parse(fromServer.hours)[2],[[540,720],[840,1020]]);
+    assert.equal(world.db.get('SELECT COUNT(*) AS n FROM agenda_bookings').n,0);
+  }finally{await plain.close();}
 });
 console.log('RESULTADO=TURNOS_DEL_NEGOCIO');

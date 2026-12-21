@@ -38,6 +38,10 @@
 /* Configuración de reservas por negocio */
 .ag-space .bs-form{display:grid;align-items:start;grid-template-columns:minmax(0,1.6fr) minmax(18rem,1fr);gap:1.1rem;container-type:inline-size}
 .bs-form [hidden]{display:none!important}
+/* Show the selected kind before the editor loads. Invalid controls stay reachable
+   when the form is used without scripts. */
+.bs-form:has(.bs-kinds input[value="night"]:checked) [data-timed]:not(:has(:invalid)),
+.bs-form:has(.bs-kinds input:checked:not([value="night"])) [data-night]:not(:has(:invalid)){display:none}
 .bs-main,.bs-side{display:grid;gap:1rem}
 .ag-space .bs-stage h2{display:flex;align-items:center;gap:.7rem}
 .bs-form small,.bs-form p{font-size:.88rem;line-height:1.45;font-weight:430;display:block;margin:.35rem 0}

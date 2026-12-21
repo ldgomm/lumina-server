@@ -132,6 +132,8 @@ const enhancements = [
   ['billing-workspace', /data-(?:print-receipt|ledger)|transfer-(?:form|review)/],
   ['team', /data-(?:team-editor|team-form|copy-activation)/],
   ['booking-openings', /data-booking-times/],
+  ['booking-settings', /id="booking-settings"/],
+  ['assistant-preview', /id="assistant-preview"/],
 ];
 
 // Match the server-rendered components, including mixed dashboards, never a URL

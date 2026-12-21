@@ -142,7 +142,7 @@ function previewPanel(actor,p,platform,preview,useDraft) {
     '<p data-preview-empty'+(ready?' hidden':'')+'>Guarda la información del negocio para probar una respuesta.</p>'+
     '<div data-preview-ready'+(ready?'':' hidden')+'>'+controls+
     '<div class="ai-preview" role="status" aria-atomic="true"'+(preview?'':' hidden')+'><strong>'+(preview?title:'')+'</strong>'+
-    '<p>'+esc(preview?.answer)+'</p></div></div><script defer src="/assets/assistant-preview.js"></script>',
+    '<p>'+esc(preview?.answer)+'</p></div></div>',
     (useDraft?'Prueba los últimos datos guardados en el formulario.':'Prueba los datos de la ficha aprobada.')+
     ' La prueba no envía mensajes ni crea reservas.');
 }
