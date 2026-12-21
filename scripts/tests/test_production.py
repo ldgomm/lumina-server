@@ -65,6 +65,10 @@ class ProductionTests(unittest.TestCase):
                 self.assertIn('source_plan_id',[row[1] for row in db.execute('PRAGMA table_info(package_order_lines)')])
                 self.assertIn('after_trial',[row[1] for row in db.execute('PRAGMA table_info(package_orders)')])
                 self.assertIn('lumina/infrastructure/extensions/wallet-after-trial.sql',p.MEMBERSHIP_SQL)
+                pauses='lumina/infrastructure/extensions/service-pauses.sql'
+                self.assertIn(pauses,p.MEMBERSHIP_SQL)
+                self.assertEqual(db.execute("SELECT checksum FROM lumina_extensions WHERE name='service-pauses'").fetchone(),(p.file_digest(p.SQL_ROOT/pauses),))
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM latest_service_pauses').fetchone(),(0,))
                 usage='lumina/infrastructure/extensions/assistant-usage.sql'
                 self.assertIn(usage,p.MEMBERSHIP_SQL)
                 self.assertNotIn('assistant-usage',p.PG_EXTENSIONS)

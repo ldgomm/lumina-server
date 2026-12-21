@@ -353,6 +353,31 @@ class WalletSubscriptionPostgresTest {
         }
     }
 
+    @Test fun `stopping renewal preserves Wallet through the last local second and invoices only the contracted period`() {
+        val f=fixture()
+        fun canOperate()=service.commercial.publicAccess(f.tenant).getValue("canOperate").jsonPrimitive.boolean
+        val plan=CatalogSchedule(id(),"Wallet mensual","2027-01-01",null,500L,"2027-02-01",consentOn="2027-01-01",perBranch=true)
+        val initial=CatalogCalendar(f.registration.companyId,1,listOf(plan),false)
+        val finalPeriod=initial.copy(revision=2,entries=listOf(plan.copy(endsBefore="2027-02-01")))
+        service.commercial.updateCalendar(f.tenant,initial)
+        time.value=Instant.parse("2027-01-10T15:00:00Z")
+        service.commercial.updateCalendar(f.tenant,finalPeriod)
+        service.commercial.updateCalendar(f.tenant,finalPeriod)
+        service.commercial.updateCalendar(f.tenant,initial)
+        assertFailsWith<Problem>{service.commercial.updateCalendar(f.tenant,initial.copy(revision=2))}
+        time.value=Instant.parse("2027-02-01T04:59:59Z")
+        assertTrue(canOperate())
+        assertTrue(invoices(f).isEmpty())
+        time.value=Instant.parse("2027-02-01T05:00:00Z")
+        assertFalse(canOperate())
+        assertEquals(500L,balance(f))
+        assertEquals(1,invoices(f).size)
+        time.value=Instant.parse("2027-03-01T05:00:00Z")
+        assertFalse(canOperate())
+        assertEquals(500L,balance(f))
+        assertEquals(1,invoices(f).size)
+    }
+
     @Test fun `cancelled and fixed price plans never charge for opening a location during the trial`() {
         time.value=Instant.parse("2027-03-10T16:00:00Z")
         val f=fixture()
