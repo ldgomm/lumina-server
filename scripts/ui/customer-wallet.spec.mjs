@@ -947,6 +947,16 @@ async function verifyMixedPromotions(){
     const current=await detail();
     assert.equal(current.rewards.find(r=>r.id===shop.prize.id).goal,'8');
     await fit(page,'Meta protegida');
+    await protectedReward.locator('.try-choice').click();
+    const compareSheet=page.locator('#sheet.comparison-sheet[open]');
+    await compareSheet.waitFor();
+    assert.match(await compareSheet.innerText(),/Te quedaría 1 sello/);
+    assert.match(await compareSheet.innerText(),/Faltarían 14 sellos/);
+    assert.equal(await compareSheet.locator('.compare-list>*').count(),2);
+    await fit(page,'Simulación de saldo protegido');
+    await shot(page,'comparar-premios');
+    await page.keyboard.press('Escape');
+    assert.equal((await detail()).revision,current.revision);
     assert.match(await face.innerText(),/Meta protegida/);
     await shot(page,'meta-protegida-frente');
     await protectedReward.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));

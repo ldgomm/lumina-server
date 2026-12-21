@@ -379,6 +379,55 @@ try{
   assert.equal(await events.count(),0);
   assert.equal(await page.evaluate(()=>window.historyVisible),false);
   assert.doesNotMatch(await page.locator('main').innerText(),/Jardín|Plaza Mayor/);
+  // Each preview uses the original balance. No redemption request is allowed,
+  // even when the goal is protected or the balance exceeds Number precision.
+  const sharedCard=example('La Ribera','Té para dos',9007199254740993n,9007199254740992n);
+  const featured=sharedCard.highlight;
+  featured.protection={standardCost:'9007199254740995',uses:'1'};
+  sharedCard.rewards.push(
+    {...featured,id:randomUUID(),name:'Galleta',goal:'1',protection:null},
+    {...featured,id:randomUUID(),name:'Merienda',goal:'9007199254740995',remaining:'2',protection:null},
+    {...featured,id:randomUUID(),name:'Otra promoción',programId:randomUUID(),protection:null}
+  );
+  sharedCard.ready=3;
+  const cashCard=example('Café Central','Rebaja de la casa',929n,825n);
+  Object.assign(cashCard.highlight,{program:'Rebajas',kind:'CASHBACK'});
+  cashCard.rewards.push({...cashCard.highlight,id:randomUUID(),name:'Descuento',goal:'105'});
+  cashCard.ready=2;
+  cards=[sharedCard,cashCard];all.push(...cards);
+  await page.locator('#nav [data-go=benefits]').click();
+  const testOption=page.locator('.try-choice[data-try-choice="'+featured.id+'"]');
+  await testOption.waitFor();
+  assert.equal(await page.locator('.try-choice').count(),4);
+  const checksBefore=detailCount;
+  await testOption.click();
+  const simulator=page.locator('#sheet.comparison-sheet[open]');
+  await simulator.waitFor();
+  assert.match(await simulator.innerText(),/Te quedaría 1 punto/);
+  assert.match(await simulator.innerText(),/Meta protegida/);
+  assert.doesNotMatch(await simulator.innerText(),/Otra promoción|Rebajas/);
+  assert.equal(await simulator.locator('.compare-list button').count(),2);
+  assert.equal(await simulator.locator('.after-choice.enough').count(),1);
+  await simulator.locator('button[data-try="1"]').press('Enter');
+  assert.equal(await simulator.locator('[aria-pressed=true]').count(),1);
+  assert.equal(await simulator.locator('button[data-try="0"] .after-choice').innerText(),'Aún te alcanza');
+  assert.equal(await simulator.locator('.compare-list>div .after-choice').innerText(),'Faltarían 3 puntos');
+  await simulator.locator('button[data-try="0"]').press('Space');
+  assert.match(await simulator.innerText(),/Te quedaría 1 punto/);
+  assert.ok(await simulator.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await page.keyboard.press('Escape');
+  assert.ok(await testOption.evaluate(el=>el===document.activeElement));
+  await page.locator('.try-choice[data-try-choice="'+cashCard.highlight.id+'"]').click();
+  await simulator.waitFor();
+  assert.match(await simulator.innerText(),/Te quedarían \$1,04/);
+  assert.match(await simulator.innerText(),/Faltarían \$0,01/);
+  assert.equal(detailCount,checksBefore);
+  cards=[sharedCard];
+  await page.evaluate(()=>dispatchEvent(new Event('online')));
+  await simulator.waitFor({state:'detached'});
+  assert.doesNotMatch(await page.locator('main').innerText(),/Café Central|Rebaja de la casa/);
+  await page.locator('#nav [data-go=home]').click();
+  await page.locator('.cards').waitFor();
   // Many benefits of varying heights, including repeated businesses. The
   // return link must land on the original entry even with deferred layout.
   const long=Array.from({length:36},(_,i)=>{

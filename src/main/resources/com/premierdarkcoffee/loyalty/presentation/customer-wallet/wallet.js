@@ -329,6 +329,56 @@
     }
     return shared;
   }
+  function compareRewards(cardId,choice){
+    if(pendingChange){snack('Actualiza tu tarjeta para comparar con el saldo actual.');return;}
+    const card=byId(cardId);
+    const reward=card?.active&&card.rewards.find(r=>r.id===choice&&r.remaining==='0');
+    if(!reward?.programId)return;
+    // Simulate exactly one redemption, using the effective price for this
+    // holder. Never add balances or presume another use of a protected goal.
+    const peers=card.rewards.filter(r=>r.programId===reward.programId);
+    if(peers.length<2||peers.some(r=>r.kind!==reward.kind||r.balance!==reward.balance||
+        BigInt(r.goal)<=0n||(r.remaining==='0')!==(BigInt(r.goal)<=BigInt(r.balance)))){
+      snack('La promoción cambió. Actualiza tu tarjeta antes de comparar.');
+      return;
+    }
+    const moneyOrUnits=value=>units(value,reward.kind,card);
+    const funds=BigInt(reward.balance);
+    const singular=value=>value===1n&&reward.kind!=='CASHBACK';
+    const choices=peers.map((item,i)=>{
+      const caption='<span><strong>'+esc(item.name)+'</strong><small>'+esc(moneyOrUnits(item.goal))+
+        (item.protection?' · Meta protegida':'')+'</small></span><span class="after-choice"></span>';
+      return item.remaining==='0'?'<button type="button" data-try="'+i+'" aria-pressed="'+(item.id===choice)+'">'+caption+'</button>':
+        '<div>'+caption+'</div>';
+    }).join('');
+    const switchable=peers.filter(item=>item.remaining==='0').length>1;
+    modal('Simular un canje','<div class="balance-test">'+
+      '<p class="compare-shop">'+esc(card.business)+' · '+esc(reward.program)+'</p>'+
+      '<p>Tienes <b>'+esc(moneyOrUnits(funds))+'</b> para estos premios. Puedes probar sin gastar saldo.</p>'+
+      '<div class="compare-result" role="status" aria-atomic="true"><span></span><strong></strong></div>'+
+      (switchable?'<p>Elige otro premio para comparar con tu saldo inicial.</p>':'')+
+      '<div class="compare-list" role="group" aria-label="Premios con el mismo saldo">'+choices+'</div>'+
+      '<p>Cada opción se calcula por separado. Revisa las condiciones y confirma el canje en caja.</p></div>',
+      'comparison-sheet');
+    const rows=Array.from($('.compare-list',sheet).children);
+    function show(index){
+      const selected=peers[index];
+      if(selected?.remaining!=='0')return;
+      const after=funds-BigInt(selected.goal);
+      $('.compare-result span',sheet).textContent='Si eliges «'+selected.name+'»';
+      $('.compare-result strong',sheet).textContent=(singular(after)?'Te quedaría ':'Te quedarían ')+moneyOrUnits(after);
+      for(const [i,row] of rows.entries()){
+        const other=peers[i],left=BigInt(other.goal)-after;
+        if(row.matches('button'))row.setAttribute('aria-pressed',String(i===index));
+        const caption=$('.after-choice',row);
+        caption.classList.toggle('enough',i!==index&&left<=0n);
+        caption.textContent=i===index?'Elegido':left<=0n?'Aún te alcanza':
+          (singular(left)?'Faltaría ':'Faltarían ')+moneyOrUnits(left);
+      }
+    }
+    for(const [i,row] of rows.entries())if(row.matches('button'))row.addEventListener('click',()=>show(i));
+    show(peers.indexOf(reward));
+  }
   function rewardTile(card,reward,shared,cross=false){
     const ready=reward.remaining==='0'&&card.active;
     const condition=!card.active?'El negocio tiene en pausa los canjes.':ready?
@@ -343,6 +393,8 @@
       ${reward.protection&&card.active?`<p class="protected-goal"><strong>Meta protegida de ${esc(units(reward.goal,reward.kind,card))}</strong> para ${esc(reward.protection.uses)} ${reward.protection.uses==='1'?'canje':'canjes'}. Meta general de ${esc(units(reward.protection.standardCost,reward.kind,card))}.</p>`:''}
       <p>${esc(condition)}${ready?'<br>Después del canje tendrás '+esc(units(BigInt(reward.balance)-BigInt(reward.goal),reward.kind,card))+'.':''}${reward.conditions?'<br>'+esc(reward.conditions):''}</p>
       ${card.active&&shared.has(reward.programId)?`<small class="shared-balance"><b>Saldo compartido.</b> Cada canje reduce el saldo de «${esc(reward.program)}» para todos sus premios.</small>`:''}
+      ${ready&&reward.programId&&shared.has(reward.programId)?`<button type="button" class="link try-choice" data-try-card="${esc(card.id)}"
+        data-try-choice="${esc(reward.id)}" aria-haspopup="dialog" aria-label="Comparar premios con ${esc(reward.name)}">${icon('gift')}Comparar premios</button>`:''}
       ${ready?qrButton(card,reward):''}</article>`;
   }
   function emptyPage(title,caption){
@@ -1296,7 +1348,7 @@
       if(!$('.empty[role=alert]'))online();
       if(changed||foreground&&screen==='settings'||$('.empty[role=alert]')){
         if(!removed&&next.connected&&account.connected&&!pendingChange)announce(account,next);
-        if(!removed&&account.connected===next.connected&&(sheet.open||$('#preferences')?.dataset.dirty||$('.browser-alerts[data-dirty],.browser-alerts[aria-busy=true]')||$('#business-link input')?.value||$('#search:focus'))){
+        if(!removed&&account.connected===next.connected&&((sheet.open&&!sheet.classList.contains('comparison-sheet'))||$('#preferences')?.dataset.dirty||$('.browser-alerts[data-dirty],.browser-alerts[aria-busy=true]')||$('#business-link input')?.value||$('#search:focus'))){
           if(!pendingChange)snack('Hay novedades. Actualiza tus tarjetas al terminar.');
           pendingChange=true;return;
         }
@@ -1335,6 +1387,7 @@
       return;
     }
     if(mutation)return;
+    if(data.tryCard){compareRewards(data.tryCard,data.tryChoice);return;}
     if(data.qr){showQr(data.qr,data.qrChoice);return;}
     if(data.pass){pass(data.pass);return;}
     if(data.beneficios||data.tarjetas){select(item,data.tarjetas?'data-tarjetas':'data-beneficios');filter();return;}
