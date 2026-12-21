@@ -4,10 +4,69 @@ from pathlib import Path
 import tempfile
 import sys
 import unittest
+from unittest.mock import Mock, patch
 
 spec = importlib.util.spec_from_file_location('checkpoint', Path(__file__).resolve().parents[1]/'checkpoint.py')
 c = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(c)
+
+
+class TemporaryPostgresTests(unittest.TestCase):
+    cid = 'c' * 64
+    volume = 'd' * 64
+
+    def setUp(self):
+        self.db = c.TemporaryPostgres(Path('/tmp/Proyecto Lúmina'))
+        self.description = '|'.join([self.cid, '/' + self.db.name, 'postgres:16', 'true', self.db.owner,
+                                    'volume:' + self.volume + ':/var/lib/postgresql/data,'])
+
+    def result(self, text='', code=0):
+        return Mock(stdout=text, returncode=code)
+
+    def test_normal_stop_targets_the_verified_id_and_checks_anonymous_volume_retirement(self):
+        command = self.db.command()
+        self.assertIn('--rm', command)
+        self.assertIn(self.db.label + '=' + self.db.owner, command)
+        self.assertNotIn('--volume', command)
+        self.assertNotEqual(self.db.owner, c.TemporaryPostgres(Path('/tmp/Proyecto Lúmina')).owner)
+        responses = [self.result(self.description), self.result(self.description), self.result(),
+                     self.result(self.volume), self.result()]
+        with patch.object(c.subprocess, 'run', side_effect=responses) as docker, patch.object(c.time, 'sleep'):
+            self.assertTrue(self.db.identify())
+            self.assertTrue(self.db.stop())
+        calls = [item.args[0] for item in docker.call_args_list]
+        self.assertEqual(calls[0][-1], self.db.name)
+        self.assertEqual(calls[1][-1], self.cid)
+        self.assertEqual(calls[2], ['docker', 'stop', '--time', '12', self.cid])
+        self.assertEqual(calls[3:], [['docker', 'volume', 'ls', '-q', '--filter', 'name=^' + self.volume + '$']] * 2)
+
+    def test_wrong_owner_image_name_or_mount_never_controls_a_container(self):
+        for original, alternate in [(self.db.name, 'loyalty-staging'), (self.db.owner, 'e' * 64),
+                                    ('postgres:16', 'other'), ('true', 'false'), ('volume:', 'bind:'),
+                                    (self.volume, 'loyalty-staging-data'), ('data,', 'data,volume:other:/more,')]:
+            with self.subTest(change=original), patch.object(c.subprocess, 'run',
+                    return_value=self.result(self.description.replace(original, alternate))) as docker:
+                self.assertFalse(self.db.stop())
+                self.assertEqual(docker.call_count, 1)
+                self.assertEqual(docker.call_args.args[0][1:3], ['container', 'inspect'])
+
+    def test_changed_id_or_volume_and_failed_inspection_are_rejected_before_stop(self):
+        with patch.object(c.subprocess, 'run', return_value=self.result(self.description)):
+            self.assertTrue(self.db.identify())
+        for result in [self.result(self.description.replace(self.cid, 'a' * 64)),
+                       self.result(self.description.replace(self.volume, 'f' * 64)),
+                       self.result(self.description, 1), self.result('')]:
+            with patch.object(c.subprocess, 'run', return_value=result) as docker:
+                self.assertFalse(self.db.stop())
+                docker.assert_called_once()
+
+    def test_incomplete_cleanup_is_reported_without_removing_volumes_or_other_resources(self):
+        for responses in [[self.result(self.description), self.result('', 1)],
+                          [self.result(self.description), self.result()] + [self.result(self.volume)] * 4]:
+            with patch.object(c.subprocess, 'run', side_effect=responses) as docker, patch.object(c.time, 'sleep'):
+                self.assertFalse(self.db.stop())
+            self.assertTrue(all('rm' not in call.args[0] and 'prune' not in call.args[0]
+                                for call in docker.call_args_list))
 
 
 class CheckpointTests(unittest.TestCase):

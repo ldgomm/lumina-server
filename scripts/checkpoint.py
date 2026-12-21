@@ -35,6 +35,55 @@ SUITES = {
 }
 
 
+class TemporaryPostgres:
+    """One disposable integration database. Never controls a Compose or pilot service."""
+    label = 'com.lumina.checkpoint.postgres'
+
+    def __init__(self, project):
+        nonce = secrets.token_hex(16)
+        self.name = 'loyalty-' + VERSION + '-test-' + nonce[:16]
+        self.owner = hashlib.sha256(os.fsencode(project) + b'\0' + nonce.encode()).hexdigest()
+        self.cid = self.volume = None
+
+    def command(self):
+        return ['docker', 'run', '-d', '--rm', '--name', self.name, '--label', self.label + '=' + self.owner,
+                '-e', 'POSTGRES_PASSWORD', '-e', 'POSTGRES_DB=loyalty_test', '-p', '127.0.0.1::5432', 'postgres:16']
+
+    def identify(self):
+        # A name conflict or a failed start must never give this run control of someone else's database.
+        fmt = ('{{.Id}}|{{.Name}}|{{.Config.Image}}|{{.HostConfig.AutoRemove}}|'
+               '{{index .Config.Labels "' + self.label + '"}}|'
+               '{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}},{{end}}')
+        result = subprocess.run(['docker', 'container', 'inspect', '--format', fmt, self.cid or self.name],
+                                capture_output=True, text=True, timeout=12)
+        fields = result.stdout.strip().split('|')
+        if (result.returncode or len(fields) != 6 or not re.fullmatch('[0-9a-f]{64}', fields[0])
+                or fields[1:5] != ['/' + self.name, 'postgres:16', 'true', self.owner]):
+            return False
+        mount = re.fullmatch(r'volume:([0-9a-f]{64}):/var/lib/postgresql/data,', fields[5])
+        if not mount or self.cid and (fields[0], mount[1]) != (self.cid, self.volume):
+            return False
+        self.cid, self.volume = fields[0], mount[1]
+        return True
+
+    def stop(self):
+        if not self.identify():
+            return False
+        # With --rm, stopping the process lets Docker retire its own anonymous volume.
+        # Forcing container removal instead can leave that volume behind on the VPS.
+        result = subprocess.run(['docker', 'stop', '--time', '12', self.cid], capture_output=True, timeout=30)
+        if result.returncode:
+            return False
+        for delay in (0, .25, 1, 2):
+            if delay:
+                time.sleep(delay)
+            remaining = subprocess.run(['docker', 'volume', 'ls', '-q', '--filter', 'name=^' + self.volume + '$'],
+                                       capture_output=True, text=True, timeout=8)
+            if not remaining.returncode and not remaining.stdout.strip():
+                return True
+        return False
+
+
 class PostgresProgress:
     def __init__(self):
         self.offset = 0
@@ -567,7 +616,7 @@ def main(arguments=None, updates=None, origin=None):
         print('CHECKPOINT_RUN='+run_id, flush=True)
     report = {'version': VERSION, 'status': 'STARTED', 'checks': {}, 'pending': ['APPLE_DEVICE_VALIDATION', 'GOOGLE_DEVICE_VALIDATION', 'PUBLIC_HTTPS_AND_CREDENTIALS', 'PUBLIC_PRODUCTION_RELEASE', 'SINGLE_DEVICE_POLICY_PENDING'], 'auto_commit': {'status': 'NOT_ATTEMPTED'}, 'project': str(project)}
     secret_values = [v for k, v in os.environ.items() if any(x in k.upper() for x in ('PASSWORD','TOKEN','SECRET','PEPPER','DATA_KEY','PRIVATE_KEY')) and len(v) >= 8]
-    container = None
+    database = None
     lock = project/'.loyalty-checkpoint.lock'
     owned_lock = False
     def clean(value):
@@ -623,12 +672,13 @@ def main(arguments=None, updates=None, origin=None):
         test_env['TEST_DATABASE_POOL_SIZE'] = '10'
         postgres_ready = bool(env.get('TEST_DATABASE_URL'))
         if not postgres_ready and shutil.which('docker') and run('docker_ready', ['docker','info','--format','{{.ServerVersion}}'], 25) == 0:
-            container = 'loyalty-'+VERSION+'-test-'+secrets.token_hex(5)
+            database = TemporaryPostgres(project)
             password = secrets.token_urlsafe(32)
             secret_values.append(password)
             docker_env = dict(env, POSTGRES_PASSWORD=password)
-            code = run('postgres_start', ['docker','run','-d','--rm','--name',container,'-e','POSTGRES_PASSWORD','-e','POSTGRES_DB=loyalty_test','-p','127.0.0.1::5432','postgres:16'], 240, docker_env)
-            if code == 0:
+            code = run('postgres_start', database.command(), 240, docker_env)
+            if code == 0 and database.identify():
+                container = database.cid
                 for _ in range(40):
                     probe = subprocess.run(['docker','exec',container,'pg_isready','-U','postgres','-d','loyalty_test'], capture_output=True, timeout=5)
                     if probe.returncode == 0:
@@ -737,11 +787,12 @@ def main(arguments=None, updates=None, origin=None):
         (folder/'error.txt').write_text(clean(traceback.format_exc()))
     finally:
         signal.signal(signal.SIGTERM, old_sigterm)
-        if container:
+        if database:
             try:
-                subprocess.run(['docker','rm','-f',container], capture_output=True, timeout=30)
+                if not database.stop():
+                    report['cleanup_warning'] = database.name
             except Exception:
-                report['cleanup_warning'] = container
+                report['cleanup_warning'] = database.name
         if owned_lock:
             try:
                 lock.rmdir()
