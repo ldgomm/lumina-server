@@ -95,7 +95,8 @@ export function settings(v){
       <p role="alert" class="ag-note" data-error hidden></p>
       ${button('Guardar configuración','bs-save')}
       <small>Se aplica a las próximas solicitudes de este negocio.</small>
-      ${r?localLink('/bookings?tab=availability&resource='+r.id,'Ver disponibilidad guardada'):''}`);
+      ${r?localLink('/bookings?tab=availability&resource='+r.id,'Ver disponibilidad guardada'):''}
+      ${v.canTest&&['auto','review'].includes(r?.mode)?localLink('/assistant/booking-test?resource='+r.id,'Simular con el horario guardado'):''}`);
   const body=hidden('id',r?.id||'')+hidden('revision',r?.revision||'')+
     `<div class="bs-main">${guide}${first}${second}</div><div class="bs-side">${third}</div>`;
   return tabs+error+form('/bookings/resource',actor,body,'bs-form','booking-settings');

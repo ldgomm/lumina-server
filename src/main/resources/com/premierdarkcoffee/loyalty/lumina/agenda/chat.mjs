@@ -140,10 +140,10 @@ function optionNumber(text){
   const order=choice.match(/^(?:la )?(primera|segunda|tercera)(?: opcion)?$/);
   return order?['primera','segunda','tercera'].indexOf(order[1])+1:null;
 }
-function answerFor(db,job,now,history){
+function answerFor(db,job,now,history,example=null){
   const c=job.company_id, tid=job.thread_id, raw=job.body.trim(), s=tidy(raw);
   const entry=tid!==null&&db.get('SELECT details FROM agenda_drafts WHERE thread_id=? AND expires>?',tid,now);
-  let d=entry?JSON.parse(entry.details):null;
+  let d=entry?JSON.parse(entry.details):tid===null?example:null;
   let options=availableResources(db,c);
   const fresh=!d;
   const end=(msg,b=null)=>({msg,b});
@@ -167,7 +167,7 @@ function answerFor(db,job,now,history){
   }
   if(sideQuestion || d&&(/\b(?:donde|ubicacion|que venden|horarios? de atencion|que ofrecen|un resumen|asi no)\b/.test(words(raw))||
     /^(?:bueno|listo|vale|gracias|muchas gracias)$/.test(words(raw)))){
-    if(d)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=?",tid);
+    if(d&&tid!==null)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=?",tid);
     return null;
   }
   if(d)delete d.interrupted;
@@ -193,8 +193,13 @@ function answerFor(db,job,now,history){
     return ask(reason+(choices||'\n'+instruction),'date');
   }
   function save(r,remind){
-    if(tid===null)return end('Con este cupo, Lúmina confirmaría la reserva para '+human(d.start)+
-      (r.kind==='party'?' · '+d.units+' personas':'')+'. Esta prueba no guarda la reserva ni envía mensajes.');
+    if(tid===null){
+      const pending=r.mode==='review';
+      const outcome=pending?'La solicitud quedaría pendiente de tu aprobación para ':'Con este cupo, Lúmina confirmaría la reserva para ';
+      const detail=r.kind==='party'?' · '+d.units+(d.units===1?' persona':' personas'):r.kind==='night'?' · Salida '+human(d.end):'';
+      return {msg:outcome+human(d.start)+detail+'. Esta prueba no guarda la reserva ni envía mensajes.',
+        preview:{service:r.id,start:d.start,end:d.end,units:d.units,nights:d.nights||1,outcome:pending?'pending':'confirmed'}};
+    }
     const b=change(db,c,{thread:tid},d.action,{...d,remind},now);
     const label=b.status==='cancelled'?'Cancelación registrada.':b.status==='pending'?'Solicitud registrada. El equipo debe confirmar la disponibilidad.':
       d.action==='move'?'Cambio confirmado.':'¡Reserva confirmada!';
@@ -300,6 +305,42 @@ function answerFor(db,job,now,history){
 export function previewBooking(db,company_id,body,now=clock()){
   const result=answerFor(db,{company_id,thread_id:null,body,received:now},now,[]);
   return result?{answer:result.msg,handoff:false,simulation:true}:null;
+}
+
+// A guided example replays only generated customer turns in this read
+// snapshot. No thread, incremental state or message arrives from the browser.
+// Even a future write in the real conversation path has no writer here.
+export function bookingExample(db,r,slot,now=clock()) {
+  const read={get:(...args)=>db.get(...args),all:(...args)=>db.all(...args)};
+  const date=dateAt(slot.start_at).split('-').reverse().join('/');
+  const service=r.kind==='party'?'una mesa para '+slot.units+(slot.units===1?' persona':' personas'):
+    r.kind==='night'?'una habitación por '+slot.nights+(slot.nights===1?' noche':' noches'):'una cita';
+  let body='Quiero reservar '+service+' el '+date+(r.kind==='night'?'':' a las '+timeAt(slot.start_at))+' a nombre de Alex.';
+  const turns=[];
+  let draft=null;
+  // The chat offers 15 services at a time, with 100 at most per business.
+  for(let i=0;i<10;i++){
+    const result=answerFor(read,{company_id:r.company_id,thread_id:null,received:now,body},now,[],draft);
+    const recording=result?.preview;
+    if(recording){
+      if(recording.service!==r.id||recording.start!==slot.start_at||recording.end!==slot.end_at||
+         recording.units!==slot.units||recording.nights!==slot.nights)return {turns,ambiguous:true};
+      turns.push({body,answer:result.msg});
+      return {turns,outcome:recording.outcome};
+    }
+    if(!result)break;
+    if(result.draft?.resource&&result.draft.resource!==r.id)return {turns,ambiguous:true};
+    turns.push({body,answer:result.msg});
+    draft=result.draft;
+    if(draft?.wait==='confirm')body='CONFIRMO';
+    else if(draft?.wait==='resource'){
+      const index=draft.choices.indexOf(r.id);
+      if(index<0&&draft.choices.length<15)break;
+      body=index<0?'MÁS':String(index+1);
+    }else break;
+    draft.last=result.msg.slice(-2200);
+  }
+  return {turns,ambiguous:true};
 }
 
 // The incoming message ID and the booking share a durable transaction. HTTP retries use the same answer.

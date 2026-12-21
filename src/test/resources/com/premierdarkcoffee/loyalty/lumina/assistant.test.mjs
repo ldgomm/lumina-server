@@ -1803,3 +1803,58 @@ test('agenda · perder el acuse de Google tras crear por WhatsApp no duplica el 
   assert.equal(g.calls.filter(c=>c.method==='POST'&&c.url.endsWith('/events')).length,1);
   assert.equal(db.get('SELECT failure FROM agenda_google').failure,'');
 });
+
+test('agenda · el dueño ensaya los turnos reales sin escribir ni contactar al cliente, a Google ni al proveedor de IA',async t=>{
+  saturday(t);
+  const {w,b}=await automated(t,'party'),db=w.db;
+  const base='/assistant/booking-test';
+  const read=async(q='')=>{
+    const page=await b.client.get(base+q);
+    assert.equal(page.status,200);
+    assert.equal(page.headers.get('cache-control'),'no-store');
+    assert.doesNotMatch(page.body,/fake-token|fake-generation|wa\.me\/|593000000099|action="\/bookings\/resource"/);
+    assert.match(page.body,/Simulación de WhatsApp/);
+    return page.body;
+  };
+  const r=db.get('SELECT * FROM agenda_resources WHERE company_id=?',b.id);
+  const peer=await business(w,2,'Otro negocio');
+  const unapproved=await business(w,3,'Borrador',false);
+  const employee=await colleague(w,b.client,{name:'Atención',document:documentFor('example-agent'),'AI.VIEW':'yes','AI.EDIT':'yes'});
+  assert.equal((await w.admin.get(base)).status,403);
+  assert.equal((await employee.session.get(base)).status,403);
+  assert.equal((await unapproved.client.get(base)).status,409);
+  assert.equal((await peer.client.get(base+'?resource='+r.id)).status,404);
+  assert.match((await peer.client.get(base)).body,/Primero define tu disponibilidad/);
+  assert.equal((await b.client.get(base+'?company='+peer.id)).status,403);
+  assert.equal((await b.client.post(base,{})).status,404);
+  for(const bad of ['?date=2026-02-30','?units=0','?units=5','?slot=no']){
+    assert.equal((await b.client.get(base+bad)).status,400);
+  }
+  const calls=w.f.calls.length;
+  const before=()=>['audit','agenda_bookings','agenda_drafts','agenda_turns','agenda_log','agenda_exports',
+    'assistant_messages','assistant_threads','assistant_charges'].map(table=>db.get('SELECT COUNT(*) n FROM '+table).n);
+  const initial=before();
+  const first=await read('?units=4');
+  assert.match(first,/mesa para 4 personas el 20\/12\/2026 a las 09:00 a nombre de Alex/);
+  assert.match(first,/Lúmina confirmaría la reserva/);
+  assert.match(first,/Vincula Google Calendar/);
+  assert.match(first,/aria-current="true"><span>20\/12<\/span><b>09:00/);
+  db.run('INSERT INTO agenda_google(company_id,calendar,token,generation,last_sync,next_sync) VALUES(?,?,?,?,?,?)',
+    b.id,'test-calendar','fake-token','fake-generation',stamp()-301,stamp()+600);
+  assert.match(await read(),/Falta actualizar Google Calendar/);
+  db.run('UPDATE agenda_google SET last_sync=? WHERE company_id=?',stamp(),b.id);
+  const second=await read('?slot=1');
+  assert.match(second,/El ejemplo anterior/);assert.match(second,/enviaría el evento/);
+  db.run("UPDATE agenda_resources SET mode='review' WHERE company_id=?",b.id);
+  const approval=await read('?units=2');
+  assert.match(approval,/CONFIRMO/);
+  assert.match(approval,/quedaría pendiente de tu aprobación/);
+  assert.match(approval,/cuando tu equipo apruebe la reserva/);
+  assert.doesNotMatch(approval,/Lúmina confirmaría la reserva/);
+  for(const mode of ['closed','manual']){
+    db.run('UPDATE agenda_resources SET mode=? WHERE company_id=?',mode,b.id);
+    assert.doesNotMatch(await read(),/rt-turn|Lúmina confirmaría/);
+  }
+  assert.deepEqual(before(),initial);
+  assert.equal(w.f.prompts.length,0);assert.equal(w.f.sends.length,0);assert.equal(w.f.calls.length,calls);
+});

@@ -6,6 +6,8 @@ import { activityVersion } from '../assistant/activity.mjs';
 import { threadHistory } from '../assistant/whatsapp-history.mjs';
 import { whatsappPage, whatsappPanels, threadUrl } from '../presentation/pages/whatsapp-history.mjs';
 import {previewBooking} from '../agenda/chat.mjs';
+import {reservationTest} from '../agenda/reservation-test.mjs';
+import {bookingTestPage} from '../presentation/pages/booking-test.mjs';
 import {resources} from '../agenda/bookings.mjs';
 import { assistantOffer } from '../memberships/rates.mjs';
 import { webSite } from '../assistant/web.mjs';
@@ -137,6 +139,11 @@ export async function assistantRoutes({db,key,platform,queue,compactPreview=fals
     return redirect(threadUrl(selection,encodeURIComponent(data.thread))+'#mensajes');
   }
   requireOwner(actor);
+  if (method==='GET'&&path==='/assistant/booking-test'){
+    requireApproved(p);
+    const ready=Boolean(p.connected&&p.enabled_since!==null&&platform.metaReady&&platform.aiReady&&p.offering?.trim());
+    return render(bookingTestPage(reservationTest(db,p.company_id,query),ready));
+  }
   if (method === 'GET' && path === '/assistant/connect') {
     requireApproved(p);
     requireThat(platform.signup,'Lúmina debe habilitar la conexión con Meta.',503);

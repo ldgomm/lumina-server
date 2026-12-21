@@ -211,7 +211,8 @@ function reservationPanel(bookings,google,ready,stale) {
   return '<div class="ai-booking" id="reservas" tabindex="-1">'+card('Reservas por WhatsApp',badge(status,(automatic||review)&&ready&&!stale?'success':'')+
     '<p>'+intro+'</p>'+(list?'<ul class="ai-booking-list">'+list+'</ul>':shortcuts)+
     '<div class="ai-book-links">'+localLink('/bookings?tab=settings',bookings.length?'Editar horarios y cupos':'Configurar reservas',bookings.length?'btn secondary':'')+
-    (bookings.length?localLink('/bookings?tab=availability','Consultar disponibilidad'):'')+'</div>'+
+    (bookings.length?localLink('/bookings?tab=availability','Consultar disponibilidad'):'')+
+    (automatic||review?localLink('/assistant/booking-test','Simular una reserva','btn secondary'):'')+'</div>'+
     '<p class="ai-sync">'+icon('googleCalendar')+'<span>'+localLink('/bookings?tab=google',sync)+
     (google.connected?'<small>Las reservas confirmadas se guardan en el calendario de Lúmina del negocio. Las pendientes esperan tu aprobación.</small>':
       '<small>Recibe un evento por cada reserva confirmada.</small>')+'</span></p>')+'</div>';
