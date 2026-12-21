@@ -37,7 +37,7 @@ try{
   const ctx=await browser.newContext({viewport:{width:390,height:844},locale:'es-EC',timezoneId:'America/Guayaquil',serviceWorkers:'block',reducedMotion:'reduce'});
   const [name,value]=client.cookie.split('=');
   await ctx.addCookies([{url:origin,name,value}]);
-  let embed='',lose=true,attempts=[];
+  let embed='',lose=true,attempts=[],holdSend=null;
   const checks=[];
   ctx.on('page',p=>p.on('pageerror',err=>errors.push(err.message)));
   await ctx.route('**/*',async route=>{
@@ -52,6 +52,11 @@ try{
         assert.equal(request.headers().origin,embedHost);
         headers.origin=origin;
         headers['content-type']='application/json';
+      }
+      if(send&&request.postDataJSON().action==='send'&&holdSend){
+        const gate=holdSend;
+        holdSend=null;
+        if(await gate(request.postDataJSON()))return route.abort('failed');
       }
       const response=await fetch(origin+url.pathname+url.search,{method:request.method(),headers,
         body:send?request.postData():undefined,redirect:'manual'});
@@ -358,6 +363,75 @@ try{
   assert.equal(total(),3);
   assert.equal(db.get('SELECT count(*) n FROM agenda_exports').n,0);
   await shot('widget-recuperado',site);
+  // Keep the editor available even if a response takes a long time. Only
+  // a button or Enter may submit the new draft. A receipt is read-only.
+  const hold=async(text,drop=false)=>{
+    let release,started;
+    const sent=new Promise(resolve=>{started=resolve;});
+    const gate=new Promise(resolve=>{release=resolve;});
+    holdSend=async request=>{
+      assert.equal(request.body,text);
+      assert.deepEqual(Object.keys(request).sort(),['action','after','body','message','token']);
+      started(request.message);
+      await gate;
+      return drop;
+    };
+    await writing.fill(text);
+    await writing.press('Enter');
+    const message=await sent;
+    const waiting=widget.locator('.sending-message');
+    await waiting.getByText('Tú · Enviando…').waitFor();
+    assert.equal(await waiting.evaluate(e=>e.childNodes[1].textContent),text);
+    assert.ok(await writing.isEditable());
+    assert.ok(await composer.isDisabled());
+    assert.equal(await writing.inputValue(),'');
+    return {release,message};
+  };
+  const repeat='¿Puedo pasar el viernes?';
+  let turn=await hold(repeat);
+  await writing.fill(repeat);
+  await writing.press('Enter');
+  assert.equal(await writing.inputValue(),repeat);
+  assert.equal(attempts.length,4);
+  assert.equal(total(),3);
+  turn.release();
+  await widget.locator('.visitor').nth(3).waitFor();
+  assert.equal(await widget.locator('.sending-message').count(),0);
+  assert.equal(await writing.inputValue(),repeat);
+  assert.equal(attempts.length,5);
+  assert.equal(total(),4);
+  await site.setViewportSize({width:296,height:610});
+  await site.emulateMedia({colorScheme:'dark'});
+  const draft='Mi segunda pregunta sigue aquí';
+  lose=true;
+  turn=await hold('Otro día también me sirve');
+  await writing.fill(draft);
+  turn.release();
+  const again=widget.getByRole('button',{name:'Reintentar anterior',exact:true});
+  await again.waitFor();
+  assert.equal(await writing.inputValue(),draft);
+  assert.ok(await again.evaluate(e=>e.getBoundingClientRect().height>=44&&document.body.scrollWidth<=innerWidth+1));
+  await widget.getByText(/Mensaje recibido/).waitFor({timeout:16000});
+  assert.equal(checks.at(-1),turn.message);
+  assert.equal(await writing.inputValue(),draft);
+  assert.equal(attempts.length,6);
+  assert.equal(await widget.locator('.visitor').count(),5);
+  assert.equal(total(),5);
+  // This one never reached the app. Retry explicitly without overwriting
+  // the second draft, even if the network returns before the next click.
+  turn=await hold('¿Podría ser a las diez?',true);
+  await writing.fill(draft);
+  turn.release();
+  await again.waitFor();
+  assert.equal(total(),5);
+  await again.click();
+  await widget.locator('.visitor').nth(5).waitFor();
+  assert.equal(await writing.inputValue(),draft);
+  assert.equal(attempts.length,7);
+  assert.equal(attempts.at(-1),turn.message);
+  assert.equal(total(),6);
+  assert.equal(await widget.locator('.sending-message').count(),0);
+  assert.equal(db.get('SELECT count(*) n FROM agenda_exports').n,0);
   for(const width of [320,1366]){
     await page.setViewportSize({width,height:860});
     await page.emulateMedia({colorScheme:width===320?'dark':'light'});

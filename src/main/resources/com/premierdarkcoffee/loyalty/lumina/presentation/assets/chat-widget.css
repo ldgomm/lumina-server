@@ -102,3 +102,12 @@ main:focus-visible{outline-offset:-4px}
 .starters .reserve small{display:block;font-size:.79rem;font-weight:500}
 .starters .reserve:is(:hover,:focus-visible){border-color:currentColor;text-decoration:underline}
 @media(forced-colors:active){.starters .reserve{border-color:LinkText}}
+
+.sending-message{
+  background:var(--face);color:var(--ink);border:1px dashed var(--stroke);
+  margin-left:auto;border-radius:17px 5px 17px 17px
+}
+.sending-message button{
+  display:block;margin-top:8px;max-width:100%;white-space:normal;
+  border:1px solid currentColor;background:var(--face);color:var(--accent);font-size:.875rem
+}

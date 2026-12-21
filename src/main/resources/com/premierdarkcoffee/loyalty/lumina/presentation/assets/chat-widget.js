@@ -21,7 +21,52 @@
   let checkOnce=false,interrupted=false;
   const offline=()=>navigator.onLine===false;
   const status=()=>mode?'Atiende el equipo. Deja esta página abierta.':'Evita datos sensibles. Recargar inicia otro chat.';
+  // Keep a provisional bubble separate from the messages acknowledged by
+  // the server. The visitor can edit the next draft during the whole turn.
+  let provisional=null,restored=false,original='';
+  const retry=document.createElement('button');
+  retry.type='button';
+  retry.textContent='Reintentar anterior';
+  retry.addEventListener('click',()=>{
+    if(!pending||active||offline()||closed)return;
+    field.focus({preventScroll:true});
+    exchange(pending);
+  });
+  function progress(){
+    if(!pending||restored){
+      provisional?.remove();
+      provisional=null;
+      return;
+    }
+    const sending=Boolean(active?.turn),checking=Boolean(active);
+    const state=sending?'Enviando…':checking?'Comprobando…':'Sin confirmar';
+    if(!provisional){
+      provisional=document.createElement('p');
+      provisional.className='sending-message';
+      provisional.dir='auto';
+      provisional.append(document.createElement('small'),document.createTextNode(original),retry);
+      log.append(provisional);
+    }
+    const label=provisional.firstChild;
+    if(label.textContent!=='Tú · '+state)label.textContent='Tú · '+state;
+    retry.hidden=checking||closed;
+    retry.disabled=offline()||checking||closed;
+  }
+  function begin(){
+    restored=false;
+    field.value='';
+  }
+  function restore(){
+    if(!pending||field.value)return;
+    field.value=original;
+    restored=true;
+  }
+  function feedback(){
+    return restored?'No se pudo confirmar el envío. Reintenta con el mismo texto.':
+      'Envío sin confirmar. Puedes reintentar el anterior o enviar tu borrador.';
+  }
   function connection(){
+    progress();
     if(closed)return;
     button.disabled=offline()||Boolean(active?.turn);
     if(offline()){
@@ -32,15 +77,22 @@
   }
   function count(){
     counter.textContent=String(field.value.length);
-    if(starters)starters.hidden=Boolean(after||field.value||closed);
+    if(starters)starters.hidden=Boolean(after||field.value||pending||closed);
+    progress();
     if(!active?.turn)button.textContent=pending?.body===field.value.trim()?'Reintentar':'Enviar';
   }
-  field.addEventListener('input',count);
+  field.addEventListener('input',()=>{
+    if(restored){
+      restored=false;
+      if(!offline()&&!active)note.textContent=feedback();
+    }
+    count();
+  });
   field.addEventListener('keydown',event=>{
     if(event.key!=='Enter'||event.isComposing||event.keyCode===229||event.shiftKey||
         event.altKey||event.ctrlKey||event.metaKey||event.defaultPrevented)return;
     event.preventDefault();
-    if(!event.repeat&&field.value.trim())form.requestSubmit();
+    if(!event.repeat&&!button.disabled&&field.value.trim())form.requestSubmit();
   });
   starters?.addEventListener('click',event=>{
     const target=event.target.closest('[data-question]');
@@ -77,10 +129,17 @@
     clearTimeout(timer);
     const timeout=setTimeout(()=>request.controller.abort(),turn?65000:12000);
     if(turn){
-      note.textContent='Enviando…';field.readOnly=true;button.disabled=true;
-      button.textContent='Enviando';form.setAttribute('aria-busy','true');
+      note.textContent='Enviando… Puedes escribir tu próximo mensaje.';
+      button.disabled=true;count();
+      log.scrollTop=log.scrollHeight;
+      indicate(0);
+      button.textContent='Enviando';button.setAttribute('aria-busy','true');
+      field.focus({preventScroll:true});
     }
-    if(verify)note.textContent='Comprobando si llegó tu mensaje…';
+    if(verify){
+      note.textContent='Comprobando si llegó tu mensaje…';
+      progress();
+    }
     try{
       const response=await fetch(location.pathname,{method:'POST',credentials:'omit',cache:'no-store',
         headers:{'Content-Type':'application/json'},signal:request.controller.signal,
@@ -90,11 +149,19 @@
       if(active!==request)return;
       if(!response.ok){
         if([403,404,410].includes(response.status))closed=true;
-        note.textContent=closed?'El chat ya no está disponible. Recarga la página.':data.message||'Vuelve a intentarlo.';
+        if(turn)restore();
+        note.textContent=closed?'Chat cerrado. Copia el texto pendiente antes de recargar.':data.message||'Vuelve a intentarlo.';
         return;
       }
       const received=verify&&pending===verify&&data.received===true;
-      const follow=turn||atEnd();
+      const follow=atEnd();
+      if(turn||received){
+        if(received&&restored)field.value='';
+        pending=null;
+        original='';
+        restored=false;
+        progress();
+      }
       let first=null,fresh=0;
       for(const message of data.messages){
         const bubble=append(message);
@@ -105,13 +172,10 @@
       }
       mode=data.human;
       closed=Boolean(data.closed);
-      if(turn||received){
-        if(turn||field.value.trim()===verify.body)field.value='';
-        pending=null;
-      }
+      if(provisional)log.append(provisional);
       if(starters&&after)starters.hidden=true;
-      note.textContent=closed?'Este chat llegó a su límite. Recarga para iniciar otro.':
-        received?'Mensaje recibido. '+status():verify?'No pudimos confirmar tu envío. Reintenta con el mismo texto.':status();
+      note.textContent=closed?'Chat completo. Copia tu borrador antes de recargar.':
+        received?'Mensaje recibido. '+status():verify?feedback():status();
       if(follow){
         // Long replies start within view. Incoming updates never move a reader
         // who has scrolled up to consult earlier messages.
@@ -120,8 +184,8 @@
       }else if(fresh)indicate(unread+fresh);
     }catch{
       if(active===request){
-        if(turn)checkOnce=true;
-        note.textContent=turn||verify?'No se pudo confirmar el envío. Reintenta con el mismo texto.':
+        if(turn){restore();checkOnce=true;}
+        note.textContent=turn||verify?feedback():
           'Conexión interrumpida. Volveremos a consultar el chat.';
       }
     }finally{
@@ -129,7 +193,7 @@
       if(active===request){
         active=null;
         button.disabled=closed;field.readOnly=closed;
-        form.removeAttribute('aria-busy');
+        button.removeAttribute('aria-busy');
         count();connection();
         if(turn&&!closed&&(document.activeElement===document.body||form.contains(document.activeElement)))field.focus({preventScroll:true});
         if(interrupted&&!offline()){interrupted=false;resume();}
@@ -141,7 +205,13 @@
     event.preventDefault();
     const body=field.value.trim();
     if(!body||closed||active?.turn||offline())return;
-    if(pending?.body!==body)pending={message:crypto.randomUUID(),body};
+    if(pending?.body!==body){
+      provisional?.remove();
+      provisional=null;
+      pending={message:crypto.randomUUID(),body};
+    }
+    original=field.value;
+    begin();
     exchange(pending);
   });
   function resume(){
