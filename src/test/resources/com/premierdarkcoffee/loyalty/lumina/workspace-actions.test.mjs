@@ -217,6 +217,12 @@ test('guías y atajos de atención solo llevan a acciones disponibles en la cuen
   };
   const first=await guides(b.client);
   assert.match(first,/Cómo activo WhatsApp/);
+  assert.match(first,/Cómo cancelo un servicio/);
+  for(const term of ['dar de baja','desactivar servicio','cancelar renovación']){
+    const hits=rankTasks(workspaceTasks(w.db,session(w,b.client)).tasks,term,'',new Set());
+    assert.equal(hits[0]?.key,'end-service',term);
+    assert.equal(hits[0].href,'/services');
+  }
   const privateTools=/booking-test|whatsapp-return|#calendar-check/;
   assert.doesNotMatch(first,privateTools);
   assert.equal(w.db.get('SELECT count(*) n FROM assistant_profiles').n,0);
@@ -248,7 +254,7 @@ test('guías y atajos de atención solo llevan a acciones disponibles en la cuen
   assert.match(homePins((await b.client.get('/home')).body),/booking-test/);
   const member=await colleague(w,b.client,{name:'Editora',document:documentFor('guide-colleague'),'SOCIAL.VIEW':'yes'});
   const collaborator=await guides(member.session);
-  assert.doesNotMatch(collaborator,/Mi suscripción|plans\/assistant|bookings|assistant|planes|cobros/i);
+  assert.doesNotMatch(collaborator,/Mi suscripción|plans\/assistant|bookings|assistant|planes|cobros|Cómo cancelo un servicio/i);
   assert.doesNotMatch(await guides(other.client),privateTools);
   const agencyGuide=await guides(admin);
   assert.match(agencyGuide,/admin\/assistant/);

@@ -69,6 +69,15 @@ export function helpPage(actor,catalog,provider) {
         'Elige 7 o 30 días y revisa el detalle por canal. En WhatsApp cuentan las respuestas entregadas o leídas. En la web cuentan las que aparecen en el chat.',
         'Las nuevas activaciones muestran el consumo sin cobro por ahora. Cualquier tarifa futura requerirá tu aceptación.'
       ],'assistant-plan');
+      guide('¿Cómo cancelo un servicio?',[
+        'En Mis servicios, busca el servicio y pulsa «Cancelar renovación». Revisa el último día de uso y los importes antes de confirmar.',
+        'Mantienes el acceso hasta el final del período contratado. Si cancelas la continuidad de Wallet durante el mes gratis, el plan de pago no empieza.',
+        'Sin período contratado, «Desactivar» pausa el acceso al confirmar. Los pedidos ya aceptados se conservan.'
+      ],'end-service','payments');
+      guide('¿Cómo vuelvo a abrir Lúmina IA?',[
+        'Reabre el servicio para recuperar el acceso a la ficha. La prueba sigue su calendario original.',
+        'Activa por separado WhatsApp y el chat web. Las respuestas anteriores no se vuelven a enviar.'
+      ],'reopen-ai','assistant-plan');
       guide('¿Cómo reviso el plan de Wallet?',[
         'Consulta las fechas, las sucursales y el importe del plan en tu suscripción.',
         'En una prueba con renovación automática, el plan elegido empieza al terminar el mes gratis. Revisa la fecha límite si prefieres cancelar.',

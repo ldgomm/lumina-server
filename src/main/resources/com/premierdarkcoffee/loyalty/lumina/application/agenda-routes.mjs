@@ -109,9 +109,10 @@ function view(db,actor,query,edit,platform,recovery={}){
   const filterExpr=" b.company_id=? AND (?='' OR b.resource_id=?) ";
   const count=pendingReservations(db,c,now,filter);
   const wa=db.get('SELECT connected,enabled_since,review_state FROM assistant_profiles WHERE company_id=?',c);
+  const plan=wa?.review_state==='APPROVED'?assistantPlan(db,c):null;
   const frame={actor,edit,date,tab,list,filter,kind,count,offset,now,monthly:query.get('span')==='month',...recovery,saved:query.get('saved'),google:googleStatus(db,c),
-    canTest:actor.kind==='OWNER'&&wa?.review_state==='APPROVED',
-    wa:Boolean(wa?.connected&&wa.enabled_since!==null&&wa.review_state==='APPROVED'&&platform.metaReady&&platform.aiReady&&assistantPlan(db,c).whatsapp)};
+    canTest:actor.kind==='OWNER'&&plan&&!plan.paused,
+    wa:Boolean(wa?.connected&&wa.enabled_since!==null&&wa.review_state==='APPROVED'&&platform.metaReady&&platform.aiReady&&plan.whatsapp)};
   // Count current revisions only. A previously exported time does not acknowledge a move.
   if(tab==='google') {
     const receipts=db.get(`SELECT

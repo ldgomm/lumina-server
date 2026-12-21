@@ -1,5 +1,6 @@
 import { can } from '../access/accounts.mjs';
 import { areas, requireThat } from '../shared/domain.mjs';
+import {servicePaused} from '../businesses/service-pause-state.mjs';
 import { assistantPlan } from '../memberships/assistant-plan.mjs';
 import { webSite } from '../assistant/web.mjs';
 import { walletSections } from '../wallet/access-policy.mjs';
@@ -42,19 +43,23 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
       if(owner || can(actor,'AI')){
         const profile=db.get("SELECT enabled_since,review_state,connected,coalesce(phone_id,'')<>'' AS has_phone,coalesce(offering,'')<>'' AS has_offering FROM assistant_profiles WHERE company_id=?",actor.company_id);
         const approved=profile?.review_state==='APPROVED'&&!!profile.has_offering;
+        const onHold=owner&&profile&&servicePaused(db,actor.company_id,'AI');
         const plan=!owner&&profile?assistantPlan(db,actor.company_id):null;
         const hasWeb=approved&&(owner||webSite(db,actor.company_id,plan).enabled);
         const hasLine=profile&&profile.enabled_since!==null&&(!plan?.tracked||plan.whatsapp);
-        if(profile&&(owner||hasLine||hasWeb)){
+        if(onHold)add('reopen-ai','services','Revisar la pausa de Lúmina IA',
+          'Reabre el servicio para volver a configurar las respuestas.','conversation','/services/manage/ai',
+          'reanudar volver abrir whatsapp chat web ficha acceso activar inteligencia artificial');
+        if(!onHold&&profile&&(owner||hasLine||hasWeb)){
           add('assistant','services','Abrir Lúmina IA',owner?'Revisa la ficha, WhatsApp y el chat web.':'Consulta las conversaciones del negocio.',
             'conversation','/assistant','whatsapp mensajes chat conversaciones asistente inteligencia artificial'+(owner?' configurar editar ficha precios':''));
         }
-        if(approved&&profile.connected&&profile.has_phone&&hasLine){
+        if(!onHold&&approved&&profile.connected&&profile.has_phone&&hasLine){
           add('whatsapp-team','services','Ver chats de WhatsApp del equipo',
             'Distingue las conversaciones con reloj de las que requieren atención manual.',
             'conversation','/assistant/threads?status=team','ver mensajes cliente persona atender asesor pendientes con reloj manual bandeja whatsapp pausas');
         }
-        if(owner||hasWeb)add('assistant-web','services',hasWeb?'Abrir el chat web':'Preparar el chat web',
+        if(!onHold&&(owner||hasWeb))add('assistant-web','services',hasWeb?'Abrir el chat web':'Preparar el chat web',
           owner?'Consulta el canal de tu página y los pasos para instalarlo.':'Consulta los mensajes de tu página.',
           'web',hasWeb?'/assistant/web':'/assistant?offer=AI_WEB',
           'lumina ia conversaciones mensajes sitio pagina web'+(owner?' combo whatsapp widget instalar codigo dominio integrar comprobar mensaje recibido sitio probar':''));
@@ -72,7 +77,7 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
           add('booking-availability','services','Consultar cupos libres','Comprueba una hora de inicio y las alternativas del servicio.',
             'clock','/bookings?tab=availability','horario comprobar hora libre falta disponible aparece porque por que no acepta cabe bloqueo cupo lugar');
         }
-        if(owner&&profile)add('assistant-sheet','services','Editar ficha de IA','Revisa el borrador, los ejemplos y los cambios antes de enviarlos a Admin.',
+        if(owner&&profile&&!onHold)add('assistant-sheet','services','Editar ficha de IA','Revisa el borrador, los ejemplos y los cambios antes de enviarlos a Admin.',
           'conversation','/assistant?edit=1#assistant-profile','escribo poner productos precios servicios cargar explicar guia modificar tono cambios datos');
         if(owner){
           add('hours','services','Configurar disponibilidad','Elige qué reservas aceptas, los horarios y cuántas personas puedes atender.',
@@ -83,10 +88,10 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
           if(agenda.configured)add('calendar-check','services','Comprobar un evento',
             'Usa el código de la reserva para saber si Google Calendar recibió el cambio.',
             'googleCalendar','/bookings?tab=google#calendar-check','ver buscar ya referencia reserva cita whatsapp enviado envio confirmar creó guardó calendario');
-          if(approved&&profile.has_phone)add('assistant-return','services','Ajustar el regreso de la IA',
+          if(!onHold&&approved&&profile.has_phone)add('assistant-return','services','Ajustar el regreso de la IA',
             'Elige cuánto espera la IA en WhatsApp tras la respuesta del equipo o ante una consulta pendiente.',
             'clock','/assistant#whatsapp-return','tiempos minutos espera responde responder vuelve regresa tiempo tarda reanuda reanudan reactiva reactivar activa solo automática automáticamente pausa manual');
-          if(approved&&agenda.accepts)add('booking-test','services','Simular una reserva',
+          if(!onHold&&approved&&agenda.accepts)add('booking-test','services','Simular una reserva',
             'Prueba los horarios de WhatsApp sin enviar mensajes ni ocupar cupos.',
             'calendar','/assistant/booking-test','probar simular prueba cita conversacion ejemplo agenda mesa alojamiento turno');
           add('assistant-plan','services','Ver consumo de Lúmina IA','Consulta las respuestas por WhatsApp y chat web.',
@@ -126,6 +131,9 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
       if(Object.keys(areas).some(scope=>can(actor,scope)))add('requests','services','Seguir solicitudes abiertas','Revisa los trabajos que siguen en curso.','content','/requests?view=open','bandeja estado proyectos pedidos trabajos conversaciones');
       if(owner || Object.keys(areas).some(scope=>can(actor,scope,'APPROVE')))add('attention','services','Revisar pendientes','Abre las entregas, propuestas y avisos que requieren atención.','check','/attention','aprobar aceptar cotización notificaciones avisos');
       if(owner) {
+        add('end-service','services','Cancelar la renovación de un servicio',
+          'En Mis servicios, revisa cuándo termina el acceso y qué se facturará antes de confirmar.',
+          'plans','/services','cancelar renovación dar de baja desactivar suspender pausar reabrir servicio plan web maps contenido wallet inteligencia artificial whatsapp parar cobro');
         add('plans','services','Elegir un paquete','Compara servicios y planes para tu negocio.','plans','/plans','paquetes contratar agregar combinar lealtad mensual anual precios');
         add('combos','services','Armar un combo','Combina servicios y revisa el precio mensual o anual.','plans','/plans?kind=mix#prices',
           'combos paquetes cotizar calcular combinar presupuesto videos mapas wallet web');

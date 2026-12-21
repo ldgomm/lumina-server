@@ -430,11 +430,28 @@ test('Mis servicios · la baja de IA respeta el mes gratis y al terminar impide 
   assert.equal((await w.client.get(web)).status,423);
   assert.equal((await w.toggle('on')).status,423);
   assert.equal((await fetch(w.origin+'/chat/'+embed,{headers:{referer:site.origin+'/'}})).status,404);
+  const tasks=async()=>{
+    const response=await w.client.get('/actions');
+    assert.equal(response.status,200);
+    return new Set([...response.body.matchAll(/data-task="([^"]+)"/g)].map(row=>row[1]));
+  };
+  const hidden=await tasks();
+  for(const key of ['assistant','assistant-web','assistant-sheet','whatsapp-team','assistant-return','booking-test'])
+    assert.ok(!hidden.has(key),key+' no debe llevar a un servicio desactivado');
+  for(const key of ['reopen-ai','end-service','assistant-plan','bookings'])
+    assert.ok(hidden.has(key),key+' debe seguir disponible');
+  const guide=await w.client.get('/help');
+  assert.match(guide.body,/¿Cómo vuelvo a abrir Lúmina IA/);
+  assert.match(guide.body,/href="\/services\/manage\/ai"/);
+  assert.equal((await w.client.get('/bookings')).status,200);
+  assert.equal((await w.client.get(path)).status,200);
   const resume=await serviceReview(w.client,'ai','resume');
   assert.equal((await w.client.post(resume.path,resume.data)).status,303);
   assert.equal(w.db.get('SELECT enabled_since FROM assistant_profiles').enabled_since,null);
   assert.equal(w.db.get('SELECT enabled FROM assistant_web_sites').enabled,0);
   assert.deepEqual(w.db.all('SELECT * FROM assistant_channel_terms ORDER BY channel'),terms);
+  const open=await tasks();
+  assert.ok(open.has('assistant')&&open.has('assistant-web')&&!open.has('reopen-ai'));
   assert.equal((await w.toggle('on')).status,303);
   assert.equal(w.db.get('SELECT enabled FROM assistant_web_sites').enabled,0);
   closeServicePeriods(w.db,'2028-10-01');

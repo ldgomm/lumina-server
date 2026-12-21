@@ -16,8 +16,8 @@ export function attentionToday(db,actor,now=clock()){
         length(trim(p.offering))>0 AS sheet,s.enabled,s.version
       FROM assistant_profiles p LEFT JOIN assistant_web_sites s USING(company_id)
       WHERE p.company_id=? AND p.review_state='APPROVED'`,company);
-    const plan=p&&(p.enabled||!owner&&p.enabled_since!==null)?assistantPlan(db,company):null;
-    const phone=p?.phone_id&&p.connected&&(owner||p.enabled_since!==null&&plan?.whatsapp);
+    const plan=p&&(p.enabled||p.connected)?assistantPlan(db,company):null;
+    const phone=p?.phone_id&&p.connected&&!plan?.paused&&(owner||p.enabled_since!==null&&plan?.whatsapp);
     const site=Boolean(p?.enabled&&p.sheet&&plan?.web);
     const agenda=Boolean(db.get('SELECT 1 FROM agenda_resources WHERE company_id=? LIMIT 1',company));
     // The owner can act on Calendar setup. Select only the state needed to point
