@@ -59,3 +59,26 @@
   #content .help-topic {border-color:CanvasText}
   #content .help-tools a,#content .help-links a {border-color:LinkText;text-decoration:underline}
 }
+
+#content .help-hub [hidden] {display:none!important}
+#help-results {display:grid;gap:.52rem;min-width:0}
+#content .help-topic {scroll-margin-top:6.5rem}
+#content .help-filter {min-width:0;margin:0 0 .45rem}
+#content .help-filter>div {
+  display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;gap:.35rem;
+  border-radius:1.8rem;padding:.13rem .24rem .13rem .95rem;
+  border:1px solid var(--field-line);color:var(--ui-secondary);box-shadow:var(--field-edge);
+  background:var(--field-lustre),var(--field-face)
+}
+#content .help-filter>div:focus-within {outline:3px solid var(--ui-focus);outline-offset:2px}
+#content .help-hub .help-filter input[type=search] {
+  min-width:0;height:auto;width:100%;min-height:44px;padding:.45rem .2rem;margin:0;
+  color:var(--ui-ink);font-size:1rem;line-height:1.3;box-shadow:none;background:transparent;border:0;outline:none;
+}
+#content .help-filter input::-webkit-search-cancel-button {-webkit-appearance:none}
+#content .help-hub .help-filter button {
+  width:auto;min-height:44px;border:1px solid var(--ui-glass-edge);border-radius:1.5rem;
+  color:var(--ui-link);background:var(--field-accent);padding:.48rem .78rem;font-size:.9rem
+}
+#content .help-filter [role=status] {margin:.55rem .6rem .18rem;font-size:.94rem;color:var(--ui-secondary)}
+#content .help-filter [role=status]:empty {margin:0}

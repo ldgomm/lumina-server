@@ -89,5 +89,16 @@
     if(e.target.matches('details.ag-find')&&!e.target.open)hide(e.target);
   },true);
   document.addEventListener('lumina:agenda',clear);
+  function openFinder(){
+    if(location.hash!=='#agenda-find')return;
+    const box=document.querySelector('details.ag-find');
+    if(!box||box.open)return;
+    box.open=true;
+    box.querySelector('[name=term_text]').focus({preventScroll:true});
+    box.scrollIntoView({block:'start',behavior:'instant'});
+  }
+  window.addEventListener('hashchange',openFinder);
+  window.addEventListener('pageshow',openFinder);
+  openFinder();
   window.addEventListener('pagehide',()=>document.querySelectorAll('details.ag-find').forEach(hide));
 })();

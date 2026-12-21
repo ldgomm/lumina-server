@@ -11,7 +11,7 @@ export function helpPage(actor,catalog,provider) {
     const target=tasks.get(first);
     if(!target)return;
     const links=[first,...more].map(key=>tasks.get(key)).filter(Boolean);
-    rows.push('<details class="help-topic" name="guide"><summary>'+
+    rows.push('<details class="help-topic" name="guide" data-help-terms="'+esc(target.terms)+'"><summary>'+
       '<span class="help-mark">'+icon(target.mark)+'</span><span>'+esc(title)+'</span>'+icon('chevron')+'</summary>'+
       '<div><ol>'+steps.map(text=>'<li>'+esc(text)+'</li>').join('')+'</ol><div class="help-links">'+
       links.map(t=>'<a href="'+esc(t.href)+'">'+esc(t.title)+icon('arrow')+'</a>').join('')+'</div></div></details>');
@@ -75,7 +75,8 @@ export function helpPage(actor,catalog,provider) {
         'Comprueba los cargos registrados y los pagos por separado.'
       ],'subscription','payments');
       guide('¿Cómo combino servicios?',[
-        'Agrega los servicios que necesitas. Compara los importes mensuales y anuales.',
+        'Agrega tus servicios y abre «Comparar mensual y anual». Revisa el primer pago y la renovación de cada opción.',
+        'Los trabajos de pago único se suman aparte. Cambiar de frecuencia en el cálculo no confirma el pedido.',
         'Antes de confirmar, revisa qué incluye el combo y qué trabajos requieren una cotización.'
       ],'combos');
     }else{
@@ -92,6 +93,21 @@ export function helpPage(actor,catalog,provider) {
         'Si se interrumpe la conexión, revisa el movimiento con el responsable antes de volver a intentarlo.'
       ],'counter');
     }
+    if(owner)guide('¿Qué datos debo poner en mi ficha de IA?',[
+      'Abre «¿Qué escribo en mi ficha?» y elige un ejemplo. Los ejemplos nunca se copian a tu borrador.',
+      'Escribe tus productos o servicios. Con «Añadir y seguir» puedes cargar varios precios con la misma moneda y unidad.',
+      'Abre «Revisar antes de enviar» y comprueba los cambios. El borrador es privado hasta que lo envíes a Admin.'
+    ],'assistant-sheet');
+    guide('¿Por qué no aparece una hora libre?',[
+      'Elige el servicio y la fecha. Escribe la hora que te pidió el cliente y pulsa «Consultar cupos». Para una estancia, indica cuántas noches necesita.',
+      'Comprueba si el turno cabe completo, si hay cupo o si un bloqueo impide reservar. Si hay otra hora libre ese día, puedes saltar a la más cercana.',
+      'La consulta no aparta cupos. Al reservar se comprueba de nuevo la disponibilidad.'
+    ],'booking-availability','hours');
+    guide('¿Cómo encuentro una reserva de un cliente?',[
+      'Escribe una parte del nombre o pega el código de diez caracteres en «Buscar en Agenda».',
+      'Elige si quieres buscar por nombre entre las próximas reservas o las de los últimos 90 días. El código busca en cualquier fecha.',
+      'Abre el resultado para ver la reserva en su día. En WhatsApp también puedes consultar las reservas de la conversación.'
+    ],'booking-find','bookings');
     guide('¿Dónde encuentro una solicitud?',[
       'Busca por nombre o filtra por servicio. Revisa quién tiene el siguiente paso.',
       'Si la archivaste, abre Archivadas. Para recuperar una conversación de «Eliminadas», pulsa Restaurar.'
@@ -101,6 +117,10 @@ export function helpPage(actor,catalog,provider) {
     'En Apariencia puedes elegir el color y el material. Usa Sólido si prefieres menos transparencias.',
     actor.businessBlocked?'Consulta tus datos y opciones de acceso en Mi cuenta.':'Abre Buscar tareas, escribe lo que quieres hacer y fija tus tareas frecuentes en el inicio.'
   ],'profile');
+  const filter='<div class="help-filter" data-guide-filter role="search" aria-label="Preguntas de Ayuda" hidden>'+
+    '<div>'+icon('search')+'<input type="search" autocomplete="off" spellcheck="false" maxlength="100" enterkeyhint="search" '+
+    'aria-label="Buscar en las guías" aria-controls="help-results" placeholder="Buscar en las guías">'+
+    '<button type="button" hidden>Limpiar</button></div><p role="status" aria-atomic="true"></p></div>';
   const tools='<nav class="help-tools" aria-label="Accesos de ayuda">'+
     '<a href="/actions#task-query">'+icon('search')+'Buscar tareas</a>'+
     '<a href="#support">'+icon('chat')+'Soporte</a></nav>';
@@ -110,7 +130,7 @@ export function helpPage(actor,catalog,provider) {
       '<a class="btn secondary" href="tel:'+esc(provider.phone.replace(/[^+0-9]/g,''))+'">'+esc(provider.phone)+'</a></div>':
       '<p>El contacto de Lúmina está pendiente de configuración.</p>')+
     '<p class="muted">No compartas contraseñas ni datos completos de clientes.</p>');
-  return {title:'Ayuda de Lúmina',omitCourtesy:true,sectionAssets:'<link rel="stylesheet" href="/assets/help.css">',
+  return {title:'Ayuda de Lúmina',omitCourtesy:true,sectionAssets:'<link rel="stylesheet" href="/assets/help.css"><script type="module" src="/assets/help-search.mjs"></script>',
     body:'<div class="help-hub"><section class="help-guide" aria-labelledby="help-title"><header><h2 id="help-title">¿Qué quieres resolver?</h2>'+
-      tools+'</header>'+rows.join('')+'</section><div id="support" tabindex="-1">'+support+'</div></div>'};
+      tools+'</header>'+filter+'<div id="help-results">'+rows.join('')+'</div></section><div id="support" tabindex="-1">'+support+'</div></div>'};
 }

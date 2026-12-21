@@ -587,6 +587,8 @@
 #content .ag-openings [id^=slot-] {scroll-margin-top:7rem}
 #content .ag-openings [id^=slot-]:target {outline:3px solid var(--ui-focus);outline-offset:2px}
 
+#content #agenda-find {scroll-margin-top:6.5rem}
+
 #booking-settings .bs-sample {
   margin-block:.75rem;padding:.18rem .9rem;border-radius:16px;
   border:1px solid var(--field-line);background:var(--field-lustre),var(--field-face);

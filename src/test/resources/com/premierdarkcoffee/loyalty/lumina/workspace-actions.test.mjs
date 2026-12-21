@@ -228,8 +228,12 @@ test('guías y atajos de atención solo llevan a acciones disponibles en la cuen
   assert.equal((await b.client.post('/bookings/resource',service)).status,303);
   const page=await guides(b.client);
   assert.match(page,/Cuándo vuelve la IA a WhatsApp/);
+  assert.match(page,/data-guide-filter/);
+  assert.match(page,/por qué no aparece una hora libre/i);
+  assert.doesNotMatch(first,/booking-availability|#agenda-find|#assistant-profile|tab=availability/);
   const tools=workspaceTasks(w.db,session(w,b.client));
-  for(const [term,key] of [['¿Cuándo vuelve la IA?','assistant-return'],['¿Cómo saber si se creó el evento?','calendar-check'],['Probar una reserva por WhatsApp','booking-test']]){
+  for(const [term,key] of [['¿Cuándo vuelve la IA?','assistant-return'],['¿Cómo saber si se creó el evento?','calendar-check'],['Probar una reserva por WhatsApp','booking-test'],
+    ['¿Dónde busco una reserva por nombre?','booking-find'],['¿Por qué no aparece una hora?','booking-availability'],['Editar ficha de IA','assistant-sheet']]){
     const best=rankTasks(tools.tasks,term,'',new Set())[0];
     assert.equal(best?.key,key,term);
     assert.ok(page.includes('href="'+best.href+'"'),key);
@@ -239,6 +243,7 @@ test('guías y atajos de atención solo llevan a acciones disponibles en la cuen
     if(fragment)assert.ok(destination.body.includes('id="'+fragment+'"'),fragment);
     assert.equal((await pin(b.client,key)).status,303);
     assert.equal((await pin(other.client,key)).status,403);
+    if(['booking-find','booking-availability','assistant-sheet'].includes(key))assert.equal((await pin(b.client,key,'unpin')).status,303);
   }
   assert.match(homePins((await b.client.get('/home')).body),/booking-test/);
   const member=await colleague(w,b.client,{name:'Editora',document:documentFor('guide-colleague'),'SOCIAL.VIEW':'yes'});

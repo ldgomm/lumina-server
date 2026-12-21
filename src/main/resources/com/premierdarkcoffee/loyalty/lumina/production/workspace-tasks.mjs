@@ -55,14 +55,23 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
           'lumina ia conversaciones mensajes sitio pagina web'+(owner?' combo whatsapp widget instalar codigo dominio integrar comprobar mensaje recibido sitio probar':''));
         add('bookings','services','Ver reservas y citas','Abre la agenda del negocio y revisa los turnos del día.',
           'calendar','/bookings','agendamiento reservar mesas noches calendario citas');
-        if(owner){
-          add('hours','services','Configurar disponibilidad','Elige qué reservas aceptas, los horarios y cuántas personas puedes atender.',
-            'calendar','/bookings?tab=settings','agenda turnos horarios dias cupos capacidad servicios duracion automaticas mesas habitaciones');
-          const agenda=db.get(`SELECT
+        const agenda=owner?db.get(`SELECT
             EXISTS(SELECT 1 FROM agenda_google WHERE company_id=? AND token IS NOT NULL) AS linked,
             EXISTS(SELECT 1 FROM agenda_resources WHERE company_id=?) AS configured,
             EXISTS(SELECT 1 FROM agenda_resources WHERE company_id=? AND mode IN ('auto','review')) AS accepts`,
-            actor.company_id,actor.company_id,actor.company_id);
+            actor.company_id,actor.company_id,actor.company_id):
+            db.get('SELECT EXISTS(SELECT 1 FROM agenda_resources WHERE company_id=?) AS configured',actor.company_id);
+        if(agenda.configured){
+          add('booking-find','services','Buscar una reserva','Encuentra la cita por nombre o referencia en tu Agenda.',
+            'search','/bookings#agenda-find','reservas persona cliente buscar encontrar encuentro busco cita anterior próximas');
+          add('booking-availability','services','Consultar cupos libres','Comprueba una hora de inicio y las alternativas del servicio.',
+            'clock','/bookings?tab=availability','horario comprobar hora libre falta disponible aparece porque por que no acepta cabe bloqueo cupo lugar');
+        }
+        if(owner&&profile)add('assistant-sheet','services','Editar ficha de IA','Revisa el borrador, los ejemplos y los cambios antes de enviarlos a Admin.',
+          'conversation','/assistant?edit=1#assistant-profile','escribo poner productos precios servicios cargar explicar guia modificar tono cambios datos');
+        if(owner){
+          add('hours','services','Configurar disponibilidad','Elige qué reservas aceptas, los horarios y cuántas personas puedes atender.',
+            'calendar','/bookings?tab=settings','agenda turnos horarios dias cupos capacidad servicios duracion automaticas mesas habitaciones');
           add('calendar-sync','services',agenda.linked?'Revisar Google Calendar':'Vincular Google Calendar',
             'Revisa la conexión y el envío de las reservas de tu agenda.',
             'googleCalendar','/bookings?tab=google','vincular conectar sincronizar calendario eventos enviar automaticos actualizar desconectar');

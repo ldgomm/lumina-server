@@ -138,6 +138,7 @@ const assets = {
   '/assets/booking-settings.js':['booking-settings.js','text/javascript; charset=utf-8'],
   '/assets/agenda.css':['agenda.css','text/css; charset=utf-8'],
   '/assets/help.css':['help.css','text/css; charset=utf-8'],
+  '/assets/help-search.mjs':['help-search.mjs','text/javascript; charset=utf-8'],
   '/assets/booking-test.css':['booking-test.css','text/css; charset=utf-8'],
   '/assets/legal.css':['legal.css','text/css; charset=utf-8'],
   '/assets/appearance.css':['appearance.css','text/css; charset=utf-8'],
