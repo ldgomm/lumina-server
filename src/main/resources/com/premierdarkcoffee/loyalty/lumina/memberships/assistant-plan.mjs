@@ -2,7 +2,8 @@ import {createHash} from 'node:crypto';
 import {pauseEnded} from '../assistant/channels.mjs';
 import {requireOwner} from '../access/accounts.mjs';
 import {requireOperating} from '../businesses/control.mjs';
-import {dateOnly,event,isId,localDay,nextMonth,now,requireThat,uuid} from '../shared/domain.mjs';
+import {trialEnd} from './trial.mjs';
+import {dateOnly,event,isId,localDay,now,requireThat,uuid} from '../shared/domain.mjs';
 import {assistantOffer,money,readableDay,through} from './rates.mjs';
 
 // End-exclusive local dates. Preserve the original billing day across short months.
@@ -58,7 +59,7 @@ function owner(db,actor){
 export function trialQuote(actor,profile,plan){
   requireThat(actor.kind==='OWNER'&&actor.company_id===profile.company_id&&plan.connected&&plan.available,
     'Vuelve a revisar la conexión y el plan de WhatsApp.',409);
-  const offer=assistantOffer('AI'),day=plan.day,start=nextMonth(day),trial=through(start),cut=assistantCut(start);
+  const offer=assistantOffer('AI'),day=plan.day,start=trialEnd(day),trial=through(start),cut=assistantCut(start);
   const renewal='Al terminar la prueba se activa automáticamente el plan de '+offer.price+' al mes. '+
     'Puedes cancelar la continuidad sin cargo hasta el '+readableDay(trial)+' en Mi plan de Lúmina IA. '+
     'Después se renueva cada mes hasta que lo canceles. El cargo se registra al cierre de cada mes de pago. '+

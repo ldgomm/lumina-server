@@ -12,7 +12,7 @@ Al actualizar desde 4.1.0, las fichas con productos o servicios guardados aparec
 
 ## Canales y tarifas
 
-En **Paquetes y servicios → Suscripciones → Mensual**, el plan de WhatsApp cuesta **USD 5 al mes**. El primer mes es gratis por negocio desde que el dueño activa las respuestas por primera vez. Preparar la ficha, enviarla a revisión y vincular la línea no consumen la prueba. Pausar las respuestas o cambiar de número no reinicia el plazo. Las fechas siguen el calendario de Ecuador y son independientes de Wallet.
+En **Paquetes y servicios → Suscripciones → Mensual**, el plan de WhatsApp cuesta **USD 5 al mes**. El primer mes es gratis por negocio desde que el dueño activa las respuestas por primera vez. El día equivalente del mes siguiente todavía es gratis. Si ese día no existe, se usa el último día del mes. Por ejemplo, al activar el 31 de enero, el pago empieza el 1 de marzo. Preparar la ficha, enviarla a revisión y vincular la línea no consumen la prueba. Pausar las respuestas o cambiar de número no reinicia el plazo. Las fechas siguen el calendario de Ecuador y son independientes de Wallet.
 
 Al iniciar la prueba, el dueño ve el importe de hoy (USD 0), el último día gratis, la fecha de inicio del plan de USD 5 al mes y la del primer cargo. Debe marcar la casilla de aceptación de los términos de uso, la continuidad automática y el cobro mensual. Al terminar la prueba, el plan de pago comienza automáticamente. El primer cargo se registra al cierre del primer mes de pago en **Cargos y pagos**. Por ejemplo, para una prueba iniciada el 15 de enero, el 14 de febrero es el último día gratuito. El plan comienza el 15 de febrero y el primer cargo de USD 5 se registra el 15 de marzo. No hay débito bancario automático.
 

@@ -275,8 +275,9 @@ test('contratar WhatsApp exige el consentimiento vigente, programa un único pla
   assert.ok(quote.fingerprint);
   const opening=(await w.client.get('/assistant')).body;
   assert.match(opening,/Primer mes gratis[\s\S]*Hoy pagas \$0/);
-  assert.match(opening,/Inicio automático del plan de pago[\s\S]*\$5 al mes[\s\S]*datetime="2027-02-28"/);
-  assert.match(opening,/Primer cargo[\s\S]*datetime="2027-03-28"/);
+  assert.match(opening,/Gratis hasta[\s\S]*datetime="2027-02-28"/);
+  assert.match(opening,/Inicio automático del plan de pago[\s\S]*\$5 al mes[\s\S]*datetime="2027-03-01"/);
+  assert.match(opening,/Primer cargo[\s\S]*datetime="2027-04-01"/);
   assert.match(opening,/href="\/terms#assistant-plan"/);
   assert.match((await w.client.get('/terms')).body,/id="assistant-plan"/);
   assert.doesNotMatch(opening,/name="consent"[^>]*checked/);
@@ -303,7 +304,7 @@ test('contratar WhatsApp exige el consentimiento vigente, programa un único pla
   assert.equal(agreement.owner_id,w.db.get('SELECT owner_id FROM assistant_trials').owner_id);
   assert.equal(agreement.offer,'AI');
   assert.equal(agreement.rate_minor,500);
-  assert.equal(agreement.starts_on,'2027-02-28');
+  assert.equal(agreement.starts_on,'2027-03-01');
   assert.equal(w.db.get('SELECT ends_before FROM assistant_trials').ends_before,agreement.starts_on);
   assert.match(agreement.terms,/Hoy pagas \$0.+términos de uso y cobro.+automática.+\$5 al mes/);
   assert.match(agreement.terms,/Puedes cancelar la continuidad sin cargo/);
@@ -313,16 +314,16 @@ test('contratar WhatsApp exige el consentimiento vigente, programa un único pla
   assert.equal((await w.toggle('on')).status,303);
   assert.equal(w.db.get('SELECT count(*) n FROM assistant_trials').n,1);
   assert.equal(w.db.get('SELECT count(*) n FROM assistant_agreements').n,1);
-  for(const day of ['2027-02-27','2027-02-28','2027-03-27']){
+  for(const day of ['2027-02-27','2027-02-28','2027-03-01','2027-03-31']){
     w.time(day);closeServicePeriods(w.db);
-    assert.equal(w.state().free,day<'2027-02-28');
+    assert.equal(w.state().free,day<'2027-03-01');
     assert.equal(w.state().whatsapp,true);
     assert.ok(w.db.get('SELECT enabled_since FROM assistant_profiles').enabled_since);
     assert.equal(w.db.get('SELECT count(*) n FROM assistant_charges').n,0);
   }
-  w.time('2027-03-28');closeServicePeriods(w.db);closeServicePeriods(w.db);
+  w.time('2027-04-01');closeServicePeriods(w.db);closeServicePeriods(w.db);
   assert.deepEqual(w.db.all('SELECT service_from,due_on,amount_minor FROM assistant_charges')
-    .map(c=>[c.service_from,c.due_on,c.amount_minor]),[['2027-02-28','2027-03-28',500]]);
+    .map(c=>[c.service_from,c.due_on,c.amount_minor]),[['2027-03-01','2027-04-01',500]]);
 });
 
 test('el dueño conserva el mes gratis si cancela y se invalida una oferta de combo anterior',async t=>{
@@ -334,7 +335,7 @@ test('el dueño conserva el mes gratis si cancela y se invalida una oferta de co
   assert.match((await w.client.get(web)).body,/Se cancela el plan de \$5[\s\S]+Acepto sustituir el plan pendiente por el combo/);
   assert.equal((await w.client.post(web,{...site,...combo,consent:'no'})).status,400);
   assert.equal(w.state().agreement.id,quote.plan_key);
-  const stop={plan_key:quote.plan_key,confirm:'yes',end:'2027-02-15'};
+  const stop={plan_key:quote.plan_key,confirm:'yes',end:'2027-02-16'};
   assert.equal((await w.client.post(path+'/stop',stop)).status,303);
   assert.equal(w.state().agreement,null);
   assert.equal(w.state().free,true);
@@ -342,7 +343,8 @@ test('el dueño conserva el mes gratis si cancela y se invalida una oferta de co
   assert.equal((await w.toggle('off')).status,303);
   assert.equal((await w.toggle('on')).status,303);
   assert.equal(w.state().agreement,null);
-  w.time('2027-02-15');closeServicePeriods(w.db);closeServicePeriods(w.db,'2027-03-15');
+  w.time('2027-02-15');assert.equal(w.state().free,true);
+  w.time('2027-02-16');closeServicePeriods(w.db);closeServicePeriods(w.db,'2027-03-15');
   assert.equal(w.state().whatsapp,false);
   assert.equal(w.db.get('SELECT count(*) n FROM assistant_charges').n,0);
   assert.equal(w.db.get('SELECT enabled_since FROM assistant_profiles').enabled_since,null);
