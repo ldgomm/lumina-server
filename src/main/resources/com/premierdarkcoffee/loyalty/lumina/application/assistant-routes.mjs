@@ -102,7 +102,7 @@ export async function assistantRoutes({db,key,platform,queue,compactPreview=fals
   if (method === 'GET' && path === '/assistant') return view();
   const threadPath = /^\/assistant\/threads(?:\/(\d+))?$/.exec(path);
   const filters=()=>({
-    status:choice(query.get('status')||'all',['all','team','ai'],'el filtro'),
+    status:choice(query.get('status')||'all',['all','team','ai','manual','timed'],'el filtro'),
     q:text(query.get('q')||'','búsqueda',0,80),page:pageNo,
   });
   function conversations(id,error='',status=200) {

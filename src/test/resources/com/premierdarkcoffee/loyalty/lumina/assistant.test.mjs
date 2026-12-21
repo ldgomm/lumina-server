@@ -2027,3 +2027,56 @@ test('WhatsApp · cada chat enlaza solo sus reservas y distingue el envío vigen
   assert.equal(w.f.sends.length,1);
   assert.equal(g.events.size,1);
 });
+
+test('WhatsApp del negocio · separa las pausas manuales de las que tienen reloj, por línea y búsqueda',async t=>{
+  const {w,a,thread,human,armed}=await pausedExample(t,'5');
+  const base='/assistant/threads',url=(status,extra='')=>base+'?status='+status+extra;
+  const manual=url('manual','&q=59300'),timed=url('timed','&q=59300');
+  const first=(await a.client.get(manual)).body;
+  assert.match(first,/Manual <b>1<\/b>/);
+  assert.match(first,/Con reloj <b>0<\/b>/);
+  assert.ok(first.includes('/'+thread+'?status=manual&amp;q=59300#mensajes'));
+  const watch=watchOf(first);
+  await expectActivity(watch,a.client,manual,false,false);
+  assert.equal((await watch(a.client,timed)).status,409);
+  assert.match((await a.client.get(base+'/'+thread+'?status=manual')).body,/El cliente pidió una persona/);
+  await phoneReply(w,'phone-clock');
+  const turn=armed();
+  await expectActivity(watch,a.client,manual,true,false);
+  const changed=JSON.parse((await watch(a.client,manual,'read')).body);
+  assert.doesNotMatch(changed.list,/class="ia-peer"/);
+  assert.match(changed.list,/Con reloj <b>1<\/b>/);
+  assert.match((await a.client.get(base+'/'+thread+'?status=timed')).body,/Si nadie escribe antes del plazo/);
+  await webhook(w,batch('401',[message('extra-clock','¿Y el jueves?')]));
+  const details=(await a.client.get(base+'/'+thread+'?status=timed')).body;
+  assert.match(details,/Llegó otro mensaje/);
+  assert.doesNotMatch(details,/Si nadie escribe antes del plazo/);
+  assert.equal(armed().ticket,turn.ticket);
+  const company=w.db.get('SELECT company_id FROM assistant_threads WHERE id=?',thread).company_id;
+  function add(peer,reason,phone='401'){
+    const row=w.db.get('INSERT INTO assistant_threads(company_id,phone_id,peer,last_in,human) VALUES(?,?,?,?,1) RETURNING id',company,phone,peer,stamp());
+    if(reason)w.db.run('INSERT INTO assistant_pauses VALUES(?,?,?)',row.id,reason,stamp());
+  }
+  for(let i=0;i<25;i++)add('5930100010'+String(i).padStart(2,'0'),['media','review','table','staff',null][i%5]);
+  add('593020000001','question');add('593020000002','failure');
+  add('593030000003','person','402');add('593030000004','question','402');
+  const last=(await a.client.get(url('manual','&page=99'))).body;
+  assert.match(last,/Equipo <b>28<\/b>/);
+  assert.match(last,/Página 2/);
+  assert.equal((last.match(/class="ia-peer"/g)||[]).length,1);
+  const clocks=(await a.client.get(url('timed'))).body;
+  assert.match(clocks,/Con reloj <b>3<\/b>/);
+  assert.match(clocks,/Manual <b>25<\/b>/);
+  assert.equal((clocks.match(/class="ia-peer"/g)||[]).length,3);
+  assert.doesNotMatch(clocks,/59303000000|5930100010/);
+  assert.match((await a.client.get(timed)).body,/Con reloj <b>1<\/b>/);
+  assert.match((await a.client.get(manual)).body,/Manual <b>0<\/b>/);
+  assert.equal((await configureTeam(a.client,'0','1')).status,303);
+  assert.match((await a.client.get(manual)).body,/Manual <b>1<\/b>/);
+  assert.equal((await a.post('replies',{mode:'off'})).status,303);
+  const inactive=(await a.client.get(timed)).body;
+  assert.doesNotMatch(inactive,/class="ia-peer"|class="ia-return"/);
+  assert.match(inactive,/respuestas están inactivas/);
+  assert.match((await a.client.get(url('team'))).body,/Equipo <b>28<\/b>/);
+  assert.equal(w.f.sends.length,1);assert.equal(human(),1);
+});

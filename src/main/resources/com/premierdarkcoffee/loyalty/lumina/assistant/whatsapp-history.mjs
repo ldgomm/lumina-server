@@ -46,11 +46,27 @@ function history(db,p,f,check) {
   return {selected:describe(t,p),messages,older:rows.length>historySize?messages[0].seq:null};
 }
 
-export function threadCounts(db,company,phone,q=''){
-  const total=db.get(`SELECT count(*) AS n,count(*) FILTER(WHERE t.human=1) AS team
-    FROM assistant_threads t WHERE t.company_id=? AND t.phone_id=?`+
+// All three views use the same server settings and the current line.
+// With the line paused, neither return mode is available.
+function returns(profile) {
+  if(!profile?.active)return {timed:'0',manual:'0'};
+  const conditions=[];
+  if(profile.team_minutes)conditions.push("(h.reason='staff' AND a.ticket IS NOT NULL)");
+  if(profile.auto_minutes)conditions.push("h.reason IN ('question','failure')");
+  const timer=conditions.length?'coalesce(('+conditions.join(' OR ')+'),0)':'0';
+  return {timed:'t.human=1 AND '+timer,manual:'t.human=1 AND NOT '+timer};
+}
+export function threadCounts(db,company,phone,q='',settings=null){
+  const modes=settings&&returns(settings);
+  const fields=modes?`,count(*) FILTER(WHERE ${modes.timed}) AS timed,
+    count(*) FILTER(WHERE ${modes.manual}) AS manual`:'';
+  const joins=modes?` LEFT JOIN assistant_pauses h ON h.thread_id=t.id
+    LEFT JOIN assistant_team_turns a ON a.thread_id=t.id`:'';
+  const total=db.get(`SELECT count(*) AS n,count(*) FILTER(WHERE t.human=1) AS team${fields}
+    FROM assistant_threads t${joins} WHERE t.company_id=? AND t.phone_id=?`+
     (q?' AND instr(search_text(t.peer),?)':''),company,phone,...(q?[q]:[]));
-  return {all:total.n,team:total.team,ai:total.n-total.team};
+  return {all:total.n,team:total.team,ai:total.n-total.team,
+    ...(modes?{timed:total.timed,manual:total.manual}:{})};
 }
 
 // The caller supplies an authorized profile. Neither query parameters nor posted
@@ -59,11 +75,14 @@ export function threadHistory(db,profile,filters,{check=false}={}) {
   const q=phoneQuery(filters.q)||searchText(filters.q);
   const condition=q?' AND instr(search_text(t.peer),?)':'';
   const args=[profile.company_id,profile.phone_id,...(q?[q]:[])];
-  const counts=threadCounts(db,profile.company_id,profile.phone_id,q);
+  const grouped=['team','timed','manual'].includes(filters.status);
+  const counts=threadCounts(db,profile.company_id,profile.phone_id,q,grouped?profile:null);
   const n=counts[filters.status];
   const page=Math.min(filters.page,Math.max(0,Math.ceil(n/batchSize)-1));
   const f={...filters,page};
-  const filter={all:'',team:' AND t.human=1',ai:' AND t.human=0'}[f.status];
+  const modes=returns(profile);
+  const filter={all:'',team:' AND t.human=1',ai:' AND t.human=0',
+    manual:' AND '+modes.manual,timed:' AND '+modes.timed}[f.status];
   const items=db.all(threadRows+filter+condition+' ORDER BY activity DESC,t.id DESC LIMIT ? OFFSET ?',
     ...args,batchSize,page*batchSize);
   return {f,counts,items:items.map(t=>describe(t,profile)),more:(page+1)*batchSize<n,

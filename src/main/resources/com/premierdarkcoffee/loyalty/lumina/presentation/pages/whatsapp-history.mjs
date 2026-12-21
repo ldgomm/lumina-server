@@ -41,9 +41,33 @@ export function threadUrl({status,q,page},thread,before,path=base) {
 
 const handler=(t,p,verbose=false)=>t.human?badge(verbose?'Con el equipo':'Equipo'):
   p.active?badge(verbose?'Atiende la IA':'IA','success'):badge('IA en pausa');
+function returnHint(t,p){
+  if(!p.active)return 'Las respuestas están inactivas. Cumplir el plazo de este chat no activa la línea.';
+  if(t.mode==='idle')return 'Si nadie escribe antes del plazo, la IA vuelve a atender. Espera una pregunta nueva para responder.';
+  if(t.mode==='next')return t.reason==='staff'?
+    'Llegó otro mensaje. Tu equipo sigue a cargo. Después del plazo, una consulta nueva puede devolver el chat a la IA.':
+    'El equipo puede responder ahora. Al terminar la espera, la IA puede atender una consulta nueva.';
+  if(t.reason==='review')return 'Comprueba en WhatsApp si llegó el envío antes de contestar de nuevo.';
+  if(t.reason==='media')return 'Revisa el archivo en WhatsApp. La IA espera a que tu equipo le devuelva el chat.';
+  if(t.reason==='table')return 'Confirma la mesa con el cliente antes de devolver el chat a la IA.';
+  if(t.reason==='person')return 'El cliente pidió una persona. El paso del tiempo no cambia quién atiende este chat.';
+  return 'Este chat sigue con el equipo hasta que alguien lo devuelva a la IA o inicie un nuevo plazo.';
+}
+function returnOptions(f,counts,profile){
+  if(!['manual','timed','team'].includes(f.status))return '';
+  if(!profile.active)return '<p class="ia-hint">Las respuestas están inactivas. Elige Equipo para ver todas sus conversaciones.</p>';
+  if(f.status==='team'&&!counts.team)return '';
+  const chips=[['timed','Con reloj'],['manual','Manual']].map(([key,label])=>
+    `<a href="${esc(threadUrl({...f,status:key,page:0}))}#conversaciones"${key===f.status?' aria-current="page"':''}>${label} <b>${counts[key]}</b></a>`).join('');
+  return '<div class="ia-return"><strong>Vuelta a la IA</strong>'+
+    '<nav aria-label="Vuelta a la IA" class="ia-modes">'+chips+'</nav>'+
+    (f.status==='timed'?'<small>Revisa el plazo de cada chat. La IA espera un mensaje nuevo para responder.</small>':
+      f.status==='manual'?'<small>Estos chats siguen con el equipo. La espera por sí sola no los devuelve a la IA.</small>':'')+'</div>';
+}
 function people({f,counts,items,more,profile}){
+  const grouped=['timed','manual'].includes(f.status);
   const links=[['all','Todas'],['team','Equipo'],['ai','IA']].map(([key,label])=>
-    `<a href="${esc(threadUrl({...f,status:key,page:0}))}"${f.status===key?' aria-current="page"':''}>${label} <b>${counts[key]}</b></a>`).join('');
+    `<a href="${esc(threadUrl({...f,status:key,page:0}))}"${f.status===key?' aria-current="page"':grouped&&key==='team'?' aria-current="location"':''}>${label} <b>${counts[key]}</b></a>`).join('');
   const results=items.map(t=>`<a class="ia-peer" href="${esc(threadUrl(f,t.id))}#mensajes"${t.id===f.thread?' aria-current="true"':''}>
     <span class="ia-row"><strong>${esc(contact(t.peer))}</strong><small>${compactTime(t.activity)}</small></span>
     <span>${handler(t,profile)} ${t.human?esc(t.reasonLabel):''}</span>
@@ -57,6 +81,7 @@ function people({f,counts,items,more,profile}){
       ${button('Buscar','secondary')}${f.q?localLink(threadUrl({...f,q:'',page:0}),'Limpiar'):''}
     </form>
     <nav class="ia-modes" aria-label="Quién atiende">${links}</nav>
+    ${returnOptions(f,counts,profile)}
     <div class="ia-peers">${results||message(f.q||f.status!=='all'?'No hay conversaciones con esos filtros.':'Todavía no hay mensajes en esta línea.')}</div>
     ${more||f.page?`<nav class="ia-row" aria-label="Conversaciones de WhatsApp">
       ${f.page?localLink(threadUrl({...f,page:f.page-1}),'← Anterior'):''}<span>Página ${f.page+1}</span>
@@ -118,6 +143,7 @@ function conversation(model){
     <div class="ia-transcript" role="region" aria-label="Historial de mensajes" tabindex="0">
       ${messages.map(turn).join('')||message('No hay texto registrado. Las respuestas desde el celular pueden pausar la IA sin guardar el mensaje.')}
     </div>
+    ${t.human?'<p class="ia-return-explain">'+esc(returnHint(t,profile))+'</p>':''}
     ${reservations(model)}
     ${composer(model)}</section>`;
 }

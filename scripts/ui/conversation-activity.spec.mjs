@@ -26,6 +26,22 @@ await workspaceBrowser(async({world,business,agencyUser,actor,page,ctx,resize,th
   incoming('q-1','Necesito hablar con un asesor para el viernes.');
   incoming('q-2','Busco una mesa para 4 a las 14:00, ¿hay cupo?');
 
+  await resize(320,690);
+  await visit('/assistant/threads?status=team&q=59300');
+  const returns=page.getByRole('navigation',{name:'Vuelta a la IA'});
+  await returns.getByRole('link',{name:'Manual 1'}).click();
+  await page.waitForURL('**/threads?status=manual&q=59300#conversaciones');
+  await readable(page,'.ia-return .ia-modes [aria-current]');
+  assert.ok(await returns.locator('a').evaluateAll(all=>all.length===2&&all.every(a=>a.clientHeight>=42)));
+  await fit();
+  await page.locator('.ia-peer').click();
+  await page.locator('.ia-return-explain').waitFor();
+  assert.match(await page.locator('.ia-return-explain').innerText(),/El cliente pidió una persona/);
+  assert.equal(await page.locator('.ia-answer').getAttribute('action'),'/assistant/thread?status=manual&q=59300#mensajes');
+  await visit('/assistant/threads?status=timed&q=59300');
+  await page.getByText('No hay conversaciones con esos filtros.',{exact:true}).waitFor();
+  await fit();
+
   const webId=crypto.randomUUID();
   db.run('INSERT INTO assistant_web_threads(id,company_id,web_version,revision,expires,last_at,human) VALUES(?,?,1,0,?,?,1)',webId,id,now+3600,now);
   const visitorMsg=(key,body)=>{
