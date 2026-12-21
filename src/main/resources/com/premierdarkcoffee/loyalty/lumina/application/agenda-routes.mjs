@@ -74,6 +74,24 @@ function calendarDates(db,date,monthly,filterExpr,values,now){
     ...slots.flatMap(at=>[at+day,at,at+day,Math.max(at,now)]),...values,start+length*day,start);
   return slots.map((at,i)=>({date:dateAt(at),n:totals['d'+i],pending:totals['p'+i]}));
 }
+// An owner's lookup refers to one exact, company-scoped code. Read the last
+// local acknowledgement only. Neither customer details nor Google credentials
+// belong in a receipt, even for the owner.
+function calendarCheck(db,c,query){
+  if(!query.has('reference'))return null;
+  const code=query.get('reference').trim().replace(/^#\s*/,'').toUpperCase();
+  if(query.getAll('reference').length!==1||!/^[0-9A-F]{10}$/.test(code))
+    return {error:'Escribe los 10 caracteres del código. Puedes incluir el signo #.'};
+  const b=db.get(`SELECT b.company_id,b.id,b.code,b.resource_id,b.source,b.status,b.start_at,b.end_at,b.created_at,b.revision,
+      r.name AS service,x.synced,x.dirty,
+      EXISTS(SELECT 1 FROM agenda_busy g WHERE g.company_id=b.company_id AND g.start_at<b.end_at AND g.end_at>b.start_at) AS conflict
+    FROM agenda_bookings b JOIN agenda_resources r ON r.company_id=b.company_id AND r.id=b.resource_id
+    LEFT JOIN agenda_exports x ON x.company_id=b.company_id AND x.booking_id=b.id
+    WHERE b.company_id=? AND b.code=?`,c,code);
+  if(!b)return {error:'No encontramos ese código en tu negocio. Revisa la referencia de la reserva o del bloqueo.'};
+  return {...b,href:bookingReturn(db,b,{after_scope:'same'})};
+}
+
 function view(db,actor,query,edit,platform,recovery={}){
   const c=actor.company_id,now=clock();
   const date=query.get('date')||dateAt(),begin=midnight(date);
@@ -104,7 +122,7 @@ function view(db,actor,query,edit,platform,recovery={}){
       count(*) FILTER (WHERE b.status='confirmed' AND x.synced=b.revision AND x.dirty=0) AS synced
       FROM agenda_bookings b LEFT JOIN agenda_exports x ON x.company_id=b.company_id AND x.booking_id=b.id
       WHERE b.company_id=? AND b.status!='cancelled' AND b.end_at>?`,c,now);
-    return agendaPage({...frame,receipts});
+    return agendaPage({...frame,receipts,check:calendarCheck(db,c,query)});
   }
   if(!list.length||tab==='settings')return agendaPage(frame);
   if(tab==='availability'||tab==='new'&&edit){
@@ -149,7 +167,8 @@ function afterView(data,resourceId){
 function bookingReturn(db,b,data,saved){
   const v=afterView(data,b.resource_id);
   const date=dateAt(b.start_at);
-  const query=new URLSearchParams({tab:v.tab,date,saved});
+  const query=new URLSearchParams({tab:v.tab,date});
+  if(saved)query.set('saved',saved);
   if(v.filter)query.set('resource',v.filter);
   if(v.confirmed)query.set('only','confirmed');
   if(v.tab!=='day'){

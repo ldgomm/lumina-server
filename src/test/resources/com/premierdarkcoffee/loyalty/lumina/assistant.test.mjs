@@ -1795,10 +1795,16 @@ test('agenda · perder el acuse de Google tras crear por WhatsApp no duplica el 
   const [booking]=rows();
   const status=()=>db.get('SELECT dirty,synced,event_id FROM agenda_exports WHERE booking_id=?',booking.id);
   assert.equal(status().dirty,1);assert.equal(g.events.size,1);
+  const receipt=async()=>(await b.client.get('/bookings?tab=google&reference='+booking.code)).body;
+  const pending=await receipt();
+  assert.match(pending,/WhatsApp · Reserva confirmada/);
+  assert.match(pending,/Envío pendiente/);
+  assert.doesNotMatch(pending,/Envío confirmado/);
   assert.equal((await b.client.post('/bookings/google/sync')).status,303);
   await until(()=>status().dirty===0);
   assert.equal(status().synced,booking.revision);
   assert.equal(status().event_id,'la'+booking.id);
+  assert.match(await receipt(),/Envío confirmado/);
   assert.equal(g.events.size,1);assert.equal(rows().length,1);
   assert.equal(g.calls.filter(c=>c.method==='POST'&&c.url.endsWith('/events')).length,1);
   assert.equal(db.get('SELECT failure FROM agenda_google').failure,'');

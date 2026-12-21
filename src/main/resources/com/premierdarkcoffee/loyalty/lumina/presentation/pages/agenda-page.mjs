@@ -43,6 +43,51 @@ export function consentPage(actor,link,state){
     (link?'<a class="ag-main" rel="noreferrer" href="'+esc(link)+'">Continuar a Google ↗</a>':
       form(google+'finish',actor,hidden('state',state)+button('Vincular mi calendario'),'ag-form'))+help('')+back,'ag-small'));
 }
+function receiptState(v,b){
+  const g=v.google,removed=b.status==='cancelled';
+  if(b.status==='pending')return b.start_at<=v.now?
+    ['Plazo de aprobación vencido','No se creó un evento para esta solicitud.']:
+    ['Espera tu aprobación',g.connected?'Se enviará automáticamente cuando apruebes la reserva.':
+      'Aprueba la solicitud en Agenda. Para enviar el evento también necesitas vincular Google Calendar.'];
+  if(!g.connected)return ['Sin conexión con Google','Lúmina conserva el registro. Revisa el vínculo para comprobar los envíos.'];
+  if(b.synced===null)return ['Sin comprobante de envío',b.end_at<=v.now?
+    'El horario ya pasó y Lúmina no tiene constancia de un envío a Google.':
+    'Lúmina no tiene constancia del envío. Revisa la conexión de Google Calendar.'];
+  if(b.dirty||b.synced!==b.revision)return [removed?'Cancelación pendiente':b.synced?'Cambio pendiente':'Envío pendiente',
+    removed?'Falta confirmar la cancelación en Google.':b.synced?'Google todavía no ha confirmado la última versión.':'Aún falta la confirmación de Google.'];
+  return removed?['Cancelación procesada','Lúmina comprobó la cancelación en el calendario.','done']:
+    ['Envío confirmado','Google confirmó el último envío para este horario. Busca #'+b.code+' en el calendario del negocio.','done'];
+}
+
+function verifyEvent(v){
+  const b=v.check;
+  const search='<form class="ag-form ag-reference" method="get" action="/bookings#calendar-check">'+
+    hidden('tab','google')+input('reference','Código de la reserva o del bloqueo','search',
+      'required maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ej. #A3B74C15D9" enterkeyhint="search"',
+      b?.code?'#'+b.code:'')+
+    button(b?.code?'Volver a consultar':'Consultar')+'</form>';
+  let result='';
+  if(b?.error)result='<p role="alert" class="ag-note">'+esc(b.error)+'</p>';
+  else if(b){
+    const [state,explanation,style]=receiptState(v,b);
+    const source={block:'Bloqueo',portal:'Agenda',whatsapp:'WhatsApp'}[b.source];
+    const status=b.status==='pending'?'Solicitud':b.status==='cancelled'?'Cancelación':b.source==='block'?'Horario bloqueado':'Reserva confirmada';
+    const end=dateAt(b.start_at)===dateAt(b.end_at)?timeAt(b.end_at):human(b.end_at);
+    const overlap=b.conflict&&b.end_at>v.now&&b.status!=='cancelled'&&v.google.connected;
+    const behind=v.google.connected&&(!v.google.last||v.now-v.google.last>300||v.google.error);
+    const warn=overlap?'Este horario coincide con un evento ocupado de Google. Revisa la Agenda.':
+      behind?'Google necesita actualizarse. Se muestra el último estado registrado.':'';
+    result='<div class="ag-receipt" role="status"'+(style?' data-confirmed':'')+'>'+
+      '<h3>'+icon(style?'check':'clock')+esc(state)+'</h3><p>'+esc(explanation)+'</p>'+
+      '<div><strong>'+esc(b.service)+'</strong><span>'+esc(source+' · '+status)+'</span>'+
+      '<span>'+esc(human(b.start_at)+' – '+end)+'</span></div>'+
+      (warn?'<p class="ag-note">'+esc(warn)+'</p>':'')+
+      localLink(b.href,b.status==='pending'&&b.start_at>v.now?'Revisar solicitud en Agenda':'Ver en Agenda','ag-link')+'</div>';
+  }else result=help('Usa la referencia que aparece junto al horario en Agenda o en la confirmación de WhatsApp.');
+  return '<section class="ag-panel ag-verify" id="calendar-check" tabindex="-1"><h2>Comprobar un evento</h2>'+
+    search+result+'</section>';
+}
+
 function googleSettings(v) {
   const g=v.google;
   const stale=!g.last||v.now-g.last>300;
@@ -95,7 +140,8 @@ function googleSettings(v) {
     (configured&&!v.wa&&(auto||approval)?localLink('/assistant','Revisar Lúmina IA'):''),
     'ag-config');
   return '<div class="ag-columns ag-google">'+
-    (configured?sync+'<div class="ag-group">'+config+receiptPanel+'</div>':config+sync)+'</div>';
+    (configured||v.check?'<div class="ag-group">'+sync+verifyEvent(v)+'</div><div class="ag-group">'+
+      (configured?receiptPanel+config:config)+'</div>':config+sync)+'</div>';
 }
 function returnFields(v){
   const view=v.tab==='pending'?'pending':v.tab==='next'?(v.confirmed?'confirmed':'next'):v.monthly?'month':'day';
@@ -237,7 +283,9 @@ function item(v,b){
     '<p class="ag-target-note" role="status">'+esc(dictionary[v.saved])+'</p>':'';
   return '<article class="ag-item '+b.status+'" id="booking-'+esc(b.id)+'" tabindex="-1"'+(block?' data-block':'')+'>'+result+'<div class="ag-head"><strong>'+esc(text)+'</strong><span>'+mark+status+'</span></div>'+
     '<h3>'+esc(b.name)+'</h3>'+help(r.name+' · #'+b.code+(r.kind==='party'?' · '+b.units+' personas':''))+
-    googleReceipt(v,b)+
+    (v.actor.kind==='OWNER'&&v.google.connected&&b.status!=='cancelled'?
+      '<a class="ag-check-link" href="/bookings?tab=google&amp;reference='+esc(b.code)+'#calendar-check">'+
+        (googleReceipt(v,b)||help('Google Calendar · Comprobar envío'))+icon('chevron')+'</a>':googleReceipt(v,b))+
     (peer?'<p>'+peer+'</p>':'')+(actions?'<div class="ag-actions">'+actions+'</div>':'')+'</article>';
 }
 const monthNames=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];

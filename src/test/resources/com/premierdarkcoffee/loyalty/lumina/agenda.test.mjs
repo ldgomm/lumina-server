@@ -534,3 +534,48 @@ test('agenda · al crear, mover y cancelar desde el portal se actualiza el mismo
   assert.equal(g.events.size,0);
   assert.match((await google()).body,/Todavía no hay reservas confirmadas/);
 });
+
+test('agenda · consulta exacta de un comprobante de Google sin datos del cliente, incluso después de mover y cancelar',async t=>{
+  const w=await linked(t),{a,admin,db,r,g,run,sync}=w;
+  const other=await owner(w,'Otra Agenda',594);
+  const member=await colleague(w,a.client,{name:'Equipo',document:documentFor('agenda-check'),'AI.VIEW':'yes','AI.EDIT':'yes'});
+  db.run('UPDATE agenda_google SET lease=?',clock()+120);
+  const b=run('create',row(r,{contact:'0900000000'}));
+  const base='/bookings?tab=google&reference=';
+  const read=async(code=b.code,user=a.client)=>{
+    const prior=g.calls.length;
+    const result=await user.get(base+encodeURIComponent(code));
+    assert.equal(result.status,200);
+    assert.equal(result.headers.get('cache-control'),'no-store');
+    assert.equal(g.calls.length,prior);
+    assert.doesNotMatch(result.body,/Cliente privado|0900000000|fictional-refresh/);
+    return result.body.match(/<section class="ag-panel ag-verify"[\s\S]*?<\/section>/)?.[0]||'';
+  };
+  assert.match(await read(' #'+b.code.toLowerCase()+' '),/Envío pendiente/);
+  const invalid=await read('no soy una referencia');
+  assert.match(invalid,/10 caracteres/);assert.doesNotMatch(invalid,/no soy una referencia/);
+  assert.match((await a.client.get(base+b.code+'&reference='+b.code)).body,/10 caracteres/);
+  const unknown=await read(b.code,other.client);
+  assert.match(unknown,/No encontramos ese código/);assert.doesNotMatch(unknown,/Consultorio|Envío pendiente/);
+  assert.equal((await member.session.get(base+b.code)).status,403);
+  assert.equal((await admin.get(base+b.code)).status,403);
+  db.run('UPDATE agenda_google SET lease=0');
+  await sync();
+  const ack=await read();
+  assert.match(ack,/Envío confirmado/);assert.match(ack,/Consultorio/);
+  assert.ok(ack.includes('#booking-'+b.id));
+  assert.match(ack,/10:00 – 11:00/);
+  run('move',{booking:b.id,revision:1,date:tomorrow,time:'11:00'});
+  const moved=await read();
+  assert.match(moved,/Cambio pendiente/);assert.match(moved,/11:00 – 12:00/);
+  assert.doesNotMatch(moved,/Envío confirmado/);
+  await sync();
+  assert.match(await read(),/Envío confirmado/);
+  run('cancel',{booking:b.id,revision:2,confirm:'yes'});
+  assert.match(await read(),/Cancelación pendiente/);
+  await sync();
+  assert.match(await read(),/Cancelación procesada/);
+  assert.equal(g.events.size,0);
+  disconnect(db,a.id);
+  assert.match(await read(),/Sin conexión con Google/);
+});

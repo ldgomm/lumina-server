@@ -58,6 +58,29 @@ try{
   await page.locator('[data-sync-note]').waitFor();
   assert.match(await page.locator('[data-sync-booking]').innerText(),/Envío pendiente/);
   assert.equal(requests.length,4);
+  const lookup=page.locator('#calendar-check');
+  await page.locator('#booking-'+first.id+' .ag-check-link').click();
+  await lookup.waitFor();
+  // This fixture lost the first receipt as well. Once it arrives, that
+  // older receipt still cannot validate the new hour.
+  assert.equal(await lookup.locator('h3').innerText(),'Envío pendiente');
+  db.run('UPDATE agenda_exports SET synced=1 WHERE booking_id=?',first.id);
+  await page.reload();
+  assert.equal(await lookup.locator('h3').innerText(),'Cambio pendiente');
+  assert.ok(!(await lookup.innerText()).includes('Reserva del día'));
+  assert.equal(await lookup.locator('input[type=search]').inputValue(),'#'+first.code);
+  for(const [width,font] of [[320,125],[390,100],[1180,120]]){
+    await page.setViewportSize({width,height:840});
+    await page.evaluate(size=>document.documentElement.style.setProperty('font-size',size+'%','important'),font);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    assert.ok(await lookup.locator('button').evaluate(el=>el.getBoundingClientRect().height>=44));
+  }
+  await lookup.locator('input[type=search]').fill(second.code.toLowerCase());
+  await Promise.all([page.waitForNavigation(),lookup.getByRole('button').click()]);
+  assert.equal(await lookup.locator('h3').innerText(),'Envío confirmado');
+  await lookup.getByText('Ver en Agenda',{exact:true}).click();
+  await page.locator('#booking-'+second.id+':target').waitFor();
+  assert.equal(requests.length,4);
   assert.deepEqual(errors,[]);
   console.log('RESULTADO=AGENDA_SYNC_BROWSER_PASS');
 }finally{
