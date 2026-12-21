@@ -1,4 +1,6 @@
-# Lúmina Digital 10.0.0
+# Lúmina Digital 11.0.0
+
+En la [guía de Lúmina 11](lumina-11.md) encontrarás las nuevas opciones para practicar reservas y comprobar tus canales de atención.
 
 Consulta las [novedades de la versión 10](lumina-10.md) para buscar tareas, elegir fechas y horas y comprobar la disponibilidad de tu negocio.
 

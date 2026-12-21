@@ -205,3 +205,58 @@ test('quick search uses fresh account permissions, isolated pins and same-sessio
   colleagueView.grants=[];
   assert.ok(!available().includes('bookings'));
 });
+
+test('guías y atajos de atención solo llevan a acciones disponibles en la cuenta actual',async t=>{
+  const w=await portal(t),admin=await agency(w),b=await owner(w,'Guías','guide'),other=await owner(w,'Otro','others');
+  const guides=async client=>{
+    const page=await client.get('/help');
+    assert.equal(page.status,200);
+    assert.match(page.body,/Soporte prioritario de Wallet/);
+    assert.match(page.body,/href="\/actions#task-query"/);
+    return page.body.match(/<section class="help-guide"[\s\S]*?<\/section>/)[0];
+  };
+  const first=await guides(b.client);
+  assert.match(first,/Cómo activo WhatsApp/);
+  const privateTools=/booking-test|whatsapp-return|#calendar-check/;
+  assert.doesNotMatch(first,privateTools);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_profiles').n,0);
+  assert.equal((await b.client.post('/services/activate',{service:'AI'})).status,303);
+  assert.equal((await b.client.post('/assistant/profile',{revision:'1',offering:'Consulta'})).status,303);
+  assert.equal((await admin.post('/admin/businesses/'+b.id+'/assistant',{decision:'approve',revision:'2'})).status,303);
+  w.db.run("UPDATE assistant_profiles SET phone_id='401' WHERE company_id=?",b.id);
+  const service={kind:'party',mode:'review',name:'Mesas',notice:0,horizon:60,capacity:4,duration:60,step:30,day2:'09:00-17:00'};
+  assert.equal((await b.client.post('/bookings/resource',service)).status,303);
+  const page=await guides(b.client);
+  assert.match(page,/Cuándo vuelve la IA a WhatsApp/);
+  const tools=workspaceTasks(w.db,session(w,b.client));
+  for(const [term,key] of [['¿Cuándo vuelve la IA?','assistant-return'],['¿Cómo saber si se creó el evento?','calendar-check'],['Probar una reserva por WhatsApp','booking-test']]){
+    const best=rankTasks(tools.tasks,term,'',new Set())[0];
+    assert.equal(best?.key,key,term);
+    assert.ok(page.includes('href="'+best.href+'"'),key);
+    const [route,fragment]=best.href.split('#');
+    const destination=await b.client.get(route);
+    assert.equal(destination.status,200,route);
+    if(fragment)assert.ok(destination.body.includes('id="'+fragment+'"'),fragment);
+    assert.equal((await pin(b.client,key)).status,303);
+    assert.equal((await pin(other.client,key)).status,403);
+  }
+  assert.match(homePins((await b.client.get('/home')).body),/booking-test/);
+  const member=await colleague(w,b.client,{name:'Editora',document:documentFor('guide-colleague'),'SOCIAL.VIEW':'yes'});
+  const collaborator=await guides(member.session);
+  assert.doesNotMatch(collaborator,/Mi suscripción|plans\/assistant|bookings|assistant|planes|cobros/i);
+  assert.doesNotMatch(await guides(other.client),privateTools);
+  const agencyGuide=await guides(admin);
+  assert.match(agencyGuide,/admin\/assistant/);
+  assert.doesNotMatch(agencyGuide,privateTools);
+  w.db.run("UPDATE agenda_resources SET mode='manual' WHERE company_id=?",b.id);
+  w.db.run("UPDATE assistant_profiles SET phone_id=NULL WHERE company_id=?",b.id);
+  const reduced=await guides(b.client);
+  assert.doesNotMatch(reduced,/booking-test|whatsapp-return/);
+  assert.match(reduced,/#calendar-check/);
+  assert.deepEqual(workspaceTasks(w.db,session(w,b.client)).pinned.map(t=>t.key),['calendar-check']);
+  assert.equal(w.db.get('SELECT count(*) n FROM agenda_bookings').n,0);
+  w.db.run("INSERT INTO business_controls(company_id,state,reason,revision,updated_at) VALUES(?,'SUSPENDED','Prueba',1,?)",b.id,new Date().toISOString());
+  const blocked=await guides(b.client);
+  assert.doesNotMatch(blocked,/assistant|bookings|combos|requests/);
+  assert.match(blocked,/estado de tus servicios/);
+});

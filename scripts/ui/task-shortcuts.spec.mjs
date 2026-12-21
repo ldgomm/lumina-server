@@ -22,7 +22,7 @@ const searches=[
   ['clientes','customers'],
 ];
 
-await workspaceBrowser(async({page,visit,resize,actor,agencyUser,fit,theme})=>{
+await workspaceBrowser(async({page,visit,resize,actor,agencyUser,fit,theme,business,world})=>{
   // Deliberate navigation may prepare public files only. Merely rendering a
   // menu, moving through it or using data saver must make no requests.
   await resize(1120,850);
@@ -123,6 +123,41 @@ await workspaceBrowser(async({page,visit,resize,actor,agencyUser,fit,theme})=>{
   assert.ok(await nav.evaluate(el=>el===document.activeElement));
   await nav.press('Escape');
   assert.equal(await nav.inputValue(),'');
+  const {client,id}=business;
+  assert.equal((await client.post('/assistant/profile',{revision:'1',offering:'Consulta'})).status,303);
+  assert.equal((await agencyUser.post('/admin/businesses/'+id+'/assistant',{decision:'approve',revision:'2'})).status,303);
+  world.db.run("UPDATE assistant_profiles SET phone_id='402' WHERE company_id=?",id);
+  assert.equal((await client.post('/bookings/resource',{name:'Mesas',kind:'party',mode:'review',
+    notice:0,horizon:60,capacity:4,duration:60,step:30,day2:'09:00-17:00'})).status,303);
+  await resize(320,568);
+  await visit('/help');
+  const topics=page.locator('.help-topic summary');
+  assert.ok(await topics.count()>=8);
+  for(const summary of await topics.all()){
+    assert.ok((await summary.boundingBox()).height>=44);
+    await summary.focus();
+    await summary.press('Enter');
+    await fit();
+    assert.equal(await page.locator('.help-topic[open]').count(),1);
+    for(const link of await page.locator('.help-topic[open] a').all()){
+      assert.ok((await link.boundingBox()).height>=44);
+    }
+  }
+  await topics.first().click();
+  await page.locator('.help-topic[open] a').first().click();
+  await page.waitForURL('**/assistant#whatsapp-return');
+  await page.locator('#whatsapp-return').waitFor();
+  await page.keyboard.press('Control+k');
+  await results.first().waitFor();
+  for(const [term,key] of [['cuándo vuelve la ia','assistant-return'],['probar una reserva','booking-test'],['código de la reserva','calendar-check']]){
+    await query.fill(term);
+    assert.equal(await results.first().getAttribute('data-key'),key,term);
+    await fit();
+  }
+  await query.press('Enter');
+  await page.waitForURL('**/bookings?tab=google#calendar-check');
+  await page.locator('#calendar-check').waitFor();
+  await resize(1120,850);
   await actor(agencyUser);await visit('/dashboard');
   assert.equal(await page.locator('#workspace-files').count(),0);
   await nav.fill('whatsapp');

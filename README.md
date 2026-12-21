@@ -1,4 +1,6 @@
-# Lúmina 10.0.0
+# Lúmina 11.0.0
+
+La [guía de Lúmina 11](docs/lumina-11.md) muestra cómo ensayar una reserva de WhatsApp, ajustar las esperas de la IA, comprobar el envío a Google y verificar el chat web. En [Ayuda](https://lumina.premierdarkcoffee.com/help) cada cuenta encuentra guías y accesos según sus permisos.
 
 La [guía de Lúmina 10](docs/lumina-10.md) explica cómo usar los controles Liquid Glass, encontrar tareas, configurar cupos y seguir una reserva desde WhatsApp hasta Google Calendar. También incluye los cambios de Solicitudes, la atención por chat web, los combos y Wallet.
 

@@ -1,0 +1,116 @@
+import {card,esc} from './components.mjs';
+import {icon} from './icons.mjs';
+
+// Reuse the current task catalogue, including its role and lifecycle checks.
+// This screen never requests a Wallet operation or a provider refresh.
+export function helpPage(actor,catalog,provider) {
+  const tasks=new Map(catalog.tasks.map(t=>[t.key,t]));
+  const owner=actor.kind==='OWNER',agency=actor.kind==='AGENCY';
+  const rows=[];
+  function guide(title,steps,first,...more){
+    const target=tasks.get(first);
+    if(!target)return;
+    const links=[first,...more].map(key=>tasks.get(key)).filter(Boolean);
+    rows.push('<details class="help-topic" name="guide"><summary>'+
+      '<span class="help-mark">'+icon(target.mark)+'</span><span>'+esc(title)+'</span>'+icon('chevron')+'</summary>'+
+      '<div><ol>'+steps.map(text=>'<li>'+esc(text)+'</li>').join('')+'</ol><div class="help-links">'+
+      links.map(t=>'<a href="'+esc(t.href)+'">'+esc(t.title)+icon('arrow')+'</a>').join('')+'</div></div></details>');
+  }
+  if(agency) {
+    guide('¿Cómo reviso una ficha de Lúmina IA?',[
+      'En Solicitudes elige IA y abre la conversación del negocio.',
+      'Revisa la ficha enviada. Apruébala o explica qué falta corregir.',
+      'El dueño autoriza su línea y activa las respuestas. Puedes revisar el estado desde Lúmina IA.'
+    ],'inbox','assistant');
+    guide('¿Qué hago si faltan eventos en Google?',[
+      'Comprueba que la conexión con Google esté disponible para los negocios.',
+      'Pide al dueño que verifique su calendario en Agenda y consulte el código de la reserva. Una solicitud pendiente todavía espera aprobación.'
+    ],'google-settings');
+    guide('¿Dónde reviso el trabajo de un negocio?',[
+      'Localiza su ficha y revisa el estado del negocio y de sus servicios.',
+      'Abre Producción para consultar las entregas o la agenda para ver grabaciones pendientes.'
+    ],'clients','work','agenda');
+    guide('¿Cómo distingo un cobro de una previsión?',[
+      'Busca el saldo y los pagos registrados en Cobros de Wallet.',
+      'Consulta el próximo corte para ver la previsión por sucursal. El importe puede cambiar antes del corte.'
+    ],'collect','cut');
+  }else if(actor.businessBlocked){
+    guide('¿Por qué no puedo trabajar en mi negocio?',[
+      'Revisa el motivo y el estado de tus servicios. Las operaciones quedan en pausa mientras dure el bloqueo.',
+      owner?'Consulta los acuerdos y pagos vigentes. Si necesitas ayuda, contacta a soporte.':'Habla con el dueño del negocio para revisar tu acceso.'
+    ],'services','payments');
+  }else{
+    if(owner) {
+      if(tasks.has('assistant-return'))guide('¿Cuándo vuelve la IA a WhatsApp?',[
+        'Ajusta dos esperas por separado. Una para cuando responde tu equipo y otra para consultas pendientes de la IA.',
+        'Elige los minutos o «Manual». Revisa la hora del ejemplo y guarda los cambios.',
+        'Con la línea activa, la IA puede responder al siguiente mensaje. Si el cliente pide una persona, el chat sigue con tu equipo.'
+      ],'assistant-return','assistant');
+      else guide('¿Cómo activo WhatsApp?',[
+        'Prepara la ficha de tu negocio y envíala a revisión desde Lúmina IA.',
+        'Con la ficha aprobada, vincula tu línea en Meta. Revisa las condiciones y activa las respuestas cuando estés listo.'
+      ],tasks.has('assistant')?'assistant':'services','assistant-plan');
+      guide('¿Cómo recibo reservas por WhatsApp?',[
+        'Define qué ofreces, en qué horarios y cuántos cupos puedes atender a la vez.',
+        'Con «Automática por WhatsApp», una reserva completa se confirma si hay cupo. Si eliges «Con mi aprobación», decides tú.',
+        tasks.has('booking-test')?'Simula una reserva con el horario guardado. La prueba no envía mensajes ni ocupa cupos.':'Guarda el servicio y comprueba que las respuestas de WhatsApp estén activas.'
+      ],'hours','booking-test','bookings');
+      guide('¿Mi reserva llegó a Google Calendar?',[
+        'Comprueba que el calendario del negocio esté vinculado en Agenda.',
+        'Las reservas confirmadas se envían automáticamente. Si requieren tu aprobación, primero revisa la solicitud.',
+        tasks.has('calendar-check')?'Usa el código en «Comprobar un evento». Si el envío sigue pendiente, vuelve a consultar antes de crear otro evento.':'Configura tus horarios y cupos para empezar a recibir reservas.'
+      ],tasks.has('calendar-check')?'calendar-check':'calendar-sync',tasks.has('calendar-check')?'bookings':'hours');
+      guide('¿Cómo pongo el chat en mi página?',[
+        'Con la ficha aprobada, guarda el dominio exacto de tu sitio. Si eliges «Chat + WhatsApp», el número de tu línea será público.',
+        'Copia el código en tu sitio y abre la página publicada. Envía una consulta de prueba desde allí.',
+        'Comprueba la recepción en Lúmina. Si cambias de dominio o vuelves a activar el chat, revisa el código vigente.'
+      ],'assistant-web');
+      guide('¿Cómo se cuentan las respuestas de la IA?',[
+        'Elige 7 o 30 días y revisa el detalle por canal. En WhatsApp cuentan las respuestas entregadas o leídas. En la web cuentan las que aparecen en el chat.',
+        'Las nuevas activaciones muestran el consumo sin cobro por ahora. Cualquier tarifa futura requerirá tu aceptación.'
+      ],'assistant-plan');
+      guide('¿Cómo reviso el plan de Wallet?',[
+        'Consulta las fechas, las sucursales y el importe del plan en tu suscripción.',
+        'En una prueba con renovación automática, el plan elegido empieza al terminar el mes gratis. Revisa la fecha límite si prefieres cancelar.',
+        'Comprueba los cargos registrados y los pagos por separado.'
+      ],'subscription','payments');
+      guide('¿Cómo combino servicios?',[
+        'Agrega los servicios que necesitas. Compara los importes mensuales y anuales.',
+        'Antes de confirmar, revisa qué incluye el combo y qué trabajos requieren una cotización.'
+      ],'combos');
+    }else{
+      guide('¿Dónde consulto las próximas reservas?',[
+        'Abre Agenda y elige el día y el servicio que quieres revisar.',
+        'Comprueba si la cita está confirmada o espera aprobación antes de ofrecer el horario.'
+      ],'bookings');
+      guide('¿Dónde veo los mensajes?',[
+        'Elige la conversación del canal en que escribió el cliente. WhatsApp y el sitio web mantienen historiales separados.',
+        'Revisa el último mensaje antes de responder. Si falta una opción, consulta tus permisos con el dueño.'
+      ],tasks.has('assistant')?'assistant':'assistant-web');
+      guide('¿Cómo evito repetir una operación de Caja?',[
+        'Verifica la sucursal, el cliente y la operación antes de confirmar.',
+        'Si se interrumpe la conexión, revisa el movimiento con el responsable antes de volver a intentarlo.'
+      ],'counter');
+    }
+    guide('¿Dónde encuentro una solicitud?',[
+      'Busca por nombre o filtra por servicio. Revisa quién tiene el siguiente paso.',
+      'Si la archivaste, abre Archivadas. Para recuperar una conversación de «Eliminadas», pulsa Restaurar.'
+    ],'requests');
+  }
+  guide('¿Cómo personalizo mi espacio?',[
+    'En Apariencia puedes elegir el color y el material. Usa Sólido si prefieres menos transparencias.',
+    actor.businessBlocked?'Consulta tus datos y opciones de acceso en Mi cuenta.':'Abre Buscar tareas, escribe lo que quieres hacer y fija tus tareas frecuentes en el inicio.'
+  ],'profile');
+  const tools='<nav class="help-tools" aria-label="Accesos de ayuda">'+
+    '<a href="/actions#task-query">'+icon('search')+'Buscar tareas</a>'+
+    '<a href="#support">'+icon('chat')+'Soporte</a></nav>';
+  const support=card('Soporte prioritario de Wallet',
+    '<p>Indica el negocio, la sucursal y qué operación necesitas resolver. Damos prioridad a incidencias que impiden registrar compras o canjear.</p>'+
+    (provider?'<div class="actions"><a class="btn" href="mailto:'+esc(provider.email)+'?subject=Soporte%20Wallet">'+esc(provider.email)+'</a>'+
+      '<a class="btn secondary" href="tel:'+esc(provider.phone.replace(/[^+0-9]/g,''))+'">'+esc(provider.phone)+'</a></div>':
+      '<p>El contacto de Lúmina está pendiente de configuración.</p>')+
+    '<p class="muted">No compartas contraseñas ni datos completos de clientes.</p>');
+  return {title:'Ayuda de Lúmina',omitCourtesy:true,sectionAssets:'<link rel="stylesheet" href="/assets/help.css">',
+    body:'<div class="help-hub"><section class="help-guide" aria-labelledby="help-title"><header><h2 id="help-title">¿Qué quieres resolver?</h2>'+
+      tools+'</header>'+rows.join('')+'</section><div id="support" tabindex="-1">'+support+'</div></div>'};
+}

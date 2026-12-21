@@ -82,6 +82,7 @@ import { agendaData } from '../production/agenda.mjs';
 import { agencyProductionData } from '../production/agency-work.mjs';
 import { attentionPage, workdayAgenda } from '../presentation/pages/workday-pages.mjs';
 import { workspaceTasks, setTaskPin } from '../production/workspace-tasks.mjs';
+import { helpPage } from '../presentation/pages/help-page.mjs';
 import { quickTasks, taskDirectory, taskFilters, taskUrl } from '../presentation/pages/task-directory.mjs';
 import { businessOverview, attentionData } from '../production/overview.mjs';
 import { requestAccessSql } from '../access/content-policy.mjs';
@@ -131,6 +132,7 @@ const assets = {
   '/assets/booking-sync.js':['booking-sync.js','text/javascript; charset=utf-8'],
   '/assets/booking-settings.js':['booking-settings.js','text/javascript; charset=utf-8'],
   '/assets/agenda.css':['agenda.css','text/css; charset=utf-8'],
+  '/assets/help.css':['help.css','text/css; charset=utf-8'],
   '/assets/booking-test.css':['booking-test.css','text/css; charset=utf-8'],
   '/assets/legal.css':['legal.css','text/css; charset=utf-8'],
   '/assets/appearance.css':['appearance.css','text/css; charset=utf-8'],
@@ -878,8 +880,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         return render({title:'Consultar mi pago',body:card('¿Ya realizaste el pago?','<p>Abre el cargo que pagaste y elige «Ya transferí». Usa la referencia del comprobante de tu banco.</p><div class="actions">'+localLink('/billing?view=charges','Elegir mi cargo','btn')+localLink('/billing/transfers','Ver mis transferencias')+'</div>')+card('Hablar con Lúmina',contact)});
       }
       if(path==='/help'&&method==='GET') {
-        const provider=legalProfile(db);
-        return render({title:'Ayuda de Lúmina',body:card('Soporte prioritario de Wallet',`<p>Indica el negocio, la sucursal y qué operación necesitas resolver. Damos prioridad a incidencias que impiden registrar compras o canjear.</p>${provider?`<div class="actions"><a class="btn" href="mailto:${esc(provider.email)}?subject=Soporte%20Wallet">${esc(provider.email)}</a><a class="btn secondary" href="tel:${esc(provider.phone.replace(/[^+0-9]/g,''))}">${esc(provider.phone)}</a></div>`:'<p>El contacto de Lúmina está pendiente de configuración.</p>'}<p class="muted">No compartas contraseñas ni datos completos de clientes.</p>`)});
+        return render(helpPage(actor,tasksFor(actor),legalProfile(db)));
       }
       const billingView=()=>{
         const offset=Number(target.searchParams.get('offset')||0);

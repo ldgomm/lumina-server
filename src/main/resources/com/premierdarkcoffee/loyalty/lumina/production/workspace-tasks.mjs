@@ -40,7 +40,7 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
     const owner=actor.kind==='OWNER';
     if(!actor.businessBlocked) {
       if(owner || can(actor,'AI')){
-        const profile=db.get("SELECT enabled_since,review_state,coalesce(offering,'')<>'' AS has_offering FROM assistant_profiles WHERE company_id=?",actor.company_id);
+        const profile=db.get("SELECT enabled_since,review_state,coalesce(phone_id,'')<>'' AS has_phone,coalesce(offering,'')<>'' AS has_offering FROM assistant_profiles WHERE company_id=?",actor.company_id);
         const approved=profile?.review_state==='APPROVED'&&!!profile.has_offering;
         const plan=!owner&&profile?assistantPlan(db,actor.company_id):null;
         const hasWeb=approved&&(owner||webSite(db,actor.company_id,plan).enabled);
@@ -52,14 +52,29 @@ export function workspaceTasks(db,actor,{cash=null,wallet=null}={}) {
         if(owner||hasWeb)add('assistant-web','services',hasWeb?'Abrir el chat web':'Preparar el chat web',
           owner?'Consulta el canal de tu página y los pasos para instalarlo.':'Consulta los mensajes de tu página.',
           'web',hasWeb?'/assistant/web':'/assistant?offer=AI_WEB',
-          'lumina ia conversaciones mensajes sitio pagina web'+(owner?' combo whatsapp widget instalar codigo dominio integrar':''));
+          'lumina ia conversaciones mensajes sitio pagina web'+(owner?' combo whatsapp widget instalar codigo dominio integrar comprobar mensaje recibido sitio probar':''));
         add('bookings','services','Ver reservas y citas','Abre la agenda del negocio y revisa los turnos del día.',
           'calendar','/bookings','agendamiento reservar mesas noches calendario citas');
         if(owner){
           add('hours','services','Configurar disponibilidad','Elige qué reservas aceptas, los horarios y cuántas personas puedes atender.',
             'calendar','/bookings?tab=settings','agenda turnos horarios dias cupos capacidad servicios duracion automaticas mesas habitaciones');
-          add('calendar-sync','services','Vincular Google Calendar','Revisa la conexión y el envío de las reservas de tu agenda.',
-            'googleCalendar','/bookings?tab=google','sincronizar calendario eventos enviar automaticos');
+          const agenda=db.get(`SELECT
+            EXISTS(SELECT 1 FROM agenda_google WHERE company_id=? AND token IS NOT NULL) AS linked,
+            EXISTS(SELECT 1 FROM agenda_resources WHERE company_id=?) AS configured,
+            EXISTS(SELECT 1 FROM agenda_resources WHERE company_id=? AND mode IN ('auto','review')) AS accepts`,
+            actor.company_id,actor.company_id,actor.company_id);
+          add('calendar-sync','services',agenda.linked?'Revisar Google Calendar':'Vincular Google Calendar',
+            'Revisa la conexión y el envío de las reservas de tu agenda.',
+            'googleCalendar','/bookings?tab=google','vincular conectar sincronizar calendario eventos enviar automaticos actualizar desconectar');
+          if(agenda.configured)add('calendar-check','services','Comprobar un evento',
+            'Usa el código de la reserva para saber si Google Calendar recibió el cambio.',
+            'googleCalendar','/bookings?tab=google#calendar-check','ver buscar ya referencia reserva cita whatsapp enviado envio confirmar creó guardó calendario');
+          if(approved&&profile.has_phone)add('assistant-return','services','Ajustar el regreso de la IA',
+            'Elige cuánto espera la IA en WhatsApp tras la respuesta del equipo o ante una consulta pendiente.',
+            'clock','/assistant#whatsapp-return','tiempos minutos espera responde responder vuelve regresa tiempo tarda reanuda reanudan reactiva reactivar activa solo automática automáticamente pausa manual');
+          if(approved&&agenda.accepts)add('booking-test','services','Simular una reserva',
+            'Prueba los horarios de WhatsApp sin enviar mensajes ni ocupar cupos.',
+            'calendar','/assistant/booking-test','probar simular prueba cita conversacion ejemplo agenda mesa alojamiento turno');
           add('assistant-plan','services','Ver consumo de Lúmina IA','Consulta las respuestas por WhatsApp y chat web.',
             'plans','/plans/assistant','consumo respuestas uso mensajes por canal whatsapp chat web condiciones asistente inteligencia artificial');
         }
