@@ -130,6 +130,7 @@ const assets = {
   '/assets/portal-tools.css':[['deliveries.css','team.css','account.css','billing-workspace.css','welcome.css','lumina-2.css','alerts.css','workspace-4.css','inbox.css'],'text/css; charset=utf-8'],
   '/assets/booking-openings.js':['booking-openings.js','text/javascript; charset=utf-8'],
   '/assets/booking-sync.js':['booking-sync.js','text/javascript; charset=utf-8'],
+  '/assets/booking-list.js':['booking-list.js','text/javascript; charset=utf-8'],
   '/assets/booking-settings.js':['booking-settings.js','text/javascript; charset=utf-8'],
   '/assets/agenda.css':['agenda.css','text/css; charset=utf-8'],
   '/assets/help.css':['help.css','text/css; charset=utf-8'],
@@ -356,7 +357,8 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       requireThat(target.origin === origin,'Ruta del portal inválida.');
       path = target.pathname;
       const method = req.method;
-      const agendaRead=path==='/bookings/sync-status'||path==='/bookings/openings';
+      const agendaList=path==='/bookings'&&method==='GET'&&req.headers['x-lumina-agenda']==='1';
+      const agendaRead=agendaList||path==='/bookings/sync-status'||path==='/bookings/openings';
       const activityPath=path==='/assistant/web'||/^\/assistant\/threads(?:\/\d+)?$/.test(path);
       const watching=activityPath&&req.headers['x-lumina-activity']!==undefined;
       const inboxRead=method==='GET' && (path==='/requests'||path==='/agency/requests') && req.headers['x-lumina-inbox']==='1';
@@ -861,8 +863,17 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if(path==='/bookings'||path.startsWith('/bookings/')||path==='/admin/agenda-google'){
         requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre tu propia Agenda.',403);
         if(actor.kind!=='AGENCY')company=companyFor(db,actor);
+        if(agendaList){
+          const q=target.searchParams;
+          requireThat(req.headers.accept==='application/json'&&equal(actor.csrf,req.headers['x-lumina-csrf']),
+            'La sesión cambió. Abre tu Agenda de nuevo.',403);
+          requireThat(['day','next','pending'].includes(q.get('tab')||'day')&&[...q.keys()].every(k=>
+            ['tab','date','resource','span','page','only'].includes(k)&&q.getAll(k).length===1),
+            'Abre la vista desde la Agenda.',400);
+        }
         return await agendaRoutes({db,key,res,actor,getActor:()=>getSession(db,cookie),method,path,query:target.searchParams,data,
-          render,redirect:where=>redirect(res,where),origin,google,queue:inbox,platform:assistant,transport:googleTransport});
+          render:agendaList?view=>json(res,200,view.agendaList?{html:view.body}:{reload:true}):render,
+          redirect:where=>redirect(res,where),origin,google,queue:inbox,platform:assistant,transport:googleTransport});
       }
       if(path==='/assistant'||path.startsWith('/assistant/')) {
         requireThat(actor.kind!=='AGENCY'&&!req.headers['x-lumina-company'],'Abre la atención desde tu negocio.',403);

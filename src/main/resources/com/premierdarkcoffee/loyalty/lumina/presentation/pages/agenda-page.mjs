@@ -1,3 +1,4 @@
+import {portalVersion} from '../../shared/domain.mjs';
 import {settings,serviceNav} from './booking-settings.mjs';
 import {icon} from './icons.mjs';
 import {esc,form,input,select,hidden,check,button,localLink} from './components.mjs';
@@ -10,7 +11,8 @@ const help=msg=>'<p class="ag-detail">'+esc(msg)+'</p>';
 const bar=content=>'<div class="ag-bar">'+content+'</div>';
 const note=msg=>'<p class="ag-note" role="status">'+esc(msg)+'</p>';
 const back=localLink(base,'Volver a la Agenda');
-const page=(title,body)=>({title,omitCourtesy:true,body:'<div class="ag-space">'+body+'</div>'});
+const page=(title,body,context='')=>({title,omitCourtesy:true,agendaList:Boolean(context),
+  body:'<div class="ag-space"'+(context?' data-agenda-context="'+esc(context)+'"':'')+'>'+body+'</div>'});
 const modes=[['manual','Solo equipo'],['review','WhatsApp con aprobación'],['auto','Confirmación automática por WhatsApp'],['closed','En pausa']];
 const types=[['slot','Turnos o citas'],['party','Cupos por persona'],['night','Estancias por noche']];
 const path=(tab,date,resource='',index=0)=>base+'?'+new URLSearchParams({tab,date,resource,page:String(index)});
@@ -416,5 +418,11 @@ export function agendaPage(v){
     v.tab==='availability'?openings(v):v.tab==='new'&&v.edit?create(v):calendar(v);
   const status=agendaStatus(v);
   const watch=follow?'<p class="ag-note" data-sync-note role="status" hidden></p><script defer src="/assets/booking-sync.js"></script>':'';
-  return page('Agenda',tabs+status+watch+alerts+content);
+  // Do not detach a running Google observer or re-use an old navigation shell.
+  // Permissions and lifecycle are checked at the route on every request.
+  const a=v.actor;
+  const context=!follow&&v.list.length&&['day','pending','next'].includes(v.tab)?
+    JSON.stringify([portalVersion,a.kind,a.revision,a.businessState,a.company_name,a.services,v.edit,
+      (a.grants||[]).map(g=>g.scope+'.'+g.action).sort()]):'';
+  return page('Agenda',tabs+status+watch+alerts+content,context);
 }

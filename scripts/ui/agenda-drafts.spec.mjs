@@ -77,11 +77,34 @@ await workspaceBrowser(async({page,world,business,resize,theme,visit,fit})=>{
   assert.equal(await dirty(),false);
   assert.equal((await business.client.post('/bookings/create',{resource:id,date:day,time:'09:00',units:'1',name})).status,303);
   await visit('/bookings?tab=day'+query);
+  // A day reached from a blank date must receive the same liquid controls,
+  // available times and draft protection as a full document.
+  await page.evaluate(()=>{window.initialAgenda=1;});
+  const jump=async date=>{
+    await page.locator('.ag-calendar-filter input[name=date]').fill(date);
+    await Promise.all([page.waitForURL(u=>u.searchParams.get('date')===date),page.locator('.ag-calendar-filter button[type=submit]').click()]);
+    assert.equal(await page.evaluate(()=>window.initialAgenda),1);
+    await page.locator('.ag-calendar-filter .gp-field input[name=date]').waitFor({state:'attached'});
+  };
+  await jump(plus(day,1));
+  assert.equal(await page.locator('.ag-item').count(),0);
+  await jump(day);
   const savedItem=page.locator('.ag-item').filter({hasText:name});
   await savedItem.getByText('Cambiar horario').click();
   const move=savedItem.locator('form[action="/bookings/move"]');
   await move.locator('[data-booking-times]>button').click();
   await move.locator('[data-slot-time="10:00"]').click();
+  await page.goBack();
+  await sheet.waitFor();
+  await sheet.locator('[data-keep-editing]').click();
+  await sheet.waitFor({state:'detached'});
+  assert.equal(new URL(page.url()).searchParams.get('date'),day);
+  assert.equal(await move.locator('[name=time]').inputValue(),'10:00');
+  await page.locator('.ag-calendar-filter [name=date]').fill(plus(day,3));
+  await page.locator('.ag-calendar-filter button[type=submit]').click();
+  await sheet.waitFor();
+  await sheet.locator('[data-keep-editing]').click();
+  assert.equal(await move.locator('[name=time]').inputValue(),'10:00');
   await leave();
   assert.equal(await move.locator('[name=time]').inputValue(),'10:00');
   await leave(true);

@@ -1,6 +1,6 @@
 // Wallet builds its controls after loading the authenticated workspace.
 export function pickerAssets(body=null,walletDates=body===null) {
-  const calendar=walletDates||/<input\b[^>]*\btype="(?:date|month|time|datetime-local)"/.test(body||'');
+  const calendar=walletDates||body?.includes('data-agenda-context')||/<input\b[^>]*\btype="(?:date|month|time|datetime-local)"/.test(body||'');
   if (!calendar&&body!==null&&!/<select\b|id="app"|data-team-editor|data-price-add/.test(body)) return '';
   const skin='<link rel="stylesheet" href="/assets/glass-pickers.css" data-picker-style="glass">';
   if (!calendar) return skin+'<script type="module" src="/assets/glass-pickers.mjs"></script>';

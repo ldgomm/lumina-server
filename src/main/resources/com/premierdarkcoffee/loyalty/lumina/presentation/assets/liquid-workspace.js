@@ -183,16 +183,16 @@
     },120);
   });
   // Reuse the navigation indicator, including its reduced-motion behavior.
-  document.addEventListener('lumina:inbox-start',()=>{
+  for(const kind of ['inbox','agenda'])document.addEventListener('lumina:'+kind+'-start',()=>{
     reset();
     filtering=true;
     wait=setTimeout(()=>{
       bar.hidden=false;
-      label.textContent='Filtrando solicitudes…';
+      label.textContent=kind==='agenda'?'Actualizando Agenda…':'Filtrando solicitudes…';
       slow=setTimeout(()=>bar.classList.add('lw-slow'),650);
     },150);
   });
-  document.addEventListener('lumina:inbox-end',()=>{if(filtering)reset();});
+  for(const kind of ['inbox','agenda'])document.addEventListener('lumina:'+kind+'-end',()=>{if(filtering)reset();});
   window.navigation?.addEventListener?.('navigateerror',reset);
   document.addEventListener('keydown',e=>{if(e.key==='Escape')reset();});
   window.addEventListener('pagehide',reset);
@@ -225,7 +225,17 @@
       group.querySelector('summary').focus();
     },{signal});
   }
-  for(const group of document.querySelectorAll('.ag-views,.ag-resources,.directory-follow,.directory-options'))bind(group);
+  for(const group of document.querySelectorAll('.ag-resources,.directory-follow,.directory-options'))bind(group);
+  let agenda;
+  function views(){
+    agenda?.abort();
+    const group=document.querySelector('.ag-views');
+    if(!group)return;
+    agenda=new AbortController();
+    bind(group,agenda.signal);
+  }
+  views();
+  document.addEventListener('lumina:agenda',views);
   let current;
   function inbox(){
     current?.abort();

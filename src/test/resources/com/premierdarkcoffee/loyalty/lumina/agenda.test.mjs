@@ -4,7 +4,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {randomBytes} from 'node:crypto';
 import {provider} from './calendar-fixture.mjs';
 import {attentionToday} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/attention.mjs';
-import {portal,agency,owner,colleague,documentFor} from './helpers.mjs';
+import {portal,agency,owner,colleague,documentFor,planConsent} from './helpers.mjs';
 import {dateAt,plus,day,midnight,saveResource,change,interval,resource,remaining,clock,suggest,availabilityForDay,human} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/agenda/bookings.mjs';
 import {syncGoogle,disconnect} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/agenda/google.mjs';
 
@@ -457,6 +457,9 @@ test('agenda · el acuse de Google es de solo lectura y pertenece a la misma emp
     assert.equal((await a.client.get(path+extra)).status,400);
   assert.equal((await a.client.get(path+','+randomBytes(16).toString('hex'))).status,404);
   assert.match((await a.client.get('/bookings?tab=next')).body,/booking-sync\.js/);
+  const refreshList=async()=>JSON.parse((await a.client.get('/bookings?tab=next',
+    {headers:{Accept:'application/json','X-Lumina-Agenda':'1'}})).body);
+  assert.deepEqual(await refreshList(),{reload:true});
   assert.deepEqual(await status(),{connected:true,fresh:true,pending:1,review:false,items:[{id:b.id,revision:1,synced:false}]});
   assert.match((await a.client.get('/bookings?tab=google')).body,/0 de 1<\/strong> con envío confirmado/);
   assert.equal(g.calls.length,before);
@@ -464,6 +467,7 @@ test('agenda · el acuse de Google es de solo lectura y pertenece a la misma emp
   await sync();
   assert.deepEqual((await status()).items,[{id:b.id,revision:1,synced:true}]);
   assert.doesNotMatch((await a.client.get('/bookings?tab=next')).body,/booking-sync\.js/);
+  assert.match((await refreshList()).html,/Google Calendar · Sincronizada/);
   run('move',{booking:b.id,revision:1,date:tomorrow,time:'11:00'});
   assert.deepEqual((await status()).items,[{id:b.id,revision:2,synced:false}]);
   assert.match((await a.client.get('/bookings?tab=google')).body,/0 de 1<\/strong> con envío confirmado/);
@@ -578,4 +582,66 @@ test('agenda · consulta exacta de un comprobante de Google sin datos del client
   assert.equal(g.events.size,0);
   disconnect(db,a.id);
   assert.match(await read(),/Sin conexión con Google/);
+});
+
+async function enableTeamAgenda({a,admin}){
+  const {client,id}=a;
+  assert.equal((await client.post('/services/activate',{service:'AI'})).status,303);
+  assert.equal((await client.post('/assistant/profile',{revision:'1',offering:'Citas de prueba'})).status,303);
+  assert.equal((await admin.post('/admin/businesses/'+id+'/assistant',{decision:'approve',revision:'2'})).status,303);
+  const url='/assistant/web';
+  const access=await planConsent(client,url);
+  assert.equal((await client.post(url,{action:'enable',version:'0',origin:'https://agenda.example.test',...access})).status,303);
+}
+
+test('agenda · la vista rápida conserva sesión, permisos, negocio, estados y revisión',async t=>{
+  const w=await sample(t,{assistant:{aiReady:true}}),{db,a,r,run}=w;
+  const other=await owner(w,'Agenda rápida B',585);
+  const theirs=saveResource(db,other.id,{...config,name:'Servicio ajeno'});
+  const member=await colleague(w,a.client,{name:'Lectura',document:documentFor('agenda-lectura'),'AI.VIEW':'yes'});
+  const b=run('create',row(r,{name:'Paciente <ejemplo> & compañía'}));
+  const headers={Accept:'application/json','X-Lumina-Agenda':'1'};
+  const url='/bookings?tab=day&date='+tomorrow+'&resource='+r+'&span=month';
+  const get=(client=a.client,path=url,extra={})=>client.get(path,{headers:{...headers,...extra}});
+  const read=async(client,path)=>{
+    const reply=await get(client,path);
+    assert.equal(reply.status,200);
+    assert.match(reply.headers.get('content-type'),/^application\/json/);
+    assert.equal(reply.headers.get('cache-control'),'no-store');
+    const {html}=JSON.parse(reply.body);
+    assert.match(html,/^<div class="ag-space" data-agenda-context=/);
+    assert.doesNotMatch(html,/<script|<html|<footer|Servicio ajeno|<ejemplo>/);
+    assert.ok((await client.get(path)).body.includes(html));
+    return html;
+  };
+  const day=await read(a.client,url);
+  assert.match(day,/Paciente &lt;ejemplo&gt; &amp; compañía/);
+  assert.match(day,/data-calendar-days/);
+  assert.match(day,/action="\/bookings\/move"/);
+  assert.equal((await get(member.session)).status,403);
+  await enableTeamAgenda(w);
+  assert.doesNotMatch(await read(member.session,url),/action="\/bookings\/(move|cancel|approve)"|tab=google/);
+  assert.doesNotMatch(await read(other.client,'/bookings?tab=next'),/Paciente|Consultorio/);
+  assert.doesNotMatch(await read(a.client,'/bookings?tab=pending'),/Paciente/);
+  for(const [call,status] of [
+    [()=>get(a.client,url,{Accept:'text/html'}),403],
+    [()=>get(a.client,url,{'X-Lumina-CSRF':other.client.csrf}),403],
+    [()=>get(w.session()),401],[()=>get(w.admin),403],
+    [()=>get(other.client),404],[()=>get(a.client,url+'&company='+other.id),403],
+    [()=>get(a.client,url+'&tab=next'),400],[()=>get(a.client,'/bookings?tab=google'),400],
+    [()=>get(a.client,url+'&saved=move'),400],[()=>get(a.client,url+'&contact=privado'),400]
+  ]){
+    const denied=await call();
+    assert.equal(denied.status,status);
+    assert.doesNotMatch(denied.body,/ag-space|Paciente|Servicio ajeno/);
+  }
+  assert.equal(db.get('SELECT count(*) n FROM agenda_log').n,1);
+  run('move',{booking:b.id,revision:1,date:tomorrow,time:'11:00'});
+  assert.match(await read(a.client,'/bookings?tab=next'),/name="revision" value="2"/);
+  db.run("INSERT INTO business_controls(company_id,state,revision,reason,updated_at) VALUES(?,'SUSPENDED',1,'Prueba',CURRENT_TIMESTAMP) ON CONFLICT(company_id) DO UPDATE SET state='SUSPENDED'",a.id);
+  for(const client of [a.client,member.session]){
+    const denied=await get(client);
+    assert.equal(denied.status,423);
+    assert.doesNotMatch(denied.body,/Paciente|ag-space/);
+  }
 });

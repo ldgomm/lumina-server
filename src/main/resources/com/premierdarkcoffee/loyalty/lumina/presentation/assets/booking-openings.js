@@ -9,7 +9,8 @@
     for(const type of ['input','change'])field.dispatchEvent(new Event(type,{bubbles:true}));
   };
   let index=0;
-  for(const tools of document.querySelectorAll('[data-booking-times]')){
+  let dispose=[];
+  function bind(tools){
     const form=tools.closest('form');
     const field=name=>form.elements.namedItem(name);
     const date=field('date'),time=field('time'),quantity=field('units')||field('nights');
@@ -42,7 +43,7 @@
     const drawer=tools.closest('details');
     drawer?.addEventListener('toggle',()=>{if(!drawer.open)clear();});
     form.addEventListener('reset',()=>clear());
-    window.addEventListener('pagehide',()=>clear());
+    dispose.push(()=>clear());
     function show(result,key){
       if(result.date!==date.value)return clear();
       const choices=result.slots.length?result.slots:result.alternatives;
@@ -141,4 +142,13 @@
     });
     tools.hidden=false;
   }
+  const clearAll=()=>dispose.forEach(fn=>fn());
+  function mount(root){
+    clearAll();
+    dispose=[];
+    root.querySelectorAll('[data-booking-times]').forEach(bind);
+  }
+  mount(document);
+  document.addEventListener('lumina:agenda',e=>mount(e.target));
+  window.addEventListener('pagehide',clearAll);
 })();

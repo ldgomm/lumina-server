@@ -117,7 +117,7 @@ function protectDraft(form) {
   form.addEventListener('change', mark);
 }
 for (const form of document.querySelectorAll('form[method="post"]'))protectDraft(form);
-document.addEventListener('lumina:chat',event=>{
+for(const eventName of ['lumina:chat','lumina:agenda'])document.addEventListener(eventName,event=>{
   for(const form of draftForms.keys())if(!form.isConnected)draftForms.delete(form);
   for(const form of event.target.querySelectorAll('form[method="post"]'))protectDraft(form);
 });
@@ -163,7 +163,7 @@ async function leaveWithDrafts(url,reason='',depart) {
     setTimeout(()=>{approvedDeparture=false;},0);
   }
 }
-window.luminaDraftExit={destination:draftDestination,leave:leaveWithDrafts,track:check=>otherDrafts.add(check)};
+window.luminaDraftExit={changed:hasDrafts,destination:draftDestination,leave:leaveWithDrafts,track:check=>otherDrafts.add(check)};
 document.addEventListener('click',event=>{
   const url=draftDestination(event);
   if(!url||!hasDrafts())return;

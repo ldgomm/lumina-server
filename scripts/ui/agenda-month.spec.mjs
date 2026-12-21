@@ -37,6 +37,7 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme,browser
   const start='/bookings?tab=day&date=2024-01-31&resource='+service;
   await resize(320,700);
   await visit(start);
+  await page.evaluate(()=>{window.initialAgenda=1;});
   await theme('dark','tinted');
   assert.equal(await days.count(),7);
   await follow(link,{span:'month',resource:service},'#agenda-calendar');
@@ -62,6 +63,36 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme,browser
   await Promise.all([page.waitForURL(url=>url.searchParams.get('date')==='2024-02-28'&&url.hash==='#agenda-day'),page.keyboard.press('Enter')]);
   assert.equal(await current.locator('b').innerText(),'28');
   assert.equal(await page.locator('.ag-item').count(),0);
+  // A slower result must not replace the last selection or a typed date.
+  let unblock,pending;
+  const held=new Promise(resolve=>{unblock=resolve;});
+  const began=new Promise(resolve=>{pending=resolve;});
+  const delay=async route=>{
+    const url=new URL(route.request().url());
+    if(url.searchParams.get('date')==='2024-02-21'&&route.request().headers()['x-lumina-agenda']==='1'){
+      const reply=await route.fetch();
+      pending();
+      await held;
+      await route.fulfill({response:reply}).catch(()=>{});
+    }else await route.continue();
+  };
+  await page.route('**/bookings?*',delay);
+  try{
+    await page.locator('[data-calendar-days] a[href*="date=2024-02-21"]').click();
+    await Promise.race([began,page.waitForTimeout(6000).then(()=>{throw Error('Faltó la consulta de Agenda');})]);
+    await follow(days.last(),{date:'2024-02-29'},'#agenda-day');
+  }finally{
+    unblock();
+    await page.unroute('**/bookings?*',delay);
+  }
+  await page.waitForTimeout(160);
+  assert.equal(await current.locator('b').innerText(),'29');
+  assert.equal(await page.evaluate(()=>window.initialAgenda),1);
+  await page.goBack();
+  await page.waitForFunction(()=>document.querySelector('.ag-day[aria-current=date] b')?.innerText==='28');
+  await page.goForward();
+  await page.waitForFunction(()=>document.querySelector('.ag-day[aria-current=date] b')?.innerText==='29');
+  assert.equal(await page.evaluate(()=>window.initialAgenda),1);
   await page.getByRole('link',{name:'Ver calendario',exact:true}).click();
   await page.locator('.ag-calendar-filter [name=resource]').selectOption('');
   await follow(page.locator('.ag-calendar-filter button[type=submit]'),{span:'month',resource:''},'#agenda-calendar');

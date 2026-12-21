@@ -423,6 +423,7 @@ function ready(){
 if (typeof document.createElement('dialog').showModal==='function'&&CSS.supports('selector(:has(*))')&&
     matchMedia('screen').matches&&ready()) {
   document.querySelectorAll(selector).forEach(enhance);
+  document.addEventListener('lumina:agenda',e=>e.target.querySelectorAll(selector).forEach(enhance));
   // Wallet replaces whole forms after its authenticated reads. Observe only
   // the workspace and inspect new subtrees, never re-scan all installed cards.
   const workspace=document.getElementById('app');
@@ -446,9 +447,9 @@ if (typeof document.createElement('dialog').showModal==='function'&&CSS.supports
 
 /* All booking days remain ordinary links without script. With a keyboard,
    enter the grid at the selected day and move a day or a week at a time. */
-for(const calendar of document.querySelectorAll('[data-calendar-days]')){
+function bindDays(calendar){
   const links=[...calendar.querySelectorAll('a[href]')],current=calendar.querySelector('[aria-current="date"]');
-  if(!current)continue;
+  if(!current)return;
   const stop=active=>{for(const day of links)day.tabIndex=day===active?0:-1;};
   stop(current);
   calendar.addEventListener('focusin',event=>{
@@ -464,3 +465,5 @@ for(const calendar of document.querySelectorAll('[data-calendar-days]')){
     links[index+steps[event.key]]?.focus();
   });
 }
+document.querySelectorAll('[data-calendar-days]').forEach(bindDays);
+document.addEventListener('lumina:agenda',e=>e.target.querySelectorAll('[data-calendar-days]').forEach(bindDays));
