@@ -52,6 +52,21 @@ export async function assistantWebhook({db,platform,queue,req,res,target}) {
   queue.wake();
 }
 
+// The selected conversation must still belong to the authorized receiver.
+// No names, phone numbers, contacts, tokens or calendar IDs in this projection.
+function linkedBookings(db,profile,thread){
+  const now=seconds();
+  return db.all(`SELECT b.id,b.code,b.status,b.start_at,b.end_at,b.revision,r.name AS service,
+      CASE WHEN length(g.token)>0 THEN 1 ELSE 0 END AS connected,x.synced,x.dirty
+    FROM agenda_bookings b JOIN assistant_threads t ON t.id=b.thread_id AND t.company_id=b.company_id
+    JOIN agenda_resources r ON r.company_id=b.company_id AND r.id=b.resource_id
+    LEFT JOIN agenda_google g ON g.company_id=b.company_id
+    LEFT JOIN agenda_exports x ON x.company_id=b.company_id AND x.booking_id=b.id
+    WHERE b.company_id=? AND t.phone_id=? AND b.thread_id=? AND b.source='whatsapp' AND b.end_at>?
+      AND (b.status='confirmed' OR (b.status='pending' AND b.start_at>?))
+    ORDER BY b.start_at,b.created_at,b.id LIMIT 4`,profile.company_id,profile.phone_id,thread,now,now);
+}
+
 export async function assistantRoutes({db,key,platform,queue,compactPreview=false,activity,getActor,actor,method,path,query,data,res,render,redirect}) {
   requireThat(actor.kind !== 'AGENCY' && actor.company_id && !query.has('company'),'Abre esta área desde la cuenta de tu negocio.',403);
   requireOperating(db,actor.company_id);
@@ -103,6 +118,7 @@ export async function assistantRoutes({db,key,platform,queue,compactPreview=fals
         team_minutes:teamSettings(db,p.company_id).minutes,auto_minutes:optionsFor(db,p.company_id).minutes};
       const chats=threadHistory(db,profile,{...filter,thread,before},{check:activity?.check});
       return {actor,profile,web:web.enabled,now:seconds(),...chats,canReply:can(actor,'AI','EDIT'),
+        bookings:chats.selected&&!before?linkedBookings(db,profile,chats.selected.id):[],
         windowOpen:inWindow(chats.selected?.last_in),busy:thread&&busySending(db,thread),
         stamp:chats.selected?.human?inboxStamp(db,thread):null,
         draft:error&&data?.action==='reply'?(data.answer||''):'',error};
@@ -111,7 +127,7 @@ export async function assistantRoutes({db,key,platform,queue,compactPreview=fals
       const {selected,profile,canReply,stamp,windowOpen,busy}=model;
       const scope=['whatsapp',profile.phone_id,thread,selected?.peer,canReply,filter];
       const list=[profile,model.counts,model.items,model.f.page];
-      const chat=selected?[selected,profile.active,windowOpen,busy,stamp,model.messages.map(m=>[m.seq,m.state])]:null;
+      const chat=selected?[selected,profile.active,windowOpen,busy,stamp,model.bookings,model.messages.map(m=>[m.seq,m.state])]:null;
       const version=activityVersion(key,actor,scope,list,chat,activity);
       if(activity?.check)return json(res,200,version.changed);
       if(activity)return json(res,200,{stamp:version.stamp,now:model.now,...whatsappPanels(model)});

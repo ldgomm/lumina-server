@@ -254,6 +254,17 @@ export async function agendaRoutes({db,key,res,actor,getActor,method,path,query,
   const c=actor.company_id,owner=actor.kind==='OWNER',edit=owner||can(actor,'AI','EDIT');
   need(c&&(owner||actor.kind==='COLLABORATOR'&&can(actor,'AI')),'Tu cuenta no tiene acceso a esta agenda.',403);
   requireOperating(db,c);
+  if(path.startsWith(root+'/open/')){
+    need(method==='GET','Consulta la reserva desde Agenda.',405);
+    const key=path.slice((root+'/open/').length);
+    need(/^[0-9a-f]{32}$/.test(key)&&!query.size,'No encontramos esa reserva.',404);
+    // Resolve the current date and page at click time, even after a move.
+    return redirect(db.readSnapshot(()=>{
+      const row=db.get('SELECT id,company_id,resource_id,start_at,created_at FROM agenda_bookings WHERE company_id=? AND id=?',c,key);
+      need(row,'No encontramos esa reserva.',404);
+      return bookingReturn(db,row,{after_scope:'same'});
+    }));
+  }
   if(path===root+'/find'){
     need(method==='POST','Abre la búsqueda desde Agenda.',405);
     need(query.size===0,'Busca desde tu propia Agenda.');

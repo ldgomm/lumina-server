@@ -77,10 +77,15 @@
         if(!el.closest('.conversation-head>a')||[...el.attributes].some(a=>!graphic.has(a.name)))throw Error();
         continue;
       }
-      if(!allowed.has(el.localName)||[...el.attributes].some(a=>/^(on|style$|formaction$|autofocus$|form$|target$)/i.test(a.name)))throw Error();
+      const disclosure=!web&&el.matches('details.ia-bookings,details.ia-bookings>summary')&&el.closest('#mensajes');
+      if(!disclosure&&!allowed.has(el.localName)||[...el.attributes].some(a=>/^(on|style$|formaction$|autofocus$|form$|target$)/i.test(a.name)))throw Error();
       if(el.matches('a,form')){
         const target=new URL(el.getAttribute(el.matches('a')?'href':'action'),location.href);
-        if(target.origin!==location.origin||!/^\/assistant\/(?:web|thread|threads(?:\/\d+)?)$/.test(target.pathname))throw Error();
+        const booking=!web&&el.localName==='a'&&el.closest('#mensajes .ia-bookings')&&
+          (/^\/bookings\/open\/[0-9a-f]{32}$/.test(target.pathname)&&!target.search&&!target.hash||
+            target.pathname==='/bookings'&&/^\?tab=google&reference=[0-9A-F]{10}$/.test(target.search)&&target.hash==='#calendar-check');
+        if(target.origin!==location.origin||target.username||target.password||
+          !booking&&!/^\/assistant\/(?:web|thread|threads(?:\/\d+)?)$/.test(target.pathname))throw Error();
       }
       if(el.matches('form[method="post"]')&&el.querySelector('[name=_csrf]')?.value!==document.querySelector('meta[name=lumina-csrf]')?.content)throw Error();
     }
@@ -125,6 +130,7 @@
     }else if(updating){
       const fragment=parse(data.chat,web?'section.card':'#mensajes.ia-history');
       const history=fragment.querySelector(log);
+      if(panel.querySelector('.ia-bookings[open]'))fragment.querySelector('.ia-bookings')?.setAttribute('open','');
       if(!history)throw Error();
       const previous=panel.querySelector(field);
       const searchField=panel.querySelector('.mf-panel:not([hidden]) .mf-query');

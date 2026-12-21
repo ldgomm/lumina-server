@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {planConsent} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
 import {workspaceBrowser} from './workspace-browser.mjs';
 import {readable} from './render-contrast.mjs';
+import {saveResource,dateAt,midnight,plus} from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/agenda/bookings.mjs';
 
 await workspaceBrowser(async({world,business,agencyUser,actor,page,ctx,resize,theme,visit,fit})=>{
   const {id,client}=business,{db}=world;
@@ -123,6 +124,30 @@ await workspaceBrowser(async({world,business,agencyUser,actor,page,ctx,resize,th
     await fit();
   }
   assert.equal(reads,4); // Two explicit chat refreshes on each channel.
+  const serviceId=saveResource(db,id,{kind:'party',mode:'review',capacity:6,name:'Terraza y mesas <ejemplo>',duration:60,step:30,
+    notice:0,horizon:30,...Object.fromEntries(Array.from({length:7},(_,i)=>['day'+i,'09:00-18:00']))});
+  const appointment='1234567890abcdeffedcba0987654321',start=midnight(plus(dateAt(),2))+12*3600;
+  db.run("INSERT INTO agenda_bookings(id,company_id,resource_id,code,name,contact,start_at,end_at,units,status,source,thread_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,2,'pending','whatsapp',?,?,?)",
+    appointment,id,serviceId,'1234567890','Persona del ejemplo','Contacto privado',start,start+3600,thread,now,now);
+  await resize(320,705);
+  await visit('/assistant/threads/'+thread+'#mensajes');
+  const reservations=chat.locator('.ia-bookings');
+  await reservations.locator('summary').click();
+  assert.match(await reservations.innerText(),/Por confirmar/);
+  assert.doesNotMatch(await reservations.innerText(),/Contacto privado|Persona del ejemplo/);
+  assert.equal(await reservations.locator('a[href^="/bookings/open/"]').count(),1);
+  await theme('dark','tinted');
+  await readable(page,'.ia-bookings summary');
+  await fit();
+  db.run("UPDATE agenda_bookings SET status='confirmed',revision=2 WHERE id=?",appointment);
+  await chat.locator('.conversation-refresh').click();
+  await reservations.getByText(/Google Calendar sin vincular/).waitFor();
+  assert.ok(await reservations.evaluate(el=>el.open));
+  assert.match(await reservations.innerText(),/Terraza y mesas <ejemplo>/);
+  assert.equal(await reservations.locator('ejemplo').count(),0);
+  assert.doesNotMatch(await reservations.innerText(),/Por confirmar/);
+  await reservations.locator('summary').click();
+  assert.equal(reads,5);
   reads=0;
   const listURL='/assistant/threads?status=team&q=59300';
   await visit(listURL);

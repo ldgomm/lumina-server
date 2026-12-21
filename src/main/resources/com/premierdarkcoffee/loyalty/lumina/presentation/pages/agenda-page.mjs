@@ -45,7 +45,7 @@ export function consentPage(actor,link,state){
     (link?'<a class="ag-main" rel="noreferrer" href="'+esc(link)+'">Continuar a Google ↗</a>':
       form(google+'finish',actor,hidden('state',state)+button('Vincular mi calendario'),'ag-form'))+help('')+back,'ag-small'));
 }
-function receiptState(v,b){
+export function receiptState(v,b){
   const g=v.google,removed=b.status==='cancelled';
   if(b.status==='pending')return b.start_at<=v.now?
     ['Plazo de aprobación vencido','No se creó un evento para esta solicitud.']:

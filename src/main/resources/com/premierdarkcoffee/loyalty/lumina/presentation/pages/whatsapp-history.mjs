@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import {dateAt,human,timeAt} from '../../agenda/bookings.mjs';
+import {receiptState} from './agenda-page.mjs';
 import { badge, button, esc, form, hidden, input, localLink, conversationTime as compactTime, conversationHead, message, textarea, timestamp } from './components.mjs';
 
 const at=seconds=>seconds?esc(timestamp(seconds*1000)):'Sin actividad';
@@ -82,6 +84,30 @@ function composer({actor,profile:p,selected:t,f,canReply,stamp,windowOpen,busy,e
     resume+'<small>Al devolver el chat, la IA responderá al siguiente mensaje.</small>';
 }
 
+function reservations({actor,bookings,now}){
+  if(!bookings?.length)return '';
+  const owner=actor.kind==='OWNER';
+  const label=bookings.length>3?'Más de 3 reservas':bookings.length===1?'1 reserva':bookings.length+' reservas';
+  const pending=bookings.slice(0,3).some(r=>r.status==='pending');
+  const cards=bookings.slice(0,3).map(b=>{
+    const end=dateAt(b.start_at)===dateAt(b.end_at)?timeAt(b.end_at):human(b.end_at);
+    const time=human(b.start_at)+' – '+end;
+    const status=b.status==='pending'?'Por confirmar':'Confirmada';
+    const schedule=localLink('/bookings/open/'+b.id,'Ver en Agenda');
+    const calendar=owner?localLink('/bookings?tab=google&reference='+encodeURIComponent(b.code)+'#calendar-check',
+      b.connected?'Comprobar el envío':'Revisar Google Calendar'):'';
+    const state=b.status==='pending'?
+      (b.connected?'Se enviará a Google si el negocio la aprueba.':'Aún falta la aprobación del negocio.'):
+      b.connected?'Google Calendar · '+receiptState({google:{connected:true},now},b)[0]:'Google Calendar sin vincular';
+    return '<li><strong>'+esc(b.service)+' · '+esc(status)+'</strong><span>'+esc(time)+'</span>'+
+      '<small>#'+esc(b.code)+' · '+esc(state)+'</small><div>'+schedule+calendar+'</div></li>';
+  });
+  return '<details class="ia-bookings"><summary>Agenda · '+label+
+    (pending?' · Por confirmar':'')+'</summary><p>'+
+    (bookings.length>3?'Mostramos las tres primeras reservas en curso o próximas.':
+      'Reservas de este chat en curso y próximas.')+'</p><ol>'+cards.join('')+'</ol></details>';
+}
+
 function conversation(model){
   const {f,profile,selected:t,messages,older}=model;
   if(!t)return '<section class="card ia-history"><h2>Mensajes</h2>'+message('Elige una conversación para ver el historial y quién la atiende.')+'</section>';
@@ -92,6 +118,7 @@ function conversation(model){
     <div class="ia-transcript" role="region" aria-label="Historial de mensajes" tabindex="0">
       ${messages.map(turn).join('')||message('No hay texto registrado. Las respuestas desde el celular pueden pausar la IA sin guardar el mensaje.')}
     </div>
+    ${reservations(model)}
     ${composer(model)}</section>`;
 }
 
