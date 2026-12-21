@@ -1,6 +1,7 @@
 import { assistantPlan,assistantQuote } from '../memberships/assistant-plan.mjs';
 import { can, requireAgency } from '../access/accounts.mjs';
-import { configureWeb, openWeb, webBusiness, webFilters, webInbox, webSite, webTurn, webWrite, widgetWhatsApp } from '../assistant/web.mjs';
+import { configureWeb, openWeb, webBusiness, webFilters, webInbox, webReceipt, webSite, webTurn, webWrite, widgetWhatsApp } from '../assistant/web.mjs';
+import { timestamp } from '../presentation/pages/components.mjs';
 import { activityVersion } from '../assistant/activity.mjs';
 import { webChatPage, webPanels, webUrl, widget } from '../presentation/pages/web-chat.mjs';
 import { json, readJson, send } from '../presentation/pages/http.mjs';
@@ -23,7 +24,7 @@ export async function publicChat({db,key,platform,req,res,target,sourceAssets}) 
   return json(res,200,await webTurn(db,key,platform,embed,data));
 }
 
-export function webChatRoutes({db,key,actor,path,method,activity,res,query,data,origin,platform,render,redirect}) {
+export function webChatRoutes({db,key,actor,path,method,activity,res,query,data,receiptVersion,origin,platform,render,redirect}) {
   const agency=path==='/admin/assistant/web';
   if(agency){
     requireAgency(actor);
@@ -35,6 +36,12 @@ export function webChatRoutes({db,key,actor,path,method,activity,res,query,data,
   const access=assistantPlan(db,company);
   const site=webSite(db,company,access);
   requireThat(actor.kind!=='COLLABORATOR'||site.enabled,'Chat web en pausa.',403);
+  if(receiptVersion!==undefined){
+    requireThat(query.size===1&&query.get('install')==='check','Consulta de instalación no válida.');
+    requireThat(site.enabled&&receiptVersion===String(site.version),'La instalación cambió. Abre de nuevo el chat web.',409);
+    const receipt=webReceipt(db,site);
+    return json(res,200,{received:receipt?{id:receipt.id,at:receipt.received,date:timestamp(receipt.received*1000)}:null});
+  }
   const filters=webFilters(query);
   function view(chat,error=null,setup=null){
     requireThat(!activity||!agency&&site.enabled,'Vuelve a abrir el chat web.',409);
@@ -53,7 +60,8 @@ export function webChatRoutes({db,key,actor,path,method,activity,res,query,data,
     const whatsapp=actor.kind==='OWNER'?widgetWhatsApp(db,key,site,platform):null;
     const plan=actor.kind==='OWNER'?access:null;
     const quote=plan&&!plan.web?assistantQuote(db,actor,'AI_WEB',plan.day):null;
-    return render(webChatPage({actor,company,name:profile.name,site,setup,inbox,origin,agency,query,whatsapp,plan,quote,
+    const receipt=actor.kind==='OWNER'?webReceipt(db,site):null;
+    return render(webChatPage({actor,company,name:profile.name,site,setup,inbox,origin,agency,query,whatsapp,plan,quote,receipt,
       error:error?.message,draft:error&&data.action==='reply'?data.body||'':'',
       activity:stamp,canReply}),error?.status||setup?.status||200);
   }

@@ -839,7 +839,14 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       if(['/assistant/web','/admin/assistant/web'].includes(path)){
         requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre el chat desde tu espacio.',403);
         if(actor.kind!=='AGENCY')company=companyFor(db,actor);
-        return webChatRoutes({db,key,actor,path,method,activity,res,query:target.searchParams,data,origin,platform:assistant,render,redirect:where=>redirect(res,where)});
+        const receiptVersion=req.headers['x-lumina-web-version'];
+        if(receiptVersion!==undefined){
+          api=true;
+          requireThat(method==='GET'&&!activity&&path==='/assistant/web'&&actor.kind==='OWNER'&&
+            req.headers.accept==='application/json'&&equal(actor.csrf,req.headers['x-lumina-csrf']),'Abre de nuevo el chat web.',403);
+        }
+        return webChatRoutes({db,key,actor,path,method,activity,res,query:target.searchParams,data,receiptVersion,
+          origin,platform:assistant,render,redirect:where=>redirect(res,where)});
       }
       const adminAssistant=/^\/admin\/businesses\/([0-9a-f-]{36})\/assistant$/i.exec(path);
       if (path==='/admin/assistant' || adminAssistant) {

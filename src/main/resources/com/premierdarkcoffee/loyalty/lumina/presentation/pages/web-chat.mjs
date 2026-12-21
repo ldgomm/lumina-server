@@ -1,3 +1,4 @@
+import {icon} from './icons.mjs';
 import { assistantConsent,planLink } from './assistant-plan.mjs';
 import { badge, button, card, esc, form, hidden, input, localLink, message, textarea, conversationHead, conversationTime as time } from './components.mjs';
 
@@ -69,7 +70,25 @@ function snippet(url,withPhone=false){
       <button type="button" class="secondary" data-open-preview aria-haspopup="dialog" aria-controls="web-demo" hidden>Vista previa</button>
     </div>`;
 }
-function settings(actor,site,origin,whatsapp,plan,quote,setup,name) {
+function installSteps(receipt,previous,version){
+  const checked=previous==='check'||previous==='again';
+  const next=receipt?localLink(webUrl({chat:receipt.id})+'#mensajes','Ver conversación','btn secondary'):
+    '<form method="get" action="/assistant/web#web-receipt">'+hidden('install',previous==='check'?'again':'check')+
+      button('Comprobar recepción','secondary')+'</form>';
+  const lead=receipt?'Mensaje recibido':checked?'Aún no recibimos un mensaje web':'Comprueba la instalación';
+  const body=receipt?'Con la configuración actual · '+time(receipt.received):
+    'Desde tu página publicada, envía una pregunta por el chat web. Vuelve aquí para comprobar que llegó.';
+  return '<section id="web-receipt" tabindex="-1" data-version="'+esc(version)+'"'+(receipt?' data-received':'')+'>'+
+    '<h3 aria-live="polite">'+icon(receipt?'check':'chat')+'<span>'+lead+'</span></h3><p role="status">'+body+'</p>'+next+
+    '<details><summary>¿El chat no aparece?</summary><ul>'+
+      '<li>Compara el dominio de la página publicada con el autorizado, incluido <b>www</b> si lo usa.</li>'+
+      '<li>Pega el bloque completo en un espacio de HTML y publica los cambios. Si cambiaste de dominio, copia el código nuevo.</li>'+
+      '<li>Comprueba que tu editor admite <b>iframe</b> y conserva <b>referrerpolicy="origin"</b>.</li>'+
+      '<li>Desplázate hasta el chat. La vista previa y el botón de WhatsApp no cuentan como mensajes web.</li>'+
+    '</ul></details></section>';
+}
+
+function settings(actor,site,origin,whatsapp,plan,quote,setup,name,receipt,checked) {
   const version=hidden('version',site.version);
   const field=input('origin','Dominio autorizado','url','placeholder="https://www.tunegocio.com" required maxlength="260" inputmode="url" aria-describedby="web-domain-hint" autocapitalize="none" spellcheck="false" autocomplete="url"',setup?.origin??site.origin);
   const url=origin+'/chat/'+site.embed_id;
@@ -88,12 +107,14 @@ function settings(actor,site,origin,whatsapp,plan,quote,setup,name) {
       </div>`+(quote?assistantConsent(quote):'')+button(site.enabled?'Guardar dominio':'Activar chat web'),'site-config');
   const install=site.enabled?`<div class="web-site"><span>Dominio autorizado</span><strong>${esc(site.origin)}</strong></div>
     <div class="web-codes">
+      <h3 class="web-how">${whatsapp?'Elige y copia un bloque':'Copia el bloque para tu web'}</h3>
       ${whatsapp?`<div hidden class="web-switch" role="group" aria-label="Código de instalación">
         <button type="button" data-variant="chat" aria-pressed="true" aria-controls="widget-code">Solo chat</button>
         <button type="button" data-variant="both" aria-pressed="false" aria-controls="widget-whatsapp">Chat + WhatsApp</button>
       </div>`:''}
       <div data-code="chat">${snippet(url)}</div>${extra}
-      <p class="web-instructions">Pega un solo bloque en el HTML donde quieras mostrar el chat. Publica los cambios y envía una consulta desde ese dominio.</p>
+      <p class="web-instructions">Pega un solo bloque en el HTML donde quieras mostrar el chat y publica los cambios.</p>
+      ${installSteps(receipt,checked,site.version)}
       ${widgetPreview(name,Boolean(whatsapp))}
     </div>
     <details class="web-add" ${setup?'open':''}><summary>Cambiar el dominio</summary>${entry}</details>
@@ -140,18 +161,18 @@ export function webPanels({actor,company,inbox,agency,canReply,error,draft}) {
   const detail=chat?conversation({actor,inbox,canReply,error,draft,open}):'';
   return {list:'<div id="conversaciones" tabindex="-1">'+list+'</div>',chat:detail};
 }
-export function webChatPage({actor,company,name,site,inbox,origin,agency,query,canReply,whatsapp,plan,quote,setup,error,draft,activity}) {
+export function webChatPage({actor,company,name,site,inbox,origin,agency,query,canReply,whatsapp,plan,quote,receipt,setup,error,draft,activity}) {
   const {selected:chat,counts}=inbox;
   const nav=`<div class="actions">${localLink(agency?'/admin/assistant':'/assistant','← Lúmina IA')}
     ${whatsapp?localLink('/assistant/threads','WhatsApp'):''}
     ${actor.kind==='OWNER'&&counts.all?localLink('#web-install','Instalación'):''}${badge(site.enabled?'Chat web activo':site.version?'Chat web en pausa':'Sin configurar')}</div>`;
   const {list,chat:detail}=webPanels({actor,company,inbox,agency,canReply,error,draft});
-  const config=actor.kind==='OWNER'?settings(actor,site,origin,whatsapp,plan,quote,setup,name):'';
+  const config=actor.kind==='OWNER'?settings(actor,site,origin,whatsapp,plan,quote,setup,name,receipt,query.get('install')):'';
   const second=detail||config||card('Mensajes',message(agency?'Abre una conversación para consultar su historial. La agencia tiene acceso de lectura.':'Abre una conversación para revisar sus mensajes.'));
   const notice=query.get('saved')==='site'?'Configuración web guardada.':query.get('saved')==='chat'?'Conversación actualizada.':'';
   return {title:'Lúmina IA · Chat web',omitCourtesy:true,notice:error||setup?'':notice,
     sectionAssets:'<link rel="stylesheet" href="/assets/web-chat.css"><script defer src="/assets/web-chat.js"></script>',
-    body:`<div class="web-desk"${activity?' data-activity="'+esc(activity)+'"':''}>${agency?'<h2>'+esc(name)+'</h2>':''}${nav}<div class="web-grid${chat?' web-open':config&&(!counts.all||setup||!site.enabled||query.get('saved')==='site')?' web-setup':''}">
+    body:`<div class="web-desk"${activity?' data-activity="'+esc(activity)+'"':''}>${agency?'<h2>'+esc(name)+'</h2>':''}${nav}<div class="web-grid${chat?' web-open':config&&(!receipt||setup||!site.enabled||query.get('saved')==='site'||query.has('install'))?' web-setup':''}">
       ${list}<div id="mensajes" tabindex="-1">${second}</div></div>
       ${chat&&config?'<details class="web-add"><summary>Instalación y dominio</summary>'+config+'</details>':''}</div>`};
 }

@@ -192,6 +192,19 @@ export function webCounts(db,company,site,now=seconds()){
   return db.get(webScope+`SELECT count(*) AS "all",count(*) FILTER (WHERE mode='team') AS team,
     count(*) FILTER (WHERE mode='ai') AS ai,count(*) FILTER (WHERE mode='closed') AS closed FROM scoped`,site.enabled?site.version:-1,now,company);
 }
+// Confirm reception only upon a stored visitor message for the current
+// installation. Opening the widget, previewing it or copying HTML proves nothing.
+// Use the most recently active conversation. Never load the visitor text here.
+export function webReceipt(db,site){
+  if(!site.enabled)return null;
+  const result=db.get(`SELECT t.id, (SELECT m.sent FROM assistant_web_messages m
+      WHERE m.thread_id=t.id AND m.author='visitor' ORDER BY m.seq DESC LIMIT 1) AS received
+    FROM assistant_web_threads t
+    WHERE t.company_id=? AND t.web_version=? AND t.revision>0
+    ORDER BY t.last_at DESC,t.id LIMIT 1`,site.company_id,site.version);
+  return result?.received?result:null;
+}
+
 export function webInbox(db,company,site,filters,chat,{check=false}={}){
   const now=seconds(),scope=webScope;
   const args=[site.enabled?site.version:-1,now,company];

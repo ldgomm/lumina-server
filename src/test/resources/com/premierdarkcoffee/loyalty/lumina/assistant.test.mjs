@@ -1899,3 +1899,53 @@ test('retorno · guardar los dos tiempos respeta los permisos, la revisión de l
   assert.deepEqual(snapshot(),line);
   assert.equal(w.db.get('SELECT count(*) n FROM assistant_messages WHERE thread_id=? AND source=?',thread,'TEAM').n,0);
 });
+
+test('chat web · recepción solo con un mensaje del visitante en la configuración vigente',async t=>{
+  const w=await world(t),a=await business(w,1,'Lavado | $20'),b=await business(w,2,'Otro local');
+  const path=webPath+'?install=check';
+  const proof=async account=>{
+    const page=await account.client.get(path);
+    assert.equal(page.status,200);
+    assert.equal(page.headers.get('cache-control'),'no-store');
+    return page.body.match(/<section id="web-receipt"[\s\S]*?<\/section>/)?.[0]||'';
+  };
+  await setupWeb(a);await setupWeb(b,'https://dos.example.com');
+  const v=await visitor(w,a);
+  assert.match(await proof(a),/Aún no recibimos un mensaje web/);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_web_messages').n,0);
+  assert.equal((await v.send('Precio del lavado')).status,200);
+  const chat=w.db.get('SELECT id FROM assistant_web_threads WHERE company_id=?',a.id);
+  const result=await proof(a);
+  const read=(client,version,extra={})=>client.get(path,{headers:{
+    Accept:'application/json','X-Lumina-Web-Version':version,...extra}});
+  const received=await read(a.client,'1');
+  assert.equal(received.status,200);assert.equal(received.headers.get('cache-control'),'no-store');
+  assert.equal(JSON.parse(received.body).received.id,chat.id);
+  assert.doesNotMatch(received.body,/Precio del lavado|correo|token|20\s+dólares/);
+  assert.deepEqual(JSON.parse((await read(b.client,'1')).body),{received:null});
+  assert.equal((await read(a.client,'1',{'X-Lumina-CSRF':b.client.csrf})).status,403);
+  assert.match(result,/Mensaje recibido/);
+  assert.ok(result.includes('chat='+chat.id+'#mensajes'));
+  assert.doesNotMatch(result,/Precio del lavado|\$20|data-session|_csrf/);
+  assert.match(await proof(b),/Aún no recibimos un mensaje web/);
+  const member=await colleague(w,a.client,{name:'Equipo',document:documentFor('web-install'),'AI.VIEW':'yes'});
+  assert.equal((await read(member.session,'1')).status,403);
+  for(const page of [await member.session.get(path),await w.admin.get('/admin'+path+'&business='+a.id)]){
+    assert.equal(page.status,200);
+    assert.doesNotMatch(page.body,/id="web-receipt"|Comprobar recepción/);
+  }
+  assert.equal((await a.client.post(webPath,{version:'1',action:'pause'})).status,303);
+  assert.equal(await proof(a),'');
+  assert.equal((await read(a.client,'1')).status,409);
+  assert.equal((await setupWeb(a,siteA,'2')).status,303);
+  assert.match(await proof(a),/Aún no recibimos un mensaje web/);
+  assert.equal((await read(a.client,'1')).status,409);
+  assert.deepEqual(JSON.parse((await read(a.client,'3')).body),{received:null});
+  const next=await visitor(w,a);
+  assert.equal((await next.send('Precio del lavado')).status,200);
+  assert.match(await proof(a),/Mensaje recibido/);
+  assert.equal((await setupWeb(a,'https://nuevo.example.com','3')).status,303);
+  assert.match(await proof(a),/Aún no recibimos un mensaje web/);
+  assert.equal(w.db.get("SELECT count(*) n FROM assistant_web_messages WHERE author='visitor'").n,2);
+  assert.equal(w.f.sends.length,0);
+});

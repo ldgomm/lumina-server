@@ -135,3 +135,27 @@
     color:var(--ui-link);text-underline-offset:.2em;white-space:normal;overflow-wrap:anywhere;
   }
 }
+
+#content .web-desk .web-how {font-size:1rem;line-height:1.4;margin:.4rem 0 .65rem}
+#content .web-desk #web-receipt {
+  margin:.86rem 0 .4rem;scroll-margin-top:1rem;display:grid;gap:.65rem;min-width:0;
+  padding:clamp(.8rem,1.6vw,1.1rem);background:var(--field-lustre),var(--field-face);
+  border:1px solid var(--ui-glass-edge);border-radius:1.15rem;box-shadow:var(--field-edge)
+}
+#content #web-receipt:focus-visible {outline:2px solid var(--ui-link);outline-offset:3px}
+#content #web-receipt h3 {
+  display:flex;align-items:center;gap:.56rem;font-size:1rem;line-height:1.35;margin:0;text-wrap:balance
+}
+#content #web-receipt h3 svg {width:1.18rem;height:1.18rem;color:var(--ui-link);flex:none}
+#content #web-receipt[data-received] h3 svg {border-radius:50%;box-shadow:0 0 0 1px currentColor;padding:.15rem}
+#content #web-receipt :is(p,ul) {font-size:.94rem;line-height:1.45;margin:0}
+#content #web-receipt :is(a,button,summary) {min-height:44px}
+#content #web-receipt :is(a,button) {justify-self:start;align-content:center}
+#content #web-receipt details {margin:0;border-top:1px solid var(--ui-rule)}
+#content #web-receipt summary {padding-block:.6rem .1rem;cursor:pointer;font-weight:650;color:var(--ui-link)}
+#content #web-receipt ul {padding-left:1.25rem}
+#content #web-receipt li+li {margin-top:.48rem}
+@media(max-width:520px){
+  #content #web-receipt :is(a,button) {justify-self:stretch;text-align:center}
+  #content .web-desk #web-install {scroll-margin-top:.7rem}
+}

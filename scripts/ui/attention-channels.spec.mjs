@@ -181,6 +181,21 @@ try{
   assert.equal(await page.locator('.mf-match').innerText(),'También');
   await shot('whatsapp-search');
   await open('/assistant/web');
+  const receipt=page.locator('#web-receipt');
+  await receipt.getByText('Comprueba la instalación').waitFor();
+  const verify=receipt.getByRole('button',{name:'Comprobar recepción'});
+  const opened=await page.evaluate(()=>performance.timeOrigin);
+  const checkReceipt=async()=>{
+    const [response]=await Promise.all([page.waitForResponse(res=>res.url().includes('install=check')),verify.click()]);
+    assert.equal(response.status(),200);
+    assert.ok(!response.request().isNavigationRequest());
+    assert.equal(await page.evaluate(()=>performance.timeOrigin),opened);
+  };
+  await checkReceipt();
+  await receipt.getByText('Aún no recibimos un mensaje web').waitFor();
+  await receipt.locator('summary').click();
+  assert.ok(await receipt.getByText(/incluido/).isVisible());
+  await receipt.locator('summary').click();
   await page.getByText('Cambiar el dominio',{exact:true}).click();
   const host=page.locator('.site-config [name=origin]'),use=page.locator('[data-use-domain]');
   await host.fill('https://demo:oculto@ejemplo.test/privado');
@@ -192,6 +207,7 @@ try{
   await use.click();
   assert.equal(await host.inputValue(),'https://casa.example.test');
   assert.ok(await page.locator('#widget-code').isHidden());
+  assert.ok(await receipt.isHidden());
   await page.locator('[data-reset-domain]').click();
   assert.equal(await host.inputValue(),publicSite);
   assert.ok(await page.locator('#widget-code').isVisible());
@@ -262,6 +278,12 @@ try{
   assert.equal(attempts.length,2);assert.equal(attempts[0],attempts[1]);
   assert.equal(db.get("SELECT count(*) n FROM assistant_web_messages WHERE author='visitor'").n,1);
   await shot('widget-activo',site);
+  await page.bringToFront();
+  await checkReceipt();
+  await receipt.getByText('Mensaje recibido',{exact:true}).waitFor();
+  assert.equal(await receipt.locator('time').count(),1);
+  await receipt.getByRole('link',{name:'Ver conversación'}).click();
+  await page.locator('.web-transcript').waitFor();
   await open('/assistant/web?status=team');
   await page.locator('.web-row').click();
   await page.locator('.web-transcript').waitFor();

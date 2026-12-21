@@ -78,6 +78,66 @@
     demo.querySelector('[data-demo-close]').onclick=()=>demo.close();
     demo.addEventListener('close',()=>{if(trigger?.isConnected)trigger.focus({preventScroll:true});});
   }
+  // Do not reload the workspace or close an open conversation to check the
+  // installation. A full GET remains available when scripts are unavailable.
+  const proof=document.getElementById('web-receipt');
+  const verify=proof?.querySelector('form');
+  const csrf=document.querySelector('meta[name=lumina-csrf]')?.content;
+  if(verify&&csrf&&window.fetch&&window.AbortController){
+    const heading=proof.querySelector('h3 span'),text=proof.querySelector('[role=status]');
+    const button=verify.querySelector('button'),initial=text.textContent;
+    let active;
+    verify.addEventListener('submit',async event=>{
+      if(event.defaultPrevented)return;
+      event.preventDefault();
+      if(active)return;
+      const req=active=new AbortController(),limit=setTimeout(()=>req.abort(),8000);
+      const focused=verify.contains(document.activeElement);
+      button.setAttribute('aria-disabled','true');
+      button.textContent='Comprobando…';
+      proof.setAttribute('aria-busy','true');
+      try{
+        const response=await fetch('/assistant/web?install=check',{credentials:'same-origin',mode:'same-origin',
+          redirect:'error',cache:'no-store',signal:req.signal,headers:{
+            Accept:'application/json','X-Lumina-Web-Version':proof.dataset.version,'X-Lumina-CSRF':csrf
+          }});
+        if([401,403,409,423].includes(response.status)){
+          location.replace('/assistant/web#web-install');
+          return;
+        }
+        if(!response.ok)throw Error();
+        const {received}=await response.json();
+        if(received===null){
+          heading.textContent='Aún no recibimos un mensaje web';
+          text.textContent=initial;
+          return;
+        }
+        if(!/^[a-f0-9-]{36}$/i.test(received?.id)||!Number.isSafeInteger(received.at)||typeof received.date!=='string')throw Error();
+        const date=document.createElement('time'),open=document.createElement('a');
+        date.dateTime=new Date(received.at*1000).toISOString();
+        date.textContent=received.date;
+        open.className='btn secondary';
+        open.href='/assistant/web?chat='+encodeURIComponent(received.id)+'#mensajes';
+        open.textContent='Ver conversación';
+        proof.setAttribute('data-received','');
+        heading.textContent='Mensaje recibido';
+        text.replaceChildren('Con la configuración actual · ',date);
+        const restore=focused&&verify.contains(document.activeElement);
+        verify.replaceWith(open);
+        if(restore)open.focus({preventScroll:true});
+      }catch{
+        heading.textContent='Comprobación pendiente';
+        text.textContent='No pudimos comprobar la recepción. Revisa tu conexión y vuelve a intentarlo.';
+      }finally{
+        clearTimeout(limit);
+        active=null;
+        proof.removeAttribute('aria-busy');
+        button.removeAttribute('aria-disabled');
+        button.textContent='Comprobar recepción';
+      }
+    });
+    window.addEventListener('pagehide',()=>active?.abort());
+  }
   const field=document.querySelector('.site-config [name=origin]');
   if(!field)return;
   const tools=field.form.querySelector('.web-check'),registered=tools.dataset.registered;
