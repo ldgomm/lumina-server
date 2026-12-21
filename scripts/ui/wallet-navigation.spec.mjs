@@ -254,7 +254,25 @@ try{
     return route.fulfill({json:{items,next:kind==='ALL'&&!before?cursor:null}});
   };
   await page.route(origin+'/api/pocket/cards/'+ready.id+'/activity?*',sampleHistory);
-  await page.locator('.sections a').nth(1).click();
+  // An already open card can start the requested history while the new
+  // device list is pending. Nothing from that history may be drawn yet.
+  async function holdMembership(){
+    let release;
+    const gate=new Promise(resolve=>{release=resolve;});
+    await page.route(origin+'/api/pocket',async route=>{
+      const permitted=await gate;
+      await route.fulfill({json:{connected:true,cards:permitted}});
+    },{times:1});
+    const response=page.waitForResponse(r=>r.url().includes('/activity?kind=ALL'));
+    await page.locator('.sections a').nth(1).click();
+    await (await response).finished();
+    await page.getByText('Buscando tus movimientos…').waitFor();
+    assert.equal(await page.locator('.history-item,#events').count(),0);
+    assert.doesNotMatch(await page.locator('main').innerText(),/Plaza Mayor/);
+    return release;
+  }
+  const allowHistory=await holdMembership();
+  allowHistory(cards);
   const events=page.locator('.history-item'),more=page.locator('[data-action=more]');
   await events.first().waitFor();
   assert.match(await events.first().innerText(),/Descuento · \$3,99/);
@@ -278,6 +296,51 @@ try{
   assert.equal(await events.locator('time').innerText(),'23:20');
   assert.match(await page.locator('.history-day').innerText(),/19 de diciembre/);
   await capture('movimientos');
+  // A result arriving after a filter change cannot replace the new list.
+  let letFinish;
+  const late=new Promise(resolve=>{letFinish=resolve;});
+  await page.route(origin+'/api/pocket/cards/'+ready.id+'/activity?kind=PURCHASE',async route=>{
+    await late;
+    await route.fulfill({json:{items:[purchase]}}).catch(()=>{});
+  },{times:1});
+  const started=page.waitForRequest(r=>r.url().endsWith('/activity?kind=PURCHASE'));
+  await page.locator('[data-movimientos=PURCHASE]').click();await started;
+  await page.locator('[data-movimientos=REWARD]').click();
+  await events.first().waitFor();letFinish();
+  assert.match(await events.first().innerText(),/Un té/);
+  await page.locator('.sections a').first().click();
+  await page.locator('.benefits-heading').waitFor();
+  // If a purchase changes the card before the collection arrives, do
+  // not display the earlier history using data from the refreshed card.
+  const earlyBranch='Operación anterior a la actualización';
+  await page.route(origin+'/api/pocket/cards/'+ready.id+'/activity?kind=ALL',route=>
+    route.fulfill({json:{items:[{...purchase,branch:earlyBranch}]}}),{times:1});
+  const recent=await holdMembership();
+  ready.snapshot=randomUUID();
+  recent(cards);
+  await events.first().waitFor();
+  assert.doesNotMatch(await page.locator('main').innerText(),/Operación anterior a la actualización/);
+  assert.match(await events.first().innerText(),/Plaza Mayor/);
+  await page.locator('.sections a').first().click();
+  await page.locator('.benefits-heading').waitFor();
+  // If the live collection no longer includes the card, the faster
+  // history must never become readable, including for a single frame.
+  await page.evaluate(()=>{
+    window.historyVisible=false;
+    const root=document.querySelector('main');
+    const watch=new MutationObserver(entries=>{
+      for(const e of entries)for(const node of e.addedNodes)
+        if(node.matches?.('.history-item')||node.querySelector?.('.history-item'))window.historyVisible=true;
+    });
+    watch.observe(root,{childList:true,subtree:true});
+  });
+  const withdrawHistory=await holdMembership();
+  cards=cards.filter(card=>card.id!==ready.id);
+  withdrawHistory(cards);
+  await page.locator('.cards').waitFor();
+  assert.equal(await events.count(),0);
+  assert.equal(await page.evaluate(()=>window.historyVisible),false);
+  assert.doesNotMatch(await page.locator('main').innerText(),/Jardín|Plaza Mayor/);
   // Many benefits of varying heights, including repeated businesses. The
   // return link must land on the original entry even with deferred layout.
   const long=Array.from({length:36},(_,i)=>{

@@ -561,22 +561,33 @@
         ${entry.earned.map(b=>`<p>+${esc(units(b.amount,b.kind,card))} · ${esc(b.program)}</p>`).join('')}</div></article>`;
   }
   let activityRequest,passSeq=0;
-  async function loadActivity(before){
+  function readActivity(id,kind,before){
+    activityRequest?.abort();
+    const request=activityRequest=new AbortController();
+    const query=new URLSearchParams({kind});
+    if(before)query.set('before',before);
+    // This read can finish before the list. Keep its outcome inside this
+    // navigation until the device and card are both authorized again.
+    const result=api(cardPath(id)+'/activity?'+query,undefined,false,request.signal)
+      .then(data=>({data}),error=>({error}));
+    return {id,kind,request,result};
+  }
+  async function loadActivity(before,opening){
     const list=$('#events'),button=$('[data-action="more"]');
     if(!list||!current)return;
     const group=$('[data-movimientos][aria-pressed="true"]').dataset.movimientos;
-    activityRequest?.abort();
-    activityRequest=new AbortController();
-    const {signal}=activityRequest;
+    const read=opening&&opening.request===activityRequest&&!before&&
+      opening.id===current.id&&opening.kind===group?opening:readActivity(current.id,group,before);
+    const {signal}=read.request;
     const returnFocus=document.activeElement===button;
     list.setAttribute('aria-busy','true');
     button.disabled=true;
     if(!before){list.replaceChildren();button.hidden=true;delete button.dataset.next;}
     message('Buscando movimientos…');
     try{
-      const query=new URLSearchParams({kind:group});if(before)query.set('before',before);
-      const data=await api(cardPath(current.id)+'/activity?'+query,undefined,false,signal);
-      if(signal.aborted||!list.isConnected)return;
+      const {data,error}=await read.result;
+      if(signal.aborted||!list.isConnected||read.request!==activityRequest)return;
+      if(error)throw error;
       const timeZone=current.timezone;
       const day=new Intl.DateTimeFormat('es-EC',{timeZone,weekday:'long',day:'numeric',month:'long',year:'numeric'});
       const hour=new Intl.DateTimeFormat('es-EC',{timeZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -601,9 +612,13 @@
         first?.scrollIntoView({block:'nearest'});
       }
     }catch(error){
-      if(signal.aborted||!list.isConnected)return;
+      if(signal.aborted||!list.isConnected||read.request!==activityRequest)return;
+      if([401,404].includes(error.status)){
+        await navigate('home',true);snack('El acceso a esta tarjeta cambió. Revisa tus tarjetas.');return;
+      }
       button.hidden=false;button.textContent='Volver a intentar';message(error.message);
     }finally{
+      if(read.request===activityRequest)activityRequest=null;
       if(!signal.aborted){button.disabled=false;list.removeAttribute('aria-busy');}
     }
   }
@@ -1120,6 +1135,7 @@
   async function render(snapshot,quiet=false,source=null){
     const [name,id,tab]=destination();
     const switchingTab=screen==='card'&&id&&current?.id===id;
+    const known=switchingTab&&current.snapshot;
     const list=['home','benefits','news'].includes(screen)?listView():null;
     if(name==='card'&&list&&byId(id)){
       const links=[...main.querySelectorAll('[data-go="card/'+id+'"]')];
@@ -1138,8 +1154,14 @@
     document.title=titles[screen]+' · Lúmina Wallet';
     main.setAttribute('aria-busy','true');
     main.inert=true;
+    let opening=null;
     const paintTimer=setTimeout(()=>{
-      if(valid(seq)&&!quiet)main.innerHTML=`<div class="loading" role="status">${img}<p>Abriendo tu Wallet…</p></div>`;
+      if(!valid(seq)||quiet)return;
+      const wait=name==='card'&&tab==='history'?'Buscando tus movimientos…':
+        name==='card'?'Abriendo tu tarjeta…':name==='benefits'?'Buscando tus beneficios…':
+        name==='news'?'Consultando tus avisos…':name==='settings'?'Abriendo tus ajustes…':'Abriendo tu Wallet…';
+      main.innerHTML='<div class="loading" role="status">'+img+'<p>'+wait+'</p></div>';
+      main.inert=false;
     },220);
     try{
       if(screen!=='install'){
@@ -1150,7 +1172,9 @@
         // Refresh in order after editing preferences. On the customer's birthday
         // the first authorized read can select the greeting for this year.
         if(!quiet&&!next&&screen==='card'&&account.connected&&byId(id)){
-          [next,detailRead]=await Promise.all([api().then(normalize),api(cardPath(id))]);
+          const pair=Promise.all([api().then(normalize),api(cardPath(id))]);
+          if(known&&tab==='history')opening=readActivity(id,'ALL');
+          [next,detailRead]=await pair;
         }else if(!next)next=normalize(await api());
         if(!valid(seq))return;
         updateAccount(next);
@@ -1163,6 +1187,11 @@
           const card=detailRead?.snapshot&&detailRead.snapshot===byId(id).snapshot?detailRead:await api(cardPath(id));
           if(!valid(seq))return;
           if(card.id!==id)throw new Error('La tarjeta cambió. Actualiza tu Wallet.');
+          // Re-read history if the account or card changed while opening.
+          if(opening&&(known!==byId(id).snapshot||known!==detailRead?.snapshot||known!==card.snapshot)){
+            opening.request.abort();
+            opening=null;
+          }
           current=card;
           account.cards=account.cards.map(c=>c.id===id?card:c);
         }
@@ -1182,7 +1211,7 @@
           const button=[...main.querySelectorAll('[data-movimientos]')].find(el=>el.dataset.movimientos===movement);
           if(button)select(button,'data-movimientos');
         }
-        loadActivity();
+        loadActivity(undefined,opening);
       }
       if($('#notify-state'))notificationSettings();
       if(quiet){
@@ -1215,6 +1244,7 @@
       }else focus();
     }catch(error){
       if(!valid(seq)||error.name==='AbortError')return;
+      if(opening){opening.request.abort();if(activityRequest===opening.request)activityRequest=null;}
       if((error.status===401||error.status===404)&&screen==='card'){
         await navigate('home',true);snack(error.message);return;
       }
