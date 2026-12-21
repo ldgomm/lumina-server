@@ -16,7 +16,8 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme,browser
   entry(service,'LEAP','2024-02-29','confirmed');
   entry(other,'OTHER','2024-02-29','confirmed','block');
   entry(other,'OLD','2024-02-29','cancelled');
-  entry(service,'REVIEW',tomorrow,'pending');
+  const review='a0b1c2d3e4123456789abcdef0123456';
+  entry(service,review,tomorrow,'pending');
   const network=[];
   page.on('request',r=>{if(r.method()!=='GET')network.push(new URL(r.url()).pathname);});
   const grid=page.locator('[data-calendar-days]'),days=grid.locator('a');
@@ -159,7 +160,7 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme,browser
   assert.deepEqual(network,[]);
   assert.equal(db.get('SELECT count(*) n FROM agenda_log').n,0);
   // Deliberate searches keep personal data out of the address bar.
-  db.run("UPDATE agenda_bookings SET code='A0B1C2D3E4',name='José Pérez de la Rosa',contact='Privado' WHERE id='REVIEW' AND company_id=?",business.id);
+  db.run("UPDATE agenda_bookings SET code='A0B1C2D3E4',name='José Pérez de la Rosa',contact='Privado' WHERE id=? AND company_id=?",review,business.id);
   await resize(320,690);
   await visit(start);
   await page.evaluate(()=>{window.findAt=document;});
@@ -184,8 +185,11 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme,browser
   await page.waitForFunction(()=>document.querySelector('#agenda-find [name=term_text]').value==='');
   await directory.locator('summary').click();
   await lookup('A0B1C2D3E4');
-  await Promise.all([page.waitForURL(u=>u.hash==='#booking-REVIEW'),matches.locator('a').click()]);
-  assert.equal(new URL(page.url()).searchParams.get('date'),tomorrow);
+  // A colleague moves this reservation while the list is still visible.
+  db.run('UPDATE agenda_bookings SET start_at=start_at+86400,end_at=end_at+86400,revision=revision+1 WHERE id=?',review);
+  await Promise.all([page.waitForURL(u=>u.hash==='#booking-'+review),matches.locator('a').click()]);
+  assert.equal(new URL(page.url()).searchParams.get('date'),plus(tomorrow,1));
+  await page.locator('#booking-'+review).waitFor();
   assert.deepEqual(network,['/bookings/find','/bookings/find','/bookings/find']);
   assert.equal(db.get('SELECT count(*) n FROM agenda_log').n,0);
   const noJs=await browser.newContext({javaScriptEnabled:false,viewport:{width:320,height:730}});
@@ -211,6 +215,8 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme,browser
     await plain.locator('.ag-matches a').waitFor();
     assert.equal(plain.url(),origin+'/bookings/find');
     assert.match(await plain.locator('.ag-matches').innerText(),/José Pérez/);
+    await Promise.all([plain.waitForURL(u=>u.hash==='#booking-'+review),plain.locator('.ag-matches a').click()]);
+    assert.equal(new URL(plain.url()).searchParams.get('date'),plus(tomorrow,1));
   }finally{await noJs.close();}
 });
 console.log('RESULTADO=AGENDA_MENSUAL_OK');

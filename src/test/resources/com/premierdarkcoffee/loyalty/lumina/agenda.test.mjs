@@ -681,7 +681,8 @@ test('agenda · el equipo busca por nombre o código sin publicar datos ni cambi
   };
   const next=await result(member.session);
   assert.match(next,/José &lt;Demo&gt; Álvarez/);
-  assert.ok(next.includes('#booking-'+b.id));
+  assert.ok(next.includes('href="/bookings/open/'+b.id+'"'));
+  assert.ok((await member.session.get('/bookings/open/'+b.id)).location.endsWith('#booking-'+b.id));
   assert.doesNotMatch(next,/Álvarez prueba|Cancelada/);
   const recent=await result(a.client,{period:'recent'});
   assert.match(recent,/Álvarez prueba/);assert.match(recent,/Cancelada/);
@@ -747,4 +748,24 @@ test('disponibilidad · explica la hora con las reglas reales, sin apartar cupos
   assert.match(stale.body,/Falta actualizar Google Calendar/);
   assert.doesNotMatch(stale.body,/data-reason="available"|Preparar reserva|Hora libre más cercana/);
   assert.deepEqual(count(),before);
+});
+
+test('agenda · al abrir el resultado se resuelve su fecha y página vigentes aunque lo hayan movido',async t=>{
+  const {db,a,r,run}=await sample(t);
+  const b=run('create',row(r,{name:'Equipo de ejemplo'}));
+  const find=await a.client.post('/bookings/find',{period:'next',term_text:'equipo de ejemplo'});
+  const href=find.body.match(/href="(\/bookings\/open\/[0-9a-f]{32})"/)?.[1];
+  assert.equal(href,'/bookings/open/'+b.id);
+  const target=plus(tomorrow,2),from=midnight(target);
+  run('move',{booking:b.id,revision:1,date:target,time:'15:00'});
+  for(let i=0;i<27;i++){
+    db.run("INSERT INTO agenda_bookings(id,company_id,resource_id,code,name,contact,start_at,end_at,units,status,source,created_at,updated_at) VALUES(?,?,?,?,?,'',?,?,1,'cancelled','portal',?,?)",
+      randomBytes(16).toString('hex'),a.id,r,'Q'+i,'Turno '+i,from+9*3600,from+10*3600,clock(),clock());
+  }
+  const jump=await a.client.get(href);
+  assert.equal(jump.status,303);
+  assert.equal(jump.location,'/bookings?tab=day&date='+target+'&resource='+r+'&page=1#booking-'+b.id);
+  const page=await a.client.get(jump.location.split('#')[0]);
+  assert.equal(page.status,200);assert.ok(page.body.includes('id="booking-'+b.id+'"'));
+  assert.match(page.body,/Equipo de ejemplo/);
 });

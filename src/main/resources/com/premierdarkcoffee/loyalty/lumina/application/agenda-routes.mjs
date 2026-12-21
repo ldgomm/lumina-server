@@ -172,11 +172,11 @@ function bookingLookup(db,company,data){
   const where=exact?'b.code=?':period+' AND instr(search_text(b.name),?)>0';
   const args=exact?[code]:[oldest,now,searchText(raw)];
   const order=past?'DESC':'ASC';
-  const rows=db.all('SELECT b.id,b.company_id,b.resource_id,b.name,b.code,b.status,b.start_at,b.end_at,b.created_at,b.source,r.name AS service '+
+  const rows=db.all('SELECT b.id,b.name,b.code,b.status,b.start_at,b.end_at,b.source,r.name AS service '+
     'FROM agenda_bookings b JOIN agenda_resources r ON r.company_id=b.company_id AND r.id=b.resource_id '+
     'WHERE b.company_id=? AND '+where+' ORDER BY b.start_at '+order+',b.created_at '+order+',b.id '+order+' LIMIT 9',company,...args);
   return {past,exact,more:rows.length>8,rows:rows.slice(0,8).map(b=>({
-    ...b,href:bookingReturn(db,b,{after_scope:'same'})
+    ...b,href:root+'/open/'+encodeURIComponent(b.id)
   }))};
 }
 

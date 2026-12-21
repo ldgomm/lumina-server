@@ -459,7 +459,7 @@ function finder(actor,results='',original={}){
       'required maxlength="80" minlength="2" autocomplete="off" placeholder="Ej. María o #…" ',original.term_text)+
       select('period','Buscar por nombre en',[['next','En curso y próximas'],['recent','Últimos 90 días']],original.period||'next')+
       button('Buscar'),'ag-form ag-find-form')+
-    help('El código completo busca en todas las fechas. Al elegir un resultado verás su horario en Agenda.')+
+    help('El código completo busca en todas las fechas. Al abrir una reserva verás su horario actual, incluso si cambió.')+
     '<div class="ag-matches" tabindex="-1">'+results+'</div></details>';
 }
 export function bookingSearchPage(actor,result,data){

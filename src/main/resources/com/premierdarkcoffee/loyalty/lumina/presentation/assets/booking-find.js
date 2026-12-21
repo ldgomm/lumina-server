@@ -17,8 +17,7 @@
     for(const node of template.content.querySelectorAll('*')){
       if(!safe.has(node.localName)||node.getAttributeNames().some(k=>/^(on|style|src|target|xlink:)/i.test(k)))throw Error();
       if(node.localName==='a'){
-        const url=new URL(node.getAttribute('href'),location.href);
-        if(url.origin!==location.origin||url.pathname!=='/bookings'||!url.hash.startsWith('#booking-'))throw Error();
+        if(!/^\/bookings\/open\/[0-9a-f]{32}$/.test(node.getAttribute('href')))throw Error();
       }
     }
     return template.content;
