@@ -250,8 +250,8 @@
 .wallet-flow .wallet-confirm .check { gap:.7rem; cursor:pointer; }
 .wallet-flow .wallet-confirm input[type=checkbox] { min-height:0; min-width:0; width:21px; height:21px; margin-top:.06rem; }
 .wallet-flow .wallet-hero p { font-size:.95rem; line-height:1.5; }
-.wallet-flow #trial-only { flex-wrap:wrap; align-items:center; }
-.wallet-flow #trial-only > div { flex:1 1 19rem; }
+.wallet-flow .wallet-offer[id] { scroll-margin-top:6rem; }
+.wallet-flow .wallet-offer:target { outline:2px solid var(--ui-accent,currentColor); outline-offset:3px; }
 @media screen {
   body.signed-in .wallet-flow { color:var(--ui-ink); --wallet-line:var(--ui-rule); }
   body.signed-in main .wallet-flow :is(.wallet-next,.wallet-review-bill,.wallet-acceptance,.wallet-offer) {

@@ -27,7 +27,7 @@ function welcomeOptions({offer,wantsWallet,trial}){
   const option=code=>{
     const item=serviceCatalog[code];
     const note=code==='AI'?'WhatsApp desde '+assistantOffer('AI').price+' al mes. Elige si quieres incluir tu página.':
-      code==='WALLET'&&trial?.available&&!trial.used?'Primer mes gratis desde que lo activas.':item.description;
+      code==='WALLET'&&trial?.available&&!trial.used?'Primer mes gratis. Elige mensual o anual antes de activar.':item.description;
     const tile=`<label class="welcome-option">
       <input type="radio" name="service" value="${code}"${chosen===code?' checked':''}>
       <span class="service-symbol" aria-hidden="true">${icon(item.icon)}</span>
@@ -41,7 +41,7 @@ function welcomeOptions({offer,wantsWallet,trial}){
     </fieldset>
     <p class="welcome-note">
       <span data-welcome-action="AI">Preparar la ficha es gratis. Tú decides cuándo activar las respuestas.</span>
-      <span data-welcome-action="WALLET">Revisa las opciones de Wallet y elige cuándo empezar.</span>
+      <span data-welcome-action="WALLET">Revisa las opciones de Wallet. El plan que aceptes empezará automáticamente al terminar la prueba.</span>
       <span data-welcome-action="LATER">Entra a tu espacio. Puedes elegir un servicio más adelante.</span>
       <span data-welcome-action="start">Al continuar, habilitarás el servicio elegido en tu espacio.</span>
       ${['SOCIAL','MAPS','WEB','BRAND'].map(code=>'<span data-welcome-action="'+code+'">Al continuar, habilitarás '+esc(serviceCatalog[code].name)+' en tu espacio.</span>').join('')}

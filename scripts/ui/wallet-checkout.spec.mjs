@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {agency,portal,password,documentFor} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
+import {priorWalletTrial,agency,portal,password,documentFor} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
 import {fakeLoyalty} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/loyalty-fixture.mjs';
 import {localDay} from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/shared/domain.mjs';
 import {upcomingCut} from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/cut-outlook.mjs';
@@ -104,10 +104,19 @@ try {
   };
   for(const width of [390,1440]){
    await page.setViewportSize({width,height:1000});await page.goto(w.origin+'/plans/wallet');await fit();
-   assert.equal(await page.getByRole('button',{name:'Activar prueba gratuita'}).count(),1);
-   assert.equal(await page.getByRole('link',{name:'Elegir plan con mes gratis'}).getAttribute('href'),'#after-trial');
-   assert.equal(await page.getByRole('link',{name:'Probar sin plan'}).getAttribute('href'),'#trial-only');
-   assert.match(await page.locator('#trial-only').innerText(),/Wallet se pausa.*no se genera ningún cargo/);
+   assert.equal(await page.locator('form[action="/plans/wallet/choice"]').count(),0);
+   const picks=page.locator('.wallet-hero a[href^="#oferta-"]');
+   assert.equal(await picks.count(),2);
+   for(const [i,kind] of ['mensual','anual'].entries()){
+     const option=picks.nth(i);
+     assert.match(await option.innerText(),new RegExp(kind,'i'));
+     await option.click();
+     const id=await option.getAttribute('href');
+     assert.equal(await page.evaluate(()=>location.hash),id);
+     const target=page.locator(id);
+     assert.equal(await target.locator('h3').innerText(),'Wallet '+kind);
+     assert.ok(await target.evaluate(n=>n.getBoundingClientRect().top>=0&&n.getBoundingClientRect().top<innerHeight));
+   }
    for(const kind of ['mensual','anual'])assert.equal(await page.getByRole('button',{name:'Revisar plan '+kind,exact:true}).count(),1);
    assert.match(await page.locator('main').innerText(),/tu primer mes de Wallet es gratis/i);
    assert.ok(await page.getByRole('button',{name:'Revisar para después de mi prueba',exact:true}).count()>0);
@@ -140,8 +149,9 @@ try {
   await page.getByRole('link',{name:'Continuar mi selección de Wallet de mi negocio',exact:true}).click();
   await review.waitFor();assert.equal(page.url(),draftUrl);
   await page.getByRole('button',{name:'Descartar esta selección',exact:true}).click();
+  priorWalletTrial(w.db,tenant);
   await page.goto(w.origin+'/plans/wallet');
-  await page.getByRole('button',{name:'Activar prueba gratuita'}).click();await page.waitForURL(w.origin+'/wallet');
+  await page.getByRole('button',{name:'Reanudar mi prueba gratuita'}).click();await page.waitForURL(w.origin+'/wallet');
   mock.timers.setTime(Date.parse('2027-02-01T05:01:00Z'));
   assert.equal((await session.post('/login',{document,password})).status,303);
   await context.addCookies([{name:'lumina_session',value:session.cookie.split('=')[1],url:w.origin,httpOnly:true,sameSite:'Strict'}]);

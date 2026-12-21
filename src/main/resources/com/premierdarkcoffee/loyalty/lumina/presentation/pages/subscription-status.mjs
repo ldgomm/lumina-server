@@ -51,7 +51,7 @@ export function walletStatusView(status) {
   }
   if(status.scheduledOn && status.scheduledRate)facts.push(scheduledTariff(status.scheduledRate));
   let action=changing?'Ver cambio de plan':'Mi suscripción', href='/plans/wallet', note='', title=titles[k];
-  if(k==='TRIAL_AVAILABLE'){action='Probar Wallet gratis';note='El mes gratis empieza cuando activas Wallet.';}
+  if(k==='TRIAL_AVAILABLE'){action='Probar Wallet gratis';note='Elige mensual o anual. Al terminar el mes gratis se activa automáticamente el plan que aceptes.';}
   if(k==='TRIAL_PAUSED'){
     action='Ver mi prueba';
     note='Puedes reanudar la prueba. Si termina sin un plan, Wallet seguirá en pausa.';

@@ -44,12 +44,14 @@ export function afterTrialStart(db,company,day=localDay()){
   return endsBefore ? (endsBefore>day?endsBefore:day) : trialEnd(day);
 }
 export const inTrial=(db,company,day)=>Boolean(company && trialChoice(db,company,day).available);
-export function setChoice(db,actor,action){
+export function setChoice(db,actor,action,reviewed=null){
   requireThat(actor.kind==='OWNER','Solo el dueño puede elegir la suscripción.',403);
   const company=actor.company_id, enable=action==='start';
   db.transaction(()=>{
     const day=localDay(),before=trialChoice(db,company,day),trial=before.available;
     requireThat(trial?['start','stop'].includes(action):action==='later',trial?trialMessage:'La prueba gratuita terminó. Elige mensual o anual para activar Wallet.',409);
+    if(enable&&!before.used)requireThat(reviewed?.after_trial&&reviewed.company_id===company&&reviewed.lines.some(walletLine),
+      'Elige tu plan y acepta los términos de uso y cobro antes de iniciar la prueba.',409);
     if(trial && !before.startedOn && (enable || before.endsBefore)){
       const first=before.endsBefore && db.get("SELECT date(activated_at,'-5 hours') AS day FROM company_services WHERE company_id=? AND service='WALLET'",company)?.day;
       db.run('INSERT INTO wallet_trials(company_id,started_on,ends_before) VALUES(?,?,?)',company,first&&first<=day?first:day,before.endsBefore||trialEnd(day));

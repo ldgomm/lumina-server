@@ -102,7 +102,7 @@ export function confirmWalletCheckout(db, actor, company, id, data, branches) {
     const tx = {...db, transaction:work => work()};
     if(offer.after_trial){
       const trial=trialChoice(db,company.id);
-      if(trial.available && !trial.startedOn)setChoice(tx,actor,trial.enabled||!trial.used?'start':'stop');
+      if(trial.available && !trial.startedOn)setChoice(tx,actor,trial.enabled||!trial.used?'start':'stop',offer);
     }
     acceptOrder(tx, actor, company, id, data);
     activateCatalogOrder(tx, actor, company, id, data);

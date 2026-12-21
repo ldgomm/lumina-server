@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { agency,colleague,documentFor,owner,portal,password } from './helpers.mjs';
+import {priorWalletTrial, agency,colleague,documentFor,owner,portal,password } from './helpers.mjs';
 import { fakeLoyalty } from './loyalty-fixture.mjs';
 import { getSession } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/access/accounts.mjs';
 import { openDatabase } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/infrastructure/database.mjs';
@@ -122,6 +122,7 @@ test('an unactivated Wallet has no calendar or counter, an activated trial enabl
   assert.doesNotMatch((await w.client.get('/plans/wallet')).body,/calendar\.ics/);
   assert.equal((await w.client.get('/plans/wallet/calendar.ics')).status,409);
   assert.ok(!results((await w.client.get('/actions')).body).includes('counter'));
+  priorWalletTrial(w.db,w.id);
   assert.equal((await w.client.post('/plans/wallet/choice',{choice:'start'})).status,303);
   assert.deepEqual(results((await w.client.get('/actions?q=registrar+una+venta')).body),['counter']);
   const counter=await w.client.get('/wallet?section=sales');assert.equal(counter.status,200);assert.match(counter.body,/data-task-entry/);

@@ -24,7 +24,7 @@ const questions = [
   ['¿Quién controla las respuestas de Lúmina IA?', 'Tú preparas la ficha con los datos de tu negocio. El equipo de Lúmina revisa los cambios antes de publicarlos. Mientras tanto, los canales activos usan la última versión aprobada. Tu equipo puede retomar los chats.'],
   ['¿Puedo empezar con un solo servicio?', 'Sí. Puedes pedir un trabajo puntual, elegir un plan o combinar servicios. Después puedes sumar otros desde la misma cuenta.'],
   ['¿Dónde veo cuánto cuesta?', 'Consulta los precios por servicio aquí mismo. En tu cuenta encontrarás también los paquetes disponibles. Si necesitas algo a medida, puedes pedir una propuesta y revisar el precio, el alcance y las fechas antes de aceptar.'],
-  ['¿Crear una cuenta activa Wallet?', 'Tú decides cuándo activar Wallet. El primer mes es gratis desde que activas Wallet para tu negocio. Si confirmas un plan mensual o anual, se activa automáticamente al terminar la prueba. Sin plan, Wallet queda en pausa.'],
+  ['¿Crear una cuenta activa Wallet?', 'Tú decides cuándo activar Wallet. El primer mes es gratis desde que activas Wallet para tu negocio. Al iniciar la prueba eliges el plan mensual o anual. Se activa automáticamente al terminar el mes gratis. Puedes cancelar antes sin cargo.'],
 ];
 
 function serviceArt(id) {

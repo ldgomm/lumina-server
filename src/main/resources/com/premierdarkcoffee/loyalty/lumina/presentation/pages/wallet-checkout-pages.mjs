@@ -60,25 +60,30 @@ function trialPage(actor,company,trial,pending,status,account,plans,booked,order
   const trialPlan=scheduledTrialPlan(booked,until);
   const next=trialPlan||booked.find(c=>c.schedule_id && c.starts_on===until && (!c.stop_on||c.stop_on>until));
   const pause=trialPauseForm(actor,trial,next,pauseRevision);
-  const context={current:[],booked,branches,afterTrial:true};
-  const choices='<div class="wallet-offers">'+plans.map(plan=>offerCard(actor,company,plan,context)).join('')+'</div>';
   const choose=!trial.used&&!trial.enabled&&!next;
+  const context={current:[],booked,branches,afterTrial:true};
+  const rank=p=>standard(p)?p.months:13;
+  const sorted=choose?[...plans].sort((a,b)=>rank(a)-rank(b)):plans;
+  const choices='<div class="wallet-offers">'+sorted.map(plan=>offerCard(actor,company,plan,context)).join('')+'</div>';
+  const shortcuts=choose?standards.map((rate,i)=>{
+    const plan=sorted.find(p=>standard(p)&&p.months===rate.months&&!p.blockedNext);
+    return plan?localLink('#oferta-'+plan.id,(i?'Anual':'Mensual')+' · '+displayAmount(plan.price_minor),i?'btn secondary':'btn'):'';
+  }).join(''):'';
   const action=trial.enabled
     ? pending?localLink('/plans/wallet','Actualizar estado','btn'):localLink('/wallet','Abrir Wallet','btn')
-    : choose?localLink('#after-trial','Elegir plan con mes gratis','btn')+localLink('#trial-only','Probar sin plan','btn secondary')
+    : choose?shortcuts||localLink('#after-trial','Ver planes con mes gratis','btn')
       : choiceForm(actor,'start','Reanudar mi prueba gratuita');
   return `<div class="wallet-flow"><section class="wallet-hero" aria-label="Suscripción de Wallet"${status?' data-wallet-status="'+esc(status.key)+'"':''}><div>
     <div class="wallet-symbol">${icon('wallet')}</div><h2>${pending&&trial.enabled?'Estamos activando tu prueba':trial.enabled?'Tu prueba está activa':trial.used?'Tu prueba está en pausa':'Tu primer mes de Wallet es gratis'}</h2>
-    <p>${trial.enabled?'La prueba cubre todas tus sucursales. Si decides continuar, tus clientes conservarán sus tarjetas y sus puntos.':trial.used?'Conservas tu fecha original de fin de prueba. Puedes reanudarla hasta ese día.':benefit+' Si confirmas un plan, se activa y empieza a generar cargos automáticamente al terminar el mes gratis.'}</p>
+    <p>${trial.enabled?'La prueba cubre todas tus sucursales. Al continuar, tus clientes conservan sus tarjetas y sus puntos.':trial.used?'Conservas tu fecha original de fin de prueba. Puedes reanudarla hasta ese día.':benefit+' Elige el plan mensual o el anual por sucursal. Al aceptar los términos de uso y cobro empieza tu mes gratis. El plan se activa automáticamente al terminar la prueba.'}</p>
     ${deadline?'<p><strong>'+esc(deadline)+'</strong></p>':''}${pending&&trial.used?'<p role="status">'+(trial.enabled?'Estamos preparando el acceso a tus tarjetas.':'Estamos enviando la pausa a las tarjetas.')+'</p>':''}<div class="actions">${action}</div>
     </div><dl class="wallet-facts">${trial.startedOn?fact('Activación de la prueba',trialDate(trial.startedOn)):''}${fact('Precio de la prueba',displayAmount(0))}${fact(trial.used?'Último día de la prueba':'Si activas hoy, usas Wallet gratis hasta',end)}</dl></section>
     ${openSelections(orders.rows)}
-    <section id="wallet-changes" class="wallet-choices" aria-labelledby="after-trial"><h2 id="after-trial" tabindex="-1">${next?'Tu plan está confirmado':'Elige qué pasa después de tu prueba'}</h2>
+    <section id="wallet-changes" class="wallet-choices" aria-labelledby="after-trial"><h2 id="after-trial" tabindex="-1">${next?'Tu plan está confirmado':choose?'Elige un plan para iniciar tu mes gratis':'Elige qué pasa después de tu prueba'}</h2>
     ${next?'<p><strong>'+esc(next.name)+'</strong> empezará automáticamente el '+esc(dayLabel(next.starts_on))+'. '+(trial.enabled?'Conservas el mes gratis completo.':'Tus tarjetas volverán a activarse ese día.')+'</p>'+firstChargePreview(trialPlan,account)+(next.order_id?localLink('/plans/orders/'+next.order_id,'Ver el acuerdo confirmado','btn secondary'):'')+cancelFuture(actor,next,trial)+pause:
       `<p>${trial.used?'Aún no tienes un plan de pago programado. ':''}Puedes confirmar tu paquete hoy por ${money(0)}. ${trial.used?'':'Al confirmar también activas tu mes gratis. '}El plan se activa automáticamente el <strong>${esc(dayLabel(until))}</strong> y se renueva hasta que lo canceles. Puedes cancelar antes de esa fecha sin costo.</p>`+pause+choices}
     ${!next?disclosure('¿Cuándo se paga el primer mes?','<h3>'+esc(branches?'Precios para '+branchesLabel(branches):'Precios por sucursal')+'</h3><p>Si tu plan mensual empieza el '+esc(dayLabel(until))+', usarías '+first.days+' de los '+first.monthDays+' días de ese mes. El primer cargo sería de <strong>'+money(first.amount)+'</strong> '+scope+'. Se registraría el '+esc(dayLabel(first.cut))+' y podrías pagarlo hasta el '+esc(dayLabel(first.due))+'.</p>'+
       '<p>Si el plan anual empieza ese mismo día, el primer cargo sería de <strong>'+money(annual.amount)+'</strong> '+scope+'. '+annualExample+'</p>'):''}</section>
-    ${choose?'<section class="wallet-next" id="trial-only" tabindex="-1"><div><h3>Probar sin plan</h3><p>Solo activas la prueba. Si no contratas un plan, Wallet se pausa al terminar el mes gratis y no se genera ningún cargo.</p></div>'+choiceForm(actor,'start','Activar prueba gratuita','secondary')+'</section>':''}
     ${dateCalendar(status)}
     <nav class="wallet-links" aria-label="Más opciones">${trial.enabled&&company.loyalty_tenant?localLink('/management/branches','Gestionar mis sucursales'):''}${localLink('/wallet/benefits','Qué incluye Wallet')}</nav></div>`;
 }
@@ -117,7 +122,7 @@ function offerCard(actor,company,plan,context) {
       ? localLink('#wallet-changes','Gestionar mi renovación','btn secondary') : reviewOfferForm(actor,company,plan,when,title);
   } else if(locked && !future && !present)action='<p class="wallet-explain">'+esc(plan.blockedNext)+'</p>';
   const items=unit?'':'<ul>'+plan.items.map(i=>'<li>'+esc(i.service==='WALLET'?'Tarjetas de fidelización':i.quantity+' × '+serviceName(i.service))+'</li>').join('')+'</ul>';
-  return `<article id="oferta-${esc(plan.id)}" class="wallet-offer${state?' wallet-offer-held':''}"><div class="wallet-offer-head"><h3>${esc(plan.name)}</h3>${state?'<strong class="wallet-state">'+esc(state)+'</strong>':''}</div>
+  return `<article id="oferta-${esc(plan.id)}" tabindex="-1" class="wallet-offer${state?' wallet-offer-held':''}"><div class="wallet-offer-head"><h3>${esc(plan.name)}</h3>${state?'<strong class="wallet-state">'+esc(state)+'</strong>':''}</div>
     <p class="wallet-price">${unknown?'Total por confirmar':priced?money(total):'Por cotizar'} ${priced&&!unknown?'<small>'+period+'</small>':''}</p>
     ${description?'<p>'+esc(description)+'</p>':''}${explanation}${items}${action}</article>`;
 }

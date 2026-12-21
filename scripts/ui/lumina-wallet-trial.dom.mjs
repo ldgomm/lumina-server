@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { agency, documentFor, password, portal } from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
+import {priorWalletTrial, agency, documentFor, password, portal } from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
 import { fakeLoyalty } from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/loyalty-fixture.mjs';
 import { lastTrialDay, trialDate, trialEnd } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/trial.mjs';
 import { firstStatement } from '../../src/main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/calendar.mjs';
@@ -55,8 +55,9 @@ try {
   for(const offer of choices)assert.equal(offer.elements.start_when.value,'AFTER_TRIAL');
   const explanation=comparison.querySelector('details');assert.equal(explanation.open,false);
   explanation.querySelector('summary').click();assert.equal(explanation.open,true);assert.match(explanation.textContent,/primer cargo sería/);
-  const form=checkout.querySelector('form[action="/plans/wallet/choice"]');
-  assert.equal(form.querySelector('[name=choice]').value,'start');
+  assert.equal(checkout.querySelector('form[action="/plans/wallet/choice"]'),null);
+  const links=[...checkout.querySelectorAll('.wallet-hero a[href^="#oferta-"]')];
+  assert.deepEqual(links.map(a=>checkout.querySelector(a.hash+' h3').textContent),['Wallet mensual','Wallet anual']);
   async function catalogScreen(){
     const response=await client.get('/plans?view=catalog');
     assert.equal(response.status,200);
@@ -121,7 +122,11 @@ try {
   const resume=(await catalogScreen()).querySelector('#'+bundle.id+' a[href^="/plans/orders/"]');
   assert.equal(resume.getAttribute('href'),draft.location);
   assert.equal((await client.post(draft.location+'/cancel',{revision:'1',reason:'Revisar otro paquete después.'})).status,303);
-  assert.equal((await client.post(form.getAttribute('action'),{choice:'start',confirm:'yes'})).status,303);
+  priorWalletTrial(world.db,world.db.get('SELECT id FROM companies').id);
+  const paused=await screen('/plans/wallet');
+  const resumeForm=paused.querySelector('form[action="/plans/wallet/choice"]');
+  assert.equal(resumeForm.elements.choice.value,'start');
+  assert.equal((await client.post(resumeForm.getAttribute('action'),{choice:'start',confirm:'yes'})).status,303);
   const workspace=await screen('/wallet?section=sales');
   assert.ok(workspace.querySelector('[data-wallet-status]').textContent.includes(lastDay));
   assert.equal(workspace.querySelector('.wallet-plan-link').pathname,'/plans/wallet');

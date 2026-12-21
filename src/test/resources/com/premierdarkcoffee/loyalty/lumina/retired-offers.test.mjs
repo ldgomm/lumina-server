@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {agency,owner,colleague,portal,teamRevision,documentFor,password} from './helpers.mjs';
+import {priorWalletTrial,agency,owner,colleague,portal,teamRevision,documentFor,password} from './helpers.mjs';
 import {uuid} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/shared/domain.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdtempSync,readFileSync,readdirSync,statSync,rmSync} from 'node:fs';
@@ -121,13 +121,14 @@ test('negocio sin servicios ve la prueba en inicio, servicios, catálogo y contr
   const w=await fresh(t);await w.register();await w.client.post('/welcome',{service:'LATER'});
   for(const path of ['/home','/services','/plans','/plans/wallet']){
     const page=await w.client.get(path);assert.equal(page.status,200);assert.match(page.body,trialHeading);
-    assert.match(page.body,path==='/plans/wallet'?/Activar prueba gratuita/:/href="\/plans\/wallet"[^>]*>Probar Wallet gratis/);
+    assert.match(page.body,path==='/plans/wallet'?/Elige un plan para iniciar tu mes gratis/:/href="\/plans\/wallet"[^>]*>Probar Wallet gratis/);
   }
   assert.equal(w.db.get('SELECT count(*) n FROM wallet_trials').n,0);
   assert.equal(w.db.get('SELECT count(*) n FROM wallet_schedules').n,0);
 });
 test('el aviso activo muestra la misma fecha inclusive en el inicio, catálogo y todas las secciones Wallet',async t=>{
   const w=await fresh(t);await w.register();await w.client.post('/welcome',{service:'WALLET'});
+  priorWalletTrial(w.db,w.db.get('SELECT id FROM companies').id);
   const chosen=await w.client.post('/plans/wallet/choice',{choice:'start',confirm:'yes'});
   assert.equal(chosen.status,303,chosen.body);
   for(const path of ['/home','/plans','/services','/plans/wallet','/wallet','/wallet?section=programs']){
@@ -141,6 +142,7 @@ test('el aviso activo muestra la misma fecha inclusive en el inicio, catálogo y
 });
 test('una pausa conserva el último día gratis y distingue reanudar de empezar',async t=>{
   const w=await fresh(t);await w.register();await w.client.post('/welcome',{service:'WALLET'});
+  priorWalletTrial(w.db,w.db.get('SELECT id FROM companies').id);
   await w.client.post('/plans/wallet/choice',{choice:'start',confirm:'yes'});
   await w.client.post('/plans/wallet/choice',{choice:'stop',confirm:'yes'});
   const home=await w.client.get('/home');assert.match(home.body,/Tu prueba de Wallet está en pausa/);assert.match(home.body,/10 de abril de 2028/);

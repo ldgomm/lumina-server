@@ -6,6 +6,14 @@ import { createPortal } from '../../../../../../main/resources/com/premierdarkco
 import { setupCode } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/access/accounts.mjs';
 import { openDatabase } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/infrastructure/database.mjs';
 
+import {trialEnd} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/trial.mjs';
+
+// Model a trial that began on a previous release without a payment agreement.
+// Exercise the actual resume/stop routes without granting new customers that flow.
+export function priorWalletTrial(db,company,day=localDay()) {
+  db.run('INSERT INTO wallet_trials(company_id,started_on,ends_before) VALUES(?,?,?)',company,day,trialEnd(day));
+}
+
 export const password = 'Pruebas Lúmina 123!';
 export async function listen(server) {
   server.listen(0,'127.0.0.1');

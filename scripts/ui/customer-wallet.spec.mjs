@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {createECDH,randomBytes,randomUUID} from 'node:crypto';
 import {mkdir,readFile} from 'node:fs/promises';
-import {agency,documentFor,password,portal} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
+import {priorWalletTrial,agency,documentFor,password,portal} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 const {chromium,webkit}=createRequire(import.meta.url)('playwright');
@@ -637,6 +637,7 @@ async function verifyPoster(){
     await client.get('/plans/wallet');
     const business={client,id:w.db.get('SELECT id FROM companies').id};
     assert.equal((await admin.post('/agency/businesses/verify?company='+business.id)).status,303);
+    priorWalletTrial(w.db,business.id);
     assert.equal((await business.client.post('/plans/wallet/choice',{choice:'start'})).status,303);
     await desk.context().addCookies([{name:'lumina_session',value:business.client.cookie.split('=')[1],url:w.origin,httpOnly:true,sameSite:'Strict'}]);
     await simulateNotices(desk);

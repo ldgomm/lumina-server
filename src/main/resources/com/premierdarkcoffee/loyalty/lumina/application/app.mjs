@@ -1010,7 +1010,12 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
             const {choice}=data;
             requireThat(['start','stop','later'].includes(choice),'Elige una opción.');
             if(choice==='start'){
-              requireThat(inTrial(db,company?.id),'La prueba gratuita terminó. Elige tu plan para continuar.',409);
+              refreshOwner();
+              requireOperating(db,company.id);
+              const trial=trialChoice(db,company.id);
+              requireThat(trial.available,'La prueba gratuita terminó. Elige tu plan para continuar.',409);
+              // A stale pre-upgrade form cannot start a new trial or authorize a charge.
+              if(!trial.used)return 'choose-plan';
               const account=await wallets.prepareActivation(actor);
               const signed=account?.membership?.plan?.walletAgreement;
               if(nativeConsent(signed)){
@@ -1029,6 +1034,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
             }else setChoice(db,actor,choice);
             if(choice!=='later')await syncCalendars(db,wallets.controlRemote,company.id);
           });
+          if(review==='choose-plan')return redirect(res,'/plans/wallet#after-trial');
           if(review)return render({title:'Revisa la pausa de Wallet',body:card('Revisa la pausa de Wallet','<p>'+esc(review.message)+'</p>'+localLink('/plans/wallet#wallet-changes','Ver mi suscripción','btn'))},review.status);
           const syncing=db.get('SELECT 1 FROM wallet_calendar_sync WHERE company_id=? AND sent<revision',company.id);
           return redirect(res,data.choice==='later'?'/home':data.choice==='start'&&!syncing?'/wallet':'/plans/wallet');

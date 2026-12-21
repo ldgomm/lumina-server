@@ -142,7 +142,7 @@ export function packagesPage({actor,company,url,plans,contracts,orders,view,free
   }
   const intro='<h2 id="other-packages">Paquetes y servicios a medida</h2>';
   const unstarted=plans.some(p=>p.trialPreview==='available' && !p.reserved);
-  const walletShortcut=actor.kind==='OWNER'&&view==='catalog'?localLink('/plans/wallet',free&&unstarted?'Probar Wallet sin elegir plan':'Consultar mi suscripción de Wallet'):'';
+  const walletShortcut=actor.kind==='OWNER'&&view==='catalog'?localLink('/plans/wallet',free&&unstarted?'Elegir mi plan de Wallet':'Consultar mi suscripción de Wallet'):'';
   const notice=actor.kind==='AGENCY' && view==='catalog'
     ? '<aside class="notice"><strong>Wallet · Primer mes gratis</strong><p>Cada negocio empieza su prueba cuando activa Wallet por primera vez. Al terminar, se activa automáticamente el plan que el dueño haya confirmado. La tarifa estándar por sucursal es de $5 al mes o $50 al año.</p></aside>' : '';
   return packageNav(url,view,actor.kind==='AGENCY')+notice+(error?`<p class="notice" role="alert">${esc(error)}</p>`:'')+(view==='catalog'?deck+(actor.kind==='AGENCY'&&!actor.readOnlyCompany?publishForm(actor,url):intro+walletShortcut)+catalog(actor,company,url,plans,values,free)+(actor.kind==='AGENCY'&&!actor.readOnlyCompany?disclosure('Retirar ofertas del catálogo',

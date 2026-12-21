@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {portal,agency,owner,password,documentFor,colleague} from './helpers.mjs';
+import {priorWalletTrial,portal,agency,owner,password,documentFor,colleague} from './helpers.mjs';
 import {fakeLoyalty} from './loyalty-fixture.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdtempSync, rmSync} from 'node:fs';
@@ -227,6 +227,7 @@ test('renovación de paquete muestra Wallet y Contenido por separado y reconoce 
 
 test('la pausa revisada exige elegir y protege el plan confirmado entre dos pestañas',async t=>{
   const w=await world(t,{},'2026-12-10T16:00:00Z',false),path='/plans/wallet/choice';
+  priorWalletTrial(w.db,w.id);
   assert.equal((await w.client.post(path,{choice:'start'})).status,303);
   const empty=await reviewedPause(w);
   assert.equal(empty.continuation,'none');
@@ -508,12 +509,13 @@ test('a new business can discover its published Wallet price before activation a
  const hidden=await plan(w,{name:'Plan retirado',price:'5'});
  assert.equal((await w.admin.post('/plans/withdraw',{plan:hidden})).status,303);
  for(const choice of [null,'start','stop']){
+  if(choice==='start')priorWalletTrial(w.db,w.id);
   if(choice)assert.equal((await w.client.post('/plans/wallet/choice',{choice})).status,303);
   const page=await w.client.get('/plans?view=catalog');
   assert.equal(page.status,200);
   const cards=page.body.match(/<article\b[^>]*data-package[^>]*>[\s\S]*?<\/article>/g)||[];
   assert.equal(cards.length,1);
-  if(!choice)assert.match(page.body,/href="\/plans\/wallet">Probar Wallet sin elegir plan/);
+  if(!choice)assert.match(page.body,/href="\/plans\/wallet">Elegir mi plan de Wallet/);
   assert.match(cards[0],/<h3>Lealtad<\/h3>/);assert.match(cards[0],/5,00/);
   assert.match(cards[0],/por sucursal/);assert.match(cards[0],/Primer mes gratis/);
   assert.ok(cards[0].includes('Revisar Lealtad'));assert.ok(cards[0].includes('form="after-trial-'+published+'"'));
@@ -1009,11 +1011,12 @@ test('el primer mes se cuenta desde la activación y respeta el último día de 
  assert.equal(firstStatement('2027-05-01',500).amount,500);
 });
 
-test('una prueba real atraviesa el aniversario en Ecuador y solo el dueño inicia el período de pago',async t=>{
+test('una prueba anterior atraviesa el aniversario en Ecuador y solo el dueño inicia el período de pago',async t=>{
  const w=await world(t,{},'2027-03-03T16:00:00Z',false);
  assert.equal(trialChoice(w.db,w.id).endsBefore,null);
  const at=async date=>{t.mock.timers.setTime(Date.parse(date));await signIn(w);};
  await at('2027-03-10T15:00:00Z');
+ priorWalletTrial(w.db,w.id);
  for(const choice of ['start','stop','start','start'])assert.equal((await w.client.post('/plans/wallet/choice',{choice})).status,303);
  assert.equal(trialChoice(w.db,w.id).endsBefore,'2027-04-11');
  await at('2027-04-11T04:59:59Z');
@@ -1037,6 +1040,7 @@ test('una prueba real atraviesa el aniversario en Ecuador y solo el dueño inici
 
 test('esperar después de la prueba nunca factura los días sin plan',async t=>{
  const w=await world(t,{},'2026-12-10T18:00:00Z',false);
+ priorWalletTrial(w.db,w.id);
  await w.client.post('/plans/wallet/choice',{choice:'start'});
  assert.equal(trialChoice(w.db,w.id).endsBefore,'2027-01-11');
  t.mock.timers.setTime(Date.parse('2027-02-22T15:00:00Z'));await signIn(w);
@@ -1070,6 +1074,7 @@ test('estado compartido: el negocio descubre y activa la prueba desde cada servi
  const paths=['/home','/content','/services/web','/services/maps','/services/brand','/services','/plans'];
  for(const path of paths)assert.match(await statusOn(w.client,path,'TRIAL_AVAILABLE'),/Probar Wallet gratis/);
  assert.equal(count(w,'wallet_trials'),0);assert.equal(w.native.registrations.size,0);
+ priorWalletTrial(w.db,w.id);
  assert.equal((await w.client.post('/plans/wallet/choice',{choice:'start'})).status,303);
  const s=await membershipState(w);
  assert.equal(s.key,'TRIAL_ACTIVE');assert.equal(s.canOpen,true);
@@ -1085,6 +1090,7 @@ test('estado compartido: el negocio descubre y activa la prueba desde cada servi
 test('estado compartido: pausar, volver y llegar al fin de la prueba conserva el aniversario y separa el último día del primer día pagado',async t=>{
  const w=await world(t,{},'2028-01-31T17:00:00Z',false);
  await w.client.post('/services/activate',{service:'WEB'});
+ priorWalletTrial(w.db,w.id);
  await w.client.post('/plans/wallet/choice',{choice:'start'});await w.client.post('/plans/wallet/choice',{choice:'stop'});
  let s=await membershipState(w);assert.equal(s.key,'TRIAL_PAUSED');assert.equal(s.canOpen,false);
  assert.ok(s.facts.some(f=>f.day==='2028-02-29'));
@@ -1238,6 +1244,7 @@ test('estado compartido: una caída o una respuesta de otro negocio permite abri
  const w=await world(t,{account:business=>({business:mode==='foreign'?{id:foreign}:business,branchCount:1,
     summary:{balanceMinor:0,overdueMinor:0,invoiceCount:0},invoices:[],payments:[],membership:null})},
     '2027-09-10T15:00:00Z',false);
+ priorWalletTrial(w.db,w.id);
  await w.client.post('/services/activate',{service:'WEB'});await w.client.post('/plans/wallet/choice',{choice:'start'});
  mode='foreign';let s=await membershipState(w);assert.equal(s.key,'UNVERIFIED');
  assert.equal(s.companyId,w.id);assert.doesNotMatch(JSON.stringify(s),new RegExp(foreign));
@@ -1248,6 +1255,7 @@ test('estado compartido: una caída o una respuesta de otro negocio permite abri
 
 test('estado compartido: solo el dueño ve sus importes y ninguna consulta puede seleccionar otro negocio',async t=>{
  const w=await world(t,{},'2027-07-10T17:00:00Z',false);
+ priorWalletTrial(w.db,w.id);
  await w.client.post('/services/activate',{service:'SOCIAL'});await w.client.post('/plans/wallet/choice',{choice:'start'});
  const member=await colleague(w,w.client,{name:'Editora',document:documentFor('account-status-editor'),'SOCIAL.VIEW':'yes'});
  const endpoint='/plans/wallet/status';
@@ -1267,6 +1275,7 @@ test('la prueba permite comparar el total de las sucursales y el primer cargo si
  const w=await world(t,{account:business=>({business,branchCount:branches,membership:null})},'2026-12-21T16:00:00Z',false);
  const open=async()=>(await w.client.get('/plans/wallet')).body;
  assert.match(await open(),/Precios por sucursal/);
+ priorWalletTrial(w.db,w.id);
  assert.equal((await w.client.post('/plans/wallet/choice',{choice:'start'})).status,303);
  const page=await open();
  assert.match(page,/Precios para 2 sucursales/);
@@ -1284,6 +1293,7 @@ test('la prueba permite comparar el total de las sucursales y el primer cargo si
 
 test('si el fin de la prueba coincide con fin de mes el anual se estima una sola vez y por su importe completo',async t=>{
  const w=await world(t,{},'2027-01-31T16:00:00Z',false);
+ priorWalletTrial(w.db,w.id);
  await w.client.post('/plans/wallet/choice',{choice:'start'});
  const page=(await w.client.get('/plans/wallet')).body;
  assert.match(page,/28 de febrero de 2027/);assert.match(page,/1 de marzo de 2027/);
@@ -1294,6 +1304,7 @@ test('si el fin de la prueba coincide con fin de mes el anual se estima una sola
 
 test('todos los servicios usan los últimos siete días gratuitos en Ecuador, incluso si la prueba está en pausa',async t=>{
  const w=await world(t,{},'2027-03-10T16:00:00Z',false);
+ priorWalletTrial(w.db,w.id);
  await w.client.post('/services/activate',{service:'WEB'});await w.client.post('/plans/wallet/choice',{choice:'start'});
  t.mock.timers.setTime(Date.parse('2027-04-04T04:59:59Z'));await signIn(w);
  assert.equal((await membershipState(w)).attention,false);
@@ -1420,6 +1431,7 @@ test('la tarifa programada distingue la prueba, las sucursales y el precio compl
  let branches=2;
  const w=await world(t,{account:business=>({business,branchCount:branches,membership:null})},'2027-01-10T17:00:00Z',false);
  await w.client.post('/services/activate',{service:'WEB'});
+ priorWalletTrial(w.db,w.id);
  assert.equal((await w.client.post('/plans/wallet/choice',{choice:'start'})).status,303);
  const annual=await selection(w,[standardIds[1]],{start_when:'AFTER_TRIAL'});
  assert.equal((await w.client.post(annual.path+'/accept',annual.data)).status,303);
@@ -1449,6 +1461,7 @@ test('la tarifa programada distingue la prueba, las sucursales y el precio compl
 test('after-trial annual cancellation and replacement preserve the original free days and isolate other services',async t=>{
  const w=await world(t,{},'2028-01-31T17:00:00Z',false);
  const mixed=await plan(w,{name:'Wallet y contenido',VIDEO:'2',price:'30',wallet_gift:'yes'});
+ priorWalletTrial(w.db,w.id);
  assert.equal((await w.client.post('/plans/wallet/choice',{choice:'start'})).status,303);
  t.mock.timers.setTime(Date.parse('2028-02-20T17:00:00Z'));await signIn(w);
  const annual=await selection(w,[standardIds[1]],{start_when:'AFTER_TRIAL'});
@@ -1473,6 +1486,7 @@ test('after-trial review cannot silently move the anniversary or start a paid pl
  const order=await selection(w,[standardIds[0]],{start_when:'AFTER_TRIAL'});
  t.mock.timers.setTime(Date.parse('2027-01-21T05:00:00Z'));
  assert.equal((await w.client.post(order.path+'/accept',order.data)).status,409);assert.equal(count(w,'wallet_trials'),0);
+ priorWalletTrial(w.db,w.id);
  assert.equal((await w.client.post('/plans/wallet/choice',{choice:'start'})).status,303);
  assert.equal((await w.client.post('/plans/wallet/choice',{choice:'stop'})).status,303);
  const updated=await w.client.get(order.path);
@@ -1551,6 +1565,7 @@ test('el catálogo de la prueba muestra el total mensual y anual de las sucursal
  let branches=2;
  const w=await world(t,{account:business=>({business,branchCount:branches,membership:null})},'2027-01-10T17:00:00Z',false);
  const monthly=await plan(w,{name:'Lealtad',price:'5'}),annual=await plan(w,{name:'Lealtad anual',price:'50',term:'ANNUAL'});
+ priorWalletTrial(w.db,w.id);
  await w.client.post('/plans/wallet/choice',{choice:'start'});
  const catalog=async()=>(await w.client.get('/plans')).body;
  const card=(page,id)=>page.split('id="offer-'+id+'"')[1].split('</article>')[0];
@@ -1624,6 +1639,7 @@ test('al vincular dos sucursales la primera respuesta corrige el total y requier
 
 test('after-trial unsigned drafts wait for fresh consent after expiry and charge only from the return',async t=>{
  const w=await world(t,{account:business=>({business,branchCount:2,membership:null})},'2027-01-10T18:00:00Z',false);
+ priorWalletTrial(w.db,w.id);
  await w.client.post('/plans/wallet/choice',{choice:'start'});
  const order=await selection(w,[standardIds[0]],{start_when:'AFTER_TRIAL'});
  t.mock.timers.setTime(Date.parse('2027-02-11T05:00:00Z'));await signIn(w);
@@ -1759,4 +1775,33 @@ test('al empezar Lealtad, los acuerdos y el primer corte conservan el censo de l
  const agreements=await w.client.get('/plans?view=agreements');
  assert.equal(agreements.status,200);assert.match(agreements.body,/agreement-price">[^<]*10,00 <small>tarifa mensual/);
  assert.equal(db.get('SELECT initial_branches FROM wallet_schedules').initial_branches,1);
+});
+
+test('una alta nueva exige aceptar el plan de Wallet y el enlace anterior solo abre las opciones',async t=>{
+ const w=await world(t,{},'2028-01-31T16:00:00Z',false);
+ const url='/plans/wallet/choice';
+ const previous={choice:'start',confirm:'yes',plan:standardIds[1],after_trial:'yes'};
+ assert.equal((await w.client.post(url,{...previous,_csrf:'incorrect'})).status,403);
+ for(const fields of [{choice:'start'},previous]){
+   const answer=await w.client.post(url,fields);
+   assert.equal(answer.status,303);
+   assert.equal(answer.location,'/plans/wallet#after-trial');
+ }
+ const plans=(await w.client.get('/plans/wallet')).body;
+ assert.doesNotMatch(plans,/trial-only|Probar sin plan|Activar prueba gratuita|action="\/plans\/wallet\/choice"/);
+ assert.match(plans,/Mensual · \$\s*5,00[\s\S]*Anual · \$\s*50,00/);
+ assert.match(plans,/se activa automáticamente al terminar la prueba/);
+ for(const table of ['wallet_trials','wallet_schedules','contracts','package_orders'])assert.equal(count(w,table),0,table);
+ assert.equal(w.native.registrations.size,0);
+ const annual=await selection(w,[standardIds[1]],{start_when:'AFTER_TRIAL'});
+ assert.match(annual.body,/activación automática el 1 de marzo de 2028 por \$\s*50,00 al año y la renovación anual/);
+ assert.doesNotMatch(annual.body,/name="confirm"[^>]+checked/);
+ const path=annual.path+'/accept';
+ assert.equal((await w.client.post(path,{...annual.data,confirm:''})).status,400);
+ assert.equal(count(w,'wallet_trials'),0);assert.equal(count(w,'wallet_schedules'),0);
+ for(let i=0;i<2;i++)assert.equal((await w.client.post(path,annual.data)).status,303);
+ assert.equal(count(w,'wallet_trials'),1);assert.equal(count(w,'wallet_schedules'),1);
+ assert.equal(trialChoice(w.db,w.id).lastDay,'2028-02-29');
+ const saved=w.db.get('SELECT name,starts_on,consent_on FROM wallet_schedule_offers');
+ assert.deepEqual({...saved},{name:'Wallet anual',starts_on:'2028-03-01',consent_on:'2028-01-31'});
 });
