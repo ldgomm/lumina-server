@@ -1472,6 +1472,7 @@ test('agenda · una cita individual y una estancia también admiten una petició
     assert.doesNotMatch(page.body,/Mesas y grupos|solicitudes de mesa|comensales/i);
     if(url.includes('settings'))assert.match(page.body,/Citas a la vez/);
   }
+  assert.doesNotMatch((await hotel.b.client.get('/assistant')).body,/solicitudes de mesa|comensales/i);
   assert.equal(clinic.rows().length,0);
   assert.match(await clinic.send('Buenas noches, quiero agendar una cita mañana a las 14:00 a nombre de Elena.'),/¡Reserva confirmada!/);
   assert.equal(clinic.rows()[0].units,1);
@@ -1880,6 +1881,8 @@ test('retorno · guardar los dos tiempos respeta los permisos, la revisión de l
   const url='/assistant/return?page=0';
   const page=(await a.client.get('/assistant')).body;
   assert.match(page,/class="ai-return-settings"/);
+  w.db.run("UPDATE companies SET category='CAFE' WHERE id=?",a.id);
+  assert.match((await a.client.get('/assistant')).body,/revisa las solicitudes de mesa recogidas sin Agenda/);
   assert.match(page,/10:05/);assert.match(page,/10:15/);
   assert.doesNotMatch((await member.session.get('/assistant')).body,/ai-return-settings|team_minutes/);
   assert.equal((await member.session.post(url,form)).status,403);

@@ -46,7 +46,8 @@ function returnPreferences({actor,profile,prefs,hasAgenda,teamTimer,ready,pageNo
     '<div class="ai-return-actions"><small role="status" data-return-change hidden>Hay cambios sin guardar.</small>'+
       '<button type="reset" class="secondary" hidden>Deshacer cambios</button>'+button('Guardar preferencias')+'</div>';
   const details=disclosure('¿Cuándo sigue el equipo a cargo?',
-    '<p>Si el cliente pide una persona, el chat queda con el equipo hasta que alguien responda o lo devuelva a la IA. Los archivos, las solicitudes de mesa y los envíos por verificar requieren revisión manual.</p>'+
+    '<p>Si el cliente pide una persona, el chat queda con el equipo hasta que alguien responda o lo devuelva a la IA. Los archivos y los envíos por verificar requieren revisión manual.</p>'+
+    (dining&&prefs.tables_mode!=='off'?'<p>Tu equipo también revisa las solicitudes de mesa recogidas sin Agenda.</p>':'')+
     '<p>La espera comienza al responder desde Lúmina o cuando Meta avisa de la respuesta desde el celular. Si el cliente escribe antes del plazo, el equipo sigue a cargo hasta que llegue otro mensaje tras la nueva espera.</p>'+
     '<p>Al elegir «Manual» para el equipo se cancelan sus esperas automáticas en curso.</p>'+
     '<p>Con la espera automática para consultas pendientes, un saludo o una pregunta de precios puede retomar antes un chat derivado por uno de esos motivos.</p>');
