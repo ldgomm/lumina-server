@@ -603,3 +603,32 @@ body .rate-ui .rate-order .rate-error {margin-top:0}
   body .catalog-layout .catalog-choices {margin-block-end:16px}
   body .catalog-layout .catalog-choices .package-grid {margin-bottom:8px}
 }
+
+body .rate-ui details.mix-compare {margin:.6rem 0 1rem;padding:0;border:0;color:var(--ui-ink)}
+body .rate-ui details.mix-compare[hidden] {display:none}
+body .rate-ui .mix-compare summary,
+body .rate-ui .mix-compare button {
+  display:flex;align-items:center;gap:.45rem;justify-content:space-between;text-align:left;
+  background:var(--field-lustre,linear-gradient(135deg,#fff2,transparent)),var(--r-wash);
+  border:1px solid var(--r-edge);border-radius:16px;color:var(--ui-link);padding:.68rem .82rem;
+  font-weight:630;font-size:.92rem;line-height:1.38;min-height:46px;list-style:none;white-space:normal;cursor:pointer
+}
+body .rate-ui .mix-compare summary::after {content:none}
+body .rate-ui .mix-compare summary::-webkit-details-marker {display:none}
+body .rate-ui .mix-compare summary svg {width:1em;height:1em;transform:rotate(90deg)}
+body .rate-ui .mix-compare[open] summary svg {transform:rotate(-90deg)}
+body .rate-ui .mix-compare button {
+  display:grid;width:100%;grid-template-columns:minmax(0,1fr);gap:.25rem;
+  font-weight:500;color:var(--ui-ink);margin:.58rem 0 .25rem;overflow-wrap:anywhere;
+}
+body .rate-ui .mix-compare button>span {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.2rem .5rem}
+body .rate-ui .mix-compare button>span:first-child {color:var(--ui-link);margin-bottom:.24rem;font-size:1rem}
+body .rate-ui .mix-compare button strong {font-weight:670;font-variant-numeric:tabular-nums}
+body .rate-ui .mix-compare button[aria-pressed=true] {background:var(--r-sky);box-shadow:inset 0 0 0 2px var(--ui-link)}
+body .rate-ui .mix-compare button small {color:var(--ui-secondary);font-size:.84rem}
+body .rate-ui .mix-compare button [data-cycle-state] {color:inherit;font-weight:670}
+body .rate-ui .mix-compare p {font-size:.9rem;margin:.65rem 0;color:var(--ui-ink);text-wrap:pretty}
+body .rate-ui .mix-compare :is(button,summary):focus-visible {outline:3px solid var(--ui-link);outline-offset:2px}
+@media (forced-colors:active) {
+  body .rate-ui .mix-compare button[aria-pressed=true] {border:3px solid Highlight}
+}

@@ -7,6 +7,19 @@ import { icon } from './icons.mjs';
 export const rateMark=area=>`<span class="rate-mark" data-mark="${area}" aria-hidden="true">${icon(rates[area].icon)}</span>`;
 const frequency=months=>months===12?'año':'mes';
 const total=(items,field)=>items.reduce((sum,i)=>sum+i[field],0);
+function cycleComparison(){
+  const cycle=(key,label)=>'<button type="button" data-compare-cycle="'+key+'" aria-pressed="false">'+
+    '<span><b>'+label+'</b><small data-cycle-state></small></span>'+
+    '<span><span>Primer pago</span><strong data-cycle-first></strong></span>'+
+    '<small data-cycle-period></small>'+
+    '<span><span>Renovación</span><strong data-cycle-next></strong></span>'+
+    '<small data-cycle-renew></small></button>';
+  return '<details class="mix-compare" data-mix-compare hidden>'+
+    '<summary>Comparar mensual y anual'+icon('chevron')+'</summary>'+
+    '<p>Elige la frecuencia para tus suscripciones. Podrás revisar tu selección antes de confirmar.</p>'+
+    '<div role="group" aria-label="Comparar frecuencias de pago">'+cycle('1','Mensual')+cycle('12','Anual')+'</div>'+
+    '<p data-compare-year></p><p data-compare-once hidden></p></details>';
+}
 function bill({first=0,full=0,once=0,saving=0,months=1,day=localDay(),actions='',locked=false}){
   const period=calendarPrice(day,months,1000);
   const dates=term=>{
@@ -28,6 +41,7 @@ function bill({first=0,full=0,once=0,saving=0,months=1,day=localDay(),actions=''
       <div class="mix-event" data-mix-active${first?'':' hidden'}>${icon('calendar')}<div><b data-mix-label>${months===12?'Cada 1 de enero':'El día 1 de cada mes'}</b><span data-mix-repeat>Desde el ${dates(months)[3]}</span></div><strong data-mix-full>${money(full)}</strong></div>
       <div class="mix-event" data-mix-work${once?'':' hidden'}>${icon('check')}<div><b>Al entregar</b><span>Pago único por trabajo</span></div><strong data-mix-once>${money(once)}</strong></div>
       <p class="mix-saving" data-mix-saving${saving?'':' hidden'}>${saving?'Ahorras '+money(saving)+' por año completo.':''}</p>
+      ${locked?'':cycleComparison()}
       ${actions}
     </div></div>`;
 }

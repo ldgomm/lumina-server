@@ -29,7 +29,28 @@ await workspaceBrowser(async({page,world,visit,fit,resize,theme,actor,agencyUser
   assert.equal(await amount('full'),'$250');
   assert.equal(await amount('once'),'$70');
   assert.equal(await preset('110-0').locator('small').textContent(),'$250/año');
+  const comparison=mix.locator('[data-mix-compare]');
+  assert.ok(await comparison.isVisible());
+  await comparison.locator('summary').click();
+  const monthly=comparison.locator('[data-compare-cycle="1"]'),annual=comparison.locator('[data-compare-cycle="12"]');
+  assert.equal(await annual.getAttribute('aria-pressed'),'true');
+  assert.equal(await annual.locator('[data-cycle-first]').textContent(),old[1]);
+  assert.equal(await annual.locator('[data-cycle-next]').textContent(),'$250/año');
+  assert.equal(await monthly.locator('[data-cycle-next]').textContent(),'$25/mes');
+  assert.match(await comparison.locator('[data-compare-year]').innerText(),/Doce mensualidades suman \$300.*Ahorras \$50/);
+  assert.match(await comparison.locator('[data-compare-once]').innerText(),/\$70 una sola vez/);
+  await monthly.press('Enter');
+  assert.equal(await monthly.getAttribute('aria-pressed'),'true');
+  assert.equal(await monthly.locator('[data-cycle-first]').textContent(),await amount('first'));
+  assert.ok(await deck.locator('[name=rate-term][value="1"]').isChecked());
+  assert.equal(await amount('once'),'$70');
+  assert.equal(await amount('full'),'$25');
+  await annual.click();
+  assert.deepEqual(await totals(),old);
+  assert.equal(table(),initial);
+  assert.equal(await page.locator('[name=consent]').count(),0);
   await preset('001-1').click();
+  assert.ok(await comparison.isHidden());
   assert.equal(await amount('amount'),'$60');
   await mix.locator('[data-mix-undo]').click();
   assert.deepEqual(await totals(),old);
@@ -39,7 +60,9 @@ await workspaceBrowser(async({page,world,visit,fit,resize,theme,actor,agencyUser
   await mix.locator('[data-mix-undo]').click();
   assert.deepEqual(await totals(),old);
   assert.match(await amount('items'),/Web · Google Maps · 7 videos/);
+  await comparison.locator('summary').click();
   for(const width of [320,360,516,828,1100,1430]){
+    assert.ok(await monthly.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.offsetHeight>=44));
     await resize(width);
     await fit();
     assert.ok(await preset('110-0').evaluate(el=>el.offsetHeight>=44&&el.scrollWidth<=el.clientWidth+1));
@@ -54,6 +77,7 @@ await workspaceBrowser(async({page,world,visit,fit,resize,theme,actor,agencyUser
   assert.equal(new URL(page.url()).pathname,'/plans/combine');
   assert.equal(await page.locator('[name=consent]').isChecked(),false);
   assert.equal(await page.locator('[name=pick]').inputValue(),'12-110-7');
+  assert.equal(await page.locator('[data-mix-compare]').count(),0);
   assert.deepEqual(await totals(),old);
   assert.equal(table(),initial);
   await page.getByText('Editar selección',{exact:false}).click();

@@ -130,6 +130,40 @@ function connectSelection(deck,checked){
     setChoice(pick);
     refresh();
   }
+  const compare=get('[data-mix-compare]');
+  const options=compare.querySelectorAll('[data-compare-cycle]');
+  function compareTerms(term,valid,once){
+    const selected=rates.filter(row=>!row.dataset.unit&&row.querySelector('input:checked:enabled'));
+    compare.hidden=!valid||!selected.length;
+    if(compare.hidden){compare.open=false;return;}
+    const sum=key=>selected.reduce((n,row)=>n+Number(row.getAttribute('data-'+key)),0);
+    const annual=sum('price-12'),twelve=12*sum('price-1');
+    for(const option of options){
+      const months=option.dataset.compareCycle,current=months===term;
+      const set=(field,value)=>{option.querySelector('[data-cycle-'+field+']').textContent=value;};
+      option.setAttribute('aria-pressed',String(current));
+      set('state',current?'Elegido':'Elegir');
+      set('first',usd(sum('first-'+months)));
+      set('period',bill.getAttribute('data-cut-'+months)+' · '+bill.getAttribute('data-days-'+months));
+      set('next',usd(sum('price-'+months))+(months==='12'?'/año':'/mes'));
+      set('renew','Desde el '+bill.getAttribute('data-next-'+months));
+    }
+    get('[data-compare-year]').textContent='Año completo con estas tarifas. Doce mensualidades suman '+usd(twelve)+
+      ' y el plan anual cuesta '+usd(annual)+'.'+(twelve>annual?' Ahorras '+usd(twelve-annual)+' con el anual.':'');
+    const delivery=get('[data-compare-once]');
+    delivery.hidden=!once;
+    delivery.textContent=once?'En ambos casos, suma '+usd(once)+' una sola vez al entregar los trabajos.':'';
+  }
+  for(const option of options)option.addEventListener('click',()=>{
+    const radio=get('[name=cycle][value="'+option.dataset.compareCycle+'"]');
+    if(!radio||radio.disabled||radio.checked)return;
+    const y=option.getBoundingClientRect().top;
+    radio.click();
+    if(y>=0&&y<innerHeight){
+      const delta=option.getBoundingClientRect().top-y;
+      if(Math.abs(delta)>=1)window.scrollBy({top:delta,behavior:'instant'});
+    }
+  });
   function presetPrices(term){
     if(lastTerm===term)return;
     lastTerm=term;
@@ -170,6 +204,7 @@ function connectSelection(deck,checked){
     }
     if(units)names.push(units+(units===1?' video':' videos'));
     const any=Boolean(full||once),ready=any&&valid;
+    compareTerms(term,valid,once);
     put('items',ready?names.join(' · '):'');
     show('items',ready);
     const due=first?'Primer pago el '+bill.getAttribute('data-cut-'+term):once?'Al entregar el trabajo':'Elige los servicios que necesitas';
