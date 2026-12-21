@@ -18,6 +18,12 @@ En [iPhone](https://support.apple.com/es-mx/guide/iphone/iphea86e5236/ios), abre
 - En la tarjeta, **Saldos y reglas** explica cómo acumular y dónde aplica la promoción. **Movimientos** separa compras y canjes. **Mi tarjeta** permite cambiar el permiso de novedades, editar el cumpleaños y acceder a Apple Wallet o Google Wallet cuando estén disponibles.
 - En caja pulsa **Mostrar QR**. El personal verifica tu identidad y confirma contigo el beneficio antes de canjearlo. El QR de caja es personal. Mantén privados tus códigos y enlaces de recuperación.
 
+## Elegir entre premios que comparten saldo
+
+Si ya alcanzaste un premio y hay más opciones de la misma promoción, pulsa **Comparar premios**. Mira el saldo que quedaría al canjear uno. Elige otro para repetir el cálculo con tu saldo actual. El ejercicio deja intacto tu saldo y no reserva premios.
+
+Al abrir el QR desde un premio, verás su nombre junto al código. Dile a la persona de caja cuál quieres canjear. El código identifica tu tarjeta. Se oculta después de tres minutos. Si tienes problemas de conexión, pulsa **Volver a intentar**.
+
 ## Subir la meta de un premio
 
 En **Wallet → Promociones**, abre el premio y escribe la nueva meta. Antes de guardarla, revisa cuántos clientes tienen saldo para canjes con la meta actual, cuántos dejarían de poder canjear y cuántas reservas están en curso. El cálculo se hace para ese premio, dentro de tu negocio. Si cambian los canjes disponibles, Lúmina vuelve a pedirte que revises la decisión.

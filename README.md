@@ -1,4 +1,6 @@
-# Lúmina 11.0.0
+# Lúmina 12.0.0
+
+Revisa la [guía de Lúmina 12](docs/lumina-12.md) para gestionar una baja, dar acceso al equipo, buscar una reserva, preparar la ficha de IA y comparar premios de Wallet.
 
 La [guía de Lúmina 11](docs/lumina-11.md) muestra cómo ensayar una reserva de WhatsApp, ajustar las esperas de la IA, comprobar el envío a Google y verificar el chat web. En [Ayuda](https://lumina.premierdarkcoffee.com/help) cada cuenta encuentra guías y accesos según sus permisos.
 
