@@ -15,7 +15,8 @@ await workspaceBrowser(async({page,world,actor,business,agencyUser,visit,theme,f
     ['/attention','.workday-hint'],
     ['/requests/cases/work/'+req.id,'.case-inbox>.inbox-back'],
     ['/content','.work-record .request-record-meta'],
-    ['/plans','.rate-assistant .rate-inside p','.rate-assistant .rate-cta'],
+    ['/plans','.rate-assistant .rate-inside p','.rate-assistant .rate-access',
+      '.rate-assistant .rate-cta','.rate-channel-links a:not(.rate-cta)'],
     ['/plans/new','.offer-progress [aria-current=step]','.offer-progress li:nth-child(2)','.offer-area-tabs button[aria-pressed=true]','.offer-service-group>p','.offer-service-row small'],
     ['/dashboard','.inbox-row-actions .inbox-work-action','.inbox-row-actions .inbox-reply'],
   ];

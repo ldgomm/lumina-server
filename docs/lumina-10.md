@@ -15,13 +15,22 @@ Desde **Apariencia** elige el color y el acabado **Cristal**, **Teñido** o **S�
 - En los campos con fecha y hora selecciona el día, pulsa **Elegir hora** y revisa el resultado antes de **Aplicar**. El reloj usa 24 horas y respeta los límites del campo.
 - En el teléfono puedes desplegar las secciones de Wallet y Contenido para leer sus nombres completos.
 
+## Cuándo vuelve la IA a WhatsApp
+
+Abre [Lúmina IA](https://lumina.premierdarkcoffee.com/assistant) con la cuenta del dueño. Si pausaste las respuestas de toda la línea, vuelve a activarlas desde el panel. Los tiempos de espera corresponden a cada conversación.
+
+- En **Atención personal**, elige **Reactivar la IA tras responder el equipo**. Por ejemplo, con cinco minutos de espera, si el equipo responde a las 10:00 y el cliente vuelve a escribir a las 10:06, la IA puede contestar. Si el cliente escribió a las 10:03, la espera vuelve a contar desde ese mensaje. Cuando el equipo responde desde el celular, Lúmina necesita recibir el aviso de Meta.
+- En **Preferencias de atención**, ajusta **Reactivar la IA en consultas sin resolver**. Si eliges 15 minutos, al terminar la espera la IA puede responder al siguiente mensaje. Una petición de hablar con una persona sigue esperando al equipo.
+
+Al vencer el plazo Lúmina guarda silencio. Los archivos y los envíos en revisión quedan en atención personal. Cuando resuelvas el caso, usa **Reactivar IA** para que la IA atienda el próximo mensaje.
+
 ## Abre cupos y verifica el calendario
 
 1. En [la configuración de Agenda](https://lumina.premierdarkcoffee.com/bookings?tab=settings) configura el servicio, la duración, la capacidad y los días de atención. Si cierras al mediodía, divide el turno en dos franjas. Antes de copiarlo a otros días comprueba los descansos.
 2. Elige **Automática por WhatsApp** para que Lúmina pueda confirmar con datos completos y cupo disponible. Si eliges **Con mi aprobación**, el equipo decide y el cupo queda reservado mientras revisa la petición.
 3. Abre **Revisar mi semana**, guarda y revisa **Disponibilidad** para el tamaño de grupo que te interesa. Una conexión con Google Calendar por sí sola deja los cupos sin definir.
 4. Desde **Lúmina IA → Probar una consulta** puedes comprobar qué respondería por WhatsApp sin crear una cita. El chat web puede orientar al cliente y ofrecerle pasar a WhatsApp.
-5. En una reserva real confirmada, revisa **Envío pendiente** o **Sincronizada**. Esta última indica que Google confirmó la versión actual. Si la reserva cambia de hora, comprueba de nuevo el estado.
+5. Cuando confirmes una reserva o WhatsApp la confirme automáticamente, revisa **Envío pendiente** o **Sincronizada**. Esta última indica que Google confirmó la versión actual. Desde [Agenda → Google Calendar](https://lumina.premierdarkcoffee.com/bookings?tab=google) pulsa **Abrir en Google** para ver el calendario del negocio. Cambia la hora o cancela desde Lúmina para que Google reciba el cambio.
 
 Si Lúmina ofrece varias horas por WhatsApp, el cliente puede contestar con el número que vio. Si alguien se adelanta, Lúmina le ofrece otras horas y pide una nueva confirmación. Consulta la [guía de reservas y canales](lumina-ia.md) para ajustar avisos y bloqueos.
 

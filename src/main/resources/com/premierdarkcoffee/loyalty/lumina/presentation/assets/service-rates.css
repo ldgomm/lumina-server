@@ -338,7 +338,7 @@ body .rate-ui .rate-assistant{background:#6443b7;border-color:#7959d3;box-shadow
 body .rate-ui .rate-assistant .rate-inside{
   background:linear-gradient(155deg,var(--ui-surface) 16%,color-mix(in srgb,#9262fa 14%,var(--ui-surface)))
 }
-body .rate-ui .rate-assistant .rate-cta{background:linear-gradient(#704bd1,#5833b4);border-color:#5631ac;box-shadow:inset 0 1px 1px #fff4,0 5px 14px -5px #4722a175}
+body .rate-ui .rate-assistant .rate-cta{color:white;background:linear-gradient(#704bd1,#5833b4);border-color:#5631ac;box-shadow:inset 0 1px 1px #fff4,0 5px 14px -5px #4722a175}
 body .rate-ui .rate-assistant .rate-note a,body .rate-ui .mix-channel a{color:var(--ui-link);font-weight:650;text-underline-offset:.18em}
 body .rate-ui:not(:has([name="rate-term"][value="12"]:checked)) .rate-tools>span{display:none}
 body .rate-ui .mix-channel{margin-bottom:18px}
