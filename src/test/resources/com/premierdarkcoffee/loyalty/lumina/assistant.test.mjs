@@ -527,6 +527,8 @@ test('approved sheets open for consultation; only approval publishes submitted e
   const editor=await b.client.get('/assistant?edit=1');
   assert.match(editor.body,/id="assistant-profile"/);assert.match(editor.body,/Pan de maíz<\/textarea>/);
   assert.match(editor.body,/assistant-draft\.js/);assert.deepEqual(current(),initial);
+  assert.match(editor.body,/¿Qué escribo en mi ficha\?[\s\S]*data-sheet-check[\s\S]*data-before>Pan de maíz/);
+  assert.doesNotMatch(summary.body,/data-sheet-check|data-guide-example/);
   assert.equal((await b.post('draft',{sheet_revision:String(initial.sheet_revision),offering:'Ensayo de centeno'})).status,200);
   const reopened=await b.client.get('/assistant');
   assert.match(reopened.body,/Tienes un borrador/);assert.doesNotMatch(reopened.body,/Ensayo de centeno|id="assistant-profile"/);

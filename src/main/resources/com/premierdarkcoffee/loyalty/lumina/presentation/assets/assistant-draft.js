@@ -146,4 +146,60 @@
     if(submitter)form.requestSubmit(submitter);else form.requestSubmit();
   });
   window.addEventListener('pageshow',()=>{discarded=null;submitting=false;waitingSubmit=false;navigating=false;});
+  installSheetHelp(form);
+
+  // These controls read the visible fields. They never populate or submit them.
+  function installSheetHelp(form) {
+    const tips=form.querySelector('.ai-sheet-tips'),review=form.querySelector('[data-sheet-check]');
+    if(!tips||!review)return;
+    const tabs=tips.querySelector('.ai-example-tabs');
+    function choose(value){
+      for(const button of tabs.children)button.setAttribute('aria-pressed',String(button.dataset.guidePick===value));
+      for(const example of tips.querySelectorAll('[data-guide-example]'))example.hidden=example.dataset.guideExample!==value;
+    }
+    choose(tabs.firstElementChild.dataset.guidePick);
+    tabs.addEventListener('click',event=>{
+      const button=event.target.closest('[data-guide-pick]');
+      if(button)choose(button.dataset.guidePick);
+    });
+    tabs.hidden=false;
+    for(const jump of form.querySelectorAll('[data-guide-edit]')){
+      const field=form.elements.namedItem(jump.dataset.guideEdit);
+      if(!field)continue;
+      jump.hidden=false;
+      jump.addEventListener('click',()=>{
+        jump.closest('details').open=false;
+        field.focus({preventScroll:true});
+        field.scrollIntoView({block:'center',behavior:'instant'});
+      });
+    }
+    const summary=review.querySelector('summary small');
+    const rows=[...review.querySelectorAll('[data-check-field]')].map(section=>{
+      const before=section.querySelector('[data-before]');
+      const original=before?.textContent.trim();
+      if(before&&!original)before.textContent='Sin especificar';
+      return {section,original,field:form.elements.namedItem(section.dataset.checkField),after:section.querySelector('[data-after]')};
+    });
+    const comparing=rows.some(item=>item.original!==undefined);
+    function update() {
+      let total=0;
+      for(const {section,original,field,after} of rows){
+        const value=field.value.trim();
+        const changed=comparing?value!==original:Boolean(value);
+        if(changed)total++;
+        if(!review.open)continue;
+        section.hidden=!changed;
+        if(changed)after.textContent=value||'Se quitará este texto';
+      }
+      const status=!form.elements.offering.value.trim()?'Faltan los productos o servicios':
+        !comparing?(total===1?'1 campo con texto':total+' campos con texto'):
+        !total?'Sin diferencias':total===1?'1 campo diferente':total+' campos diferentes';
+      if(summary.textContent!==status)summary.textContent=status;
+    }
+    form.addEventListener('input',update);
+    review.addEventListener('toggle',update);
+    window.addEventListener('pageshow',update);
+    update();
+    review.hidden=false;
+  }
 })();

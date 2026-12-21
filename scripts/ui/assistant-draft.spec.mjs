@@ -87,6 +87,10 @@ await workspaceBrowser(async ({page,world,agencyUser,business,resize,theme,visit
   await box.locator('.gp-price-amount').fill('2,99');
   await box.locator('.gp-price-variable').check();
   const currency=box.locator('.gp-price-currency'),unit=box.locator('.gp-price-unit');
+  assert.ok(await box.locator('.gp-price-variable').evaluate(el=>{
+    const mark=el.getBoundingClientRect(),label=el.closest('label').getBoundingClientRect();
+    return Math.abs(mark.width-mark.height)<1&&mark.width>=20&&label.height>=44;
+  }),'Casilla cuadrada y etiqueta táctil');
   const choice=text=>box.getByRole('button',{name:text,exact:true});
   await currency.click();
   assert.ok(await choice('USD').evaluate(el=>el===document.activeElement));

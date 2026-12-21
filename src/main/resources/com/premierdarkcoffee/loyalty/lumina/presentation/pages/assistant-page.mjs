@@ -9,6 +9,7 @@ import { legalLinks } from './legal-links.mjs';
 import { appearanceAssets, appearanceControl } from './appearance.mjs';
 import { assistantStage, editorSheet, reviewLabel, sheetFields } from '../../assistant/review.mjs';
 import { sheetDetails } from './assistant-review-pages.mjs';
+import { sheetCheck, sheetGuide } from './assistant-sheet-guide.mjs';
 import { describe as describeHandoff } from '../../assistant/whatsapp-history.mjs';
 import { defaults,minuteOptions } from '../../assistant/followup.mjs';
 import { select,badge,button,card,check,disclosure,esc,form,hidden,input,localLink,textarea,timestamp } from './components.mjs';
@@ -132,12 +133,12 @@ function profilePanel(actor,p,values,hasUnsavedChanges) {
     <button type="button" data-retry-draft class="secondary" hidden>Reintentar</button>
     <button type="button" data-compare-draft class="secondary" hidden>Comparar versiones</button></div>`;
   const save=`<div class="actions"><button type="submit" name="intent" value="submit" data-pending-label="Enviando…">${titles[p.review_state]}</button><button type="submit" name="intent" value="draft" formnovalidate class="secondary">Guardar borrador</button></div>`;
-  return card('Lo que debe saber la IA',form('/assistant/profile',actor,rev(p)+hidden('sheet_revision',p.sheet_revision)+status+
+  return card('Lo que debe saber la IA',form('/assistant/profile',actor,rev(p)+hidden('sheet_revision',p.sheet_revision)+status+sheetGuide()+
     textarea('offering',sheetFields.offering[0],'required maxlength="'+sheetFields.offering[1]+'" rows="5"',values.offering)+priceInfo(values,true)+
     textarea('details',sheetFields.details[0],'maxlength="'+sheetFields.details[1]+'" rows="4"',values.details)+
     input('voice',sheetFields.voice[0],'text','maxlength="'+sheetFields.voice[1]+'" enterkeyhint="next" placeholder="De tú, con respuestas cortas"',values.voice)+
     textarea('escalation',sheetFields.escalation[0],'maxlength="'+sheetFields.escalation[1]+'" rows="2" placeholder="Por ejemplo, para confirmar una cita"',values.escalation)+
-    save,'','assistant-profile'),
+    sheetCheck(p)+save,'','assistant-profile'),
     p.review_state==='APPROVED'?'Cada modificación requiere aprobación de Admin. Tus canales usarán la ficha vigente mientras revisamos los cambios.':'El borrador se guarda mientras escribes. Admin recibe la ficha cuando se la envías.');
 }
 
