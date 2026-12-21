@@ -247,7 +247,9 @@ progress::-moz-progress-bar {background:currentColor;border-radius:8px}
 .balance-test,.compare-list {display:grid;gap:10px}
 .balance-test p {font-size:.94rem;line-height:1.45}
 .compare-shop {color:var(--action);font-weight:650}
-.compare-result {display:grid;gap:2px;background:var(--active);color:var(--action);border-radius:18px;
+.compare-result [role=status] {display:grid;gap:2px}
+.compare-result .qr-btn {width:100%;min-height:44px;padding-block:8px}
+.compare-result {display:grid;gap:10px;background:var(--active);color:var(--action);border-radius:18px;
   padding:14px 16px;line-height:1.35;font-variant-numeric:tabular-nums}
 .compare-result strong {font-size:1.2rem;letter-spacing:-.025em}
 .compare-list>* {display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;
@@ -262,7 +264,7 @@ progress::-moz-progress-bar {background:currentColor;border-radius:8px}
 [aria-pressed=true]>.after-choice {background:var(--primary);color:var(--on-primary)}
 @media (min-height:610px){
   .compare-result {position:sticky;top:0;z-index:1;box-shadow:var(--shadow)}
-  .compare-list button {scroll-margin-top:8rem}
+  .compare-list button {scroll-margin-top:12rem}
 }
 @media (forced-colors:active){
   .compare-list button[aria-pressed=true] {border:3px solid Highlight}

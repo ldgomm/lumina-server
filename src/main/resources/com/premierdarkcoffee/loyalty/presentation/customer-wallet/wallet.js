@@ -282,9 +282,10 @@
     return preview?`<a ${props} href="/app#card/${card.id}" data-go="card/${card.id}" aria-label="Abrir tarjeta de ${esc(card.business)}${card.favorite?', favorita':''}">${inner}</a>`:
       `<div ${props}>${inner}</div>`;
   }
+  const qrLabel=(card,reward)=>'Mostrar QR de '+card.business+(reward?' para '+reward.name:'');
   const qrButton=(card,reward=null)=>'<button class="button qr-btn" data-qr="'+esc(card.id)+'"'+
     (reward?' data-qr-choice="'+esc(reward.id)+'"':'')+
-    ' aria-label="Mostrar QR de '+esc(card.business)+(reward?' para '+esc(reward.name):'')+'">'+icon('qr')+'Mostrar QR</button>';
+    ' aria-label="'+esc(qrLabel(card,reward))+'">'+icon('qr')+'Mostrar QR</button>';
   const filtered=()=>`<div class="none" hidden>
     <span class="badge-icon">${icon('search')}</span><strong>Sin coincidencias</strong>
     <p></p><button class="link" data-action="clear-group" hidden>Ver en todos los filtros</button></div>`;
@@ -355,16 +356,20 @@
     modal('Simular un canje','<div class="balance-test">'+
       '<p class="compare-shop">'+esc(card.business)+' · '+esc(reward.program)+'</p>'+
       '<p>Tienes <b>'+esc(moneyOrUnits(funds))+'</b> para estos premios. Puedes probar sin gastar saldo.</p>'+
-      '<div class="compare-result" role="status" aria-atomic="true"><span></span><strong></strong></div>'+
+      '<div class="compare-result"><div role="status" aria-atomic="true"><span></span><strong></strong></div>'+
+      qrButton(card,reward)+'</div>'+
       (switchable?'<p>Elige otro premio para comparar con tu saldo inicial.</p>':'')+
       '<div class="compare-list" role="group" aria-label="Premios con el mismo saldo">'+choices+'</div>'+
-      '<p>Cada opción se calcula por separado. Revisa las condiciones y confirma el canje en caja.</p></div>',
+      '<p>El QR identifica tu tarjeta. Confirma el premio en caja.</p></div>',
       'comparison-sheet');
     const rows=Array.from($('.compare-list',sheet).children);
     function show(index){
       const selected=peers[index];
       if(selected?.remaining!=='0')return;
       const after=funds-BigInt(selected.goal);
+      const next=$('.compare-result [data-qr]',sheet);
+      next.dataset.qrChoice=selected.id;
+      next.setAttribute('aria-label',qrLabel(card,selected));
       $('.compare-result span',sheet).textContent='Si eliges «'+selected.name+'»';
       $('.compare-result strong',sheet).textContent=(singular(after)?'Te quedaría ':'Te quedarían ')+moneyOrUnits(after);
       for(const [i,row] of rows.entries()){

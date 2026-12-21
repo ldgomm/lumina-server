@@ -955,6 +955,9 @@ async function verifyMixedPromotions(){
     assert.equal(await compareSheet.locator('.compare-list>*').count(),2);
     await fit(page,'Simulación de saldo protegido');
     await shot(page,'comparar-premios');
+    await compareSheet.locator('[data-qr-choice]').click();
+    await page.locator('#sheet.qr-sheet .qr-frame img').waitFor();
+    assert.equal(await page.locator('.qr-note strong').innerText(),shop.reward);
     await page.keyboard.press('Escape');
     assert.equal((await detail()).revision,current.revision);
     assert.match(await face.innerText(),/Meta protegida/);

@@ -417,6 +417,27 @@ try{
   assert.ok(await simulator.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await page.keyboard.press('Escape');
   assert.ok(await testOption.evaluate(el=>el===document.activeElement));
+  // Continue from the simulation to the selected prize. Only the
+  // original card URL goes to the server, never a redemption or reward ID.
+  const handoff=[],cardQR=origin+'/api/pocket/cards/'+sharedCard.id+'/qr';
+  await page.route(cardQR,route=>{
+    const req=route.request();
+    handoff.push([req.method(),req.url(),req.postData()]);
+    return route.fulfill({contentType:'image/png',path:fileURLToPath(new URL('presentation/customer-wallet/icon-192.png',root))});
+  });
+  await testOption.click();
+  const onward=simulator.locator('button[data-qr]');
+  assert.equal(await onward.getAttribute('aria-label'),'Mostrar QR de La Ribera para Té para dos');
+  await simulator.locator('button[data-try="1"]').press('Space');
+  assert.equal(await onward.getAttribute('aria-label'),'Mostrar QR de La Ribera para Galleta');
+  assert.deepEqual(handoff,[]);
+  await onward.press('Enter');
+  await qrSheet.locator('.qr-frame img').waitFor();
+  assert.equal(await qrSheet.locator('.qr-note strong').innerText(),'Galleta');
+  assert.deepEqual(handoff,[['GET',cardQR,null]]);
+  await page.keyboard.press('Escape');
+  await qrSheet.waitFor({state:'hidden'});
+  assert.ok(await testOption.evaluate(el=>el===document.activeElement));
   await page.locator('.try-choice[data-try-choice="'+cashCard.highlight.id+'"]').click();
   await simulator.waitFor();
   assert.match(await simulator.innerText(),/Te quedarían \$1,04/);
