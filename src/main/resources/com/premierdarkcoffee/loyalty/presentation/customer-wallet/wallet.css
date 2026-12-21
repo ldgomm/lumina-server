@@ -359,6 +359,25 @@ dialog p b {color:var(--text)}
 .qr-dialog strong {font-size:1.17rem;letter-spacing:-.03em}
 .qr-frame {border:1px solid var(--edge);background:#fff;border-radius:20px;padding:12px;overflow:hidden;width:min(100%,320px,53vh);aspect-ratio:1}
 .qr-frame img {width:100%;height:100%;display:block;image-rendering:pixelated}
+.qr-frame {display:grid;place-items:center;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);color:#102447}
+.qr-frame>p {color:inherit;font-size:.94rem;line-height:1.4}
+.qr-dialog .qr-retry {grid-template-rows:auto auto;align-content:center;gap:12px;background:var(--soft);color:var(--text);overflow:auto}
+.qr-note {display:grid;justify-items:center;gap:6px;line-height:1.38;min-width:0;overflow-wrap:anywhere}
+.qr-note strong {color:var(--text)}
+.qr-note p {font-size:.93rem}
+.qr-note .qr-choice {font-size:.88rem;color:var(--mint);font-weight:700}
+.qr-note .qr-clock {color:var(--muted);font-size:.84rem;font-variant-numeric:tabular-nums;margin:4px 0 0}
+@media(max-width:400px),(max-height:646px){
+  #sheet.qr-sheet {padding:14px}
+  .qr-sheet .sheet-top {margin-bottom:10px}
+  .qr-sheet .qr-dialog {gap:10px}
+}
+@media(min-width:540px) and (max-height:510px){
+  #sheet.qr-sheet {width:min(760px,100% - 24px)}
+  .qr-sheet .qr-dialog {grid-template-columns:minmax(0,.86fr) minmax(0,1fr);align-items:center;text-align:left}
+  .qr-sheet .qr-note {justify-items:start}
+  .qr-sheet .qr-frame {width:min(100%,max(185px,100dvh - 130px),320px)}
+}
 .camera video {display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:20px;background:#071124}
 #toast {
   position:fixed;z-index:12;bottom:calc(var(--safe-bottom) + var(--nav) + 18px);left:50%;transform:translateX(-50%);

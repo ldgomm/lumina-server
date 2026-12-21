@@ -90,6 +90,44 @@ try{
   await page.locator('[data-beneficios=ready]').waitFor();
   assert.deepEqual(await page.locator('.reward h2').allTextContents(),['Un té','Tostada','Un pan','Libreta']);
   await page.setViewportSize({width:320,height:650});
+  // The choice stays in the open sheet. No reward ID or operation goes
+  // into the QR request. Supply a placeholder PNG in this browser fixture.
+  const qrReads=[],qrSheet=page.locator('#sheet.qr-sheet');
+  const qrUrl=origin+'/api/pocket/cards/'+ready.id+'/qr';
+  await page.route(qrUrl,route=>{
+    const request=route.request();
+    qrReads.push([request.method(),request.url(),request.postData()]);
+    if(qrReads.length===1)return route.fulfill({status:503,json:{message:'Sin red'}});
+    return route.fulfill({contentType:'image/png',path:fileURLToPath(new URL('presentation/customer-wallet/icon-192.png',root))});
+  });
+  const prizeQr=page.locator('.reward [data-qr-choice]');
+  assert.equal(await prizeQr.count(),1);
+  assert.equal(await prizeQr.getAttribute('aria-label'),'Mostrar QR de Jardín para Un té');
+  await prizeQr.click();
+  const tryQr=qrSheet.getByRole('button',{name:'Volver a intentar'});
+  await tryQr.waitFor();assert.equal(qrReads.length,1);
+  assert.equal(await qrSheet.locator('.qr-frame img').count(),0);
+  await tryQr.click();
+  await qrSheet.locator('.qr-frame img').waitFor();
+  assert.deepEqual(qrReads,[['GET',qrUrl,null],['GET',qrUrl,null]]);
+  assert.equal(await qrSheet.locator('.qr-note strong').innerText(),'Un té');
+  assert.match(await qrSheet.innerText(),/solo identifica tu tarjeta/);
+  assert.match(await qrSheet.locator('[role=timer]').innerText(),/^Se oculta en [0-3]:[0-5][0-9]$/);
+  for(const [width,height] of [[320,568],[740,350],[390,844]]){
+    await page.setViewportSize({width,height});
+    assert.ok(await qrSheet.evaluate(sheet=>{
+      const image=sheet.querySelector('img').getBoundingClientRect(),frame=sheet.querySelector('.qr-frame').getBoundingClientRect();
+      return Math.abs(image.width-image.height)<2&&image.width>=145&&image.left>=frame.left&&image.bottom<frame.bottom&&
+        image.top>0&&image.bottom<=innerHeight&&sheet.scrollWidth<=sheet.clientWidth+1;
+    }),width+' QR sin recortes');
+  }
+  await page.keyboard.press('Escape');
+  await qrSheet.waitFor({state:'hidden'});
+  assert.equal(await page.locator('.qr-frame img').count(),0);
+  assert.equal(await page.locator('[data-qr-choice]').count(),1);
+  assert.doesNotMatch(page.url(),new RegExp(ready.highlight.id));
+  assert.ok(!await page.evaluate(id=>JSON.stringify([localStorage,sessionStorage]).includes(id),ready.highlight.id));
+  await page.setViewportSize({width:320,height:650});
   // The count on a tab is its complete result within the search, including
   // paused businesses. The empty tab offers the same query across all tabs.
   const badge=key=>page.locator('[data-beneficios="'+key+'"] .quantity').innerText();

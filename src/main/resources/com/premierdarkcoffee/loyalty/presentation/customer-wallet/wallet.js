@@ -282,7 +282,9 @@
     return preview?`<a ${props} href="/app#card/${card.id}" data-go="card/${card.id}" aria-label="Abrir tarjeta de ${esc(card.business)}${card.favorite?', favorita':''}">${inner}</a>`:
       `<div ${props}>${inner}</div>`;
   }
-  const qrButton=card=>`<button class="button qr-btn" data-qr="${card.id}" aria-label="Mostrar QR de ${esc(card.business)}">${icon('qr')}Mostrar QR</button>`;
+  const qrButton=(card,reward=null)=>'<button class="button qr-btn" data-qr="'+esc(card.id)+'"'+
+    (reward?' data-qr-choice="'+esc(reward.id)+'"':'')+
+    ' aria-label="Mostrar QR de '+esc(card.business)+(reward?' para '+esc(reward.name):'')+'">'+icon('qr')+'Mostrar QR</button>';
   const filtered=()=>`<div class="none" hidden>
     <span class="badge-icon">${icon('search')}</span><strong>Sin coincidencias</strong>
     <p></p><button class="link" data-action="clear-group" hidden>Ver en todos los filtros</button></div>`;
@@ -341,7 +343,7 @@
       ${reward.protection&&card.active?`<p class="protected-goal"><strong>Meta protegida de ${esc(units(reward.goal,reward.kind,card))}</strong> para ${esc(reward.protection.uses)} ${reward.protection.uses==='1'?'canje':'canjes'}. Meta general de ${esc(units(reward.protection.standardCost,reward.kind,card))}.</p>`:''}
       <p>${esc(condition)}${ready?'<br>Después del canje tendrás '+esc(units(BigInt(reward.balance)-BigInt(reward.goal),reward.kind,card))+'.':''}${reward.conditions?'<br>'+esc(reward.conditions):''}</p>
       ${card.active&&shared.has(reward.programId)?`<small class="shared-balance"><b>Saldo compartido.</b> Cada canje reduce el saldo de «${esc(reward.program)}» para todos sus premios.</small>`:''}
-      ${ready?qrButton(card):''}</article>`;
+      ${ready?qrButton(card,reward):''}</article>`;
   }
   function emptyPage(title,caption){
     return `<section class="box empty"><span class="badge-icon">${icon('wallet')}</span>
@@ -833,25 +835,46 @@
     confirmation('Quitar tarjeta de mi Wallet',`${card.business} dejará de aparecer en tus dispositivos vinculados. Tu saldo se conserva en el negocio. Para volver a agregarla necesitarás recuperar la tarjeta.`,
       'Quitar tarjeta',async()=>{await api('/forget',{id:card.id});changed();dismiss();await navigate('home');snack('Tarjeta retirada de Lúmina Wallet.');},true);
   }
-  async function showQr(id){
+  async function showQr(id,choice){
     const card=byId(id);
     if(!card)return;
-    modal(card.business,`<div class="qr-dialog"><p role="status">Abriendo tu QR…</p><div class="qr-frame"></div>
-      <strong>Presenta este código en caja</strong><p>Para canjear, indica el premio y confirma con la persona que te atiende.</p></div>`,'qr-sheet');
-    const frame=$('.qr-frame'),status=$('[role=status]',sheet);
+    // The choice is a reminder for the holder. Only the card is encoded,
+    // and the cashier still verifies availability and confirms redemption.
+    const reward=card.active&&choice&&card.rewards.find(r=>r.id===choice&&r.remaining==='0');
+    const detail=reward?
+      '<span class="qr-choice">Quiero canjear</span><strong>'+esc(reward.name)+'</strong>'+
+      '<p>Confirma el premio en caja. El QR solo identifica tu tarjeta.</p>':
+      '<strong>Presenta este código en caja</strong><p>Para canjear, indica el premio y confirma con la persona que te atiende.</p>';
+    modal(card.business,'<div class="qr-dialog"><div class="qr-frame"><p role="status">Abriendo tu QR…</p></div>'+
+      '<div class="qr-note">'+detail+'<p class="qr-clock" role="timer" hidden></p></div></div>','qr-sheet');
+    const frame=$('.qr-frame',sheet),countdown=$('.qr-clock',sheet);
     try{
       const blob=await api(cardPath(id)+'/qr',undefined,true);
       if(!frame.isConnected)return;
       const url=URL.createObjectURL(blob);
       const image=new Image();image.alt='QR personal de '+card.business;image.src=url;
+      let ticker;
+      const end=Date.now()+180000;
       const timer=setTimeout(()=>{if(frame.isConnected)dismiss();},180000);
-      clearSheet=()=>{clearTimeout(timer);URL.revokeObjectURL(url);};
+      clearSheet=()=>{clearTimeout(timer);clearInterval(ticker);URL.revokeObjectURL(url);};
       await image.decode();
-      if(frame.isConnected){status.remove();frame.replaceChildren(image);}
+      if(!frame.isConnected)return;
+      frame.replaceChildren(image);
+      const tick=()=>{
+        if(!frame.isConnected)return;
+        const left=Math.ceil((end-Date.now())/1000);
+        if(left<=0){dismiss();return;}
+        countdown.textContent='Se oculta en '+Math.floor(left/60)+':'+pad(left%60);
+      };
+      countdown.hidden=false;ticker=setInterval(tick,1000);tick();
     }catch(error){
       if(!frame.isConnected)return;
-      dismiss();snack(error.message);
-      if([401,404].includes(error.status))await render();
+      if([401,404].includes(error.status)){dismiss();await render();snack(error.message);return;}
+      clearSheet();clearSheet=()=>{};
+      frame.classList.add('qr-retry');
+      frame.innerHTML='<p role="alert">No se pudo abrir el QR. Revisa tu conexión.</p>'+
+        '<button class="button secondary" type="button">Volver a intentar</button>';
+      $('button',frame).addEventListener('click',()=>showQr(id,choice),{once:true});
     }
   }
   async function pass(provider){
@@ -1312,7 +1335,7 @@
       return;
     }
     if(mutation)return;
-    if(data.qr){showQr(data.qr);return;}
+    if(data.qr){showQr(data.qr,data.qrChoice);return;}
     if(data.pass){pass(data.pass);return;}
     if(data.beneficios||data.tarjetas){select(item,data.tarjetas?'data-tarjetas':'data-beneficios');filter();return;}
     if(data.movimientos){select(item,'data-movimientos');loadActivity();return;}
