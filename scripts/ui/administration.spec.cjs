@@ -50,7 +50,79 @@ const daily=Array.from({length:30},(_,i)=>({day:new Date(Date.UTC(2026,9,12+i)).
   await show('branches');await page.locator('[data-branch-edit=centro]').click();await page.locator('#adminDialogForm [name=name]').fill('Centro renovado');await page.locator('#adminDialogForm [name=reason]').fill('Corrección verificada');failBranch=true;await page.locator('#adminDialogForm button[type=submit]').click();await page.locator('[data-branch-reload]').waitFor();assert.equal(await page.locator('#adminDialogForm [name=name]').inputValue(),'Centro renovado');await fit();
   await page.locator('#adminDialog [data-close]').click();await page.locator('#adminDraftDialog [data-stay]').click();assert.equal(await page.locator('#adminDialogForm [name=name]').inputValue(),'Centro renovado');failBranch=false;await page.locator('#adminDialogForm button[type=submit]').click();await page.waitForSelector('#adminDialog',{state:'detached'});await page.locator('.admin-branch h3').filter({hasText:'Centro renovado'}).waitFor();const edits=calls.filter(c=>c.method==='PUT'&&c.path.endsWith('/centro'));assert.equal(edits.at(-1).key,edits.at(-2).key);assert.equal(edits.at(-1).body.expectedVersion,1);
   await page.locator('#addManagedBranch').click();await page.locator('#adminDialogForm [name=name]').fill('Sucursal Sur');await page.locator('#adminDialogForm [name=code]').fill('SUR');await page.locator('#adminDialogForm button[type=submit]').click();await page.waitForSelector('#adminDialog',{state:'detached'});await page.locator('.admin-branch h3').filter({hasText:'Sucursal Sur'}).waitFor();assert.ok(calls.filter(c=>c.method==='POST'&&c.path.endsWith('/branch-directory')).at(-1).key);
-  await page.locator('#branchDirectorySearch [name=q]').fill('Norte');await page.locator('#branchDirectorySearch button[type=submit]').click();await page.waitForFunction(()=>document.querySelectorAll('.admin-branch').length===1);assert.match(await page.locator('.admin-branch h3').textContent(),/Norte/);
+  assert.equal(await page.locator('#branchDirectorySearch [name=q]').inputValue(),'SUR');
+  await page.locator('[data-branch-reset]').click();
+  await page.waitForFunction(()=>document.querySelectorAll('.admin-branch').length===3);
+  // A saving confirmation is a status, never a barrier over the next control.
+  const search=page.locator('#branchDirectorySearch button[type=submit]');
+  const status=await page.evaluate(()=>{
+    notice('Cambios de la sucursal guardados.');
+    const popup=document.querySelector('#notice');
+    const box=popup.getBoundingClientRect();
+    const under=document.elementFromPoint((box.left+box.right)/2,(box.top+box.bottom)/2);
+    return {role:popup.getAttribute('role'),visible:box.height>0,touch:under!==popup,
+      fits:box.left>=8&&box.right<=innerWidth-8,events:getComputedStyle(popup).pointerEvents};
+  });
+  assert.deepEqual(status,{role:'status',visible:true,touch:true,fits:true,events:'none'});
+  const keypad=await page.evaluate(()=>{
+    const key=document.createElement('button');
+    key.type='button';
+    key.textContent='Prueba de foco';
+    const popup=document.querySelector('#notice'),area=popup.getBoundingClientRect();
+    Object.assign(key.style,{position:'fixed',left:area.left+'px',top:area.top+'px'});
+    document.body.append(key);
+    try{
+      key.focus({preventScroll:true});
+      const moved=popup.getBoundingClientRect(),target=key.getBoundingClientRect();
+      return document.activeElement===key&&moved.height>0&&moved.bottom<target.top;
+    }finally{key.remove();}
+  });
+  assert.equal(keypad,true);
+  if(width===1440||width===320){
+    const {readable}=await import('./render-contrast.mjs');
+    for(const colorScheme of ['dark','light']){
+      await page.emulateMedia({colorScheme});
+      await page.waitForFunction(mode=>getComputedStyle(document.documentElement).colorScheme===mode,colorScheme);
+      await page.evaluate(()=>notice('Cambios de la sucursal guardados.'));
+      await readable(page,'#notice');
+    }
+  }
+  const field=page.locator('#branchDirectorySearch [name=q]');
+  const matches=page.locator('#branchQuery-suggestions');
+  const y=await search.evaluate(el=>el.getBoundingClientRect().top+scrollY);
+  await field.fill('Norte');
+  await matches.getByRole('option').waitFor();
+  assert.equal(await field.getAttribute('aria-controls'),'branchQuery-suggestions');
+  assert.equal(await matches.getByRole('option').count(),1);
+  assert.equal(await page.locator('.admin-branch').count(),3);
+  assert.match(await matches.innerText(),/Norte/);
+  const layout=await search.evaluate(button=>{
+    const box=button.getBoundingClientRect(),list=document.querySelector('#branchQuery-suggestions').getBoundingClientRect();
+    return {y:box.top+scrollY,separate:list.top>=box.bottom&&list.left>=0&&list.right<=innerWidth};
+  });
+  assert.ok(layout.separate&&Math.abs(layout.y-y)<=1,JSON.stringify({width,y,layout}));
+  await field.press('ArrowDown');
+  assert.equal(await field.getAttribute('aria-activedescendant'),'branchQuery-suggestions-0');
+  await field.press('Escape');
+  assert.ok(await matches.isHidden());
+  await field.fill('Nort');
+  await matches.getByRole('option').waitFor();
+  await search.click();
+  await page.locator('.admin-branch h3').filter({hasText:'Norte'}).waitFor();
+  await page.waitForFunction(()=>document.querySelectorAll('.admin-branch').length===1);
+  assert.match(await page.locator('.admin-branch h3').textContent(),/Norte/);
+  assert.equal(await field.inputValue(),'Nort');
+  await field.fill('Sucur');
+  const suggestion=matches.getByRole('option',{name:/Sucursal Sur/});
+  if(width===320||width===1024){
+    await suggestion.waitFor();
+    await field.press('ArrowDown');
+    await field.press('Enter');
+  }else await suggestion.click();
+  await page.locator('.admin-branch h3').filter({hasText:'Sucursal Sur'}).waitFor();
+  assert.equal(await field.inputValue(),'SUR');
+  assert.equal(await page.locator('.admin-branch').count(),1);
+  await fit();
   await show('business');await page.locator('.admin-protected').waitFor();assert.match(await page.locator('.admin-protected').textContent(),/1791234567001/);assert.equal(await page.locator('[name=ruc]').isVisible(),false);await fit();if([1440,390].includes(width))await shot('business-'+width);
   await page.locator('[name=contactName]').fill('María actualizada');assert.match(await page.locator('[data-draft-status]').textContent(),/Cambios pendientes de guardar/);await page.locator('[data-profile-review]').click();assert.match(await page.locator('.admin-review').textContent(),/María actualizada/);await page.locator('#adminDialog [data-close]').click();assert.equal(await page.locator('#adminDraftDialog').count(),0);
   await page.evaluate(()=>window.loyaltyNavigate('branches'));await page.locator('#adminDraftDialog [data-stay]').click();assert.equal(await page.locator('[name=contactName]').inputValue(),'María actualizada');failProfile=true;await page.locator('#businessProfileForm button[type=submit]').click();await page.locator('.profile-conflict').waitFor();await page.locator('.profile-conflict button').click();await discard();await page.waitForFunction(()=>document.querySelector('[name=contactName]')?.value==='María Torres');

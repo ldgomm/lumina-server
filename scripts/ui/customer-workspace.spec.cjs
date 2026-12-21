@@ -123,7 +123,9 @@ async function run(){
   assert.deepEqual(calls.find(x=>x.method==='PUT').body,{preferences:{birthday:'12-01',marketingConsent:false},customerConfirmed:true});
   await page.locator('#serveCustomer').click();await page.locator('.customer-counter').waitFor();assert.deepEqual(calls.find(x=>x.path.endsWith('/lookup')).body,{memberId:'ana'});assert.equal(calls.filter(x=>/purchases|redemptions|events/.test(x.path)).length,0);
   checks.push('Explicit preference consent resets after save; busy state blocks exit; Caja only loads the customer');
-  await show();await page.locator('[data-customer=ana]').waitFor();await page.locator('#q').fill('An');await page.locator('#q-suggestions [role=option]').waitFor();await page.locator('#q').press('ArrowDown');await page.locator('#q').press('Enter');await page.locator('#serveCustomer').waitFor();await page.locator('#closeCustomer').click();assert.equal(await page.locator('#q').evaluate(e=>e===document.activeElement),true);
+  await show();await page.locator('[data-customer=ana]').waitFor();await page.locator('#q').fill('An');await page.locator('#q-suggestions [role=option]').waitFor();
+  assert.ok(await page.evaluate(()=>document.querySelector('#q-suggestions').getBoundingClientRect().top>=document.querySelector('#customerFilters').getBoundingClientRect().bottom));
+  await page.locator('#q').press('ArrowDown');await page.locator('#q').press('Enter');await page.locator('#serveCustomer').waitFor();await page.locator('#closeCustomer').click();assert.equal(await page.locator('#q').evaluate(e=>e===document.activeElement),true);
   delayProfile=true;
   await page.locator('[data-customer=ana]').click();
   await waitUntil(()=>pendingProfile);

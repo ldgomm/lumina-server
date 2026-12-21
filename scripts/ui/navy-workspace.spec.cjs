@@ -56,6 +56,7 @@ async function run(){
   await page.goto('https://loyalty.test/platform');await page.locator('#platformToken').fill('FICTIONAL');await page.locator('#platformLogin button').click();await page.locator('[data-manage]').click();await page.locator('#newBusiness').waitFor();
   assert.equal(await page.locator('#newBusiness').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(11, 31, 58)');await noOverflow();await shot('navy-platform-desktop');
   await page.locator('#query').fill('Caf');await page.locator('#query-suggestions [role=option]').waitFor();
+  assert.ok(await page.evaluate(()=>document.querySelector('#query-suggestions').getBoundingClientRect().top>=document.querySelector('#businessSearch').getBoundingClientRect().bottom));
   assert.equal(calls.filter(c=>c.method==='POST').length,0);assert.equal(await page.locator('#query').getAttribute('aria-expanded'),'true');
   await page.locator('#query').press('ArrowDown');await page.locator('#query').press('Enter');await page.locator('[data-commercial-pane=profile]').waitFor();
   checks.push('Platform search is read-only until explicit keyboard selection; Navy primary button');

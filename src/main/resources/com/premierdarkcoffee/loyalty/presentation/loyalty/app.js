@@ -40,7 +40,26 @@ function walletPromotionPreview(kind, goal, mode) {
 }
 
 let noticeTimer;
-function notice(message){const n=document.querySelector('#notice');n.textContent=message;n.style.display='block';clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>n.style.display='none',6500)}
+function avoidNotice(){
+  const status=document.querySelector('#notice'),active=document.activeElement;
+  if(!status||status.style.display!=='block'||!active||active===document.body)return;
+  const a=active.getBoundingClientRect(),b=status.getBoundingClientRect();
+  if(a.width&&a.height&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top)
+    status.toggleAttribute('data-opposite');
+}
+function notice(message){
+  const n=document.querySelector('#notice');
+  n.removeAttribute('data-opposite');
+  n.textContent=message;
+  n.style.display='block';
+  clearTimeout(noticeTimer);
+  document.addEventListener('focusin',avoidNotice);
+  avoidNotice();
+  noticeTimer=setTimeout(()=>{
+    n.style.display='none';
+    document.removeEventListener('focusin',avoidNotice);
+  },6500);
+}
 async function api(path,body,method='POST',key=null,signal=undefined){
  const headers={};if(state.token)headers.Authorization=`Bearer ${state.token}`;
  if(body!==undefined)headers['Content-Type']='application/json';if(key)headers['Idempotency-Key']=key;
@@ -200,11 +219,21 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{if(e.target.matches('input[data-money]')&&['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();adjustMoney(e.target,e.key==='ArrowUp'?1:-1);}});
 document.addEventListener('input',e=>{if(e.target.matches('[data-purchase-amount]'))return validatePurchaseAmount(e.target);if(e.target.matches('input[data-money]'))e.target.setCustomValidity(!e.target.value||/^\d+(\.\d{1,2})?$/.test(e.target.value)?'':'Escribe un monto positivo con hasta dos decimales.');},true);
 // Read-only suggestions. A result is selected explicitly; no purchase or canje is submitted here.
-function attachPredictiveSearch(input, {load, choose, label, description = () => '', enabled = () => true, minimum = 2}) {
+function attachPredictiveSearch(input, {load, choose, label, description = () => '', enabled = () => true, minimum = 2, belowForm = false}) {
     const wrap = document.createElement('div'); wrap.className = 'predictive-search'; input.before(wrap); wrap.append(input);
     const popup = document.createElement('div'); popup.className = 'predictive-results'; popup.id = input.id + '-suggestions'; popup.setAttribute('role', 'listbox'); popup.hidden = true;
     const status = document.createElement('p'); status.className = 'predictive-status'; status.id = input.id + '-search-status'; status.setAttribute('role', 'status');
-    wrap.append(popup, status); input.setAttribute('role', 'combobox'); input.setAttribute('aria-autocomplete', 'list'); input.setAttribute('aria-controls', popup.id); input.setAttribute('aria-expanded', 'false'); input.setAttribute('aria-describedby', [input.getAttribute('aria-describedby'), status.id].filter(Boolean).join(' ')); input.autocomplete = 'off';
+    // Filter buttons must stay in reach while the list is open. Keep the
+    // options outside the input's label, and the form at a stable height.
+    let results=wrap;
+    if (belowForm && input.form) {
+        results=document.createElement('div');
+        results.className='predictive-search filter-suggestions';
+        popup.setAttribute('aria-label','Sugerencias');
+        input.form.after(results);
+        results.append(status,popup);
+    } else wrap.append(popup, status);
+    input.setAttribute('role', 'combobox'); input.setAttribute('aria-autocomplete', 'list'); input.setAttribute('aria-controls', popup.id); input.setAttribute('aria-expanded', 'false'); input.setAttribute('aria-describedby', [input.getAttribute('aria-describedby'), status.id].filter(Boolean).join(' ')); input.autocomplete = 'off';
     let revision = 0, timer, controller, rows = [], active = -1, composing = false, started = '';
     const busy = () => Boolean(document.querySelector('form[aria-busy="true"]'));
     const clear = () => { revision++; clearTimeout(timer); controller?.abort(); controller = null; started = ''; rows = []; active = -1; popup.replaceChildren(); popup.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); status.textContent = ''; };
@@ -254,7 +283,11 @@ function attachPredictiveSearch(input, {load, choose, label, description = () =>
         if (e.key === 'Enter' && active >= 0) { e.preventDefault(); select(rows[active]); }
         if (e.key === 'Tab') clear();
     });
-    wrap.addEventListener('focusout', () => setTimeout(() => { if (!wrap.contains(document.activeElement)) clear(); }, 0));
+    const leaving=()=>setTimeout(()=>{
+        if (!wrap.contains(document.activeElement)&&!results.contains(document.activeElement)) clear();
+    },0);
+    wrap.addEventListener('focusout',leaving);
+    if(results!==wrap)results.addEventListener('focusout',leaving);
     input.form?.addEventListener('submit', clear);
     return {clear, searchNow: () => search(true)};
 }

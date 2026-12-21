@@ -17,6 +17,18 @@ await workspaceBrowser(async({page,visit,theme,resize,fit})=>{
   await visit('/wallet?section=sales');
   const field=page.locator('#value'),choices=page.locator('#value-suggestions');
   const first=choices.getByRole('option').first(),clear=page.getByRole('button',{name:'Limpiar búsqueda'});
+  for(const width of [320,390]){
+    await resize(width,640);
+    const next=await page.evaluate(()=>{
+      document.activeElement?.blur();
+      notice('Ya puedes registrar otra compra.');
+      const box=document.querySelector('#notice'),dock=document.querySelector('.mobile-shortcuts');
+      const r=box.getBoundingClientRect(),nav=dock.getBoundingClientRect();
+      return {visible:r.height>0&&r.top>0,free:nav.width>0&&nav.top-r.bottom>=8,events:getComputedStyle(box).pointerEvents};
+    });
+    assert.deepEqual(next,{visible:true,free:true,events:'none'});
+  }
+  await resize(390,844);
   await field.fill('123');
   assert.match(await page.locator('#lookupHint').innerText(),/Falta parte/);
   assert.ok(await page.locator('#findCustomer').isDisabled());
