@@ -33,9 +33,9 @@ function trialOfferNote(plan){
   if(plan.pending)return 'Tu selección de '+plan.pending.name+' está pendiente.';
   if(plan.term!=='MONTHLY')return 'Puedes usar Wallet durante tu prueba.';
   const end=trialDate(inclusiveEnd(plan.deferredStart)),start=trialDate(plan.deferredStart);
-  if(plan.trialPreview==='available')return 'Si confirmas hoy, Wallet es gratis hasta el '+end+'. El plan empieza el '+start+'.';
+  if(plan.trialPreview==='available')return 'Si confirmas hoy, Wallet es gratis hasta el '+end+'. El plan se activa automáticamente el '+start+'.';
   const state=plan.trialPreview==='paused'?'Tu prueba está en pausa. ':'';
-  return state+'Tu último día gratis es el '+end+'. Si confirmas el plan, empieza el '+start+'.';
+  return state+'Tu último día gratis es el '+end+'. Si confirmas el plan, se activa automáticamente el '+start+'.';
 }
 
 function deferredOfferAction(actor,company,url,plan,forms){
@@ -144,7 +144,7 @@ export function packagesPage({actor,company,url,plans,contracts,orders,view,free
   const unstarted=plans.some(p=>p.trialPreview==='available' && !p.reserved);
   const walletShortcut=actor.kind==='OWNER'&&view==='catalog'?localLink('/plans/wallet',free&&unstarted?'Probar Wallet sin elegir plan':'Consultar mi suscripción de Wallet'):'';
   const notice=actor.kind==='AGENCY' && view==='catalog'
-    ? '<aside class="notice"><strong>Wallet · Primer mes gratis</strong><p>Cada negocio empieza su prueba cuando activa Wallet por primera vez. Después, si decide continuar, la tarifa estándar por sucursal es de $5 al mes o $50 al año.</p></aside>' : '';
+    ? '<aside class="notice"><strong>Wallet · Primer mes gratis</strong><p>Cada negocio empieza su prueba cuando activa Wallet por primera vez. Al terminar, se activa automáticamente el plan que el dueño haya confirmado. La tarifa estándar por sucursal es de $5 al mes o $50 al año.</p></aside>' : '';
   return packageNav(url,view,actor.kind==='AGENCY')+notice+(error?`<p class="notice" role="alert">${esc(error)}</p>`:'')+(view==='catalog'?deck+(actor.kind==='AGENCY'&&!actor.readOnlyCompany?publishForm(actor,url):intro+walletShortcut)+catalog(actor,company,url,plans,values,free)+(actor.kind==='AGENCY'&&!actor.readOnlyCompany?disclosure('Retirar ofertas del catálogo',
     plans.filter(p=>p.published).map(p=>form(url('/plans/withdraw'),actor,hidden('plan',p.id)+`<p>${esc(p.name)}</p>`+button('Retirar oferta','secondary'))).join('')):''):
     view==='agreements'?assistantRecord(assistant)+servicePanel(actor,url,history,{assistant})+contractsPanel(actor,company,url,contracts,history,assistant?.tracked):ordersPanel(actor,company,url,orders));
@@ -207,9 +207,12 @@ export function orderPage({actor,company,url,order,audit,values={},error='',wall
       ${line.term==='ONE_OFF'?input('end_'+line.id,'Último día del trabajo puntual','date','required',value('end_'+line.id,line.ends_before?inclusiveEnd(line.ends_before):'')):line.months===12?'<p>Los cupos corresponden al período anual.</p>':'<p>Los cupos corresponden al período mensual.</p>'}</div></fieldset>`).join('')+
     textarea('terms','Alcance, plazos, revisiones y condiciones de pago','required minlength="5" maxlength="4000" rows="5"',value('terms',order.terms))+
     '<p class="muted">El cliente debe aceptar esta versión. Prepararla no envía correos ni realiza cobros.</p>'+button('Dejar propuesta lista para el cliente'))):'';
+  const consent=walletPlan&&order.after_trial&&walletPlan.starts_on>localDay()
+    ? 'Acepto los términos de uso y cobro y la activación automática del plan el '+trialDate(walletPlan.starts_on)+', con los importes y las fechas indicados.'
+    : 'Acepto los servicios, los precios, las fechas y los términos de uso y cobro de esta propuesta.';
   const accept=!expired&&actor.kind==='OWNER'&&(instant||order.status==='QUOTED'||wallet&&order.status==='ACCEPTED')?card('Confirma tu combinación',form(url(base+'/accept'),actor,version+(instant?hidden('offerHash',order.checkoutHash):'')+
-    check('confirm','Revisé los servicios, precios, fechas y condiciones de esta propuesta.',false,true)+button(order.start_when==='NEXT_MONTH'?'Confirmar para el próximo período':wallet?'Aceptar y activar Wallet':'Aceptar esta propuesta')),
-    order.start_when==='NEXT_MONTH'?'Tus servicios actuales siguen disponibles hasta la fecha del cambio.':wallet?'Wallet estará lista para configurar y usar. Sin esperar aprobación y sin débito bancario.':'Lúmina activará los acuerdos después de tu aceptación. Este botón no debita dinero.') : '';
+    (wallet?'<a href="/terms#wallet-plan" target="_blank" rel="noopener noreferrer">Leer los términos de uso y cobro</a>':'')+check('confirm',consent,false,true)+button(order.start_when==='NEXT_MONTH'?'Confirmar para el próximo período':wallet?'Aceptar y activar Wallet':'Aceptar esta propuesta')),
+    order.start_when==='NEXT_MONTH'?'Tus servicios actuales siguen disponibles hasta la fecha del cambio.':wallet&&order.after_trial&&walletPlan?.starts_on>localDay()?'El plan empieza después de la prueba gratis. Puedes cancelar la programación antes de esa fecha sin cargos. No hay débito bancario automático.':wallet?'Wallet estará lista para configurar y usar. Sin esperar aprobación y sin débito bancario.':'Lúmina activará los acuerdos después de tu aceptación. Este botón no debita dinero.') : '';
   const activate=actor.kind==='AGENCY'&&!actor.readOnlyCompany&&order.status==='ACCEPTED'?card('Aceptada por el dueño',form(url(base+'/activate'),actor,version+button('Activar todos los acuerdos aceptados')),
     'Cada oferta mantiene sus fechas y cupos. La activación es conjunta y no ejecuta un cobro bancario.') : '';
   const cancel=!actor.readOnlyCompany&&!['ACTIVE','CANCELLED'].includes(order.status)?disclosure('Cancelar esta propuesta',form(url(base+'/cancel'),actor,version+

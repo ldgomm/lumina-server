@@ -53,6 +53,10 @@ test('Lúmina IA figura en suscripciones por $5 y el combo por $25, sin iniciar 
   assert.equal(w.state().available,true);
   assert.equal(w.db.get('SELECT count(*) n FROM assistant_trials').n,0);
   assert.equal(w.db.get('SELECT count(*) n FROM assistant_agreements').n,0);
+  w.db.run('INSERT INTO assistant_prior_access(company_id) VALUES(?)',w.id);
+  const prior=(await w.client.get('/plans')).body.match(/data-plan="AI"([\s\S]*?)<\/article>/)?.[1];
+  assert.match(prior,/Acceso anterior[\s\S]+Se mantienen las condiciones[\s\S]+Configurar chat web/);
+  assert.doesNotMatch(prior,/\$5|\$25|Primer mes gratis|Ver combo/);
 });
 test('una prueba de WhatsApp anterior sin acuerdo firmado se conserva al pausar y termina sin cargos',async t=>{
   const w=await ready(t);
@@ -273,7 +277,8 @@ test('contratar WhatsApp exige el consentimiento vigente, programa un único pla
   assert.match(opening,/Primer mes gratis[\s\S]*Hoy pagas \$0/);
   assert.match(opening,/Inicio automático del plan de pago[\s\S]*\$5 al mes[\s\S]*datetime="2027-02-28"/);
   assert.match(opening,/Primer cargo[\s\S]*datetime="2027-03-28"/);
-  assert.match(opening,/href="\/terms"/);
+  assert.match(opening,/href="\/terms#assistant-plan"/);
+  assert.match((await w.client.get('/terms')).body,/id="assistant-plan"/);
   assert.doesNotMatch(opening,/name="consent"[^>]*checked/);
   assert.equal((await w.toggle('on')).status,400);
   assert.equal((await w.toggle('on',{...quote,consent:'no'})).status,400);
@@ -358,6 +363,9 @@ test('el combo aceptado durante la prueba reemplaza el automático, conserva el 
   assert.equal(replaced.stops_before,replaced.starts_on);
   assert.equal(w.state().agreement.id,combo.plan_key);
   assert.match(w.state().agreement.terms,/Acepto sustituir el plan pendiente/);
+  const current=(await w.client.get('/plans')).body.match(/data-plan="AI"([\s\S]*?)<\/article>/)?.[1];
+  assert.match(current,/<strong>\$25<\/strong>[\s\S]*Chat web incluido[\s\S]*href="\/assistant\/web"/);
+  assert.doesNotMatch(current,/\$5|Primer mes gratis|Ver combo/);
   assert.equal(w.state().agreement.rate_minor,2500);
   assert.equal(w.state().web,true);
   assert.equal(w.state().free,false);

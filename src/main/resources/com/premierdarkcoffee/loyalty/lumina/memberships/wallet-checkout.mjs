@@ -59,7 +59,9 @@ export function validateWalletCheckout(db, actor, company, id, data, branches) {
   const preview = walletCheckout(db, order,branches);
   if (order.status === 'REQUESTED') {
     requireThat(preview, 'Esta combinación necesita definir su precio o plazo. Puedes contratar Wallet por separado desde el catálogo.', 409);
-    requireThat(data.offerHash === preview.checkoutHash && preview.lines.every(line => line.available && line.starts_on >= localDay()), 'La oferta o las fechas cambiaron. Revisa las condiciones actuales antes de confirmar.', 409);
+    requireThat(data.offerHash === preview.checkoutHash && preview.lines.every(line => line.available && line.starts_on >= localDay()), order.lines.some(line=>standardIds.includes(line.plan_id))
+      ? 'Cambió el número de sucursales, el precio o la fecha. Revisa el total actualizado antes de confirmar.'
+      : 'La oferta o las fechas cambiaron. Revisa las condiciones actuales antes de confirmar.', 409);
   } else requireThat(['QUOTED','ACCEPTED'].includes(order.status), 'Esta contratación está cerrada.', 409);
   if(order.status==='QUOTED'&&preview)requireThat(data.offerHash===preview.checkoutHash,'Cambió el número de sucursales o la propuesta. Revisa el total antes de confirmar.',409);
   const proposed = preview || order;

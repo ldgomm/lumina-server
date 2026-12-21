@@ -167,6 +167,15 @@ try {
   const agreement=await screen(booking.location);
   const accept=agreement.querySelector('form.wallet-confirm');
   const consent=Object.fromEntries(new agreement.defaultView.FormData(accept));
+  assert.equal(accept.checkValidity(),false);
+  assert.equal(accept.elements.confirm.checked,false);
+  assert.match(accept.textContent,/Acepto los términos de uso y cobro de Wallet/);
+  assert.ok(accept.textContent.includes('activación automática el '+trialDate(trialEnd(localDay()))));
+  assert.equal(accept.querySelector('a').getAttribute('href'),'/terms#wallet-plan');
+  assert.equal((await client.post(accept.getAttribute('action'),consent)).status,400);
+  assert.equal(world.db.get('SELECT COUNT(*) AS n FROM wallet_schedules').n,0);
+  accept.elements.confirm.click();
+  assert.equal(accept.checkValidity(),true);
   assert.equal((await client.post(accept.getAttribute('action'),{...consent,confirm:'yes'})).status,303);
   const ownerCompany=world.db.get('SELECT id,loyalty_tenant FROM companies WHERE name=?','Café de prueba');
   native.branches.get(ownerCompany.loyalty_tenant).push({id:crypto.randomUUID(),name:'Segunda sucursal'});

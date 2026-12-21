@@ -235,6 +235,38 @@
 @media (max-width: 620px) {
   .wallet-flow .wallet-hero, .wallet-flow .wallet-review-bill { grid-template-columns: 1fr; }
   .wallet-flow .wallet-facts { grid-template-columns: repeat(auto-fit,minmax(min(100%,125px),1fr)); padding: 1rem 0 0; border-inline: 0; border-top: 1px solid #ffffff40; }
-  .wallet-flow .wallet-confirm button { width: 100%; }
+  .wallet-flow :is(.wallet-confirm,.wallet-decline) button { width: 100%; }
   .wallet-flow .wallet-offers { grid-template-columns: 1fr; }
+}
+
+/* The receipt and the consent form must use the same appearance as the offer.
+   Keep the branded header and the printable payment copy independent. */
+.wallet-flow .wallet-acceptance {
+  display:grid; gap:1rem; padding:clamp(1rem,2.5vw,1.6rem); border:1px solid var(--wallet-line); border-radius:18px;
+}
+.wallet-flow .wallet-acceptance > * { min-width:0; }
+.wallet-flow .wallet-acceptance :is(.check,.wallet-renewal) { font-size:.96rem; line-height:1.5; }
+.wallet-flow .wallet-confirm :is(button,.check), .wallet-flow .wallet-confirm .check span { white-space:normal; overflow-wrap:anywhere; }
+.wallet-flow .wallet-confirm .check { gap:.7rem; cursor:pointer; }
+.wallet-flow .wallet-confirm input[type=checkbox] { min-height:0; min-width:0; width:21px; height:21px; margin-top:.06rem; }
+.wallet-flow .wallet-hero p { font-size:.95rem; line-height:1.5; }
+.wallet-flow #trial-only { flex-wrap:wrap; align-items:center; }
+.wallet-flow #trial-only > div { flex:1 1 19rem; }
+@media screen {
+  body.signed-in .wallet-flow { color:var(--ui-ink); --wallet-line:var(--ui-rule); }
+  body.signed-in main .wallet-flow :is(.wallet-next,.wallet-review-bill,.wallet-acceptance,.wallet-offer) {
+    background:var(--work-sheen),var(--work-panel); color:var(--ui-ink);
+    border-color:var(--crystal-stroke); box-shadow:var(--work-edge);
+  }
+  body.signed-in main .wallet-flow :is(.wallet-renewal,.wallet-price,.wallet-acceptance .check) { color:var(--ui-ink); }
+  body.signed-in .wallet-flow :is(.wallet-closing-amounts,.wallet-trial-prices > div,.wallet-tabs,.wallet-acceptance .disclosure) {
+    background:var(--ui-surface); border-color:var(--ui-rule); color:var(--ui-ink);
+  }
+  body.signed-in .wallet-flow :is(.wallet-review-bill,.wallet-closing-amounts,.wallet-trial-prices) dt { color:var(--ui-ink); color:color-mix(in srgb,var(--ui-secondary) 65%,var(--ui-ink)); }
+  body.signed-in .wallet-flow .wallet-saving { color:var(--ui-good); }
+  body.signed-in main .wallet-flow .wallet-offer .wallet-state { background:var(--ui-good-bg); color:var(--ui-good); }
+  body.signed-in .wallet-flow :is(.wallet-mark,.wallet-links a:hover,.wallet-trial-pause .check:has(input:checked)) {
+    background:var(--ui-active); color:var(--ui-link); border-color:var(--ui-field-edge);
+  }
+  body.signed-in .wallet-flow .wallet-trial-pause .check:focus-within { outline-color:var(--ui-focus); }
 }

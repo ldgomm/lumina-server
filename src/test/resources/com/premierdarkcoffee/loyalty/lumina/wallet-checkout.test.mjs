@@ -1377,10 +1377,17 @@ test('after-trial Lealtad starts a new free month at consent and switches once a
  assert.equal((await w.client.get('/plans/wallet/calendar.ics')).status,409);
  assert.match(order.body,/Al confirmar hoy pagas.{0,12}0,00/);assert.match(order.body,/10 de enero de 2027/);
  assert.match(order.body,/11 de enero de 2027/);assert.match(order.body,/3,39/);assert.match(order.body,/1 de febrero de 2027/);
+ assert.match(order.body,/Acepto los términos de uso y cobro de Wallet\. Autorizo la activación automática el 11 de enero de 2027 por \$\s*5,00 al mes y la renovación mensual\./);
+ assert.match(order.body,/Puedes cancelar la programación sin cargo/);
+ assert.match(order.body,/No se realiza un débito bancario automático/);
+ assert.match(order.body,/href="\/terms#wallet-plan"/);
+ assert.match((await w.client.get('/terms')).body,/id="wallet-plan"/);
  assert.equal((await w.client.post(order.path+'/accept',{...order.data,confirm:'no'})).status,400);
  assert.equal(count(w,'wallet_trials'),0);
  for(let i=0;i<2;i++)assert.equal((await w.client.post(order.path+'/accept',order.data)).status,303);
  const row=w.db.get('SELECT name,consent_on,starts_on FROM wallet_schedule_offers');
+ const terms=w.db.get("SELECT terms FROM package_orders WHERE status='ACTIVE'").terms;
+ assert.match(terms,/aceptar los términos de uso y cobro.*activación automática.*renovación mensual o anual/);
  assert.deepEqual({...row},{name:'Lealtad',consent_on:'2026-12-10',starts_on:'2027-01-11'});
  assert.equal(count(w,'contracts'),1);assert.equal(count(w,'wallet_trials'),1);
  const calendar=await w.client.get('/plans/wallet/calendar.ics');assert.equal(calendar.status,200);
@@ -1550,7 +1557,7 @@ test('el catálogo de la prueba muestra el total mensual y anual de las sucursal
  const page=await catalog(),m=card(page,monthly),a=card(page,annual);
  assert.match(m,/data-price="1000"/);assert.match(a,/data-price="10000"/);
  assert.match(m,/2 sucursales × [^<]*5,00 por sucursal/);
- assert.match(m,/último día gratis es el 10 de febrero de 2027/);assert.match(m,/empieza el 11 de febrero de 2027/);
+ assert.match(m,/último día gratis es el 10 de febrero de 2027/);assert.match(m,/Si confirmas el plan, se activa automáticamente el 11 de febrero de 2027/);
  assert.match(a,/2 sucursales × [^<]*50,00 por sucursal/);
  assert.ok(m.includes('form="after-trial-'+monthly+'"'));
  branches=null;
@@ -1591,6 +1598,28 @@ test('el historial distingue confirmar, cancelar antes del inicio, usar y termin
  assert.match(await listing(),/Finalizada el 28 de febrero de 2027/);
  assert.match((await w.client.get(first.path)).body,/Programación cancelada/);
  assert.equal(count(w,'wallet_trials'),1);
+});
+
+test('al vincular dos sucursales la primera respuesta corrige el total y requiere la aceptación del nuevo importe',async t=>{
+ const w=await world(t,{account:business=>({business,branchCount:2,membership:null})},'2027-01-10T17:00:00Z',false);
+ const initial=await selection(w,[standardIds[0]],{start_when:'AFTER_TRIAL'});
+ assert.match(initial.body,/1 sucursal × [^<]*5,00 por sucursal/);
+ const retry=await w.client.post(initial.path+'/accept',initial.data);
+ assert.equal(retry.status,409);
+ assert.match(retry.body,/Revisa el total actualizado/);
+ assert.match(retry.body,/2 sucursales × [^<]*5,00 por sucursal/);
+ assert.match(retry.body,/activación automática el 11 de febrero de 2027 por \$\s*10,00 al mes/);
+ assert.doesNotMatch(retry.body,/name="confirm"[^>]*checked/);
+ const hash=retry.body.match(/name="offerHash" value="([^"]+)"/)[1];
+ assert.notEqual(hash,initial.data.offerHash);
+ const corrected={...initial.data,offerHash:hash};
+ assert.equal((await w.client.post(initial.path+'/accept',{...corrected,confirm:''})).status,400);
+ for(const table of ['wallet_trials','wallet_schedules','contracts'])assert.equal(count(w,table),0);
+ assert.equal((await w.client.post(initial.path+'/accept',corrected)).status,303);
+ assert.equal(w.native.registrations.size,1);
+ assert.equal(count(w,'wallet_trials'),1);
+ assert.equal(count(w,'wallet_schedules'),1);
+ assert.equal(w.db.get('SELECT initial_branches FROM wallet_schedules').initial_branches,2);
 });
 
 test('after-trial unsigned drafts wait for fresh consent after expiry and charge only from the return',async t=>{

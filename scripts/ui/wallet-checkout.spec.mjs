@@ -12,6 +12,47 @@ import {upcomingCut} from '../../src/main/resources/com/premierdarkcoffee/loyalt
 const {chromium}=createRequire(import.meta.url)('playwright');
 const cleanup=[],t={after:fn=>cleanup.push(fn)},output=process.env.LUMINA_UI_EVIDENCE;
 let browser;
+async function checkTermsAppearance(page,booked=false) {
+ for(const mode of ['light','dark'])for(const material of ['glass','tinted','solid']) {
+   await page.evaluate(([mode,material])=>{
+     for(const [key,value] of [['lumina.appearance',mode],['lumina.finish',material]]){
+       localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}));
+     }
+   },[mode,material]);
+   await page.waitForFunction(([color,material])=>{
+     const el=document.documentElement;
+     return el.dataset.material===material&&getComputedStyle(el).colorScheme===color;
+   },[mode,material],{timeout:3600});
+   await page.waitForTimeout(150);
+   const samples=await page.evaluate(booked=>{
+     const luminance=channels=>channels.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+       .reduce((sum,value,i)=>sum+value*[.2126,.7152,.0722][i],0);
+     const paint=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+     const rgb=s=>{
+       paint.clearRect(0,0,1,1);paint.fillStyle=s;paint.fillRect(0,0,1,1);
+       const [r,g,b,a]=paint.getImageData(0,0,1,1).data;
+       return [r,g,b,a/255];
+     };
+     const selectors=booked
+       ? ['h3','strong','dt','dd time','p:not(.billing-plan-price)','p.muted'].map(key=>'.first-wallet-charge '+key)
+       : ['.wallet-next p','.wallet-review-bill .wallet-price','.wallet-review-bill dt','.wallet-review-bill dd','.wallet-renewal','.wallet-confirm .check span','.wallet-confirm a'];
+     return selectors.map(selector=>{
+       const node=document.querySelector(selector);
+       const panel=node.closest('.wallet-next,.wallet-review-bill,.wallet-acceptance,.first-wallet-charge');
+       const bg=rgb(getComputedStyle(panel).backgroundColor),fg=rgb(getComputedStyle(node).color);
+       const alpha=bg[3]??1;
+       const contrast=base=>{
+         const a=luminance(fg),b=luminance(bg.map(v=>alpha*v+(1-alpha)*base));
+         return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+       };
+       return [selector,Math.min(contrast(0),contrast(255))];
+     });
+   },booked);
+   for(const [selector,ratio] of samples){
+     assert.ok(ratio>=4.5,mode+' '+material+' '+selector+' '+ratio.toFixed(2));
+   }
+ }
+}
 try {
  mock.timers.enable({apis:['Date'],now:new Date('2027-01-01T04:59:00Z')});
  const native=await fakeLoyalty(t,fileURLToPath(new URL('../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty/',import.meta.url)),{
@@ -34,6 +75,9 @@ try {
   const session=w.session(),document=documentFor('browser-'+javaScriptEnabled);
   assert.equal((await session.post('/register',{company:'Comercio de prueba',name:'Responsable',document,ruc:document+'001',phone:'0991234567',password,consent:'yes',category:'CAFE'})).status,303);
   await session.get('/welcome');await session.post('/welcome',{service:'LATER'});await session.get('/services');
+  const {company_id:tenant}=w.db.get('SELECT company_id FROM accounts WHERE document=?',document);
+  const otherPlans=w.db.all('SELECT id,company_id,starts_on,ends_before FROM wallet_schedules WHERE company_id<>? ORDER BY id',tenant);
+  if(!javaScriptEnabled)assert.ok(otherPlans.length>0);
   const context=await browser.newContext({javaScriptEnabled,reducedMotion:'reduce'});
   await context.addCookies([{name:'lumina_session',value:session.cookie.split('=')[1],url:w.origin,httpOnly:true,sameSite:'Strict'}]);
   await context.route('**/*',route=>new URL(route.request().url()).origin===w.origin?route.continue():route.abort());
@@ -61,6 +105,10 @@ try {
   for(const width of [390,1440]){
    await page.setViewportSize({width,height:1000});await page.goto(w.origin+'/plans/wallet');await fit();
    assert.equal(await page.getByRole('button',{name:'Activar prueba gratuita'}).count(),1);
+   assert.equal(await page.getByRole('link',{name:'Elegir plan con mes gratis'}).getAttribute('href'),'#after-trial');
+   assert.equal(await page.getByRole('link',{name:'Probar sin plan'}).getAttribute('href'),'#trial-only');
+   assert.match(await page.locator('#trial-only').innerText(),/Wallet se pausa.*no se genera ningún cargo/);
+   for(const kind of ['mensual','anual'])assert.equal(await page.getByRole('button',{name:'Revisar plan '+kind,exact:true}).count(),1);
    assert.match(await page.locator('main').innerText(),/tu primer mes de Wallet es gratis/i);
    assert.ok(await page.getByRole('button',{name:'Revisar para después de mi prueba',exact:true}).count()>0);
    if(output&&javaScriptEnabled)await page.screenshot({path:resolve(output,'trial-'+width+'.png'),fullPage:true});
@@ -73,6 +121,18 @@ try {
   await review.waitFor();const draftUrl=page.url();
   assert.match(await page.locator('main').innerText(),/Al confirmar hoy pagas\s*\$\s*0,00/);
   assert.match(await page.locator('main').innerText(),/1 de febrero de 2027/);
+  const consent=page.getByRole('checkbox',{name:/Acepto los términos de uso y cobro de Wallet\. Autorizo la activación automática el 1 de febrero de 2027 por \$\s*13,75 al mes y la renovación mensual\./});
+  assert.equal(await consent.isChecked(),false);
+  assert.ok(await consent.evaluate(el=>el.required&&!el.checkValidity()));
+  if(javaScriptEnabled)await checkTermsAppearance(page);
+  assert.equal(await page.locator('.wallet-confirm a').getAttribute('href'),'/terms#wallet-plan');
+  await page.getByRole('button',{name:'Confirmar para después de mi prueba',exact:true}).click();
+  assert.equal(page.url(),draftUrl);
+  assert.equal(await consent.isChecked(),false);
+  assert.equal(w.db.get('SELECT COUNT(*) AS n FROM wallet_schedules WHERE company_id=?',tenant).n,0);
+  assert.deepEqual(w.db.all('SELECT id,company_id,starts_on,ends_before FROM wallet_schedules WHERE company_id<>? ORDER BY id',tenant),otherPlans);
+  for(const width of [320,390,1440]){await page.setViewportSize({width,height:844});await fit();}
+  await page.setViewportSize({width:390,height:844});
   await page.goBack();
   const resume=page.getByRole('link',{name:'Continuar mi selección de Wallet de mi negocio',exact:true});
   await direct.or(resume).first().click();await review.waitFor();assert.equal(page.url(),draftUrl);
@@ -116,7 +176,7 @@ try {
   await page.getByRole('button',{name:'Aceptar y activar Wallet',exact:true}).waitFor();
   assert.match(await page.locator('body').innerText(),/13,75/);
   assert.doesNotMatch(await page.locator('body').innerText(),/Lúmina revisará tu selección/);
-  const confirmation=page.getByLabel('Revisé los servicios, precios, fechas y condiciones de esta propuesta.',{exact:true});
+  const confirmation=page.getByRole('checkbox',{name:/Acepto los términos de uso y cobro de Wallet\. Autorizo la activación hoy por \$\s*13,75 al mes y la renovación mensual\./});
   assert.equal(await confirmation.isChecked(),false);
   for(const width of [390,1440]) {
    await page.setViewportSize({width,height:1000});await fit();
@@ -145,13 +205,33 @@ try {
   await page.getByText('Comparar y cambiar de plan',{exact:true}).click();
   const annual=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Wallet anual',exact:true})});
   await annual.getByRole('button',{name:'Cambiar a anual'}).click();
-  await page.getByLabel('Revisé los servicios, precios, fechas y condiciones de esta propuesta.',{exact:true}).check();
+  await page.getByRole('checkbox',{name:/Acepto los términos de uso y cobro de Wallet\. Autorizo la activación automática el .* por \$\s*50,00 al año y la renovación anual\./}).check();
   await page.getByRole('button',{name:'Confirmar para el próximo período'}).click();
   await page.getByRole('heading',{name:'Tu cambio está programado'}).waitFor();
   await page.getByRole('link',{name:'Ver mi suscripción',exact:true}).click();await page.waitForURL(w.origin+'/plans/wallet');
   await page.getByText('Comparar y cambiar de plan',{exact:true}).click();
   assert.match(await annual.innerText(),/Cambio programado/);
   assert.equal(await annual.getByRole('button').count(),0);
+  if(javaScriptEnabled){
+    const trial=w.session(),newOwner=documentFor('browser-after-trial');
+    assert.equal((await trial.post('/register',{company:'Tienda del centro',name:'Responsable',document:newOwner,ruc:newOwner+'001',phone:'0991234567',password,consent:'yes',category:'CAFE'})).status,303);
+    await trial.get('/welcome');await trial.post('/welcome',{service:'LATER'});await trial.get('/services');
+    await context.addCookies([{name:'lumina_session',value:trial.cookie.split('=')[1],url:w.origin,httpOnly:true,sameSite:'Strict'}]);
+    await page.setViewportSize({width:390,height:844});
+    await page.goto(w.origin+'/plans/wallet');
+    await page.getByRole('button',{name:'Revisar plan mensual',exact:true}).click();
+    await page.locator('.wallet-confirm input[name="confirm"]').check();
+    await page.getByRole('button',{name:'Confirmar para después de mi prueba'}).click();
+    await page.getByRole('heading',{name:'Tu cambio está programado',exact:true}).waitFor();
+    const trialCompany=w.db.get('SELECT company_id FROM accounts WHERE document=?',newOwner).company_id;
+    const scheduled=w.db.all('SELECT starts_on,consent_on FROM wallet_schedules WHERE company_id=?',trialCompany);
+    assert.deepEqual(scheduled.map(row=>[row.starts_on,row.consent_on]),[['2027-03-02','2027-02-01']]);
+    await page.goto(w.origin+'/plans/wallet');
+    assert.equal(await page.getByRole('heading',{name:'Tu plan está confirmado'}).count(),1);
+    assert.match(await page.locator('.first-wallet-charge').innerText(),/1 sucursal × \$\s*5,00 por mes/);
+    await checkTermsAppearance(page,true);
+    for(const width of [320,390,1440]){await page.setViewportSize({width,height:844});await fit();}
+  }
   await context.close();
  }
  assert.deepEqual(errors,[]);

@@ -33,6 +33,8 @@ En [Paquetes y servicios](https://lumina.premierdarkcoffee.com/plans) la opción
 
 ## Atiende en Wallet
 
+En [Mi suscripción de Wallet](https://lumina.premierdarkcoffee.com/plans/wallet) puedes elegir el plan mensual de **USD 5** o el anual de **USD 50** por sucursal. Antes de aceptar los términos de uso y cobro, revisa el total, el último día gratis, la activación automática, el primer cargo y el plazo de pago. Puedes cancelar la programación sin cargo antes del inicio del plan. Si solo pruebas Wallet sin contratar un plan, se pausa al terminar el mes gratis. Ni Wallet ni Lúmina IA realizan un débito bancario automático.
+
 En **Caja** y **Ventas** puedes buscar por cédula o abrir la cámara para leer un código QR. En **Mi tarjeta** revisa el color y el contraste antes de guardar. En **Promociones** comprueba las fechas, los días y las franjas que se cruzan con otros beneficios.
 
 En la [Wallet de clientes](https://wallet.premierdarkcoffee.com/app), vuelve al mismo premio después de una búsqueda y revisa los movimientos por día. Ante un corte de red, espera a que vuelva la conexión y comprueba los movimientos antes de repetir una compra o un canje. La pantalla de ayuda sin conexión no guarda una copia de tus tarjetas.

@@ -66,7 +66,7 @@ export function trialQuote(actor,profile,plan){
   const consent='Acepto los términos de uso y cobro de Lúmina IA, la activación automática por '+offer.price+' al mes y la renovación mensual.';
   const terms='Lúmina IA · WhatsApp. Primer mes gratis del '+readableDay(day)+' al '+readableDay(trial)+
     '. Hoy pagas $0. El plan de pago empieza el '+readableDay(start)+'. El primer cargo de '+offer.price+
-    ' se registra el '+readableDay(cut)+'. '+renewal+' '+consent+' Términos de uso en /terms.';
+    ' se registra el '+readableDay(cut)+'. '+renewal+' '+consent+' Términos de uso en /terms#assistant-plan.';
   const fingerprint=createHash('sha256').update(JSON.stringify(['assistant-trial',actor.company_id,actor.id,
     actor.revision,profile.revision,profile.phone_id,offer.code,offer.rate,day,start,cut,terms])).digest('hex');
   return {key:uuid(),fingerprint,offer,start,cut,trial,terms,consent,renewal,initial:true};
@@ -121,7 +121,7 @@ export function assistantQuote(db,actor,code,day=localDay()){
     'Acepto los términos de uso y cobro de '+offer.label+' por '+offer.price+' al mes y su renovación mensual.';
   const terms=['Lúmina IA · '+offer.label+' por '+amount+' al mes'+(offer.web?' en total':'')+'.',
     trial?'Tu prueba sigue gratis hasta el '+readableDay(trial)+'.':transition,
-    'El plan empieza el '+readableDay(start)+'. El primer cargo de '+amount+' se registra el '+readableDay(cut)+'.',renewal,consent,'Términos de uso en /terms.'].filter(Boolean).join(' ');
+    'El plan empieza el '+readableDay(start)+'. El primer cargo de '+amount+' se registra el '+readableDay(cut)+'.',renewal,consent,'Términos de uso en /terms#assistant-plan.'].filter(Boolean).join(' ');
   const fingerprint=createHash('sha256').update(JSON.stringify([id,actor.id,actor.revision,code,offer.rate,day,terms,plan.previous])).digest('hex');
   return {key:uuid(),fingerprint,offer,start,cut,trial,transition,renewal,terms,consent,replace};
 }

@@ -255,8 +255,7 @@
   body.signed-in main :is(.workday-tabs,.module-tabs,.account-tabs,.wallet-tabs) a[aria-current] {
     background: var(--ui-active); color: var(--ui-link); border-color: var(--ui-field-edge);
   }
-  body.signed-in .wallet-flow .wallet-offer { background: var(--ui-surface); border-color: var(--ui-rule); color: var(--ui-ink); }
-  body.signed-in .wallet-flow .wallet-offer :is(.wallet-price,small,.wallet-offer-head span) { color: var(--ui-secondary); }
+  body.signed-in .wallet-flow .wallet-offer .wallet-price small { color: var(--ui-secondary); }
   .lumina-loyalty .overview-period :is(label,select), .lumina-loyalty .section-heading .eyebrow,
   .lumina-loyalty .workspace-main .overview-footnote, .lumina-cashier .lookup-entry #lookupHint { color: var(--ui-secondary); }
   .lumina-loyalty .overview-period select { background: var(--ui-raised); border-color: var(--ui-field-edge); }

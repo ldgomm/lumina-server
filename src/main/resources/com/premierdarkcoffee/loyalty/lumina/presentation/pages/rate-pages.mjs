@@ -42,17 +42,19 @@ function assistantCard({publicPage,signedIn,admin,assistant}) {
   const path=review?'/plans/assistant':href(basic.code);
   const title=admin?'Administrar Lúmina IA':review?'Ver mi plan de IA':assistant?.prepared?'Continuar en Lúmina IA':publicPage&&signedIn?'Ver Lúmina IA':'Probar Lúmina IA';
   const intro=!review||assistant.free;
+  const managed=assistant?.web;
+  const kind=assistant?.prior?'':intro?price(0,'primer mes'):price(assistant.agreement?.rate_minor??basic.rate,assistant.agreement?'/ mes':'/ mes al reactivar');
   const note=review?assistant.summary:'La prueba empieza al activar las respuestas. Luego el plan continúa automáticamente hasta que lo canceles.';
   return `<article class="rate-card rate-highlight rate-assistant" data-plan="AI" id="plan-assistant" tabindex="-1">
     <div class="rate-ribbon">${review?esc(assistant.label):'Primer mes gratis'}</div>
     <div class="rate-inside"><div class="rate-heading"><span class="rate-mark" aria-hidden="true" data-mark="AI">${icon('chat')}</span><h3>Lúmina IA</h3></div>
     <p>Responde por WhatsApp y toma reservas.</p>
-    ${intro?price(0,'primer mes'):price(assistant.agreement?.rate_minor??basic.rate,'/ mes')}
+    ${kind}
     <p class="rate-save">${intro&&!review?'Después, <strong>'+esc(basic.price)+'</strong> / mes. ':''}${esc(note)}</p>
     ${pill(path,title)}
     <ul><li>${icon('check')}Respuestas con tu ficha aprobada</li><li>${icon('check')}Horarios y cupos que tú defines</li><li>${icon('check')}Tu equipo puede retomar el chat</li></ul>
-    <div class="rate-note"><b>${esc(bundle.label)} · ${esc(bundle.price)} al mes en total</b>
-    <span>Para tu página existente. ${localLink(href(bundle.code),admin?'Ver canales':'Ver combo')}</span></div></div></article>`;
+    <div class="rate-note">${managed?'<b>Chat web incluido</b><span>'+localLink('/assistant/web','Configurar chat web')+'</span>':
+      '<b>'+esc(bundle.label)+' · '+esc(bundle.price)+' al mes en total</b><span>Para tu página existente. '+localLink(href(bundle.code),admin?'Ver canales':'Ver combo')+'</span>'}</div></div></article>`;
 }
 function fixed(area,{publicPage,signedIn,admin,units}) {
   const item=rates[area],video=area==='SOCIAL';

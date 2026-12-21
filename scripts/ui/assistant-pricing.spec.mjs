@@ -62,7 +62,7 @@ try{
   assert.match(await start.innerText(),/se activa automáticamente el plan de \$5 al mes/);
   assert.match(await start.innerText(),/Puedes cancelar la continuidad sin cargo/);
   assert.match(await start.innerText(),/Acepto los términos de uso y cobro/);
-  assert.equal(await start.locator('a[href="/terms"]').count(),1);
+  assert.equal(await start.locator('a[href="/terms#assistant-plan"]').count(),1);
   for(const width of [320,375,820,1280]){
     await page.setViewportSize({width,height:800});
     await checkDates(3);

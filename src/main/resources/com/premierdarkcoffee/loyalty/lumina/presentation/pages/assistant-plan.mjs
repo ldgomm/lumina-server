@@ -11,7 +11,7 @@ export function assistantConsent(quote){
     '<dl>'+(quote.trial?detail('Gratis hasta',quote.trial):'')+detail(quote.initial?'Inicio automático del plan de pago':'Inicio del plan',quote.start,quote.initial?esc(quote.offer.price)+' al mes · ':'')+
     detail('Primer cargo',quote.cut,esc(quote.offer.price)+' · ')+'</dl>'+
     '<p>'+esc(quote.renewal)+'</p>'+
-    '<a href="/terms" target="_blank" rel="noopener noreferrer">Leer los términos de uso</a>'+
+    '<a href="/terms#assistant-plan" target="_blank" rel="noopener noreferrer">Leer los términos de uso y cobro</a>'+
     check('consent',quote.consent,false,true)+'</div>';
 }
 export function assistantRecord(plan){

@@ -1532,10 +1532,10 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         if(orderMatch&&isId(orderMatch[1])) {
           const [,id,action]=orderMatch;
           const order=getOrder(db,actor,company,id);
-          const currentBranches=async()=>order.lines.some(l=>standardIds.includes(l.plan_id))&&['REQUESTED','QUOTED'].includes(order.status)&&company.loyalty_tenant?
-            confirmedBranchCount(actor.kind==='AGENCY'?await wallets.administration(actor,company.id,'account'):await wallets.account(actor)):order.initial_branches||1;
+          const currentBranches=async candidate=>candidate.lines.some(l=>standardIds.includes(l.plan_id))&&['REQUESTED','QUOTED'].includes(candidate.status)&&company.loyalty_tenant?
+            confirmedBranchCount(actor.kind==='AGENCY'?await wallets.administration(actor,company.id,'account'):await wallets.account(actor)):candidate.initial_branches||1;
           const reviewPage=async(candidate,options={})=>{
-            const reviewed=walletCheckout(db,candidate,await currentBranches())||candidate;
+            const reviewed=walletCheckout(db,candidate,await currentBranches(candidate))||candidate;
             let comparison='';
             if(actor.kind==='OWNER'&&!reviewed.trial_archive&&['REQUESTED','QUOTED','ACCEPTED'].includes(reviewed.status)){
               const outlook=await accountOutlook(db,wallets,actor,company);
@@ -1566,7 +1566,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
                 requireOperating(db,company.id);
                 const latest=getOrder(db,actor,company,id);
                 if(action==='accept'&&(includesWallet(latest)||walletCheckout(db,latest))) {
-                  let branches=await currentBranches();
+                  let branches=await currentBranches(latest);
                   const reviewed=validateWalletCheckout(db,actor,company,id,data,branches);
                   if(latest.status!=='ACTIVE'&&includesWallet(latest)) {
                     const account=await wallets.prepareActivation(actor);
@@ -1606,6 +1606,16 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
               return redirect(res,url('/plans/orders/'+id));
             } catch(issue) {
               if (!(issue instanceof Problem) || ![400,409,503].includes(issue.status)) throw issue;
+              if(action==='accept'&&actor?.kind==='OWNER'&&includesWallet(order)){
+                // A first activation may have linked an existing Wallet with multiple branches.
+                // Recover the durable link before calculating the new total and consent hash.
+                const current=getSession(db,cookie);
+                requireThat(current?.kind==='OWNER'&&current.id===actor.id&&current.revision===actor.revision&&
+                  current.company_id===company.id&&equal(current.csrf,data._csrf),'Tu sesión cambió. Vuelve a ingresar.',403);
+                requireOperating(db,company.id);
+                actor=current;
+                company=companyFor(db,actor);
+              }
               const refreshed=getOrder(db,actor,company,id);
               return render({title:refreshed.lines.length===1&&includesWallet(refreshed)?'Mi plan de Wallet':'Revisa tu propuesta',body:await reviewPage(refreshed,{values:action==='quote'?data:{revision:data.revision},error:issue.message})},issue.status);
             }
