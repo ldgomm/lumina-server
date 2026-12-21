@@ -412,6 +412,37 @@ test('consumo por canal y fecha de Ecuador, con límites inclusivos de 7 y 30 d�
   noCharge(w);
 });
 
+test('Combinar · distingue el chat web del sitio y conserva los acuerdos privados de IA fuera del presupuesto',async t=>{
+  const w=await ready(t);
+  const message=async(client,location='/plans?kind=mix')=>{
+    const page=await client.get(location);
+    assert.equal(page.status,200);
+    const row=page.body.match(/<div class="mix-channel">([\s\S]*?)<\/a><\/div>/)?.[1];
+    assert.ok(row);
+    assert.doesNotMatch(row,/data-mix-price|data-price-|type="checkbox"/);
+    return row;
+  };
+  const first=await message(w.client);
+  assert.match(first,/Sin cobro por ahora.*sin contratar el plan Web/);
+  assert.doesNotMatch(first,/\$|USD/);
+  signed(w,'2027-02-15','AI');
+  const previous=w.db.get('SELECT * FROM assistant_agreements');
+  const future=await message(w.client);
+  assert.match(future,/Continuidad confirmada/);
+  assert.match(future,/WhatsApp · \$5 al mes/);
+  assert.match(future,/href="\/plans\/assistant"/);
+  assert.doesNotMatch(future,/Sin cobro por ahora|WhatsApp \+ chat web/);
+  for(const row of [await message(w.admin),await message(w.session(),'/')]){
+    assert.doesNotMatch(row,/Continuidad confirmada|\$5 al mes|Plan activo/);
+  }
+  w.time('2027-02-15');
+  const active=await message(w.client);
+  assert.match(active,/Plan activo/);assert.match(active,/Fuera de este presupuesto/);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_charges').n,0);
+  assert.deepEqual(w.db.get('SELECT * FROM assistant_agreements'),previous);
+  assert.equal(countTerms(w),0);
+});
+
 test('Mis servicios · la baja de IA respeta el mes gratis y al terminar impide responder por ambos canales',async t=>{
   const w=await ready(t);
   assert.equal((await w.toggle('on',await useWa(w))).status,303);
@@ -435,6 +466,12 @@ test('Mis servicios · la baja de IA respeta el mes gratis y al terminar impide 
     assert.equal(response.status,200);
     return new Set([...response.body.matchAll(/data-task="([^"]+)"/g)].map(row=>row[1]));
   };
+  const pausedOffers=(await w.client.get('/plans?kind=mix')).body;
+  for(const panel of [pausedOffers.match(/data-plan="AI"([\s\S]*?)<\/article>/)?.[1],
+    pausedOffers.match(/<div class="mix-channel">([\s\S]*?)<\/a><\/div>/)?.[1]]){
+    assert.match(panel,/href="\/services\/manage\/ai"[^>]*>Revisar pausa/);
+    assert.doesNotMatch(panel,/href="\/assistant[?/]/);
+  }
   const hidden=await tasks();
   for(const key of ['assistant','assistant-web','assistant-sheet','whatsapp-team','assistant-return','booking-test'])
     assert.ok(!hidden.has(key),key+' no debe llevar a un servicio desactivado');

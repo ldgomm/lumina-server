@@ -44,6 +44,7 @@ try{
   assert.ok(await card.isVisible());
   assert.match(await card.innerText(),/Sin cobro por ahora[\s\S]*WhatsApp \+ chat web[\s\S]*Primer mes gratis/i);
   assert.doesNotMatch(await card.innerText(),/\$|USD/);
+  assert.match(await card.textContent(),/sin contratar el plan Web/);
   const initial=await page.evaluate(()=>performance.timeOrigin);
   await page.locator('[name="rate-term"][value="12"]').check();
   assert.equal(await page.evaluate(()=>performance.timeOrigin),initial);
@@ -83,7 +84,10 @@ try{
   assert.equal(await page.locator('script[src^="/assets/assistant-usage.js"]').count(),0);
   assert.equal(await terms.locator('form[action^="/plans/assistant"]').count(),0);
   await visit('/plans?kind=mix');
-  await submit(page.locator('a[href="/assistant?offer=AI_WEB"]:visible').first());
+  const combo=page.locator('.mix-channel:visible');
+  assert.doesNotMatch(await combo.innerText(),/\$|USD/);
+  assert.equal(await combo.locator('a').getAttribute('href'),'/assistant?offer=AI_WEB');
+  await submit(combo.getByRole('link',{name:'Ver canales',exact:true}));
   await initialChecks(page.locator('form.site-config'));
   await page.locator('[name="origin"]').fill('http://cafe.example.test/carta?personal=1');
   assert.ok(!await page.locator('[name="consent"]').isChecked());

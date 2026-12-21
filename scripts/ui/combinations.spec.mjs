@@ -17,6 +17,8 @@ await workspaceBrowser(async({page,world,visit,fit,resize,theme,actor,agencyUser
   const channel=mix.locator('.mix-channel');
   assert.match(await channel.innerText(),/WhatsApp \+ chat web[\s\S]*Sin cobro por ahora/);
   assert.equal(await channel.locator('a').getAttribute('href'),'/assistant?offer=AI_WEB');
+  assert.match(await channel.textContent(),/sin contratar el plan Web/);
+  assert.doesNotMatch(await channel.textContent(),/\$|USD/);
   const maps=mix.locator('[data-mix=MAPS]');
   await maps.evaluate(el=>el.scrollIntoView({block:'center'}));
   const initialY=(await maps.boundingBox()).y;

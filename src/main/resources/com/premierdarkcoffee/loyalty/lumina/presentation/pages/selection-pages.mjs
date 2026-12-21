@@ -98,7 +98,7 @@ function presets(active){
     <div>${items.map(([id,label])=>`<button type="button" data-mix-preset="${id}" aria-pressed="false" aria-label="${label}" aria-describedby="cost-${id}"><span>${label}</span><small id="cost-${id}"></small></button>`).join('')}</div>
     </div>`;
 }
-export function combination({day,publicPage,signedIn,admin,history,selection,term,radio}) {
+export function combination({day,publicPage,signedIn,admin,history,selection,term,radio,assistant}) {
   const pick=decodePick(selection.pick);
   const choices=pick||{months:term,quantity:'0'};
   const active=new Set(history.filter(r=>r.months&&r.status!=='CANCELLED'&&(!r.stops_before||r.stops_before>day)).map(r=>r.area));
@@ -110,13 +110,18 @@ export function combination({day,publicPage,signedIn,admin,history,selection,ter
   const action=cta+`<p class="mix-safe">${admin?'Vista de precios para asesorar al negocio.':'Podrás revisar los importes antes de confirmar.'}</p>
     <span class="sr-only" data-mix-live role="status" aria-live="polite"></span>`;
   const combo=assistantOffer('AI_WEB');
+  const tracked=assistant?.tracked&&!admin&&!publicPage;
+  const message=tracked?'Fuera de este presupuesto. '+assistant.summary:
+    'Sin cobro por ahora. Usa el chat en tu sitio sin contratar el plan Web. Consulta el consumo por canal.';
   const comboHref=admin?'/admin/assistant':publicPage?(signedIn?'#service-assistant':'/register?service=AI_WEB'):'/assistant?offer=AI_WEB';
+  const channelLink=tracked&&assistant.paused?localLink('/services/manage/ai','Revisar pausa'):
+    tracked&&assistant.agreement?localLink('/plans/assistant','Ver consumo'):localLink(comboHref,'Ver canales');
   const separate=publicPage?'#loyalty':admin?'':'/plans/wallet';
   return `<div class="mix-wrap">${open}
     <div class="mix-select" id="selection" tabindex="-1">
       ${presets(active)}
-      <div class="mix-channel">${icon('chat')}<div><b>Lúmina IA · ${esc(combo.label)}</b>
-        <span>Sin cobro por ahora. Consulta el consumo por canal.</span></div>${localLink(comboHref,'Ver canales')}</div>
+      <div class="mix-channel">${icon('chat')}<div><b>Lúmina IA · ${esc(tracked?assistant.label:combo.label)}</b>
+        <span>${esc(message)}</span></div>${channelLink}</div>
       <a href="#budget" class="mix-jump" data-mix-jump hidden><span data-mix-short></span><b>Ver presupuesto ↓</b></a>
       ${pick&&[...active].some(area=>pick[area.toLowerCase()])?'<p class="mix-saving" role="status">Excluimos las suscripciones que ya tienes.</p>':''}
       <div class="mix-options" hidden data-mix-options>
