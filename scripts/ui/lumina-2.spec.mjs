@@ -85,6 +85,9 @@ try {
     assert.equal(new URL(guest.page.url()).pathname,'/register');
     await go(guest.page,'/login');await fits(guest.page);
   }
+  // Release each browser context after its last assertion. The owner and
+  // the agency still overlap while reviewing and responding to corrections.
+  await guest.context.close();
   const {page,context}=await contextFor(business.client);
   let metricsAvailable=true;
   await context.route('**/wallet-api/api/staff/customer-activity*',route=>metricsAvailable?
@@ -185,6 +188,7 @@ try {
   assert.equal(await editor.locator('.rc-controls input[type=search]').inputValue(),'iluminacion');
   assert.equal(new URL(editor.url()).searchParams.has('company'),false);
   await fits(editor);
+  await agencySession.context.close();
   await go(page,'/home');await page.locator('.task-action').click();
   assert.equal(new URL(page.url()).hash,'#piece-'+piece.id);
   await go(page,'/content');await page.locator('.task-action').click();
@@ -210,6 +214,7 @@ try {
   await page.emulateMedia({media:'print'});assert.ok(await page.locator('.join-sign').isVisible());assert.equal(await page.locator('.join-controls').isVisible(),false);await page.emulateMedia({media:'screen'});
   metricsAvailable=false;await go(page,'/wallet');await page.locator('#retryOverview').waitFor();
   await page.locator('[data-wallet-task="sales"]').click();await page.locator('#lookup').waitFor();
+  await context.close();
   const cashier=await contextFor(staff.session);
   await cashier.page.setViewportSize({width:390,height:844});await go(cashier.page,'/wallet');
   assert.equal(new URL(cashier.page.url()).pathname,'/cashier');await cashier.page.locator('#lookup').waitFor();await fits(cashier.page);
@@ -219,6 +224,7 @@ try {
   await cashier.page.locator('#finishSimplePurchase button').click();await cashier.page.locator('.counter-receipt').waitFor();
   assert.match(await cashier.page.locator('.counter-receipt').innerText(),/Compra registrada/);
   assert.equal(native.calls.filter(c=>c.path==='/api/staff/purchases').length,1);
+  await cashier.context.close();
   const off=await contextFor(business.client,{javaScriptEnabled:false});
   await off.page.setViewportSize({width:320,height:750});
   await go(off.page,'/content?view=corrections&filter=done');
