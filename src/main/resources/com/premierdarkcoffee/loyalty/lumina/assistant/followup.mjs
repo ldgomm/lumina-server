@@ -15,18 +15,21 @@ export function optionsFor(db,company) {
 }
 
 export function saveOptions(db,profile,data) {
+  db.transaction(()=>writeOptions(db,profile,data));
+}
+
+// Shared by the legacy preference form and the combined return settings transaction.
+export function writeOptions(db,profile,data) {
   requireThat(profile.review_state==='APPROVED','Primero debes tener una ficha aprobada.',409);
   requireThat(minuteOptions.map(String).includes(data.minutes) && ['auto','on','off'].includes(data.tables_mode),
     'Selecciona una opción de atención válida.');
-  db.transaction(()=>{
-    const old=optionsFor(db,profile.company_id);
-    requireThat(String(old.version)===data.version,'Las preferencias cambiaron. Abre Lúmina IA de nuevo.',409);
-    db.run(`INSERT INTO assistant_options(company_id,minutes,tables_mode,version) VALUES(?,?,?,?)
-      ON CONFLICT(company_id) DO UPDATE SET minutes=excluded.minutes,tables_mode=excluded.tables_mode,version=excluded.version`,
-      profile.company_id,Number(data.minutes),data.tables_mode,old.version+1);
-    if(data.tables_mode!==old.tables_mode) db.run(`DELETE FROM assistant_table_drafts WHERE thread_id IN
-      (SELECT id FROM assistant_threads WHERE company_id=?)`,profile.company_id);
-  });
+  const old=optionsFor(db,profile.company_id);
+  requireThat(String(old.version)===data.version,'Las preferencias cambiaron. Abre Lúmina IA de nuevo.',409);
+  db.run(`INSERT INTO assistant_options(company_id,minutes,tables_mode,version) VALUES(?,?,?,?)
+    ON CONFLICT(company_id) DO UPDATE SET minutes=excluded.minutes,tables_mode=excluded.tables_mode,version=excluded.version`,
+    profile.company_id,Number(data.minutes),data.tables_mode,old.version+1);
+  if(data.tables_mode!==old.tables_mode) db.run(`DELETE FROM assistant_table_drafts WHERE thread_id IN
+    (SELECT id FROM assistant_threads WHERE company_id=?)`,profile.company_id);
 }
 
 export function pause(db,id,reason,at=seconds()) {

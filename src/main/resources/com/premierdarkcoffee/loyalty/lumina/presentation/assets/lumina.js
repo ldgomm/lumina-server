@@ -106,7 +106,7 @@ const draftSignature = form => JSON.stringify([...new FormData(form)].filter(([n
 function protectDraft(form) {
   if (form.matches('[data-team-form],#assistant-preview') || form.querySelector('input[type="password"]')) return;
   const booking=form.matches('.ag-form:is([action="/bookings/create"],[action="/bookings/move"],[action="/bookings/block"])');
-  if (!booking && !form.matches('.correction-form') && !form.querySelector('textarea,[data-request-composer],[data-package-quantity]')) return;
+  if (!booking && !form.matches('.correction-form,.ai-return-settings') && !form.querySelector('textarea,[data-request-composer],[data-package-quantity]')) return;
   let original = draftSignature(form);
   form.addEventListener('lumina-draft-saved',()=>{original=draftSignature(form);draftForms.delete(form);});
   const mark = () => {

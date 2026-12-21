@@ -1858,3 +1858,38 @@ test('agenda · el dueño ensaya los turnos reales sin escribir ni contactar al 
   assert.deepEqual(before(),initial);
   assert.equal(w.f.prompts.length,0);assert.equal(w.f.sends.length,0);assert.equal(w.f.calls.length,calls);
 });
+
+test('retorno · guardar los dos tiempos respeta los permisos, la revisión de la línea y las dos versiones',async t=>{
+  const {w,a,thread,armed,human}=await pausedExample(t,'5');
+  await phoneReply(w,'hold-before-choice');
+  const ticket=armed();
+  assert.ok(ticket);
+  const member=await colleague(w,a.client,{name:'Equipo',document:documentFor('two-timers'),'AI.VIEW':'yes','AI.EDIT':'yes'});
+  const configured=()=>w.db.get('SELECT minutes,version FROM assistant_team_settings WHERE company_id=?',a.id);
+  const prefs=()=>w.db.get('SELECT minutes,version,tables_mode FROM assistant_options WHERE company_id=?',a.id);
+  const saved=configured();
+  const snapshot=()=>w.db.get('SELECT enabled_since,phone_id,revision FROM assistant_profiles WHERE company_id=?',a.id);
+  const line=snapshot();
+  const form={team_version:'1',version:'0',team_minutes:'0',minutes:'30',revision:String(line.revision)};
+  const url='/assistant/return?page=0';
+  const page=(await a.client.get('/assistant')).body;
+  assert.match(page,/class="ai-return-settings"/);
+  assert.match(page,/10:05/);assert.match(page,/10:15/);
+  assert.doesNotMatch((await member.session.get('/assistant')).body,/ai-return-settings|team_minutes/);
+  assert.equal((await member.session.post(url,form)).status,403);
+  assert.equal((await a.client.post(url,{...form,revision:'0'})).status,409);
+  assert.equal((await a.client.post(url,{...form,team_version:'0'})).status,409);
+  assert.equal((await a.client.post(url,{...form,minutes:'-5'})).status,400);
+  assert.equal((await a.client.post(url,{...form,version:'2'})).status,409);
+  assert.deepEqual(armed(),ticket);
+  assert.deepEqual(configured(),saved);
+  assert.ok(!prefs());
+  const updated=await a.client.post(url,form);
+  assert.equal(updated.status,303);
+  assert.equal(updated.location,'/assistant?saved=return&page=0#whatsapp-return');
+  assert.ok(!armed());assert.equal(human(),1);
+  assert.equal(configured().minutes,0);assert.equal(prefs().minutes,30);
+  assert.equal((await a.client.post(url,form)).status,409);
+  assert.deepEqual(snapshot(),line);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_messages WHERE thread_id=? AND source=?',thread,'TEAM').n,0);
+});

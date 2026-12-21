@@ -17,7 +17,7 @@ import { catalogView } from '../assistant/catalog.mjs';
 import { createHmac } from 'node:crypto';
 import { can, limit, requireOwner } from '../access/accounts.mjs';
 import { equal } from '../access/security.mjs';
-import { busySending, inboxStamp, personalInbox, setTeamTimer, teamSettings } from '../assistant/team-return.mjs';
+import { busySending, inboxStamp, personalInbox, setReturnPolicy, setTeamTimer, teamSettings } from '../assistant/team-return.mjs';
 import { optionsFor, saveOptions } from '../assistant/followup.mjs';
 import { ingest, inWindow, proposeReply, teamAction } from '../assistant/messages.mjs';
 import { checkRevision, completeConnection, disconnectPhone, linkPhone, ownerCheck, profileFor, setReplies, seconds } from '../assistant/profile.mjs';
@@ -152,6 +152,21 @@ export async function assistantRoutes({db,key,platform,queue,compactPreview=fals
   }
   requireThat(method === 'POST','Página no encontrada.',404);
   switch (path) {
+    case '/assistant/return': {
+      current();
+      requireApproved(p);
+      checkRevision(p,data.revision);
+      requireThat(p.phone_id,'Vincula primero tu línea de WhatsApp.',409);
+      try {setReturnPolicy(db,p,data);}
+      catch(error){
+        if(error instanceof Problem&&[400,409].includes(error.status)){
+          const returnError=error.status===409?'Los tiempos cambiaron mientras editabas.':error.message;
+          return view(null,{returnError},error.status);
+        }
+        throw error;
+      }
+      return redirect('/assistant?saved=return&page='+pageNo+'#whatsapp-return');
+    }
     case '/assistant/team-timer': {
       current();
       setTeamTimer(db,p,data);

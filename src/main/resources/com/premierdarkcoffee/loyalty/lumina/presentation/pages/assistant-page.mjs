@@ -9,27 +9,56 @@ import { legalLinks } from './legal-links.mjs';
 import { appearanceAssets, appearanceControl } from './appearance.mjs';
 import { assistantStage, editorSheet, reviewLabel, sheetFields } from '../../assistant/review.mjs';
 import { sheetDetails } from './assistant-review-pages.mjs';
-import { defaults,minuteOptions,reasons } from '../../assistant/followup.mjs';
+import { describe as describeHandoff } from '../../assistant/whatsapp-history.mjs';
+import { defaults,minuteOptions } from '../../assistant/followup.mjs';
 import { select,badge,button,card,check,disclosure,esc,form,hidden,input,localLink,textarea,timestamp } from './components.mjs';
 
 const back = localLink('/assistant','← Lúmina IA');
 const rev = p => hidden('revision',p.revision);
 const shortTime = n => timestamp(new Date(n*1000).toISOString());
 
-function preferences(actor,prefs,hasAgenda) {
+const delayName=n=>n?n+' min':'Manual';
+function returnPreferences({actor,profile,prefs,hasAgenda,teamTimer,ready,pageNo,teamSaved,returnError}){
   const dining=!hasAgenda&&['CAFE','PIZZERIA','RESTAURANT','BURGERS','FAST_FOOD'].includes(prefs.business_category);
-  const times=minuteOptions.map(n=>[String(n),n?n+' min de inactividad':'Solo al devolver el chat manualmente']);
-  return disclosure('Preferencias de atención',form('/assistant/attention',actor,hidden('version',prefs.version)+
-    select('minutes','Reactivar la IA en consultas sin resolver',times,String(prefs.minutes))+
-    '<p>Al terminar la espera, la IA responde al siguiente mensaje nuevo. Con una espera automática, un saludo o una pregunta de precios puede retomar antes un chat derivado por uno de esos motivos. Los casos que requieren atención personal, los archivos y los envíos por revisar quedan con el equipo. Para volver a la IA después de una respuesta del equipo, usa el ajuste de Atención personal.</p>'+
-    (dining?select('tables_mode','Si aún no has configurado Agenda',[
+  const times=minuteOptions.map(n=>[String(n),n?n+' min':'Manual']);
+  const setting=(key,title,n,copy)=>{
+    const at=String(10+Math.floor(n/60))+':'+String(n%60).padStart(2,'0');
+    return '<div class="ai-return-rule">'+select(key,title,times,String(n))+
+      '<div class="ai-example" aria-live="polite" aria-atomic="true">'+
+        '<p data-auto'+(n?'':' hidden')+'><strong>'+at+'</strong> '+copy+'</p>'+
+        '<p data-manual'+(n?' hidden':'')+'><strong>Manual</strong> Tu equipo decide cuándo devolver el chat a la IA.</p>'+
+      '</div></div>';
+  };
+  const feedback=returnError?'<p role="alert">'+esc(returnError)+' Se muestran los ajustes guardados.</p>':
+    teamSaved==='return'?'<p role="status" class="ai-return-saved">Tiempos de WhatsApp guardados.</p>':'';
+  const tables=dining?disclosure('Solicitudes de mesa sin Agenda',
+    select('tables_mode','Si aún no has configurado Agenda',[
       ['auto','Según la ficha del negocio'],['on','Recoger solicitudes de mesa'],['off','Desactivar la recogida de datos']
-    ],prefs.tables_mode)+
-    '<p>Esta opción solo recoge solicitudes de mesa cuando no hay horarios configurados en Agenda. Para confirmar reservas por WhatsApp, configura los cupos y la confirmación automática en Agenda.</p>':hidden('tables_mode',prefs.tables_mode))+
-    button('Guardar preferencias','secondary')));
+    ],prefs.tables_mode)+'<p>Esta opción solo recoge solicitudes. Para confirmar reservas por WhatsApp, '+
+    localLink('/bookings?tab=settings','configura la disponibilidad')+' y elige la confirmación automática en Agenda.</p>'):'';
+  const settings=rev(profile)+hidden('team_version',teamTimer.version)+hidden('version',prefs.version)+
+    '<div class="ai-return-grid">'+
+    setting('team_minutes','Después de que responde tu equipo',teamTimer.minutes,
+      'La IA vuelve si nadie más escribe. Si responde el cliente, la espera empieza de nuevo.')+
+    setting('minutes','Si la IA dejó una consulta pendiente',prefs.minutes,
+      'Desde esta hora, la IA puede retomar el chat al recibir otro mensaje.')+
+    '</div>'+tables+
+    '<div class="ai-return-actions"><small role="status" data-return-change hidden>Hay cambios sin guardar.</small>'+
+      '<button type="reset" class="secondary" hidden>Deshacer cambios</button>'+button('Guardar preferencias')+'</div>';
+  const details=disclosure('¿Cuándo sigue el equipo a cargo?',
+    '<p>Si el cliente pide una persona, el chat queda con el equipo hasta que alguien responda o lo devuelva a la IA. Los archivos, las solicitudes de mesa y los envíos por verificar requieren revisión manual.</p>'+
+    '<p>La espera comienza al responder desde Lúmina o cuando Meta avisa de la respuesta desde el celular. Si el cliente escribe antes del plazo, el equipo sigue a cargo hasta que llegue otro mensaje tras la nueva espera.</p>'+
+    '<p>Al elegir «Manual» para el equipo se cancelan sus esperas automáticas en curso.</p>'+
+    '<p>Con la espera automática para consultas pendientes, un saludo o una pregunta de precios puede retomar antes un chat derivado por uno de esos motivos.</p>');
+  return '<section class="card ai-returns" id="whatsapp-return" tabindex="-1">'+
+    '<h2>¿Cuándo vuelve la IA a WhatsApp?</h2>'+feedback+
+    (!ready?'<p class="ai-return-off">Las respuestas están inactivas. Guardar los tiempos no activa la línea. '+localLink('#whatsapp-line','Revisar conexión')+'</p>':'')+
+    '<p>Elige cuánto esperar sin actividad. La IA solo responde a mensajes nuevos.</p>'+
+    '<p class="ai-example-title">Ejemplo · Última actividad a las <time>10:00</time></p>'+
+    form('/assistant/return?page='+pageNo+'#whatsapp-return',actor,settings,'ai-return-settings')+details+'</section>';
 }
 
-function linePanel(actor,p,platform,prefs,hasAgenda,plan,teamTimer) {
+function linePanel(actor,p,platform,prefs,plan,teamTimer) {
   const open = p.enabled_since !== null;
   const approved=p.review_state==='APPROVED';
   const stage=assistantStage(p,platform);
@@ -39,10 +68,6 @@ function linePanel(actor,p,platform,prefs,hasAgenda,plan,teamTimer) {
   } else if (p.connected) {
     const ready = p.offering && platform.aiReady && platform.metaReady;
     if(plan?.available&&!ready)controls+='<p>WhatsApp está disponible sin cobro por ahora. Cualquier tarifa futura requerirá tu aceptación.</p>';
-    if(open&&ready&&teamTimer)controls+=
-      '<a class="ai-timer-link" href="#atencion-personal">'+icon('clock')+'<span>Tras responder el equipo<strong>'+
-      (teamTimer.minutes?'La IA vuelve tras '+teamTimer.minutes+' min sin actividad':'Retorno manual a la IA')+
-      '</strong></span>'+icon('chevron')+'</a>';
     if(plan?.tracked&&(!open||plan.agreement))controls+='<p>'+esc(plan.summary)+'</p>';
     if(!open&&ready&&plan&&(plan.whatsapp||plan.available)){
       const q=plan.available?trialQuote(actor,p,plan):null;
@@ -61,7 +86,9 @@ function linePanel(actor,p,platform,prefs,hasAgenda,plan,teamTimer) {
   } else if (platform.metaReady) controls += localLink('/assistant/connect','Conectar mi WhatsApp','btn');
   else controls += '<p>La ficha está aprobada. Lúmina debe completar la conexión con Meta para que puedas vincular tu número.</p>';
   if (p.phone_id) {
-    if(approved) controls+=preferences(actor,prefs,hasAgenda);
+    if(approved)controls+=
+      '<a class="ai-timer-link" href="#whatsapp-return">'+icon('clock')+'<span><strong>¿Cuándo vuelve la IA?</strong>'+
+      'Tras tu equipo · '+delayName(teamTimer.minutes)+'<br>Consulta pendiente · '+delayName(prefs.minutes)+'</span>'+icon('chevron')+'</a>';
     const pause=approved&&p.connected&&open?'<p>Al pausar, la IA dejará de atender por WhatsApp. El chat web y los acuerdos anteriores se mantienen.</p>'+
       form('/assistant/replies',actor,rev(p)+hidden('mode','off')+button('Pausar respuestas','secondary')):'';
     controls += disclosure(pause?'Pausa y conexión':'Administrar conexión',pause+
@@ -151,34 +178,27 @@ function previewPanel(actor,p,platform,preview,useDraft) {
     ' La prueba no envía mensajes ni crea reservas.');
 }
 
-function teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,teamError}) {
-  const active=profile.review_state==='APPROVED' && profile.enabled_since!==null && profile.connected;
-  const owner=actor.kind==='OWNER' && profile.review_state==='APPROVED' && profile.phone_id;
-  const choices=minuteOptions.map(n=>[String(n),n?'Tras '+n+' min sin actividad':'Solo con el botón']);
-  const config=owner ? form('/assistant/team-timer?page='+pageNo,actor,
-    hidden('version',teamTimer.version)+select('minutes','Reactivar la IA tras responder el equipo',choices,String(teamTimer.minutes))+
-    button('Guardar','secondary'),'ai-return-setting'):'';
+function teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,teamError,prefs,platform}) {
+  const active=Boolean(profile.review_state==='APPROVED'&&profile.enabled_since!==null&&profile.connected&&platform.metaReady&&platform.aiReady);
   const saved=teamSaved==='timer'?(teamTimer.minutes?'Retorno automático guardado.':'Retorno manual guardado.'):
     teamSaved==='resumed'?'IA reactivada. Responderá al próximo mensaje.':'';
   const feedback=teamError?'<p role="alert">'+esc(teamError)+'</p>':saved?'<p role="status" class="ai-return-saved">'+esc(saved)+'</p>':'';
-  const hint=owner||teamTimer.minutes?'<p class="muted ai-return-help">'+(teamTimer.minutes?
-    'El tiempo cuenta desde la última actividad. Si el cliente escribió al final, el chat sigue aquí hasta su próximo mensaje tras la espera.':
-    'Elige un tiempo para las próximas respuestas del equipo desde WhatsApp o Lúmina.')+
-    ' Los mensajes antiguos no se reenvían.</p>':'';
+  const hint=active&&canReply&&threads.length?'<p class="muted ai-return-help">Al reactivar un chat, la IA responde al próximo mensaje. Los mensajes antiguos no se reenvían.</p>':'';
   const list=threads.map(t=>{
-    let state=reasons[t.reason]||'Atención personal';
-    if(active && t.due) {
-      const time=shortTime(t.due);
-      state=t.waiting?'IA al recibir otro mensaje desde '+time:'Vuelve a la IA a partir de '+time;
-    }
+    const turn=describeHandoff({...t,human:true},{active,team_minutes:teamTimer.minutes,auto_minutes:prefs.minutes});
+    let state=turn.reasonLabel;
+    if(turn.due) {
+      const time=shortTime(turn.due);
+      state=turn.mode==='next'?'IA al recibir otro mensaje desde '+time:'Vuelve a la IA a partir de '+time;
+    }else if(active)state+=' · Retorno manual';
     const control=active&&canReply?form('/assistant/thread?page='+pageNo,actor,
       hidden('thread',t.id)+hidden('action','resume-inbox')+hidden('stamp',t.stamp)+
       '<button type="submit" class="secondary" aria-label="Reactivar IA para '+esc(t.peer)+'">Reactivar IA</button>','ai-return-action'):'';
-    return '<li><div>'+localLink('/assistant/threads/'+t.id,t.peer)+'<small>'+esc(shortTime(t.last_in))+
+    return '<li><div>'+localLink('/assistant/threads/'+t.id+'#mensajes',t.peer)+'<small>'+esc(shortTime(t.last_in))+
       ' · '+esc(state)+'</small></div>'+control+'</li>';
   }).join('');
   const pending=list?'<ul class="ai-inbox">'+list+'</ul>':'<p>Los chats de WhatsApp que necesitan a una persona aparecerán aquí.</p>';
-  return '<div id="atencion-personal" tabindex="-1">'+card('Atención personal',feedback+pending+config+hint)+'</div>';
+  return '<div id="atencion-personal" tabindex="-1">'+card('Atención personal',feedback+pending+hint)+'</div>';
 }
 
 function reservationPanel(bookings,google,ready,stale) {
@@ -227,9 +247,9 @@ function channelLinks(profile,web,conversation) {
 }
 
 export function assistantPage({actor,offer=null,plan=null,attention=null,profile,platform,web={},google={},bookings=[],usage=null,prefs=defaults,threads,pageNo,more,preview,notice,values,error,attempt,edit=false,conversation=null,
-  canReply=false,teamTimer={minutes:0,version:0},teamSaved='',teamError=''}) {
+  canReply=false,teamTimer={minutes:0,version:0},teamSaved='',teamError='',returnError=''}) {
   const owner = actor.kind === 'OWNER';
-  const inbox=teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,teamError});
+  const inbox=teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,teamError,prefs,platform});
   const shortcut=owner && profile.phone_id && profile.review_state==='APPROVED'?
     localLink('#atencion-personal','Atención personal'+(threads.length?' · '+threads.length+(more?'+':''):''),'ai-back ai-inbox-link'):'';
   const previous=attempt?compareAttempt(attempt,editorSheet(profile)):'';
@@ -244,12 +264,13 @@ export function assistantPage({actor,offer=null,plan=null,attention=null,profile
   if (approved && showEditor) {
     return {title:'Editar ficha de Lúmina IA',notice,omitCourtesy:true,body:`<div class="ai-workspace">${localLink('/assistant','← Lúmina IA','ai-back')}${alert}<div class="ai-grid">${editor}${trial}</div></div>${script}`};
   }
-  let columns='',titleAction='';
+  let columns='',titleAction='',timing='';
   if (owner) {
-    const review=reviewPanel(profile),line=linePanel(actor,profile,platform,prefs,bookings.length>0,plan,teamTimer);
+    const review=reviewPanel(profile),line=linePanel(actor,profile,platform,prefs,plan,teamTimer);
     const ready=approved&&profile.connected&&profile.enabled_since!==null&&platform.aiReady&&platform.metaReady&&Boolean(profile.offering?.trim());
     const stale=google.connected&&(!google.last||seconds()-google.last>300);
     const booking=reservationPanel(bookings,google,ready,stale);
+    if(approved&&profile.phone_id)timing=returnPreferences({actor,profile,prefs,hasAgenda:bookings.length>0,teamTimer,ready,pageNo,teamSaved,returnError});
     if(approved)titleAction=channelGuide({profile,platform,web,bookings,google,teamTimer,ready,stale});
     const integrated=card('Chat para tu página web',badge(web.enabled?(platform.aiReady?'Activo':'Revisar conexión de Lúmina'):web.version?'En pausa':'Sin configurar',web.enabled&&platform.aiReady?'success':'')+
       '<p>'+esc(web.origin||'Integra el asistente en la página de tu negocio con un bloque de código.')+'</p>'+
@@ -265,7 +286,7 @@ export function assistantPage({actor,offer=null,plan=null,attention=null,profile
   return {title:'Lúmina IA',notice,titleAction,omitCourtesy:true,body:`<div class="ai-workspace">
     <div class="ai-top">${controls}${owner&&approved&&usage?todayLink(usage):''}${support}</div>${selection}${alert}${columns}
     ${profile.phone_id||threads.length?inbox:''}
-    <div class="actions">${pageNo?localLink('/assistant?page='+(pageNo-1)+'#atencion-personal','← Anterior'):''}${more?localLink('/assistant?page='+(pageNo+1)+'#atencion-personal','Siguiente →'):''}</div></div>${script}`};
+    <div class="actions">${pageNo?localLink('/assistant?page='+(pageNo-1)+'#atencion-personal','← Anterior'):''}${more?localLink('/assistant?page='+(pageNo+1)+'#atencion-personal','Siguiente →'):''}</div>${timing}</div>${script}`};
 }
 
 export function signupPage(actor,p,signup) {

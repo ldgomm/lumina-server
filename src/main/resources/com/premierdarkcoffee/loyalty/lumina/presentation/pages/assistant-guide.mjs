@@ -36,7 +36,7 @@ export function channelGuide({profile:p,platform,web,bookings,google,teamTimer,r
   return '<details class="ai-guide"><summary'+(!attention&&(ready||site)?' data-ready':'')+'>'+icon(attention?'controls':ready||site?'check':'grid')+
     '<strong>'+headline+'</strong><span class="ai-see">Ver estado</span><span class="ai-hide">Cerrar</span>'+icon('chevron')+'</summary>'+
     '<nav aria-label="Estado y configuración de Lúmina IA">'+
-    item(ready?'#atencion-personal':'#whatsapp-line','chat','WhatsApp',phone,ready)+
+    item(ready&&teamTimer.minutes?'#whatsapp-return':ready?'#atencion-personal':'#whatsapp-line','chat','WhatsApp',phone,ready)+
     item('/assistant/web','web','Chat web',website,site)+
     item(!bookings.length||!auto&&!review?'/bookings?tab=settings':stale?'/bookings?tab=google':!ready?'#whatsapp-line':'#reservas',
       'calendar','Reservas por WhatsApp',booking,(auto||review)&&ready&&!stale)+

@@ -151,6 +151,7 @@ const assets = {
   '/assets/report-period.css':['report-period.css','text/css; charset=utf-8'],
   '/assets/price-lines.mjs':['price-lines.mjs','text/javascript; charset=utf-8'],
   '/assets/assistant-prices.mjs':['assistant-prices.mjs','text/javascript; charset=utf-8'],
+  '/assets/assistant-return.js':['assistant-return.js','text/javascript; charset=utf-8'],
   '/assets/assistant-preview.js':['assistant-preview.js','text/javascript; charset=utf-8'],
   '/assets/assistant-usage.css':['assistant-usage.css','text/css; charset=utf-8'],
   '/assets/assistant-usage.js':['assistant-usage.js','text/javascript; charset=utf-8'],

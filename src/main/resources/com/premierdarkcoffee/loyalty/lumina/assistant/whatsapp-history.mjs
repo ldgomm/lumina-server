@@ -19,7 +19,7 @@ const threadRows=`SELECT t.id,t.peer,t.human,t.last_in,h.reason,h.since,
   LEFT JOIN assistant_messages m ON m.seq=(SELECT max(x.seq) FROM assistant_messages x WHERE x.thread_id=t.id)
   WHERE t.company_id=? AND t.phone_id=?`;
 
-function describe(t,p) {
+export function describe(t,p) {
   const reason=t.human?(reasons[t.reason]||'Atención del equipo'):'IA';
   let due=null,mode='';
   if(t.human && p.active) {

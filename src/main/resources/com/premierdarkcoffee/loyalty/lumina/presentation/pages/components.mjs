@@ -134,6 +134,7 @@ const enhancements = [
   ['team', /data-(?:team-editor|team-form|copy-activation)/],
   ['booking-openings', /data-booking-times/],
   ['booking-settings', /id="booking-settings"/],
+  ['assistant-return', /class="ai-return-settings"/],
   ['assistant-preview', /id="assistant-preview"/],
 ];
 

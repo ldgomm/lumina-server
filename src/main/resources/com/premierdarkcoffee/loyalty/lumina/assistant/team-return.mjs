@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { operatingSql } from '../businesses/operation-state.mjs';
 import { requireThat } from '../shared/domain.mjs';
-import { minuteOptions, resume } from './followup.mjs';
+import { minuteOptions, resume, writeOptions, optionsFor } from './followup.mjs';
 import { seconds } from './profile.mjs';
 
 export function teamSettings(db,company) {
@@ -10,17 +10,29 @@ export function teamSettings(db,company) {
 }
 
 export function setTeamTimer(db,profile,data) {
+  db.transaction(()=>writeTimer(db,profile,data));
+}
+
+function writeTimer(db,profile,data) {
   requireThat(profile.review_state==='APPROVED','Primero debes tener una ficha aprobada.',409);
   requireThat(minuteOptions.map(String).includes(data.minutes),'Selecciona un tiempo de inactividad válido.');
   const c=profile.company_id;
+  const previous=teamSettings(db,c);
+  requireThat(data.version===String(previous.version),'Las preferencias cambiaron. Recarga Lúmina IA.',409);
+  db.run(`INSERT INTO assistant_team_settings(company_id,minutes,version) VALUES(?,?,?)
+    ON CONFLICT(company_id) DO UPDATE SET minutes=excluded.minutes,version=excluded.version`,
+    c,Number(data.minutes),previous.version+1);
+  if(data.minutes==='0') db.run(`DELETE FROM assistant_team_turns WHERE thread_id IN
+    (SELECT id FROM assistant_threads WHERE company_id=?)`,c);
+}
+
+// The owner sees both timers together. Reject a stale version of either setting
+// and roll back both writes, including any removed timer tickets.
+export function setReturnPolicy(db,profile,data) {
   db.transaction(()=>{
-    const previous=teamSettings(db,c);
-    requireThat(data.version===String(previous.version),'Las preferencias cambiaron. Recarga Lúmina IA.',409);
-    db.run(`INSERT INTO assistant_team_settings(company_id,minutes,version) VALUES(?,?,?)
-      ON CONFLICT(company_id) DO UPDATE SET minutes=excluded.minutes,version=excluded.version`,
-      c,Number(data.minutes),previous.version+1);
-    if(data.minutes==='0') db.run(`DELETE FROM assistant_team_turns WHERE thread_id IN
-      (SELECT id FROM assistant_threads WHERE company_id=?)`,c);
+    writeTimer(db,profile,{minutes:data.team_minutes,version:data.team_version});
+    const {tables_mode}=optionsFor(db,profile.company_id);
+    writeOptions(db,profile,{minutes:data.minutes,version:data.version,tables_mode:data.tables_mode??tables_mode});
   });
 }
 
