@@ -31,7 +31,7 @@
         if(dest.pathname!=='/bookings'&&!/^\/assistant\/threads\/[^/]+$/.test(dest.pathname))throw Error();
       }else if(el.method==='get'){
         if(dest.pathname!=='/bookings'||!el.matches('.ag-calendar-filter,.ag-by-resource'))throw Error();
-      }else if(el.method!=='post'||!/^\/bookings\/(approve|cancel|move)$/.test(dest.pathname)||
+      }else if(el.method!=='post'||!/^\/bookings\/(approve|cancel|move|find)$/.test(dest.pathname)||
         el.querySelector('input[name=_csrf]')?.value!==csrf)throw Error();
     }
     return root;

@@ -1,12 +1,12 @@
 import {can,requireAgency} from '../access/accounts.mjs';
 import {requireOperating} from '../businesses/control.mjs';
 import {ownerCheck} from '../assistant/profile.mjs';
-import {requireThat as need,integer,Problem} from '../shared/domain.mjs';
+import {requireThat as need,integer,Problem,searchText} from '../shared/domain.mjs';
 import {assistantPlan} from '../memberships/assistant-plan.mjs';
 import {send,json} from '../presentation/pages/http.mjs';
-import {agendaPage,adminPage,consentPage,bookingIssue} from '../presentation/pages/agenda-page.mjs';
+import {agendaPage,adminPage,consentPage,bookingIssue,bookingSearchPage} from '../presentation/pages/agenda-page.mjs';
 import {notify} from '../agenda/chat.mjs';
-import {clock,pendingReservations,resources,resource,byId,day,dateAt,midnight,dow,saveResource,change,availabilityForDay,minutes,human} from '../agenda/bookings.mjs';
+import {clock,pendingReservations,resources,resource,byId,day,dateAt,midnight,plus,dow,saveResource,change,availabilityForDay,minutes,human} from '../agenda/bookings.mjs';
 import {authorize,callback,clientInfo,disconnect,finish,googleStatus,receive,saveClient,sessionFor} from '../agenda/google.mjs';
 
 export function googleReturn(db,key,query,res){
@@ -155,6 +155,29 @@ function view(db,actor,query,edit,platform,recovery={}){
   const busy=tab==='day'?db.all('SELECT * FROM agenda_busy WHERE company_id=? AND start_at<? AND end_at>? ORDER BY start_at LIMIT 100',c,begin+day,begin):[];
   return agendaPage({...frame,dates,rows,busy,confirmed,monthly});
 }
+// Names stay in the POST body. The exact code is company-scoped and works
+// even for an old cancellation. A partial name uses a bounded date range.
+function bookingLookup(db,company,data){
+  need(Object.keys(data).every(k=>['_csrf','term_text','period'].includes(k)),'Usa los campos de Buscar en Agenda.');
+  const raw=String(data.term_text||'').trim().replace(/\s+/gu,' '),past=data.period==='recent';
+  need(past||data.period==='next','Elige cuándo buscar.');
+  const code=raw.replace(/^#\s*/,'').toUpperCase(),exact=/^[0-9A-F]{10}$/.test(code);
+  if(raw.startsWith('#')&&!exact)return {error:'Escribe los 10 caracteres del código que aparece junto al horario.'};
+  if(raw.length<2||raw.length>80||!/\p{L}|\p{N}/u.test(raw))return {error:'Escribe al menos dos caracteres del nombre o el código completo.'};
+  // Ongoing blocks can start up to 366 days ago.
+  const now=clock(),oldest=past?midnight(plus(dateAt(now),-90)):now-366*day;
+  const period=past?'b.start_at>=? AND b.end_at<=?':'b.start_at>=? AND b.end_at>?';
+  const where=exact?'b.code=?':period+' AND instr(search_text(b.name),?)>0';
+  const args=exact?[code]:[oldest,now,searchText(raw)];
+  const order=past?'DESC':'ASC';
+  const rows=db.all('SELECT b.id,b.company_id,b.resource_id,b.name,b.code,b.status,b.start_at,b.end_at,b.created_at,b.source,r.name AS service '+
+    'FROM agenda_bookings b JOIN agenda_resources r ON r.company_id=b.company_id AND r.id=b.resource_id '+
+    'WHERE b.company_id=? AND '+where+' ORDER BY b.start_at '+order+',b.created_at '+order+',b.id '+order+' LIMIT 9',company,...args);
+  return {past,exact,more:rows.length>8,rows:rows.slice(0,8).map(b=>({
+    ...b,href:bookingReturn(db,b,{after_scope:'same'})
+  }))};
+}
+
 // Only fixed, local views can be restored. Never accept a client-supplied
 // destination, business, service id or free text for the return address.
 function afterView(data,resourceId){
@@ -231,6 +254,12 @@ export async function agendaRoutes({db,key,res,actor,getActor,method,path,query,
   const c=actor.company_id,owner=actor.kind==='OWNER',edit=owner||can(actor,'AI','EDIT');
   need(c&&(owner||actor.kind==='COLLABORATOR'&&can(actor,'AI')),'Tu cuenta no tiene acceso a esta agenda.',403);
   requireOperating(db,c);
+  if(path===root+'/find'){
+    need(method==='POST','Abre la búsqueda desde Agenda.',405);
+    need(query.size===0,'Busca desde tu propia Agenda.');
+    const result=db.readSnapshot(()=>bookingLookup(db,c,data));
+    return render(bookingSearchPage(actor,result,data));
+  }
   if(path===root+'/openings'){
     need(method==='GET','Solo puedes consultar los horarios.',405);
     need(edit,'Necesitas permiso para editar la Agenda.',403);

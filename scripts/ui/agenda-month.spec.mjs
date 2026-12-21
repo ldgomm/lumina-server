@@ -158,6 +158,36 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme,browser
   await follow(page.locator('#agenda-day .ag-bar a[href*="tab=availability"]').first(),{tab:'availability'},'');
   assert.deepEqual(network,[]);
   assert.equal(db.get('SELECT count(*) n FROM agenda_log').n,0);
+  // Deliberate searches keep personal data out of the address bar.
+  db.run("UPDATE agenda_bookings SET code='A0B1C2D3E4',name='José Pérez de la Rosa',contact='Privado' WHERE id='REVIEW' AND company_id=?",business.id);
+  await resize(320,690);
+  await visit(start);
+  await page.evaluate(()=>{window.findAt=document;});
+  const directory=page.locator('#agenda-find'),matches=directory.locator('.ag-matches');
+  const lookup=async phrase=>{
+    await directory.locator('[name=term_text]').fill(phrase);
+    await directory.locator('button[type=submit]').click();
+    await matches.locator('a').first().waitFor();
+    assert.equal(await page.evaluate(()=>window.findAt===document),true);
+    assert.equal(new URL(page.url()).search,new URL(origin+start).search);
+    assert.doesNotMatch(await matches.innerText(),/Privado/);
+    await fit();
+  };
+  await directory.locator('summary').click();
+  await lookup('perez');
+  assert.match(await matches.innerText(),/José Pérez/);
+  assert.match(await matches.innerText(),/Por confirmar/);
+  await directory.locator('[name=period]').selectOption('recent');
+  assert.equal(await matches.locator('a').count(),0);
+  await lookup('#a0b1c2d3e4');
+  await matches.press('Escape');
+  await page.waitForFunction(()=>document.querySelector('#agenda-find [name=term_text]').value==='');
+  await directory.locator('summary').click();
+  await lookup('A0B1C2D3E4');
+  await Promise.all([page.waitForURL(u=>u.hash==='#booking-REVIEW'),matches.locator('a').click()]);
+  assert.equal(new URL(page.url()).searchParams.get('date'),tomorrow);
+  assert.deepEqual(network,['/bookings/find','/bookings/find','/bookings/find']);
+  assert.equal(db.get('SELECT count(*) n FROM agenda_log').n,0);
   const noJs=await browser.newContext({javaScriptEnabled:false,viewport:{width:320,height:730}});
   try{
     const [name,value]=business.client.cookie.split('=');
@@ -174,6 +204,13 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme,browser
     await plain.locator('.ag-resources>summary').click();
     await plain.locator('.ag-resources a[href*="'+other+'"]').click();
     assert.equal(await plain.locator('#booking-settings [name=id]').inputValue(),other);
+    await plain.goto(origin+start);
+    await plain.locator('#agenda-find summary').click();
+    await plain.locator('#agenda-find [name=term_text]').fill('perez');
+    await plain.locator('.ag-find-form button').click();
+    await plain.locator('.ag-matches a').waitFor();
+    assert.equal(plain.url(),origin+'/bookings/find');
+    assert.match(await plain.locator('.ag-matches').innerText(),/José Pérez/);
   }finally{await noJs.close();}
 });
 console.log('RESULTADO=AGENDA_MENSUAL_OK');

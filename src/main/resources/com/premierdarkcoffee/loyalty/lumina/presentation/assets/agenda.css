@@ -534,3 +534,37 @@
   #content .ag-reference label {flex-basis:100%}
   #content .ag-receipt .ag-link {justify-self:stretch}
 }
+
+#content .ag-space details.ag-find {
+  padding:0;margin:0 0 1rem;border:1px solid var(--crystal-stroke);border-radius:19px;
+  background:var(--field-lustre),var(--field-face);box-shadow:var(--field-edge);
+}
+#content .ag-find>summary {
+  display:flex;align-items:center;gap:.6rem;list-style:none;cursor:pointer;min-height:46px;
+  padding:.6rem .96rem;margin:0;border-radius:18px;color:var(--ui-link);font-size:.96rem;line-height:1.3;
+}
+#content .ag-find>summary::-webkit-details-marker {display:none}
+#content .ag-space .ag-find>summary::after {content:none}
+#content .ag-find>summary svg {flex:none;transform:none;width:1.12rem;height:1.12rem}
+#content .ag-find>summary svg:last-child {margin-left:auto;transform:rotate(90deg)}
+#content .ag-find[open]>summary svg:last-child {transform:rotate(-90deg)}
+#content .ag-find :is(.ag-form,.ag-detail,.ag-matches) {margin:.45rem .92rem .94rem}
+#content .ag-find .ag-form {align-items:end;grid-template-columns:1fr;gap:.7rem}
+#content .ag-find-form :is(select,input,button) {width:100%;height:auto;min-height:46px;margin:0}
+#content .ag-matches ul {display:grid;padding:0;margin:.6rem 0 0;list-style:none;gap:.44rem}
+#content .ag-matches li {list-style:none;margin:0;padding:0}
+#content .ag-matches a {
+  display:flex;flex-wrap:wrap;align-items:center;gap:.36rem .8rem;min-height:54px;padding:.76rem .86rem;
+  text-decoration:none;color:var(--ui-ink);border-radius:16px;border:1px solid var(--crystal-stroke);background:var(--field-face);
+}
+#content .ag-matches a>span:first-child {flex:1 1 14rem;display:grid;gap:.25rem;line-height:1.34}
+#content .ag-matches :is(small,[role=status]) {color:var(--ui-secondary);font-size:.9rem}
+#content .ag-matches .ag-find-state {
+  display:flex;align-items:center;gap:.42rem;font-size:.88rem;font-weight:650;color:var(--ui-link)
+}
+#content .ag-matches .ag-find-state svg {flex:none;width:1rem}
+#content .ag-find .ag-matches:empty {margin:0}
+@media(min-width:900px){
+  #content .ag-find .ag-form {grid-template-columns:minmax(0,1.4fr) minmax(12rem,1fr) auto}
+}
+@media print {#content .ag-space .ag-find {display:none}}

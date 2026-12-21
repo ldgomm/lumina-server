@@ -386,6 +386,38 @@ function agendaNav(v,owner){
     '<div class="ag-options">'+links+'</div></details>'+
     (add&&v.tab!=='new'?jump('new','+ Nueva reserva',v):'')+'</nav>';
 }
+function findResult(result){
+  if(!result)return '';
+  if(result.error)return '<p role="alert">'+esc(result.error)+'</p>';
+  const {rows,past,exact,more}=result;
+  const scope=exact?'Código completo':past?'Últimos 90 días':'En curso y próximas';
+  const label=more?'Primeras 8 coincidencias. Escribe más letras para afinar la búsqueda.':
+    rows.length===1?'1 coincidencia':rows.length?rows.length+' coincidencias':'Sin coincidencias';
+  const body=rows.map(b=>{
+    const status=b.status==='cancelled'?'Cancelada':b.status==='pending'?'Por confirmar':b.source==='block'?'Bloqueado':'Confirmada';
+    const until=dateAt(b.start_at)===dateAt(b.end_at)?timeAt(b.end_at):human(b.end_at);
+    return '<li><a href="'+esc(b.href)+'"><span><strong>'+esc(b.name)+'</strong>'+
+      '<span>'+esc(human(b.start_at)+' – '+until)+'</span><small>'+esc(b.service)+' · #'+esc(b.code)+'</small></span>'+
+      '<span class="ag-find-state">'+esc(status)+icon('chevron')+'</span></a></li>';
+  }).join('');
+  const tip=exact?'Revisa el código en la confirmación de WhatsApp o en Agenda.':
+    'Prueba con una parte del nombre, cambia el período o pega el código completo.';
+  return '<p role="status">'+esc(scope)+' · '+esc(label)+'</p>'+(body?'<ul>'+body+'</ul>':help(tip));
+}
+function finder(actor,results='',original={}){
+  return '<details class="ag-find" id="agenda-find"'+(results?' open':'')+'>'+
+    '<summary>'+icon('search')+'Buscar en Agenda'+icon('chevron')+'</summary>'+
+    form(base+'/find',actor,input('term_text','Nombre o código','search',
+      'required maxlength="80" minlength="2" autocomplete="off" placeholder="Ej. María o #…" ',original.term_text)+
+      select('period','Buscar por nombre en',[['next','En curso y próximas'],['recent','Últimos 90 días']],original.period||'next')+
+      button('Buscar'),'ag-form ag-find-form')+
+    help('El código completo busca en todas las fechas. Al elegir un resultado verás su horario en Agenda.')+
+    '<div class="ag-matches" tabindex="-1">'+results+'</div></details>';
+}
+export function bookingSearchPage(actor,result,data){
+  const results=findResult(result);
+  return {...page('Buscar en Agenda',back+finder(actor,results,{term_text:String(data.term_text||'').slice(0,80),period:data.period})),results};
+}
 function agendaStatus(v){
   if(['settings','google'].includes(v.tab))return '';
   // Describe the selected service and its rules separately from Google freshness.
@@ -424,5 +456,6 @@ export function agendaPage(v){
   const context=!follow&&v.list.length&&['day','pending','next'].includes(v.tab)?
     JSON.stringify([portalVersion,a.kind,a.revision,a.businessState,a.company_name,a.services,v.edit,
       (a.grants||[]).map(g=>g.scope+'.'+g.action).sort()]):'';
-  return page('Agenda',tabs+status+watch+alerts+content,context);
+  const lookup=v.list.length&&['day','next','pending'].includes(v.tab)?finder(v.actor):'';
+  return page('Agenda',tabs+status+watch+alerts+lookup+content,context);
 }

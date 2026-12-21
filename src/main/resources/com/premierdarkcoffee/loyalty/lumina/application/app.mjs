@@ -131,6 +131,7 @@ const assets = {
   '/assets/booking-openings.js':['booking-openings.js','text/javascript; charset=utf-8'],
   '/assets/booking-sync.js':['booking-sync.js','text/javascript; charset=utf-8'],
   '/assets/booking-list.js':['booking-list.js','text/javascript; charset=utf-8'],
+  '/assets/booking-find.js':['booking-find.js','text/javascript; charset=utf-8'],
   '/assets/booking-settings.js':['booking-settings.js','text/javascript; charset=utf-8'],
   '/assets/agenda.css':['agenda.css','text/css; charset=utf-8'],
   '/assets/help.css':['help.css','text/css; charset=utf-8'],
@@ -358,7 +359,8 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
       path = target.pathname;
       const method = req.method;
       const agendaList=path==='/bookings'&&method==='GET'&&req.headers['x-lumina-agenda']==='1';
-      const agendaRead=agendaList||path==='/bookings/sync-status'||path==='/bookings/openings';
+      const agendaFind=path==='/bookings/find'&&method==='POST'&&req.headers.accept==='application/json';
+      const agendaRead=agendaFind||agendaList||path==='/bookings/sync-status'||path==='/bookings/openings';
       const activityPath=path==='/assistant/web'||/^\/assistant\/threads(?:\/\d+)?$/.test(path);
       const watching=activityPath&&req.headers['x-lumina-activity']!==undefined;
       const inboxRead=method==='GET' && (path==='/requests'||path==='/agency/requests') && req.headers['x-lumina-inbox']==='1';
@@ -872,7 +874,8 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
             'Abre la vista desde la Agenda.',400);
         }
         return await agendaRoutes({db,key,res,actor,getActor:()=>getSession(db,cookie),method,path,query:target.searchParams,data,
-          render:agendaList?view=>json(res,200,view.agendaList?{html:view.body}:{reload:true}):render,
+          render:agendaFind?view=>json(res,200,{results:view.results}):
+            agendaList?view=>json(res,200,view.agendaList?{html:view.body}:{reload:true}):render,
           redirect:where=>redirect(res,where),origin,google,queue:inbox,platform:assistant,transport:googleTransport});
       }
       if(path==='/assistant'||path.startsWith('/assistant/')) {

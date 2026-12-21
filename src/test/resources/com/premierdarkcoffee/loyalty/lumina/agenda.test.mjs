@@ -645,3 +645,51 @@ test('agenda · la vista rápida conserva sesión, permisos, negocio, estados y 
     assert.doesNotMatch(denied.body,/Paciente|ag-space/);
   }
 });
+
+test('agenda · el equipo busca por nombre o código sin publicar datos ni cambiar reservas',async t=>{
+  const w=await sample(t,{assistant:{aiReady:true}}),{db,a,r,run}=w;
+  await enableTeamAgenda(w);
+  const b=run('create',row(r,{name:'José <Demo> Álvarez',contact:'Contacto que no debe aparecer'}));
+  const old=run('create',row(r,{name:'Álvarez prueba',time:'13:00'}));
+  const earlier=clock()-4*day;
+  db.run("UPDATE agenda_bookings SET start_at=?,end_at=?,status='cancelled' WHERE id=?",earlier,earlier+3600,old.id);
+  const other=await owner(w,'Agenda privada B',586);
+  const member=await colleague(w,a.client,{name:'Equipo',document:documentFor('agenda-buscar'),'AI.VIEW':'yes'});
+  const denied=await colleague(w,a.client,{name:'Otro puesto',document:documentFor('agenda-sin-acceso'),'SOCIAL.VIEW':'yes'});
+  const snapshot=()=>JSON.stringify([db.all('SELECT * FROM agenda_bookings'),db.all('SELECT * FROM agenda_log')]);
+  const before=snapshot(),url='/bookings/find';
+  const send=(client,fields={},path=url)=>client.post(path,{term_text:'alvarez',period:'next',...fields},{headers:{Accept:'application/json'}});
+  const result=async(client,fields)=>{
+    const resp=await send(client,fields);
+    assert.equal(resp.status,200);
+    assert.equal(resp.headers.get('cache-control'),'no-store');
+    assert.match(resp.headers.get('content-type'),/^application\/json/);
+    const {results}=JSON.parse(resp.body);
+    assert.doesNotMatch(results,/script|_csrf|Contacto que|<Demo>|<form|<html|name=/);
+    return results;
+  };
+  const next=await result(member.session);
+  assert.match(next,/José &lt;Demo&gt; Álvarez/);
+  assert.ok(next.includes('#booking-'+b.id));
+  assert.doesNotMatch(next,/Álvarez prueba|Cancelada/);
+  const recent=await result(a.client,{period:'recent'});
+  assert.match(recent,/Álvarez prueba/);assert.match(recent,/Cancelada/);
+  assert.doesNotMatch(recent,/José/);
+  const key='# '+db.get('SELECT code FROM agenda_bookings WHERE id=?',old.id).code.toLowerCase();
+  assert.match(await result(a.client,{term_text:key}),/Cancelada/);
+  assert.match(await result(a.client,{term_text:'#incompleto'}),/10 caracteres/);
+  assert.match(await result(a.client,{term_text:' %_ '}),/al menos dos/);
+  const plain=await a.client.post(url,{term_text:'jose',period:'next'});
+  assert.equal(plain.status,200);assert.ok(plain.body.includes(next));
+  for(const fields of [{},{term_text:key}]){
+    const mine=await result(other.client,fields);
+    assert.match(mine,/Sin coincidencias/);assert.doesNotMatch(mine,/José|Álvarez|Consultorio/);
+  }
+  for(const client of [denied.session,w.admin])assert.equal((await send(client)).status,403);
+  assert.equal((await send(a.client,{_csrf:'vencido'})).status,403);
+  assert.equal((await send(a.client,{company:other.id})).status,400);
+  assert.equal((await send(a.client,{period:'all'})).status,400);
+  assert.equal((await send(a.client,{},url+'?company='+other.id)).status,403);
+  assert.equal((await a.client.get(url)).status,405);
+  assert.equal(snapshot(),before);
+});
