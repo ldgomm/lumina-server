@@ -2,7 +2,7 @@ import {portalVersion} from '../../shared/domain.mjs';
 import {settings,serviceNav} from './booking-settings.mjs';
 import {icon} from './icons.mjs';
 import {esc,form,input,select,hidden,check,button,localLink} from './components.mjs';
-import {dateAt,timeAt,minute,days,dow,humanDate,human,plus} from '../../agenda/bookings.mjs';
+import {dateAt,timeAt,minute,minutes,days,dow,humanDate,human,plus} from '../../agenda/bookings.mjs';
 
 const base='/bookings';
 const google=base+'/google/';
@@ -198,6 +198,52 @@ export function bookingIssue({actor,action,resource:r,booking:b,draft,issue,stal
   return page('Agenda',panel(title,alert+'<h3>'+esc(r.name)+'</h3>'+original+caption+
     change+hint+bar(back),'ag-small ag-recovery'));
 }
+function inspection(v){
+  const {r,units,nights,availability:{inspection:check,slots}}=v;
+  if(!check)return '';
+  const {time,kind,free}=check,ok=kind==='available',night=r.kind==='night',party=r.kind==='party';
+  const unit=party?(units===1?'persona':'personas'):(nights===1?'noche':'noches');
+  const label=time+(party?' · '+units+' '+unit:night?' · '+nights+' '+unit:'');
+  const capacity=n=>n===1?'1 cupo libre':n+' cupos libres';
+  const line=r.mode==='manual'?'Solo tu equipo registra estas reservas.':
+    !v.wa?'WhatsApp está inactivo. Tu equipo puede registrar la reserva desde Agenda.':
+    r.mode==='review'?'Por WhatsApp se apartaría el cupo hasta que tu equipo lo apruebe.':
+    'Por WhatsApp se confirmaría si el cliente acepta y todavía hay cupo.';
+  let body='',extra='';
+  if(ok){
+    const end=night||dateAt(check.end)!==v.date?human(check.end):timeAt(check.end);
+    body=capacity(free)+' hasta '+end+'. '+line;
+    if(v.edit){
+      const criteria=night?{nights}:party?{time,units}:{time};
+      extra=localLink(path('new',v.date,r.id)+span(v)+'&'+new URLSearchParams(criteria),'Preparar reserva','ag-main');
+    }
+  }else{
+    if(kind==='rules'){
+      body=check.reason;
+      if(check.spans)body+=' Turnos de '+r.duration+' min. Se inician cada '+r.step+' min dentro de '+check.spans+'.';
+      if(r.notice)body+=' Aviso mínimo de '+r.notice+' min.';
+    }else if(kind==='google'){
+      body='Un bloqueo de Google Calendar coincide con parte de este horario.';
+      if(v.actor.kind==='OWNER')extra=localLink('/bookings?tab=google','Revisar Google Calendar');
+    }else if(kind==='block'){
+      body='Tu equipo bloqueó este período en Agenda.';
+    }else{
+      body=free?capacity(free)+' durante todo el turno. El grupo necesita '+units+'.':
+        'Las reservas ocupan todo el cupo en parte del período.';
+    }
+    if(kind==='block'||kind==='capacity')extra=localLink(dayPath(v.date,r.id,false)+'#agenda-day','Ver el día en Agenda');
+  }
+  const closest=!ok&&slots.length?slots.reduce((best,s)=>{
+    const distance=t=>Math.abs(minutes(t.time)-minutes(time));
+    return distance(s)<distance(best)?s:best;
+  }):null;
+  const suggestion=closest?'<a href="#slot-'+closest.time.replace(':','')+'">Hora libre más cercana · '+closest.time+'</a>':'';
+  return '<section class="ag-inspection" data-reason="'+kind+'" aria-labelledby="ag-explanation">'+
+    '<h3 id="ag-explanation">'+icon(ok?'check':'clock')+esc(label+' · '+(ok?'Disponible':'Sin disponibilidad'))+'</h3>'+
+    '<p>'+esc(body)+'</p>'+(extra||suggestion?'<div>'+suggestion+extra+'</div>':'')+
+    '<small>Esta consulta no aparta cupos.</small></section>';
+}
+
 function openings(v) {
   const {r,units,nights,date,availability:{slots,reason,alternatives=[]}}=v;
   const today=dateAt(v.now),last=plus(today,r.horizon);
@@ -208,12 +254,13 @@ function openings(v) {
   const query='<form action="/bookings#openings" method="get" class="ag-form ag-query'+(night||party?' ag-quantity':'')+'">'+hidden('tab','availability')+(v.monthly?hidden('span','month'):'')+
     hidden('resource',r.id)+input('date',night?'Llegada':'Fecha','date','required min="'+today+'" max="'+last+'"',date)+
     (night?num('nights','Noches',nights,1,90):party?num('units','Personas',units,1,r.capacity):'')+
+    (night?'':'<div class="ag-probe">'+input('time','Comprobar una hora (opcional)','time','',v.time)+'</div>')+
     button('Consultar cupos')+'</form>';
   const unit=r.capacity===1?(night?'unidad':party?'persona':'cita'):(night?'unidades':party?'personas':'citas');
   const details=help(mode+' · '+r.capacity+' '+unit+' a la vez'+(night?'':' · '+r.duration+' min'))+
     (!v.wa&&['auto','review'].includes(r.mode)?help('Activa WhatsApp para recibir reservas por ese canal.'):'');
   const criteria=night?{nights}:party?{units}:{};
-  const consult=day=>'/bookings?'+new URLSearchParams({tab:'availability',resource:r.id,date:day,...criteria})+span(v)+'#openings';
+  const consult=day=>'/bookings?'+new URLSearchParams({tab:'availability',resource:r.id,date:day,...(v.time&&!night?{time:v.time}:{}),...criteria})+span(v)+'#openings';
   const links=[[plus(date,-1),'Anterior'],[today,'Hoy'],[plus(date,1),'Siguiente']];
   const navigation='<nav class="ag-switch-day" aria-label="Cambiar fecha de consulta">'+links.map(([day,label],i)=>
     day<today||day>last||day===today&&i!==1?'':
@@ -221,7 +268,8 @@ function openings(v) {
   const slotLink=s=>{
     const href=path('new',date,r.id)+span(v)+'&'+new URLSearchParams(night?criteria:{time:s.time,...criteria});
     const text='<b>'+esc(s.time)+'</b><small>'+s.free+(s.free===1?' libre':' libres')+'</small>';
-    return v.edit?'<a href="'+esc(href)+'">'+text+'</a>':'<span>'+text+'</span>';
+    const id=' id="slot-'+s.time.replace(':','')+'"';
+    return v.edit?'<a'+id+' href="'+esc(href)+'">'+text+'</a>':'<span'+id+' tabindex="-1">'+text+'</span>';
   };
   const parts=[['Mañana','Antes de las 12:00',0,12],['Tarde','De 12:00 a 17:59',12,18],['Noche','Desde las 18:00',18,24]]
     .map(([name,title,lo,hi])=>({name,title,lo,items:slots.filter(s=>Number(s.time.slice(0,2))>=lo&&Number(s.time.slice(0,2))<hi)}))
@@ -243,7 +291,7 @@ function openings(v) {
     [...optionsByDay].map(([day,times])=>localLink(consult(day),humanDate(day)+' · '+times.join(', '),'ag-link')).join('')+'</section>':'';
   const status=reason?note(reason)+options:help(caption+explanation)+times;
   return tabs+'<div class="ag-layout ag-availability">'+panel(r.name,details+query+settings)+
-    '<section class="ag-panel" id="openings" tabindex="-1"><h2>'+esc(humanDate(date))+'</h2>'+navigation+status+
+    '<section class="ag-panel" id="openings" tabindex="-1"><h2>'+esc(humanDate(date))+'</h2>'+navigation+inspection(v)+status+
     help('Se descuentan las reservas confirmadas, las pendientes de aprobación y los bloqueos.')+'</section></div>';
 }
 function create(v){

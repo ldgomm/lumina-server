@@ -131,7 +131,9 @@ function view(db,actor,query,edit,platform,recovery={}){
     const nights=r.kind==='night'?integer(query.get('nights')||'1','noches',{min:1,max:90}):1;
     const time=query.get('time')||'';
     if(time)minutes(time);
-    const availability=tab==='availability'?availabilityForDay(db,r,date,units,nights,now):null;
+    if(tab==='availability')need(query.getAll('time').length<=1,'Elige una sola hora para consultar.');
+    const inspectAt=r.kind==='night'?'arrival':time;
+    const availability=tab==='availability'?availabilityForDay(db,r,date,units,nights,now,'',inspectAt):null;
     return agendaPage({...frame,r,units,nights,time,availability});
   }
 

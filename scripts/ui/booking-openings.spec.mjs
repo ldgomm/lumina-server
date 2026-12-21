@@ -110,5 +110,36 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme})=>{
     assert.ok([...query.keys()].every(k=>['date','resource','rules','units','nights','booking','revision'].includes(k)));
     assert.ok(!query.toString().includes(contact));
   }
+  const lookup=page.locator('.ag-query');
+  const explain=page.locator('.ag-inspection');
+  const logs=db.get('SELECT count(*) n FROM agenda_log').n;
+  await resize(320,705);
+  await visit('/bookings?tab=availability&date='+day+'&resource='+r+'&units=3');
+  const availableAt=async(time,expected)=>{
+    await lookup.locator('[name=time]').fill(time);
+    await lookup.getByRole('button',{name:'Consultar cupos'}).click();
+    await page.locator('.ag-inspection[data-reason='+expected+']').waitFor();
+    await fit();
+  };
+  await availableAt('10:00','capacity');
+  assert.ok(!await explain.getByText('Preparar reserva').count());
+  assert.ok(!(await explain.innerText()).includes(name));
+  assert.ok((await explain.locator('a[href^="#slot-"]').getAttribute('href')).startsWith('#slot-'));
+  await explain.locator('a[href^="#slot-"]').click();
+  assert.ok(await page.locator('.ag-openings :target').isVisible());
+  await availableAt('12:15','rules');
+  assert.match(await explain.innerText(),/cada 30 min/);
+  await theme('dark','solid');
+  await availableAt('12:00','available');
+  assert.match(await explain.innerText(),/3 cupos libres/);
+  await explain.getByText('Preparar reserva').click();
+  assert.equal(await field('time').inputValue(),'12:00');
+  assert.equal(await field('units').inputValue(),'3');
+  await visit('/bookings?tab=availability&date='+day+'&resource='+room+'&nights=2');
+  await fit();
+  assert.equal(await lookup.locator('[name=time]').count(),0);
+  assert.match(await explain.innerText(),/2 noches/);
+  assert.deepEqual(writes,['/bookings/create','/bookings/create']);
+  assert.equal(db.get('SELECT count(*) n FROM agenda_log').n,logs);
   console.log('RESULTADO=AGENDA_HORARIOS_VERIFICADOS');
 });

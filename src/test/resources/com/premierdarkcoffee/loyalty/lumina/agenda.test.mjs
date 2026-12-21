@@ -693,3 +693,47 @@ test('agenda · el equipo busca por nombre o código sin publicar datos ni cambi
   assert.equal((await a.client.get(url)).status,405);
   assert.equal(snapshot(),before);
 });
+
+test('disponibilidad · explica la hora con las reglas reales, sin apartar cupos ni revelar clientes',async t=>{
+  const w=await sample(t),{a,db,run,r}=w;
+  const party=saveResource(db,a.id,{...config,name:'Mesas en la terraza',kind:'party',mode:'review',capacity:8});
+  const room=saveResource(db,a.id,{...config,name:'Suite familiar',kind:'night',arrival:'15:00',departure:'11:00'});
+  const reservation=run('create',row(party,{units:5,name:'Nombre reservado'}));
+  db.run("UPDATE agenda_bookings SET status='pending' WHERE id=?",reservation.id);
+  run('block',row(r,{time:'11:00',end:'11:30',until:tomorrow,name:'Cierre confidencial'}));
+  run('create',row(room,{date:plus(tomorrow,1),nights:1}));
+  const count=()=>db.get('SELECT (SELECT count(*) FROM agenda_bookings) AS slots,(SELECT count(*) FROM agenda_log) AS moves,(SELECT count(*) FROM agenda_exports) AS exports');
+  const before=count();
+  const route=(id,params)=>'/bookings?'+new URLSearchParams({tab:'availability',resource:id,date:tomorrow,...params});
+  const expect=async(id,params,kind)=>{
+    const answer=await a.client.get(route(id,params));
+    assert.equal(answer.status,200);
+    assert.equal(answer.headers.get('cache-control'),'no-store');
+    assert.doesNotMatch(answer.body,/Nombre reservado|Cierre confidencial|Cliente privado|token-privado|calendario-interno/);
+    const explanation=answer.body.match(/<section class="ag-inspection"[^]*?<\/section>/)?.[0];
+    assert.ok(explanation?.includes('data-reason="'+kind+'"'),explanation||'Falta la explicación de '+kind);
+    return explanation;
+  };
+  assert.match(await expect(party,{time:'10:00',units:4},'capacity'),/3 cupos libres[\s\S]*grupo necesita 4/);
+  assert.match(await expect(party,{time:'10:00',units:3},'available'),/3 cupos libres hasta 11:00[\s\S]*Preparar reserva/);
+  assert.match(await expect(r,{time:'10:15'},'rules'),/cada 30 min[\s\S]*Hora libre más cercana · 10:00/);
+  assert.match(await expect(r,{time:'11:30'},'rules'),/fuera de los horarios/);
+  assert.match(await expect(r,{time:'10:30'},'block'),/equipo bloqueó/);
+  assert.match(await expect(r,{time:'10:00'},'available'),/1 cupo libre/);
+  assert.match(await expect(room,{nights:2},'capacity'),/2 noches/);
+  assert.match(await expect(room,{nights:1},'available'),/1 noche/);
+  assert.equal((await a.client.get(route(r,{time:'24:00'}))).status,400);
+  assert.equal((await a.client.get(route(r,{time:'11:00'})+'&time=10:00')).status,400);
+  const other=await owner(w,'Negocio con otros cupos',581);
+  assert.equal((await other.client.get(route(party,{time:'10:00',units:4}))).status,404);
+  db.run("INSERT INTO agenda_google(company_id,calendar,token,generation,last_sync,lease) VALUES(?,'calendario-interno','token-privado','fixture',?,?)",a.id,clock(),clock()+600);
+  const start=midnight(tomorrow)+10*3600;
+  db.run('INSERT INTO agenda_busy(company_id,start_at,end_at) VALUES(?,?,?)',a.id,start,start+600);
+  assert.match(await expect(party,{time:'09:30',units:1},'google'),/bloqueo de Google Calendar/);
+  assert.match(await expect(party,{time:'09:00',units:8},'available'),/8 cupos libres/);
+  db.run('UPDATE agenda_google SET last_sync=? WHERE company_id=?',clock()-301,a.id);
+  const stale=await a.client.get(route(party,{time:'09:00',units:8}));
+  assert.match(stale.body,/Falta actualizar Google Calendar/);
+  assert.doesNotMatch(stale.body,/data-reason="available"|Preparar reserva|Hora libre más cercana/);
+  assert.deepEqual(count(),before);
+});

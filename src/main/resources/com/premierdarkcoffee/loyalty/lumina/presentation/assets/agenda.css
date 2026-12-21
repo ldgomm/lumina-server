@@ -568,3 +568,20 @@
   #content .ag-find .ag-form {grid-template-columns:minmax(0,1.4fr) minmax(12rem,1fr) auto}
 }
 @media print {#content .ag-space .ag-find {display:none}}
+
+#content .ag-probe {grid-column:1/-1;min-width:0}
+#content .ag-probe label {gap:.25rem}
+#content .ag-inspection {
+  display:grid;gap:.64rem;overflow-wrap:anywhere;min-width:0;
+  border:1px solid var(--crystal-stroke);border-radius:1.4rem;margin:.7rem 0 1rem;
+  padding:clamp(.85rem,2.4vw,1.1rem);background:var(--field-lustre),var(--field-face);box-shadow:var(--field-edge);
+}
+#content .ag-inspection[data-reason=available] {background:var(--field-lustre),var(--field-accent)}
+#content .ag-inspection h3 {display:flex;align-items:center;gap:.54rem;margin:0;font-size:1.06rem;line-height:1.33;color:var(--ui-ink)}
+#content .ag-inspection svg {width:1.35rem;height:1.35rem;flex:none;color:var(--ui-link)}
+#content .ag-inspection p {margin:0;color:var(--ui-ink);font-size:1rem;line-height:1.5}
+#content .ag-inspection small {color:var(--ui-secondary);font-size:.9rem;line-height:1.45}
+#content .ag-inspection>div {display:flex;align-items:center;gap:.15rem 1rem;flex-wrap:wrap}
+#content .ag-inspection a {display:inline-flex;min-height:44px;align-items:center}
+#content .ag-openings [id^=slot-] {scroll-margin-top:7rem}
+#content .ag-openings [id^=slot-]:target {outline:3px solid var(--ui-focus);outline-offset:2px}

@@ -153,8 +153,8 @@ function canFit(db,r,b,except,now){
 
 // A read-only preview of saved rules. Load occupancy for the entire date in
 // one snapshot. The booking transaction always checks the selected slot anew.
-export function availabilityForDay(db,r,date,units,nights,now=clock(),except=''){
-  const day=scanDay(db,r,date,units,nights,now,{except});
+export function availabilityForDay(db,r,date,units,nights,now=clock(),except='',inspectAt=''){
+  const day=scanDay(db,r,date,units,nights,now,{except,inspectAt});
   // Reuse the same bounded search as the chat only if this day has no openings.
   if(!day.slots.length&&r.mode!=='closed'&&(units??1)<=r.capacity&&date<plus(dateAt(now),r.horizon)) {
     day.alternatives=nextSlots(db,r,{date:plus(date,1),units,nights},except,now);
@@ -172,8 +172,9 @@ function scanDay(db,r,date,units,nights,now,search){
   catch(e){if(!(e instanceof Problem))throw e;return {slots,reason:e.message};}
   const end=start+(night?count(nights,1,90)+1:1)*day;
   let rows=reservations(db,r,start,end,search?.except);
-  if(linked)rows=rows.concat(db.all(`SELECT start_at,end_at,'block' AS source FROM agenda_busy
-    WHERE company_id=? AND start_at<? AND end_at>?`,r.company_id,end,start));
+  const calendar=linked?db.all(`SELECT start_at,end_at,'block' AS source FROM agenda_busy
+    WHERE company_id=? AND start_at<? AND end_at>?`,r.company_id,end,start):[];
+  if(calendar.length)rows=rows.concat(calendar);
   // A full-day closure must not consume the whole chat budget in 5-minute
   // increments. Partial closures still use the same overlap check as writes.
   if(search?.limit!==undefined&&!night&&rows.some(b=>b.source==='block'&&
@@ -194,8 +195,30 @@ function scanDay(db,r,date,units,nights,now,search){
       if(free>=value.units)slots.push({time,free,...value});
     }catch(e){if(!(e instanceof Problem))throw e;reason=e.message;}
   }
-  return {slots,reason:slots.length?'':!checked&&reason?reason:'No hay cupo para esta selección. Prueba otra fecha.'};
+  const result={slots,reason:slots.length?'':!checked&&reason?reason:'No hay cupo para esta selección. Prueba otra fecha.'};
+  if(search?.inspectAt)result.inspection=examinedSlot(r,rules,search,units,nights,now,rows,calendar,slots);
+  return result;
 }
+// Reuse the slot scan and the same constraints used by the booking write.
+// Return only the reason and counters, without customer or calendar details.
+function examinedSlot(r,rules,search,units,nights,now,rows,calendar,slots){
+  const time=rules.night?minute(rules.h.arrival):search.inspectAt;
+  const match=slots.find(slot=>slot.time===time);
+  if(match)return {time,kind:'available',free:match.free,end:match.end_at};
+  let slot;
+  try{
+    slot=slotInterval(r,{time,units,nights},now,rules);
+  }catch(e){
+    if(!(e instanceof Problem))throw e;
+    const spans=rules.night?'':rules.spans.map(([a,b])=>minute(a)+' – '+minute(b)).join(' · ');
+    return {time,kind:'rules',reason:e.message,spans};
+  }
+  const intersects=b=>b.start_at<slot.end_at&&b.end_at>slot.start_at;
+  if(calendar.some(intersects))return {time,kind:'google'};
+  if(rows.some(b=>b.source==='block'&&intersects(b)))return {time,kind:'block'};
+  return {time,kind:'capacity',free:Math.max(0,freeUnits(r,rows,slot.start_at,slot.end_at))};
+}
+
 export function checkSlot(db,r,data,except='',now=clock()){
   const b=interval(r,data,now);
   canFit(db,r,b,except,now);
