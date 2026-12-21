@@ -884,7 +884,7 @@ function renderSales() {
             <section class="counter-scan" aria-labelledby="scanTitle">
                 <div class="counter-scan-title"><span class="scan-mark" aria-hidden="true"></span><h2 id="scanTitle">Tarjeta Wallet</h2></div>
                 <p>Pide al cliente que muestre el QR de su tarjeta.</p>
-                <button type="button" id="scanWallet" aria-controls="scannerMount" aria-expanded="false">Escanear con cámara</button>
+                <button type="button" id="scanWallet" aria-controls="scannerMount" aria-expanded="false" aria-label="Escanear QR con cámara">Escanear QR</button>
                 <div id="scannerMount"></div>
             </section>
             <section class="counter-manual" aria-labelledby="lookupTitle">

@@ -12,7 +12,7 @@ try{
   const native=await fakeLoyalty(t,fileURLToPath(new URL('../../src/main/resources/com/premierdarkcoffee/loyalty/presentation/loyalty/',import.meta.url)));
   const w=await portal(t,native.origin,{platformToken:native.platformToken});
   const {client}=await owner(w,'Pan del Parque',636);
-  const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce'});
+  const ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'});
   const [name,value]=client.cookie.split('=');
   await ctx.addCookies([{name,value,url:w.origin}]);
   const page=await ctx.newPage();
@@ -64,6 +64,28 @@ try{
   assert.equal((await page.goto(w.origin+'/wallet?section=sales')).status(),200);
   const scan=page.locator('#scanWallet');
   await scan.waitFor();
+  assert.equal(await scan.getAttribute('aria-label'),'Escanear QR con cámara');
+  // The scan button must be fully tappable before a customer is chosen,
+  // even with the trial notice and mobile navigation both visible.
+  for(const [width,height,font] of [[320,540,1.25],[320,540,1],[320,568,1.25],[320,568,1],[320,660,1],[320,640,1.25],[320,700,1.25],[360,740,1.25],[390,780,1],[390,844,1]]){
+    await page.setViewportSize({width,height});
+    const visible=await scan.evaluate(async(button,scale)=>{
+      const root=document.documentElement;
+      if(scale===1)root.style.removeProperty('font-size');else root.style.setProperty('font-size',scale*100+'%','important');
+      scrollTo({top:0,behavior:'instant'});
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const rect=button.getBoundingClientRect(),dock=document.querySelector('.mobile-shortcuts:has(a)');
+      const foot=dock?.getBoundingClientRect();
+      const gap=(foot?.height?foot.top:innerHeight)-rect.bottom;
+      const touch=[.14,.5,.86].every(v=>button.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height*v)));
+      return {gap,touch,height:rect.height,overflow:root.scrollWidth-innerWidth};
+    },font);
+    assert.ok(visible.gap>=6&&visible.touch&&visible.height>=44&&visible.overflow<=1,
+      JSON.stringify({width,height,font,visible}));
+    assert.equal(await page.locator('.counter-steps li').count(),3);
+    assert.ok(await page.locator('#lookup').isVisible());
+    assert.ok(await page.getByRole('heading',{name:'Caja',exact:true}).count());
+  }
   assert.equal(loads,2);
   assert.ok(await page.locator('#value').isEnabled());
   assert.equal(await page.evaluate(()=>typeof window.jsQR),'undefined');
@@ -80,7 +102,13 @@ try{
   });
   for(const height of [665,540]){
     await page.setViewportSize({width:320,height});
-    await scan.click();
+    await page.evaluate(()=>new Promise(resolve=>{
+      scrollTo({top:0,behavior:'instant'});
+      requestAnimationFrame(()=>requestAnimationFrame(resolve));
+    }));
+    const button=await scan.boundingBox();
+    assert.ok(button&&button.y>=0&&button.y+button.height<=height);
+    await page.touchscreen.tap(button.x+button.width/2,button.y+button.height*(height===540 ? .86 : .14));
     await page.locator('#scannerMount').getByText(/Centra el QR/).waitFor();
     assert.equal(loads,3);
     assert.equal(await page.evaluate(()=>typeof window.jsQR),'function');

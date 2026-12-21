@@ -301,3 +301,44 @@
     html body.signed-in :is(#content,#app) .module-tabs.can-scroll>button.module-expand[aria-expanded=false]::before{margin:0 0 3px}
   }
 }
+
+/* Keep the scan action in reach before a customer is selected. Subscription
+   terms and the manual lookup remain in their normal reading order. */
+@media screen and (max-width:700px) and (max-height:799px) {
+  #wallet-workspace:has(.counter-steps) .module-tabs {margin-bottom:.75rem}
+  #wallet-workspace #app .workspace-main:has(.counter-steps) .workspace-heading {
+    margin:0 0 .7rem;padding:.65rem 1rem;border-radius:18px
+  }
+  #wallet-workspace .workspace-main:has(.counter-steps) .workspace-heading h1 {
+    font-size:clamp(1.3rem,6vw,1.52rem);margin:0;line-height:1.22
+  }
+  #wallet-workspace .workspace-main:has(.counter-steps) .workspace-heading p {
+    position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden
+  }
+  #wallet-workspace .workspace-main:has(.counter-steps) [data-wallet-context] {margin-bottom:.68rem}
+  #wallet-workspace .counter-steps {margin-block:0 .68rem}
+  #wallet-workspace .lookup-panel .counter-scan {padding:.74rem}
+  /* Caja is already named by the active tab. Retain the heading for
+     assistive technology and for keyboard focus, without a second banner. */
+  #wallet-workspace #app .workspace:has(.module-track [data-tab=sales][aria-current=page]) .workspace-main:has(.counter-steps) .workspace-heading:not(:focus-within):not(:has(a,button)) {
+    position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;
+    padding:0;margin:0;border:0
+  }
+  #wallet-workspace .lookup-panel .counter-scan-title .scan-mark {width:28px;height:28px}
+  #wallet-workspace .lookup-panel #scanWallet {scroll-margin-block:6rem;padding-inline:.43rem;letter-spacing:-.012em}
+}
+@media screen and (max-width:700px) and (max-height:699px) {
+  #wallet-workspace .lookup-panel .counter-scan:has(#scanWallet[aria-expanded=false]) {
+    display:flex;flex-direction:column;gap:.55rem
+  }
+  #wallet-workspace .counter-scan:has(#scanWallet[aria-expanded=false])>p {order:1;margin:0}
+  #wallet-workspace .lookup-panel .counter-scan #scannerMount:empty {display:none}
+}
+@media screen and (max-width:700px) and (max-height:609px) {
+  #wallet-workspace:has(.counter-steps) .module-tabs,
+  #wallet-workspace .workspace-main:has(.counter-steps) [data-wallet-context],
+  #wallet-workspace .counter-steps {margin-bottom:8px}
+  #wallet-workspace #app .panel.lookup-panel {padding:10px}
+  #wallet-workspace .lookup-panel .counter-scan:has(#scanWallet[aria-expanded=false]) {gap:6px;padding:10px}
+  #wallet-workspace .workspace-main:has(.counter-steps) .wallet-brief>summary {padding-block:.5rem}
+}
