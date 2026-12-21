@@ -23,8 +23,10 @@ export function wantsOverview(history,question,quoted=false){
   if(offersOverview(last.content))return true;
   // Some clients omit the quote identifier. Recover a recent clarification
   // without reaching across a change of topic or a conversation boundary.
-  if(!/no tengo ese valor confirmado|no tengo un precio confirmado/.test(words(last.content)))return false;
-  return overview.test(words(history.findLast(m=>m.role==='user')?.content));
+  const user=history.at(-2);
+  return user?.role==='user'&&overview.test(words(user.content))&&
+    (/^(?:aqui|aca|por aqui|aqui mismo|esto|eso|a eso|de eso)$/.test(s)||
+      /no tengo ese valor confirmado|no tengo un precio confirmado/.test(words(last.content)));
 }
 
 const currency=new RegExp(amount,'iu');
@@ -38,7 +40,7 @@ function catalogExcerpt(profile,previous){
   const choices=(fresh.length?fresh:names).slice(0,3);
   if(!choices.length)return '';
   const list=new Intl.ListFormat('es',{type:'conjunction'}).format(choices);
-  return 'Entre nuestras opciones puedes encontrar '+list+'.';
+  return (choices.length===1&&previous?'Otra opción':'Opciones')+' · '+list;
 }
 
 // Only use short, clearly labelled facts. Free-form notes and instructions
@@ -57,8 +59,10 @@ function publicFacts(profile){
   }
   return [...fields].filter(([,value])=>value).map(([name,value])=>name+' · '+value);
 }
-export function overviewReply(profile,history,answer){
-  const previous=history.filter(m=>m.role==='assistant').slice(-3).map(m=>words(m.content));
+export function overviewReply(profile,history,answer,question){
+  const intro='Soy el asistente virtual de '+profile.name+'. ';
+  const previous=history.filter(m=>m.role==='assistant').slice(-3)
+    .map(m=>words(m.content.startsWith(intro)?m.content.slice(intro.length):m.content));
   const source=[profile.offering,profile.details].join('\n');
   const numbers=s=>String(s).replace(/(\d)h(?=\d\d)/ig,'$1:').match(/\d+(?::\d\d)?/g)||[];
   const known=new Set(numbers(source));
@@ -71,7 +75,8 @@ export function overviewReply(profile,history,answer){
   const lines=[...new Set(parts)].slice(0,5);
   const text=lines.join('\n');
   const useful=words(text).split(' ').length>=5||text&&words(source).includes(words(text));
-  if(useful&&!previous.includes(words(text)))return text;
+  // A pointer can explicitly ask for the earlier overview after a follow-up.
+  if(useful&&(!previous.includes(words(text))||isPointer(question)&&previous.at(-1)!==words(text)))return text;
   const menu=catalogExcerpt(profile,previous.join(' '));
   const facts=publicFacts(profile);
   const core=[menu,...facts].filter(Boolean).join('\n');

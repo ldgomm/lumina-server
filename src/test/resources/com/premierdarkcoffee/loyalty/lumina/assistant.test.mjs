@@ -2229,8 +2229,13 @@ test('Panorama · chat web explica el negocio sin convertir el resumen en una co
   assert.match(last,/café y pan/);
   assert.doesNotMatch(last,/344|valor confirmado|WhatsApp/);
   assert.ok(!snapshot.human);
+  const follow=await (await c.send('Aquí')).json();
+  const response=follow.messages.at(-1).body;
+  assert.match(response,/Otra opción · Fruta/);
+  assert.doesNotMatch(response,/344|valor confirmado|WhatsApp/);
+  assert.ok(w.f.prompts.at(-1).instructions.includes('una visión general'));
   assert.equal(w.f.sends.length,0);
-  assert.equal(w.f.prompts.length,1);
+  assert.equal(w.f.prompts.length,2);
 });
 
 test('Panorama · una consulta general interrumpe la confirmación de Agenda sin crear una reserva',async t=>{

@@ -158,7 +158,7 @@ export function afterInference(result,question,p,draft,history=[],overview=false
   const key=words(question);
   if(result.reason==='person') return {handoff:true,reason:'person'};
   if(result.reason==='policy') return {handoff:true,reason:'staff'};
-  if(overview&&!result.handoff&&result.reason!=='team')return say(plainWhatsApp(overviewReply(p,history,result.answer),p.display_phone));
+  if(overview&&!result.handoff&&result.reason!=='team')return say(plainWhatsApp(overviewReply(p,history,result.answer,question),p.display_phone));
   const menu=inquiry(history,question)==='menu';
   const answer=polished(result.answer,p,menu);
   if(!result.handoff && !sensitive(question) && unsupportedAmount(p,answer))
