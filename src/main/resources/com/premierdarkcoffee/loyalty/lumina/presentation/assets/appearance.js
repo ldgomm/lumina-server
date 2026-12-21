@@ -37,20 +37,27 @@
       return window.confirm(message+' '+title);
     }
     return new Promise(resolve=>{
-      const close=()=>{
+      // The native close event can run a frame later, after the user has
+      // already pressed Escape again in the underlying editor.
+      let settled=false;
+      const finish=confirmed=>{
+        if(settled)return;
+        settled=true;
         window.removeEventListener('pagehide',stay);
-        const confirmed=panel.returnValue==='discard';
+        panel.removeEventListener('close',stay);
+        if(panel.open)panel.close(confirmed?'discard':'stay');
         panel.remove();
         checkingExit=false;
         if(!confirmed&&trigger?.isConnected)trigger.focus?.({preventScroll:true});
         resolve(confirmed);
       };
-      const stay=()=>panel.close('stay');
+      const stay=()=>finish(false);
       panel.addEventListener('keydown',event=>{if(event.key==='Escape')event.stopPropagation();});
-      panel.addEventListener('close',close,{once:true});
+      panel.addEventListener('cancel',event=>{event.preventDefault();stay();});
+      panel.addEventListener('close',stay,{once:true});
       window.addEventListener('pagehide',stay,{once:true});
       keep.addEventListener('click',stay);
-      discard.addEventListener('click',()=>panel.close('discard'));
+      discard.addEventListener('click',()=>finish(true));
     });
   };
 

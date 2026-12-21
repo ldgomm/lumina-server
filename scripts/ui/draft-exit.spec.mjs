@@ -34,6 +34,25 @@ await workspaceBrowser(async({page,world,business,resize,theme,visit,fit})=>{
   const title=page.locator('form.request-composer [name=title]');
   const text='Borrador privado de ejemplo';
   await title.fill(text);
+  // Exercise two distinct exit attempts before the first dialog's native
+  // close event is delivered. A concurrent request must still be rejected.
+  const decisions=await page.evaluate(async()=>{
+    const show=()=>window.luminaConfirmDiscard('Prueba de salida');
+    const first=show(),overlap=show();
+    const active=()=>document.querySelector('dialog.discard-sheet[open]');
+    active().querySelector('[data-keep-editing]').click();
+    const second=show();
+    if(!active())throw Error('El segundo aviso quedó bloqueado');
+    active().dispatchEvent(new Event('cancel',{cancelable:true}));
+    const last=show();
+    await new Promise(f=>requestAnimationFrame(()=>requestAnimationFrame(f)));
+    const count=document.querySelectorAll('dialog.discard-sheet').length;
+    active().querySelector('[data-keep-editing]').click();
+    return [count,...await Promise.all([first,overlap,second,last])];
+  });
+  assert.deepEqual(decisions,[1,false,false,false,false]);
+  assert.equal(await title.inputValue(),text);
+  assert.equal(await sheet.count(),0);
   await page.locator('[data-task-entry]').click();
   await page.locator('#quick-tasks[open]').waitFor();
   assert.equal(await sheet.count(),0);
