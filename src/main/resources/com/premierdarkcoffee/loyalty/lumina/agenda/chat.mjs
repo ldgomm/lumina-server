@@ -1,3 +1,4 @@
+import { wantsOverview } from '../assistant/overview.mjs';
 import { acceptsPrices, inquiry, isArithmetic, isGreeting, sensitive, words } from '../assistant/catalog.mjs';
 import { Problem } from '../shared/domain.mjs';
 import { availableResources, byId, change, checkSlot, clock, dateAt, day, days, describe, dow,
@@ -155,7 +156,7 @@ function answerFor(db,job,now,history,example=null){
     return end('Listo, dejé el trámite sin cambios. ¿En qué más te ayudo?');
   // A price or menu question is a detour. Do not mistake it for a name, a
   // choice or an approval. A later yes must not confirm an interrupted booking.
-  const sideQuestion=inquiry(history,raw) || (isArithmetic(raw)&&(!d||!/^\d{1,2}[-/]\d{1,2}(?:[-/]\d{2,4})?$/.test(s))) ||
+  const sideQuestion=wantsOverview(history,raw,job.quoted) || inquiry(history,raw) || (isArithmetic(raw)&&(!d||!/^\d{1,2}[-/]\d{1,2}(?:[-/]\d{2,4})?$/.test(s))) ||
     (sensitive(raw)&&!/(?:^| )(?:cancelar|anular|confirmo|confirmar|reprogramar|agendar|reservame)\b/.test(s));
   if(d && (isGreeting(raw)||/^(?:como|retomar|continuar|volver a la reserva)$/.test(words(raw)))){
     delete d.interrupted;

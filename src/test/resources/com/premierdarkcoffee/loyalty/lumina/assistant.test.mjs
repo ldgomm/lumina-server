@@ -26,7 +26,7 @@ function fixture() {
       f.prompts.push(body);
       if (f.answerHook) await f.answerHook();
       const profile=JSON.parse(body.input[0].content);
-      const result={answer:profile.oferta,handoff:body.input.at(-1).content.includes('cita')};
+      const result=f.replyForTest?.(body)??{answer:profile.oferta,handoff:body.input.at(-1).content.includes('cita')};
       return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]});
     }
     assert.equal(u.hostname,'graph.facebook.com');
@@ -2127,4 +2127,121 @@ test('WhatsApp del negocio · separa las pausas manuales de las que tienen reloj
   assert.match(inactive,/respuestas están inactivas/);
   assert.match((await a.client.get(url('team'))).body,/Equipo <b>28<\/b>/);
   assert.equal(w.f.sends.length,1);assert.equal(human(),1);
+});
+
+const overviewPrompt='¿Qué te gustaría saber del negocio: el menú, los horarios, la ubicación o las reservas?';
+const menuProfile={name:'Café de prueba',offering:'Café | $2\nPan | $1\nFruta | $3',
+  details:'Horario: lunes de 09:00 a 18:00\nUbicación: Plaza Central\nNota interna: no compartir el número 0991234567'};
+
+test('Panorama · entiende las aclaraciones y conserva los datos útiles sin importes ni pérdida del borrador',async()=>{
+  const history=[{role:'assistant',content:overviewPrompt}];
+  const provider={async answer(p,turns,q,unix,options){
+    assert.equal(options.overview,true);
+    assert.deepEqual(turns,[]);
+    return {answer:'Servimos café y pan. El combo cuesta USD 390. Estamos en Plaza Central.\nAbrimos a las 21:45.',reason:'reply',handoff:false};
+  }};
+  const previous=[];
+  for(const q of ['un poco fr todo','Un poco de todo','O sea que me digas un poco de todo','De todo un poco, porfa','Un resumen general']){
+    const r=await proposeReply(provider,menuProfile,history,q,false,{party:4});
+    assert.equal(r.handoff,false);
+    assert.equal(r.draft,undefined);
+    assert.doesNotMatch(r.answer,/390|USD|\$|21:45|099123|valor confirmado|intern[ao]|asesor/);
+    if(!previous.length)assert.match(r.answer,/Servimos café y pan[\s\S]*Plaza Central/);
+    assert.notEqual(previous.at(-1),r.answer);
+    previous.push(r.answer);
+    history.push({role:'user',content:q},{role:'assistant',content:r.answer});
+  }
+});
+
+test('Panorama · evita copiar instrucciones, valores inventados y datos de preguntas anteriores',async()=>{
+  const blocked='No tengo ese valor confirmado. Escribe «precios» para consultar lo que tengo disponible.';
+  const fake={answer:async()=>({answer:blocked,reason:'clarify',handoff:false})};
+  const track=[{role:'user',content:'Un poco de todo'},{role:'assistant',content:blocked}];
+  const answer=await proposeReply(fake,menuProfile,track,'Aquí');
+  assert.match(answer.answer,/Café, Pan y Fruta/);
+  assert.match(answer.answer,/lunes de 09:00 a 18:00/);
+  assert.match(answer.answer,/Plaza Central/);
+  assert.doesNotMatch(answer.answer,/valor confirmado|099123|Nota interna|\$/);
+  const privateSheet={...menuProfile,details:'Horario: no publicar, martes a las 14:00\nUbicación: referencia privada\nContacto interno: Juan'};
+  const safe=await proposeReply(fake,privateSheet,[],'Cuéntame un poquito de todo');
+  assert.match(safe.answer,/Café/);
+  assert.doesNotMatch(safe.answer,/14:00|referencia|Juan|reserva confirmada/i);
+  const policy=await proposeReply({answer:async()=>({reason:'policy',handoff:true})},menuProfile,[],'un poco de todo');
+  assert.equal(policy.reason,'staff');
+});
+
+test('Panorama · conserva precios, atención humana y otros significados de aquí',async()=>{
+  const history=[{role:'assistant',content:overviewPrompt}];
+  const stub={answer:async(p,h,q,now,extra)=>{
+    assert.ok(!extra?.overview);
+    return {answer:'¿Qué dato te interesa?',reason:'clarify',handoff:false};
+  }};
+  assert.match((await proposeReply(stub,menuProfile,history,'Precio del café')).answer,/Café — \$2/);
+  assert.match((await proposeReply(stub,menuProfile,[{role:'user',content:'Precios'}],'Aquí')).answer,/Pan — \$1/);
+  assert.equal((await proposeReply(stub,menuProfile,history,'Quiero hablar con una persona')).reason,'person');
+  assert.match((await proposeReply(stub,menuProfile,[],'Aquí')).answer,/Qué dato/);
+  assert.match((await proposeReply(stub,menuProfile,history,'Tengo una alergia, un poco de todo')).answer,/Qué dato/);
+  assert.match((await proposeReply(stub,menuProfile,history,'¿Es seguro pedir un poco de todo?')).answer,/Qué dato/);
+  assert.match((await proposeReply(stub,menuProfile,history,'Quiero un poco de todo para seis')).answer,/Qué dato/);
+});
+
+test('Panorama · WhatsApp resuelve la cita original y evita mezclar chats, líneas o reentregas',async t=>{
+  const w=await world(t),a=await business(w,1,menuProfile.offering),b=await business(w,2,'Otro catálogo');
+  await enable(a);await enable(b);
+  const preview='El menú incluye café y pan. La oferta sugerida cuesta $899.';
+  w.f.replyForTest=body=>({handoff:false,reason:'reply',answer:
+    body.instructions.includes('una visión general')?preview:body.input.at(-1).content==='Dime'?overviewPrompt:'¿Qué dato necesitas?'});
+  let n=0;
+  const send=async(text,context,phone='401',who=peer)=>{
+    const payload=batch(phone,[{...message('topic-'+(++n),text,who),context}]);
+    await webhook(w,payload);await webhook(w,payload);
+    await until(()=>w.db.get("SELECT count(*) n FROM assistant_messages WHERE state='SENT'").n===n);
+    assert.equal(w.f.sends.length,n);
+    return w.f.sends.at(-1).body.text.body;
+  };
+  await send('HOla');await send('COmo estas?');
+  assert.match(await send('Dime'),/los horarios/);
+  const target={id:'accepted-3',text:'Nombre privado o tarifa de $877, no usar'};
+  for(const q of ['un poco fr todo','Un poco de todo','O sea que me digas un poco de todo']){
+    const received=await send(q);
+    assert.doesNotMatch(received,/899|877|valor confirmado|«precios»/);
+    assert.ok(w.f.prompts.at(-1).instructions.includes('una visión general'));
+  }
+  for(let i=0;i<9;i++)await send('Gracias');
+  assert.match(await send('Aquí',target),/café y pan/i);
+  assert.doesNotMatch(JSON.stringify(w.f.prompts.at(-1)),/877|Nombre privado|accepted-3/);
+  assert.match(await send('Aquí',target,'401','593000000098'),/Qué dato/);
+  assert.match(await send('Aquí',target,'402'),/Qué dato/);
+  assert.match(await send('Aquí',{id:'no-enviado',text:overviewPrompt},'402'),/Qué dato/);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_reply_links').n,1);
+  assert.equal(w.db.get('SELECT sum(human) n FROM assistant_threads').n,0);
+  assert.equal(w.db.get('SELECT count(*) n FROM agenda_bookings').n,0);
+});
+
+test('Panorama · chat web explica el negocio sin convertir el resumen en una consulta de precios',async t=>{
+  const w=await world(t),a=await business(w,1,menuProfile.offering);
+  assert.equal((await setupWeb(a)).status,303);
+  const c=await visitor(w,a);
+  w.f.replyForTest=()=>({answer:'Un combo cuesta $344. Tenemos café y pan para acompañarlo.',reason:'reply',handoff:false});
+  const res=await c.send('Un poco de todo');
+  assert.equal(res.status,200);
+  const snapshot=await res.json(),last=snapshot.messages.at(-1).body;
+  assert.match(last,/café y pan/);
+  assert.doesNotMatch(last,/344|valor confirmado|WhatsApp/);
+  assert.ok(!snapshot.human);
+  assert.equal(w.f.sends.length,0);
+  assert.equal(w.f.prompts.length,1);
+});
+
+test('Panorama · una consulta general interrumpe la confirmación de Agenda sin crear una reserva',async t=>{
+  const {w,send,rows}=await automated(t,'party');
+  assert.match(await send('¿Puedo reservar una mesa?'),/cuántas personas/);
+  assert.match(await send('Tres para mañana a las 13:00 a nombre de Clara'),/CONFIRMO/);
+  assert.match(await send('Un poco de todo'),/Ofrecemos atención con cita/);
+  assert.equal(rows().length,0);
+  assert.match(await send('Sí'),/CONFIRMO/);
+  assert.equal(rows().length,0);
+  assert.match(await send('Confirmo'),/Reserva confirmada/);
+  assert.equal(rows().length,1);
+  assert.equal(w.f.prompts.length,1);
 });

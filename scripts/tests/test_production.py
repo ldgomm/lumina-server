@@ -69,6 +69,11 @@ class ProductionTests(unittest.TestCase):
                 self.assertIn(pauses,p.MEMBERSHIP_SQL)
                 self.assertEqual(db.execute("SELECT checksum FROM lumina_extensions WHERE name='service-pauses'").fetchone(),(p.file_digest(p.SQL_ROOT/pauses),))
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM latest_service_pauses').fetchone(),(0,))
+                links='lumina/infrastructure/extensions/assistant-reply-links.sql'
+                self.assertIn(links,p.MEMBERSHIP_SQL)
+                self.assertNotIn('assistant-reply-links',p.PG_EXTENSIONS)
+                self.assertEqual(db.execute("SELECT checksum FROM lumina_extensions WHERE name='assistant-reply-links'").fetchone(),(p.file_digest(p.SQL_ROOT/links),))
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM assistant_reply_links').fetchone(),(0,))
                 usage='lumina/infrastructure/extensions/assistant-usage.sql'
                 self.assertIn(usage,p.MEMBERSHIP_SQL)
                 self.assertNotIn('assistant-usage',p.PG_EXTENSIONS)

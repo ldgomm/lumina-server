@@ -1,4 +1,5 @@
 import { words, isGreeting, isSocial, isArithmetic, catalogAnswer, inquiry, sensitive, unsupportedAmount } from './catalog.mjs';
+import { overviewReply } from './overview.mjs';
 const fold=s=>String(s||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const digits=s=>String(s||'').replace(/\D/g,'');
 const marker='\uE001';
@@ -153,10 +154,11 @@ function polished(answer,p,menu) {
     .filter(s=>s&&!appPitch.test(words(s))&&!escalationText.test(words(s))).join(' ').trim();
 }
 
-export function afterInference(result,question,p,draft,history=[]) {
+export function afterInference(result,question,p,draft,history=[],overview=false) {
   const key=words(question);
   if(result.reason==='person') return {handoff:true,reason:'person'};
   if(result.reason==='policy') return {handoff:true,reason:'staff'};
+  if(overview&&!result.handoff&&result.reason!=='team')return say(plainWhatsApp(overviewReply(p,history,result.answer),p.display_phone));
   const menu=inquiry(history,question)==='menu';
   const answer=polished(result.answer,p,menu);
   if(!result.handoff && !sensitive(question) && unsupportedAmount(p,answer))
