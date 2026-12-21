@@ -153,6 +153,25 @@ await workspaceBrowser(async ({page,world,agencyUser,business,actor,fit,resize,t
   assert.equal(await field.inputValue(),copy);
   assert.ok(!await flag.isChecked());
   assert.equal(await page.evaluate(()=>document.activeElement.id),'reply-error');
+  const recovered=page.locator('dialog.discard-sheet[open]');
+  const wantsToWarn=()=>page.evaluate(()=>{
+    const leave=new Event('beforeunload',{cancelable:true});
+    window.dispatchEvent(leave);
+    return leave.defaultPrevented;
+  });
+  assert.equal(await wantsToWarn(),true);
+  await page.getByRole('link',{name:'Ir al último mensaje'}).click();
+  assert.equal(await page.locator('.inbox-message:target p').textContent(),'Solo si hay tiempo.');
+  await page.getByRole('link',{name:'Retomar mi respuesta'}).click();
+  assert.ok(await field.evaluate(e=>e===document.activeElement));
+  await page.locator('.inbox-back').click();
+  await recovered.waitFor();
+  assert.ok(!(await recovered.innerText()).includes('jueves'));
+  await recovered.locator('[data-keep-editing]').click();
+  assert.equal(await field.inputValue(),copy);
+  assert.ok(!await flag.isChecked());
+  assert.equal(await wantsToWarn(),true);
+  assert.equal(world.db.get('SELECT count(*) n FROM inbox_messages').n,2);
   assert.equal(await page.locator('.inbox-message').count(),2);
   await navigate(submit);
   assert.equal(await page.locator('.inbox-message').count(),3);

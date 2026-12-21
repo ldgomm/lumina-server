@@ -180,11 +180,26 @@ try{
   await page.getByRole('button',{name:'Enviar por WhatsApp'}).click();
   await page.getByText(/El chat cambió/).waitFor();
   assert.equal(await page.locator('.ia-answer textarea').inputValue(),'Respuesta pendiente');
+  const recovered=page.locator('dialog.discard-sheet[open]');
+  const protectedText=()=>page.evaluate(()=>{
+    const leave=new Event('beforeunload',{cancelable:true});
+    window.dispatchEvent(leave);
+    return leave.defaultPrevented;
+  });
+  assert.equal(await protectedText(),true);
+  await page.locator('.ia-up').click();
+  await recovered.waitFor();
+  assert.ok(!(await recovered.innerText()).includes('Respuesta pendiente'));
+  await recovered.locator('[data-keep-editing]').click();
+  assert.equal(await page.locator('.ia-answer textarea').inputValue(),'Respuesta pendiente');
+  assert.equal(await protectedText(),true);
   assert.equal(db.get("SELECT count(*) n FROM assistant_messages WHERE source='TEAM'").n,0);
   await page.locator('.mf-toggle').click();
   await page.locator('.mf-query').fill('TAMBIEN');
   assert.equal(await page.locator('.mf-match').innerText(),'También');
   await shot('whatsapp-search');
+  await page.locator('.ia-answer textarea').fill('');
+  assert.equal(await protectedText(),false);
   await open('/assistant/web');
   const receipt=page.locator('#web-receipt');
   await receipt.getByText('Comprueba la instalación').waitFor();
@@ -432,6 +447,37 @@ try{
   assert.equal(total(),6);
   assert.equal(await widget.locator('.sending-message').count(),0);
   assert.equal(db.get('SELECT count(*) n FROM agenda_exports').n,0);
+  // The agent still has the original transcript. Preserve its reply if a
+  // later visitor message, then an answer in progress, blocks submission.
+  await page.bringToFront();
+  const held='Mi respuesta pendiente en la web';
+  const chatKey=await page.locator('.web-answer [name=chat]').inputValue();
+  const answers=()=>db.get("SELECT count(*) n FROM assistant_web_messages WHERE author='team'").n;
+  const beforeAnswers=answers();
+  await page.locator('.web-answer textarea').fill(held);
+  await page.locator('.web-answer [type=submit]').click();
+  await page.getByText(/El chat cambió/).waitFor();
+  assert.equal(await page.locator('.web-answer textarea').inputValue(),held);
+  assert.equal(await protectedText(),true);
+  assert.equal(answers(),beforeAnswers);
+  db.run("UPDATE assistant_web_threads SET lease='fixture',lease_until=? WHERE id=?",Math.floor(Date.now()/1000)+90,chatKey);
+  await page.locator('.web-answer [type=submit]').click();
+  const heldText=page.locator('#mensajes textarea[name=draft][readonly]');
+  await heldText.waitFor();
+  assert.equal(await heldText.inputValue(),held);
+  assert.equal(await protectedText(),true);
+  assert.equal(answers(),beforeAnswers);
+  assert.equal(new URL(page.url()).searchParams.get('chat'),chatKey);
+  await page.locator('.web-back').click();
+  await recovered.waitFor();
+  await recovered.locator('[data-keep-editing]').click();
+  assert.equal(await heldText.inputValue(),held);
+  await page.locator('.web-back').click();
+  await recovered.waitFor();
+  await recovered.locator('[data-confirm-discard]').click();
+  await page.waitForURL(u=>u.pathname==='/assistant/web'&&!u.searchParams.has('chat'));
+  await page.locator('.web-modes:visible').waitFor();
+  db.run('UPDATE assistant_web_threads SET lease=NULL,lease_until=0 WHERE id=?',chatKey);
   for(const width of [320,1366]){
     await page.setViewportSize({width,height:860});
     await page.emulateMedia({colorScheme:width===320?'dark':'light'});

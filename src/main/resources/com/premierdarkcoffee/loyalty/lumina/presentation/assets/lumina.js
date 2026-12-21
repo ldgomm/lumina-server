@@ -101,13 +101,22 @@ for(const form of document.querySelectorAll('form.wallet-trial-pause')){
 
 // Drafts stay in the current page only; never persist customer details in storage.
 const draftForms = new Map();
-const draftSignature = form => JSON.stringify([...new FormData(form)].filter(([name,value]) =>
-  name !== '_csrf' && !name.startsWith('catalog_') && !((name === 'moment' || name === 'preferred') && value === '')));
+// A server-rendered answer is an unsent draft recovered after an error.
+// Compare just that one field with an empty editor. Keep every other saved
+// value (including the reply option) and the actual draft unchanged.
+const draftSignature = (form,empty) => {
+  const fields=new FormData(form);
+  if(empty?.name&&fields.has(empty.name))fields.set(empty.name,'');
+  return JSON.stringify([...fields].filter(([name,value]) =>
+    name !== '_csrf' && !name.startsWith('catalog_') && !((name === 'moment' || name === 'preferred') && value === '')));
+};
 function protectDraft(form) {
   if (form.matches('[data-team-form],#assistant-preview') || form.querySelector('input[type="password"]')) return;
   const booking=form.matches('.ag-form:is([action="/bookings/create"],[action="/bookings/move"],[action="/bookings/block"])');
   if (!booking && !form.matches('.correction-form,.ai-return-settings') && !form.querySelector('textarea,[data-request-composer],[data-package-quantity]')) return;
-  let original = draftSignature(form);
+  const reply=form.querySelector('textarea#case-reply,textarea#chat-reply');
+  let original = draftSignature(form,reply);
+  if(reply?.value)draftForms.set(form,original);
   form.addEventListener('lumina-draft-saved',()=>{original=draftSignature(form);draftForms.delete(form);});
   const mark = () => {
     if (draftSignature(form) !== original) draftForms.set(form, original);
@@ -122,6 +131,8 @@ for(const eventName of ['lumina:chat','lumina:agenda'])document.addEventListener
   for(const form of event.target.querySelectorAll('form[method="post"]'))protectDraft(form);
 });
 const otherDrafts=new Set();
+const heldAnswer=document.querySelector(':is(.ia-history,.web-desk) textarea[readonly][name=draft]');
+if(heldAnswer&&!heldAnswer.form)otherDrafts.add(()=>heldAnswer.isConnected&&Boolean(heldAnswer.value));
 const hasDrafts=()=>[...draftForms].some(([form,original])=>
   form.isConnected && form.dataset.busy!=='yes' && draftSignature(form)!==original) ||
   [...otherDrafts].some(changed=>changed());

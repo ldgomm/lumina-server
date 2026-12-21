@@ -136,7 +136,9 @@ const authors={team:'Equipo',visitor:'Visitante',ai:'Lúmina IA'};
 function conversation({actor,inbox,canReply,draft,error,open}){
   const {selected:chat,messages,now}=inbox;
   const fields=hidden('chat',chat.id)+hidden('revision',chat.revision);
-  const action=open()+'#mensajes';
+  // Keep the selected chat in the address on a recoverable POST error.
+  // The back link then reopens the list, including where mobile hides it.
+  const action=open(chat.id)+'#mensajes';
   let reason='';
   if(!canReply)reason='Tu acceso a esta conversación es de lectura.';
   else if(chat.mode==='closed')reason='El visitante tendrá que iniciar un chat nuevo.';

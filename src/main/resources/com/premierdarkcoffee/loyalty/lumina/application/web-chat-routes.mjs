@@ -77,6 +77,7 @@ export function webChatRoutes({db,key,actor,path,method,activity,res,query,data,
       }
       return redirect(path+'?saved=site');
     }
+    if(query.has('chat'))requireThat(query.get('chat')===data.chat,'Vuelve a abrir la conversación.',409);
     try{webWrite(db,actor,data);}
     catch(e){
       if(e instanceof Problem&&[400,409].includes(e.status)&&isId(data.chat))return view(data.chat,e);

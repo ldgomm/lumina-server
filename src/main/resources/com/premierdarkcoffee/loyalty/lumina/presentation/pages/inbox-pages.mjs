@@ -221,9 +221,11 @@ export function conversationPage({actor,company,url,row,thread,continuation,canW
     '<p class="reply-complete">Sin más respuestas pendientes en esta vista. '+localLink(url('/requests',listParams(continuation.filters)),'Ver bandeja')+'</p>'):'';
   const messages=threadMessages(actor,row,thread);
   const latest=(thread.current?url(path,origin):'')+'#mensaje-'+row.last_seq;
-  const jump=thread.newer||thread.rows.length>5?
+  const resume=error&&canWrite&&!thread.current&&typeof draft.body==='string'&&draft.body.trim();
+  const jump=thread.newer||thread.rows.length>5||resume?
     '<div class="inbox-latest">'+(thread.newer?'<span>Hay '+thread.newer+' mensajes más recientes.</span>':'')+
-    localLink(latest,'Ir al último mensaje')+'</div>':'';
+    (thread.rows.length?localLink(latest,'Ir al último mensaje'):'')+
+    (resume?localLink('#case-reply','Retomar mi respuesta'):'')+'</div>':'';
   const pagination=[thread.older?localLink(url(path,{...origin,page:thread.current+1})+'#conversation','← Mensajes anteriores'):'',thread.current?localLink(url(path,{...origin,page:thread.current-1})+'#conversation','Más recientes →'):''].join('');
   const composer=canWrite&&!thread.current?replyComposer(actor,row,url(path+'/reply',origin),draft):'';
   return {title:row.title,omitCourtesy:true,walletStatusBelow:true,notice:continuation?'':notice,body:'<div class="case-inbox">'+localLink(back,list?'← Volver a los resultados':'← Solicitudes','inbox-back')+
