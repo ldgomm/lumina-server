@@ -115,6 +115,20 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme})=>{
   const logs=db.get('SELECT count(*) n FROM agenda_log').n;
   await resize(320,705);
   await visit('/bookings?tab=availability&date='+day+'&resource='+r+'&units=3');
+  const same=await page.evaluate(()=>performance.timeOrigin);
+  const bookings=page.locator('#openings');
+  const partial=[];
+  page.on('request',req=>{
+    if(req.headers()['x-lumina-agenda']==='1')partial.push(req);
+  });
+  const units=lookup.locator('[name=units]');
+  await units.fill('2');
+  assert.equal(await bookings.isVisible(),false);
+  assert.match(await page.locator('.ag-recheck').innerText(),/Consultar cupos/);
+  await units.fill('3');
+  assert.ok(await bookings.isVisible());
+  assert.equal(await page.locator('.ag-recheck').count(),0);
+  assert.equal(partial.length,0);
   const availableAt=async(time,expected)=>{
     await lookup.locator('[name=time]').fill(time);
     await lookup.getByRole('button',{name:'Consultar cupos'}).click();
@@ -132,6 +146,24 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme})=>{
   await theme('dark','solid');
   await availableAt('12:00','available');
   assert.match(await explain.innerText(),/3 cupos libres/);
+  assert.equal(partial.length,3);
+  for(const req of partial){
+    assert.equal(req.method(),'GET');
+    assert.equal(new URL(req.url()).pathname,'/bookings');
+    assert.equal(req.headers().accept,'application/json');
+  }
+  const title=await bookings.locator('h2').innerText();
+  await bookings.getByRole('link',{name:'Siguiente',exact:true}).click();
+  await page.waitForFunction(text=>document.querySelector('#openings h2').innerText!==text,title);
+  assert.equal(await lookup.locator('[name=date]').inputValue(),plus(day,1));
+  assert.equal(await lookup.locator('[name=time]').inputValue(),'12:00');
+  assert.equal(await units.inputValue(),'3');
+  assert.equal(await page.evaluate(()=>performance.timeOrigin),same);
+  await page.goBack();
+  await page.waitForFunction(text=>document.querySelector('#openings h2').innerText===text,title);
+  assert.ok(await page.locator('.ag-inspection[data-reason=available]').isVisible());
+  assert.equal(partial.length,5);
+  assert.equal(await page.evaluate(()=>performance.timeOrigin),same);
   await explain.getByText('Preparar reserva').click();
   assert.equal(await field('time').inputValue(),'12:00');
   assert.equal(await field('units').inputValue(),'3');
@@ -139,6 +171,17 @@ await workspaceBrowser(async({page,world,business,visit,fit,resize,theme})=>{
   await fit();
   assert.equal(await lookup.locator('[name=time]').count(),0);
   assert.match(await explain.innerText(),/2 noches/);
+  const opened=await page.evaluate(()=>performance.timeOrigin);
+  const nights=lookup.locator('[name=nights]');
+  await nights.fill('1');
+  assert.ok(!await bookings.isVisible());
+  await lookup.getByText('Consultar cupos').click();
+  await page.waitForFunction(()=>document.querySelector('.ag-inspection h3')?.textContent.includes('1 noche ·'));
+  assert.ok(await bookings.isVisible());
+  assert.equal(await page.evaluate(()=>performance.timeOrigin),opened);
+  assert.equal(await page.locator('#openings .ag-main').count(),1);
+  assert.equal(await nights.inputValue(),'1');
+  assert.equal(partial.length,6);
   assert.deepEqual(writes,['/bookings/create','/bookings/create']);
   assert.equal(db.get('SELECT count(*) n FROM agenda_log').n,logs);
   console.log('RESULTADO=AGENDA_HORARIOS_VERIFICADOS');

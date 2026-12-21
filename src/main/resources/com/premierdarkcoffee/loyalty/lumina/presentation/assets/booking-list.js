@@ -5,12 +5,15 @@
   let board=document.querySelector('.ag-space[data-agenda-context]');
   const csrf=document.querySelector('meta[name=lumina-csrf]')?.content;
   if(!board||!csrf||location.pathname!=='/bookings'||!window.fetch||!window.AbortController||!history.pushState)return;
-  const allowedKeys=new Set(['tab','date','resource','span','page','only']);
+  const availability=Boolean(board.querySelector('.ag-query'));
+  const allowedKeys=new Set(['tab','date','resource','span','page',...(availability?['time','units','nights']:['only'])]);
+  const views=availability?['availability']:['day','next','pending'];
+  const anchors=availability?['','#openings']:['','#agenda-calendar','#agenda-day','#upcoming'];
   function accepts(url){
     const query=url.searchParams;
     return url.origin===location.origin&&url.pathname==='/bookings'&&!url.username&&!url.password&&
-      ['','#agenda-calendar','#agenda-day','#upcoming'].includes(url.hash)&&
-      ['day','next','pending'].includes(query.get('tab')||'day')&&
+      anchors.includes(url.hash)&&
+      views.includes(query.get('tab')||'day')&&
       [...query.keys()].every(k=>allowedKeys.has(k)&&query.getAll(k).length===1);
   }
   const permitted=new Set(('div section nav details summary p h2 h3 article a small b strong label span button '+
@@ -20,7 +23,7 @@
     template.innerHTML=html;
     const root=template.content.firstElementChild;
     if(template.content.childElementCount!==1||!root.matches('div.ag-space')||
-       board.dataset.agendaContext!==root.dataset.agendaContext||!root.querySelector('#agenda-day,#upcoming'))throw Error();
+       board.dataset.agendaContext!==root.dataset.agendaContext||!root.querySelector(availability?'#openings':'#agenda-day,#upcoming'))throw Error();
     for(const el of root.querySelectorAll('*')){
       if(!permitted.has(el.localName)||el.getAttributeNames().some(name=>/^(on|style$|form|autofocus$|target$|src|xlink:)/i.test(name)))throw Error();
       if(!el.matches('form,a'))continue;
@@ -30,8 +33,8 @@
       if(link){
         if(dest.pathname!=='/bookings'&&!/^\/assistant\/threads\/[^/]+$/.test(dest.pathname))throw Error();
       }else if(el.method==='get'){
-        if(dest.pathname!=='/bookings'||!el.matches('.ag-calendar-filter,.ag-by-resource'))throw Error();
-      }else if(el.method!=='post'||!/^\/bookings\/(approve|cancel|move|find)$/.test(dest.pathname)||
+        if(dest.pathname!=='/bookings'||!el.matches(availability?'.ag-query':'.ag-calendar-filter,.ag-by-resource'))throw Error();
+      }else if(availability||el.method!=='post'||!/^\/bookings\/(approve|cancel|move|find)$/.test(dest.pathname)||
         el.querySelector('input[name=_csrf]')?.value!==csrf)throw Error();
     }
     return root;
@@ -50,8 +53,8 @@
     document.dispatchEvent(new Event('lumina:agenda-end'));
   }
   function reveal(url,back){
-    const section=board.querySelector(url.hash||'#upcoming')||board.querySelector('#agenda-calendar');
-    const heading=section?.querySelector('h2')?.textContent;
+    const section=board.querySelector(url.hash||(availability?'#openings':'#upcoming'))||board.querySelector('#agenda-calendar');
+    const heading=section?.querySelector('.ag-inspection h3')?.textContent||section?.querySelector('h2')?.textContent;
     live.textContent=heading||'Agenda actualizada';
     if(!section||back)return;
     section.focus({preventScroll:true});
@@ -106,7 +109,7 @@
   window.addEventListener('submit',event=>{
     cancel();
     const form=event.target;
-    if(event.defaultPrevented||!board.contains(form)||!form.matches('form[method=get].ag-calendar-filter,form[method=get].ag-by-resource'))return;
+    if(event.defaultPrevented||!board.contains(form)||!form.matches(availability?'form[method=get].ag-query':'form[method=get].ag-calendar-filter,form[method=get].ag-by-resource'))return;
     const url=new URL(form.action);
     url.search=new URLSearchParams(new FormData(form));
     if(!accepts(url))return;
@@ -114,9 +117,29 @@
     if(edited())window.luminaDraftExit?.leave(url);
     else read(url);
   });
+  // A changed group size, stay or time invalidates every old slot.
+  // Do not let the last results look like a reply to the new criteria.
+  function criteria(form){
+    if(!availability||!form?.matches('.ag-query'))return;
+    const slots=board.querySelector('#openings');
+    if(!slots)return;
+    const changed=[...form.querySelectorAll('input[name]')].some(el=>el.value!==el.defaultValue);
+    slots.hidden=changed;
+    let note=board.querySelector('.ag-recheck');
+    if(changed&&!note){
+      note=document.createElement('p');
+      note.className='ag-detail ag-recheck';
+      note.setAttribute('role','status');
+      form.after(note);
+      note.textContent='Pulsa «Consultar cupos» para ver los horarios con estos datos.';
+    }else if(!changed)note?.remove();
+  }
   for(const type of ['input','change'])document.addEventListener(type,event=>{
-    if(request&&board.contains(event.target))cancel();
+    if(!board.contains(event.target))return;
+    cancel();
+    criteria(event.target.form);
   });
+  window.addEventListener('pageshow',()=>criteria(board.querySelector('.ag-query')));
   window.addEventListener('pagehide',cancel);
   window.addEventListener('pageshow',e=>{
     if(e.persisted&&(board.hidden||location.search!==shown.search))location.reload();

@@ -869,8 +869,10 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           const q=target.searchParams;
           requireThat(req.headers.accept==='application/json'&&equal(actor.csrf,req.headers['x-lumina-csrf']),
             'La sesión cambió. Abre tu Agenda de nuevo.',403);
-          requireThat(['day','next','pending'].includes(q.get('tab')||'day')&&[...q.keys()].every(k=>
-            ['tab','date','resource','span','page','only'].includes(k)&&q.getAll(k).length===1),
+          const tab=q.get('tab')||'day';
+          const keys=['tab','date','resource','span','page',...(tab==='availability'?['time','units','nights']:['only'])];
+          requireThat(['day','next','pending','availability'].includes(tab)&&[...q.keys()].every(k=>
+            keys.includes(k)&&q.getAll(k).length===1),
             'Abre la vista desde la Agenda.',400);
         }
         return await agendaRoutes({db,key,res,actor,getActor:()=>getSession(db,cookie),method,path,query:target.searchParams,data,

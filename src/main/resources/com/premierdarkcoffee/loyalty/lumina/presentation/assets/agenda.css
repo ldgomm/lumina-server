@@ -569,6 +569,7 @@
 }
 @media print {#content .ag-space .ag-find {display:none}}
 
+#content .ag-availability #openings[hidden]{display:none}
 #content .ag-probe {grid-column:1/-1;min-width:0}
 #content .ag-probe label {gap:.25rem}
 #content .ag-inspection {

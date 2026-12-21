@@ -501,8 +501,8 @@ export function agendaPage(v){
   // Do not detach a running Google observer or re-use an old navigation shell.
   // Permissions and lifecycle are checked at the route on every request.
   const a=v.actor;
-  const context=!follow&&v.list.length&&['day','pending','next'].includes(v.tab)?
-    JSON.stringify([portalVersion,a.kind,a.revision,a.businessState,a.company_name,a.services,v.edit,
+  const context=!follow&&v.list.length&&['day','pending','next','availability'].includes(v.tab)?
+    JSON.stringify([portalVersion,v.tab==='availability',a.kind,a.revision,a.businessState,a.company_name,a.services,v.edit,
       (a.grants||[]).map(g=>g.scope+'.'+g.action).sort()]):'';
   const lookup=v.list.length&&['day','next','pending'].includes(v.tab)?finder(v.actor):'';
   return page('Agenda',tabs+status+watch+alerts+lookup+content,context);
