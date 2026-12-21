@@ -51,7 +51,7 @@ import { serviceStatus } from '../businesses/service-status.mjs';
 import { businessStatusPage } from '../presentation/pages/service-status-pages.mjs';
 import { dayActivity, dayVisits, greeting } from '../production/business-day.mjs';
 import {commitServiceDecision,serviceDecision} from '../memberships/service-control.mjs';
-import {servicePaused} from '../businesses/service-pause-state.mjs';
+import {servicePaused,servicePauses} from '../businesses/service-pause-state.mjs';
 import {serviceControlPage,pausedServicePage} from '../presentation/pages/service-control-page.mjs';
 import { servicesPage, collaboratorServicesPage, ownerServiceModel } from '../presentation/pages/service-center.mjs';
 import { serviceCalendar } from '../memberships/service-agenda.mjs';
@@ -1576,6 +1576,7 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           const pageIndex=integer(target.searchParams.get('page')||'0','página',{min:0,max:100000});
           let plans=view==='catalog'&&!directPrices?listPlans(db,actor.kind==='AGENCY',company?.id,{previewWallet:true}):[];
           const contracts=view==='agreements'&&company?contractsFor(db,company.id):[];
+          let pauses;
           if(!directPrices&&view==='catalog'&&actor.kind==='OWNER'){
             const observed=walletRead?.account?.branchCount;
             let branches=company.loyalty_tenant?(Number.isSafeInteger(observed)&&observed>0?observed:null):1;
@@ -1589,12 +1590,13 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
               if(!(issue instanceof Problem) || ![404,503].includes(issue.status))throw issue;
               unavailable=true;
             }
-            plans=withEligibility(db,company.id,plans,native?.membership??walletRead?.account?.membership).map(p=>standardFor(p)?{...p,registeredBranches:branches}:p);
-            if(unavailable)plans=plans.map(p=>p.wallet==='NONE'?p:{...p,blockedNow:'No se pudo consultar tu Wallet. Vuelve a intentarlo.',blockedNext:'No se pudo consultar tu Wallet. Vuelve a intentarlo.'});
+            pauses=servicePauses(db,company.id);
+            plans=withEligibility(db,company.id,plans,native?.membership??walletRead?.account?.membership,{pauses}).map(p=>standardFor(p)?{...p,registeredBranches:branches}:p);
+            if(unavailable)plans=plans.map(p=>p.wallet==='NONE'||p.pauseArea?p:{...p,blockedNow:'No se pudo consultar tu Wallet. Vuelve a intentarlo.',blockedNext:'No se pudo consultar tu Wallet. Vuelve a intentarlo.'});
           }
           const orders=view==='orders'?ordersFor(db,actor,company,pageIndex,target.searchParams.get('history')==='trial'):null;
           return render({title:'Paquetes y servicios',description:'Compara planes mensuales, anuales y trabajos de pago único.',
-            omitCourtesy:true,walletStatusBelow:true,body:packagesPage({actor,company,url,directPrices,history:view==='orders'?[]:serviceHistory(db,company),assistant:actor.kind==='OWNER'?assistantPlan(db,company.id):null,selection:Object.fromEntries(target.searchParams),free:inTrial(db,company?.id),plans,contracts:view==='agreements'&&company?await pricedContracts(db,wallets,actor,company,contracts,walletRead?.account):contracts,orders,view})});
+            omitCourtesy:true,walletStatusBelow:true,body:packagesPage({actor,company,url,directPrices,pauses:directPrices?servicePauses(db,company.id):pauses,history:view==='orders'?[]:serviceHistory(db,company),assistant:actor.kind==='OWNER'?assistantPlan(db,company.id):null,selection:Object.fromEntries(target.searchParams),free:inTrial(db,company?.id),plans,contracts:view==='agreements'&&company?await pricedContracts(db,wallets,actor,company,contracts,walletRead?.account):contracts,orders,view})});
         }
         if(method==='POST'&&path==='/plans/request') {
           try{
@@ -1624,7 +1626,8 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
               return showWalletPlans(context,issue.message,issue.status);
             }
             if(![400,409].includes(issue.status))throw issue;
-            return render({title:'Revisa tu selección',body:packagesPage({actor,company,url,free:inTrial(db,company?.id),plans:withEligibility(db,company.id,listPlans(db,false,company?.id,{previewWallet:true})),contracts:contractsFor(db,company.id),orders:{rows:[],page:0,more:false},view:'catalog',values:data,error:issue.message})},issue.status);
+            const pauses=servicePauses(db,company.id);
+            return render({title:'Revisa tu selección',body:packagesPage({actor,company,url,pauses,history:serviceHistory(db,company),assistant:assistantPlan(db,company.id),free:inTrial(db,company?.id),plans:withEligibility(db,company.id,listPlans(db,false,company?.id,{previewWallet:true}),null,{pauses}),contracts:contractsFor(db,company.id),orders:{rows:[],page:0,more:false},view:'catalog',values:data,error:issue.message})},issue.status);
           }
         }
         const orderMatch=path.match(/^\/plans\/orders\/([^/]+)(?:\/(quote|accept|activate|cancel))?$/);

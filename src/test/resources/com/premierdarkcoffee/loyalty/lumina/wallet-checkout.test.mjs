@@ -1920,3 +1920,32 @@ test('Mis servicios · la baja de un plan anual conserva las tarjetas en pausa y
   assert.equal(count(w,'wallet_trials'),1);
   assert.equal(w.db.get('SELECT count(*) n FROM contracts WHERE cancelled_at IS NULL').n,0);
 });
+
+test('Catálogo · el paquete con un servicio en pausa se revisa antes de volver a ofrecerlo',async t=>{
+  const w=await world(t);
+  const id=await plan(w,{name:'Lealtad y videos',VIDEO:'2',price:'30',wallet_gift:'yes'});
+  assert.equal((await w.client.post('/services/activate',{service:'SOCIAL'})).status,303);
+  const pause=await serviceReview(w.client,'social');
+  assert.equal((await w.client.post(pause.path,pause.data)).status,303);
+  const card=async(path,anchor)=>{
+    const r=await w.client.get(path);
+    assert.equal(r.status,200);
+    const block=r.body.split('id="'+anchor+id+'"')[1]?.split('</article>')[0];
+    assert.ok(block,'La oferta se conserva en '+path);
+    return block;
+  };
+  for(const [path,prefix] of [['/plans','offer-'],['/plans/wallet?offers=packages','oferta-']]){
+    const blocked=await card(path,prefix);
+    assert.match(blocked,/Contenido está en pausa/);
+    assert.ok(blocked.includes('href="/services/manage/social"'));
+    assert.ok(!blocked.includes('name="qty_'+id+'"'));
+  }
+  const denied=await w.client.post('/plans/request',{key:randomUUID(),['qty_'+id]:'1'});
+  assert.equal(denied.status,409);
+  assert.match(denied.body,/data-mix-paused="SOCIAL"/);
+  assert.equal(w.db.get('SELECT COUNT(*) n FROM package_orders').n,0);
+  const resume=await serviceReview(w.client,'social','resume');
+  assert.equal((await w.client.post(resume.path,resume.data)).status,303);
+  assert.ok((await card('/plans','offer-')).includes('name="qty_'+id+'"'));
+  assert.equal(w.db.get('SELECT COUNT(*) n FROM package_orders').n,0);
+});

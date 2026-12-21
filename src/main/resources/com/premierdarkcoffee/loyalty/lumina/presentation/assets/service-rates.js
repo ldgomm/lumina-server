@@ -42,8 +42,9 @@ for(const deck of document.querySelectorAll('[data-rate-deck]')){
   const input=deck.querySelector('[name=quantity]'),output=deck.querySelector('output');
   const buttons=deck.querySelectorAll('[data-step]');
   const checked=key=>deck.querySelector('[name='+key+']:checked').value;
-  const counter=videoCounter(input,buttons,update);
+  const counter=input&&videoCounter(input,buttons,update);
   function update(){
+    if(!input)return;
     const value=input.valueAsNumber;
     counter();
     output.value=input.validity.valid?'$'+(Number(output.dataset.unit)*value/100):'—';
@@ -58,7 +59,7 @@ for(const deck of document.querySelectorAll('[data-rate-deck]')){
     }
     if(link&&input.validity.valid)link.href=link.dataset.register?'/register?pick=1-000-'+value:'/plans?kind=once&quantity='+value+'#prices';
   }
-  input.addEventListener('input',update);
+  input?.addEventListener('input',update);
   function announce(event){
     const control=event?.target;
     if(control?.name==='rate-term'||control?.name==='cycle'){
@@ -113,15 +114,17 @@ function connectSelection(deck,checked){
   const show=(key,yes)=>{
     for(const node of panel.querySelectorAll('[data-mix-'+key+']'))node.hidden=!yes;
   };
-  const video=Number(get('[data-mix=SOCIAL]').dataset.unit);
-  const counter=videoCounter(count,steps,edit);
-  const choices=rates.map(row=>row.querySelector('input'));
-  const configuration=()=>choices.map(el=>el.checked&&!el.disabled?'1':'0').join('')+'-'+count.valueAsNumber;
+  // Keep the positions in a saved selection stable when a row is paused.
+  const videoRow=get('[data-mix=SOCIAL]');
+  const video=videoRow?Number(videoRow.dataset.unit):0;
+  const counter=videoRow&&videoCounter(count,steps,edit);
+  const choices=rates.map(row=>row?.querySelector('input'));
+  const configuration=()=>choices.map(el=>el?.checked&&!el.disabled?'1':'0').join('')+'-'+(videoRow?count.valueAsNumber:0);
   let previous=null,lastTerm,restoredFocus;
   function setChoice(pick){
     const [flags,units]=pick.split('-');
-    choices.forEach((choice,i)=>{if(!choice.disabled)choice.checked=flags[i]==='1';});
-    count.value=units;
+    choices.forEach((choice,i)=>{if(choice&&!choice.disabled)choice.checked=flags[i]==='1';});
+    if(videoRow)count.value=units;
   }
   function replace(pick,source){
     if(count.validity.valid&&pick===configuration())return;
@@ -133,7 +136,7 @@ function connectSelection(deck,checked){
   const compare=get('[data-mix-compare]');
   const options=compare.querySelectorAll('[data-compare-cycle]');
   function compareTerms(term,valid,once){
-    const selected=rates.filter(row=>!row.dataset.unit&&row.querySelector('input:checked:enabled'));
+    const selected=rates.filter(row=>row&&!row.dataset.unit&&row.querySelector('input:checked:enabled'));
     compare.hidden=!valid||!selected.length;
     if(compare.hidden){compare.open=false;return;}
     const sum=key=>selected.reduce((n,row)=>n+Number(row.getAttribute('data-'+key)),0);
@@ -172,7 +175,7 @@ function connectSelection(deck,checked){
       const [flags,units]=preset.dataset.mixPreset.split('-');
       let regular=0,delivery=Number(units)*video;
       rates.forEach((row,i)=>{
-        if(flags[i]!=='1')return;
+        if(!row||flags[i]!=='1')return;
         if(row.dataset.unit)delivery+=Number(row.dataset.unit);
         else regular+=Number(row.getAttribute('data-price-'+term));
       });
@@ -184,11 +187,14 @@ function connectSelection(deck,checked){
     const term=checked('cycle'),yearly=term==='12',valid=count.validity.valid;
     presetPrices(term);
     const names=[];
-    const units=valid?count.valueAsNumber:0;
+    const units=valid&&videoRow?count.valueAsNumber:0;
     let first=0,full=0,saving=0,once=units*video,flags='';
-    put('videos',valid?usd(once):'—');
-    get('[data-mix=SOCIAL]').toggleAttribute('data-selected',units>0);
+    if(videoRow){
+      put('videos',valid?usd(once):'—');
+      videoRow.toggleAttribute('data-selected',units>0);
+    }
     for(const row of rates){
+      if(!row){flags+='0';continue;}
       const choice=row.querySelector('input'),selected=choice.checked&&!choice.disabled;
       flags+=selected?'1':'0';
       if(selected)names.push(row.querySelector('.mix-info b').textContent);
@@ -231,7 +237,7 @@ function connectSelection(deck,checked){
     clear.hidden=!any&&valid;
     undo.hidden=previous===null;
     get('[data-mix-options]').hidden=clear.hidden&&undo.hidden;
-    counter();
+    counter?.();
     const pick=term+'-'+flags+'-'+units;
     if(cta?.hasAttribute('data-mix-go')){
       cta.setAttribute('aria-disabled',String(!ready));

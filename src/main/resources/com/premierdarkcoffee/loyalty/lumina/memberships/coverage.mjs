@@ -90,17 +90,27 @@ export function selectionConflict(db,order,lines,records=coverageFor(db,order.co
   }
   return '';
 }
+function pausedArea(line,pauses) {
+  for(const item of line.items){
+    const area=serviceArea(item.service);
+    if(pauses.has(area))return area;
+  }
+}
 export function checkSelection(db,order,lines) {
   const pauses=servicePauses(db,order.company_id);
-  for(const line of lines)for(const item of line.items){
-    requireThat(!pauses.has(serviceArea(item.service)),'Hay un servicio en pausa o con baja programada. Revísalo en Mis servicios antes de contratar.',409);
-  }
+  requireThat(!lines.some(line=>pausedArea(line,pauses)),'Hay un servicio en pausa o con baja programada. Revísalo en Mis servicios antes de contratar.',409);
   const message=selectionConflict(db,order,lines);
   requireThat(!message,message,409);
 }
-export function withEligibility(db,company,plans,native=null,{afterTrial=false}={}) {
-  const records=coverageFor(db,company);
+export function withEligibility(db,company,plans,native=null,{afterTrial=false,pauses=servicePauses(db,company)}={}) {
+  const records=coverageFor(db,company),day=localDay();
   return plans.map(p=>{
+    const area=pausedArea(p,pauses);
+    if(area){
+      const state=pauses.get(area).starts_on>day?'tiene una baja programada':'está en pausa';
+      const note=(rates[area]?.name||'Un servicio del paquete')+' '+state+'.';
+      return {...p,pauseArea:area,blockedNow:note,blockedNext:note,deferredBlock:note};
+    }
     const line={...p,plan_id:p.id,units:1},base={company_id:company,after_trial:afterTrial};
     const legacy=legacySelection(native,p);
     const now=legacy.now||selectionConflict(db,{...base,start_when:'TODAY'},[line],records);

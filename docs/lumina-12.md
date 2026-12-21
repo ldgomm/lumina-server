@@ -84,6 +84,8 @@ Puedes añadir el chat de Lúmina IA a tu sitio actual sin contratar el plan Web
 
 En [Armar un combo](https://lumina.premierdarkcoffee.com/plans?kind=mix#prices), elige al menos un servicio de suscripción. Abre **Comparar mensual y anual** para revisar el primer período, el siguiente pago y la diferencia por un año completo. Compara las fechas de servicio con la fecha del primer pago. Si empiezas a mitad del período, el primer pago cubre solo los días que quedan. Los trabajos de pago único se muestran aparte. Al tocar una opción solo cambia el cálculo. Revisa los importes y las condiciones antes de aceptar.
 
+Al abrir una selección guardada, comprueba los servicios que quedaron fuera. Si uno está en pausa, usa **Ver pausa** para revisar cómo reabrirlo. Si elegiste cancelar la renovación, usa **Ver baja** para comprobar el último día de acceso. El presupuesto se recalcula solo con lo disponible. También puedes revisar un servicio desde su oferta en los paquetes de Wallet.
+
 ## Canjear en Wallet
 
 1. En [Lúmina Wallet](https://wallet.premierdarkcoffee.com/app), abre la tarjeta o **Mis beneficios**. Si hay varios premios que usan el mismo saldo, elige **Comparar premios** desde uno que puedas canjear.

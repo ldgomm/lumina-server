@@ -459,3 +459,48 @@ test('Mis servicios · un espacio sin período se desactiva ahora y el pedido ú
   assert.equal((await w.client.post(restore.path,restore.data)).status,303);
   assert.equal((await w.client.get('/services/brand')).status,200);
 });
+
+test('Catálogo · una baja y dos pausas se excluyen al abrir un combo guardado antes de contratar',async t=>{
+  const w=await setup(t),another=await owner(w,'Otra papelería','s412');
+  await buy(w,'area=WEB&months=1');
+  const path='/plans?kind=mix&pick=1-111-3';
+  const change=async (area,action='pause')=>{
+    const view=await serviceReview(w.client,area,action);
+    assert.equal((await w.client.post(view.path,view.data)).status,303);
+  };
+  for(const area of ['web','social','brand'])await change(area);
+  for(const query of [path,'/plans','/plans?kind=once']){
+    const page=await w.client.get(query);
+    assert.equal(page.status,200);
+    const {body}=page;
+    for(const area of ['WEB','BRAND','SOCIAL']){
+      assert.ok(body.includes('data-mix-paused="'+area+'"'));
+      assert.ok(body.includes('href="/services/manage/'+area.toLowerCase()+'"'));
+    }
+    assert.match(body,/Baja programada/);
+    assert.match(body,/Último día de acceso el 31[^<]+2026/);
+    assert.match(body,/type="hidden" name="videos" value="0"/);
+    assert.doesNotMatch(body,/data-mix-preset=|id="rate-count"|id="mix-videos"|action="\/plans\/service"|href="\/plans\/service\?area=WEB/);
+    assert.match(body,/data-mix="MAPS"/);
+    if(query===path){
+      assert.ok(body.includes('data-mix-first>$3.23')&&body.includes('data-mix-full>$5')&&body.includes('data-mix-once>$0'));
+      assert.match(body,/Fuera del presupuesto[^<]+Web, Diseño de marca, Contenido/);
+    }
+  }
+  assert.equal((await w.client.get('/plans/combine?cycle=1&maps=yes&videos=0')).status,200);
+  assert.equal((await w.client.get('/plans/combine?cycle=1&maps=yes&videos=3')).status,409);
+  const other=(await another.client.get(path)).body;
+  assert.doesNotMatch(other,/data-mix-paused/);
+  assert.match(other,/data-mix-preset="110-0"/);
+  assert.ok(other.includes('data-mix-full>$25')&&other.includes('data-mix-once>$80'));
+  await change('maps');
+  const empty=(await w.client.get(path)).body;
+  assert.doesNotMatch(empty,/data-mix-preset=|>Revisar selección<\/button>/);
+  assert.match(empty,/No quedan servicios disponibles para combinar/);
+  await change('brand','resume');await change('social','resume');
+  const available=(await w.client.get(path)).body;
+  assert.match(available,/data-mix-preset="001-1"/);
+  assert.match(available,/id="mix-videos"/);
+  assert.ok(available.includes('data-mix-full>$0')&&available.includes('data-mix-once>$80'));
+  assert.equal(w.db.get('SELECT count(*) n FROM service_agreements').n,1);
+});

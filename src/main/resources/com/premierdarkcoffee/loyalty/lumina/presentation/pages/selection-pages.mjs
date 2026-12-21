@@ -1,5 +1,5 @@
 import { localDay } from '../../shared/domain.mjs';
-import { assistantOffer, rates, money, calendarPrice, readableDay } from '../../memberships/rates.mjs';
+import { assistantOffer, rates, money, calendarPrice, readableDay, through } from '../../memberships/rates.mjs';
 import { decodePick, selectedItems, selectionLabel } from '../../memberships/service-selection.mjs';
 import { button, consentCheck, esc, form, hidden, localLink, textarea } from './components.mjs';
 import { icon } from './icons.mjs';
@@ -47,7 +47,24 @@ function bill({first=0,full=0,once=0,saving=0,months=1,day=localDay(),actions=''
     </div></div>`;
 }
 
-function choice(area,selection,active,day){
+export function pauseInfo(area,pauses,day){
+  const hold=pauses?.get(area);
+  if(!hold)return null;
+  const path='/services/manage/'+area.toLowerCase();
+  return hold.starts_on>day
+    ?{path,action:'Ver baja',state:'Baja programada',note:'Último día de acceso el '+readableDay(through(hold.starts_on))+'.'}
+    :{path,action:'Ver pausa',state:'En pausa',note:'Puedes reabrir este servicio sin contratarlo.'};
+}
+
+function choice(area,selection,active,day,pauses){
+  const hold=pauseInfo(area,pauses,day);
+  if(hold){
+    const name=rates[area].name;
+    return `<div class="mix-channel" data-mix-paused="${area}">${icon(rates[area].icon)}
+      <div><b>${esc(name)} · ${esc(hold.state)}</b><span>${esc(hold.note)}</span></div>
+      <a href="${hold.path}">${esc(hold.action)}<span class="sr-only"> de ${esc(name)}</span></a>
+    </div>`+(area==='SOCIAL'?hidden('videos','0'):'');
+  }
   const item=rates[area],key=area.toLowerCase(),isVideo=area==='SOCIAL',term=Number(selection?.months||1);
   const hasPlan=active.has(area);
   const price=item.unit||(term===12?item.yearly:item.monthly);
@@ -77,9 +94,9 @@ function estimate(pick,active,day){
   const months=Number(pick.months);
   let first=0,full=0,saving=0,once=0;
   for(const line of selectedItems(pick)){
+    if(active.has(line.area))continue;
     const item=rates[line.area];
     if(item.unit){once+=item.unit*Number(line.quantity);continue;}
-    if(active.has(line.area))continue;
     const price=months===12?item.yearly:item.monthly;
     first+=calendarPrice(day,months,price).amount;
     full+=price;
@@ -90,25 +107,30 @@ function estimate(pick,active,day){
 function presets(active){
   const items=[
     ['110-0','Web + Maps',['WEB','MAPS']],
-    ['101-0','Web + marca',['WEB']],
-    ['001-1','Marca + 1 video',[]]
+    ['101-0','Web + marca',['WEB','BRAND']],
+    ['001-1','Marca + 1 video',['BRAND','SOCIAL']]
   ].filter(([, ,required])=>required.every(area=>!active.has(area)));
+  if(!items.length)return '';
   return `<div class="mix-presets" data-mix-presets hidden>
     <h3>Combos rápidos</h3>
     <p>Elige un combo y ajústalo. Reemplaza tu selección actual.</p>
     <div>${items.map(([id,label])=>`<button type="button" data-mix-preset="${id}" aria-pressed="false" aria-label="${label}" aria-describedby="cost-${id}"><span>${label}</span><small id="cost-${id}"></small></button>`).join('')}</div>
     </div>`;
 }
-export function combination({day,publicPage,signedIn,admin,history,selection,term,radio,assistant}) {
+export function combination({day,publicPage,signedIn,admin,history,selection,term,radio,assistant,pauses}) {
   const pick=decodePick(selection.pick);
   const choices=pick||{months:term,quantity:'0'};
   const active=new Set(history.filter(r=>r.months&&r.status!=='CANCELLED'&&(!r.stops_before||r.stops_before>day)).map(r=>r.area));
-  const box=area=>choice(area,choices,active,day);
+  const excluded=pick&&selectedItems(pick).filter(item=>pauses?.has(item.area)).map(item=>rates[item.area].name);
+  const taken=pick&&[...active].some(area=>!pauses?.has(area)&&pick[area.toLowerCase()]);
+  for(const area of pauses?.keys()||[])active.add(area);
+  const box=area=>choice(area,choices,active,day,pauses);
+  const canChoose=['WEB','MAPS','BRAND','SOCIAL'].some(area=>!active.has(area));
   const owner=!publicPage&&!admin;
-  const cta=admin?'':owner?button('Revisar selección','rate-cta'):
+  const cta=admin?'':!canChoose?localLink('/services','Ver mis servicios','btn secondary'):owner?button('Revisar selección','rate-cta'):
     `<a class="rate-cta" data-mix-go href="${signedIn?'/plans?kind=mix#prices':'/register'}">${signedIn?'Revisar en mi espacio':'Continuar con mi cuenta'}</a>`;
   const open=owner?'<form class="mix-panel" method="get" action="/plans/combine" data-combination>':'<div class="mix-panel" data-combination>';
-  const action=cta+`<p class="mix-safe">${admin?'Vista de precios para asesorar al negocio.':'Podrás revisar los importes antes de confirmar.'}</p>
+  const action=cta+`<p class="mix-safe">${admin?'Vista de precios para asesorar al negocio.':canChoose?'Podrás revisar los importes antes de confirmar.':'No quedan servicios disponibles para combinar.'}</p>
     <span class="sr-only" data-mix-live role="status" aria-live="polite"></span>`;
   const combo=assistantOffer('AI_WEB');
   const tracked=assistant?.tracked&&!admin&&!publicPage;
@@ -124,7 +146,8 @@ export function combination({day,publicPage,signedIn,admin,history,selection,ter
       <div class="mix-channel">${icon('chat')}<div><b>Lúmina IA · ${esc(tracked?assistant.label:combo.label)}</b>
         <span>${esc(message)}</span></div>${channelLink}</div>
       <a href="#budget" class="mix-jump" data-mix-jump hidden><span data-mix-short></span><b>Ver presupuesto ↓</b></a>
-      ${pick&&[...active].some(area=>pick[area.toLowerCase()])?'<p class="mix-saving" role="status">Excluimos las suscripciones que ya tienes.</p>':''}
+      ${excluded?.length?'<p class="mix-saving" role="status">Fuera del presupuesto por pausa o baja programada · '+esc(excluded.join(', '))+'.</p>':''}
+      ${taken?'<p class="mix-saving" role="status">Excluimos las suscripciones que ya tienes.</p>':''}
       <div class="mix-options" hidden data-mix-options>
         <button class="mix-clear" type="button" data-mix-clear hidden>Limpiar selección</button>
         <button class="mix-clear" type="button" data-mix-undo hidden>Deshacer</button>

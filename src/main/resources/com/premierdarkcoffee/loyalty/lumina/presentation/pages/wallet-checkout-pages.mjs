@@ -102,7 +102,7 @@ function offerCard(actor,company,plan,context) {
   const future=booked.some(matches);
   const existing=current.length||booked.length||legacy;
   const locked=plan.blockedNow&&plan.blockedNext;
-  const state=future?'Cambio programado':present?'Tu plan actual':locked?'Ya incluido o solicitado':'';
+  const state=future?'Cambio programado':present?'Tu plan actual':plan.pauseArea?'Revisar servicio':locked?'Ya incluido o solicitado':'';
   const recurring=present?.schedule_id&&!present.stop_on;
   const unit=standard(plan),unitPrice=plan.price_minor,priced=unitPrice!=null;
   const unknown=unit&&company.loyalty_tenant&&!(Number.isSafeInteger(branches)&&branches>0);
@@ -121,6 +121,8 @@ function offerCard(actor,company,plan,context) {
     const title=context.afterTrial?(unit?(plan.months===12?'Revisar plan anual':'Revisar plan mensual'):priced?'Revisar para después de mi prueba':'Solicitar precio para después de mi prueba'):!priced?'Solicitar precio':present?'Revisar renovación':existing&&plan.months===12?'Cambiar a anual':existing?'Revisar cambio':unit?(plan.months===12?'Elegir plan anual':'Elegir plan mensual'):'Elegir este plan';
     action=present?.schedule_id && present.stop_on && priced && !booked.length && !plan.blockedNext
       ? localLink('#wallet-changes','Gestionar mi renovación','btn secondary') : reviewOfferForm(actor,company,plan,when,title);
+  } else if(plan.pauseArea&&!future&&!present){
+    action='<p class="wallet-explain">'+esc(plan.blockedNext)+'</p>'+localLink('/services/manage/'+plan.pauseArea.toLowerCase(),'Revisar servicio','btn secondary');
   } else if(locked && !future && !present)action='<p class="wallet-explain">'+esc(plan.blockedNext)+'</p>';
   const items=unit?'':'<ul>'+plan.items.map(i=>'<li>'+esc(i.service==='WALLET'?'Tarjetas de fidelización':i.quantity+' × '+serviceName(i.service))+'</li>').join('')+'</ul>';
   return `<article id="oferta-${esc(plan.id)}" tabindex="-1" class="wallet-offer${state?' wallet-offer-held':''}"><div class="wallet-offer-head"><h3>${esc(plan.name)}</h3>${state?'<strong class="wallet-state">'+esc(state)+'</strong>':''}</div>

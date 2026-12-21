@@ -1,4 +1,4 @@
-import { combination, rateMark } from './selection-pages.mjs';
+import { combination, rateMark, pauseInfo } from './selection-pages.mjs';
 import { decodePick } from '../../memberships/service-selection.mjs';
 export { servicePanel } from './payment-schedule.mjs';
 import { rates, calendarPrice, readableDay, money } from '../../memberships/rates.mjs';
@@ -11,19 +11,20 @@ const pill=(href,title)=>localLink(href,title,'rate-cta');
 const unitName=months=>months===1?'mes':'año';
 const serviceHeading=area=>`<div class="rate-heading">${rateMark(area)}<h3>${rates[area].name}</h3></div>`;
 const price=(amount,unit)=>`<div class="rate-fig"><strong>${money(amount)}</strong> <span>${unit}</span></div>`;
-function recurring(area,months,{day,publicPage,signedIn,admin,history,plans}) {
+function recurring(area,months,{day,publicPage,signedIn,admin,history,plans,pauses}) {
+  const hold=pauseInfo(area,pauses,day);
   const item=rates[area],wallet=area==='WALLET',year=months===12;
   const rate=year?item.yearly:item.monthly;
   const p=calendarPrice(day,months,rate);
   const current=history.find(s=>s.status!=='CANCELLED'&&s.area===area&&s.months&&(!s.stops_before||s.stops_before>day));
   const walletId=standardIds[year?1:0];
   const walletPlan=wallet&&plans.find(plan=>standardFor(plan)?.id===walletId);
-  const path=wallet?'/plans/wallet?offers=wallet#oferta-'+(walletPlan?.id||walletId):
+  const path=hold?hold.path:wallet?'/plans/wallet?offers=wallet#oferta-'+(walletPlan?.id||walletId):
     current?'/plans?view=agreements#rate-'+current.id:'/plans/service?area='+area+'&months='+months;
-  const cta=publicPage?(signedIn?'Ver en mi espacio':wallet?'Probar Wallet gratis':'Crear cuenta'):current?'Ver mi contrato':wallet?'Ver Wallet':'Elegir '+item.name;
+  const cta=hold?hold.action:publicPage?(signedIn?'Ver en mi espacio':wallet?'Probar Wallet gratis':'Crear cuenta'):current?'Ver mi contrato':wallet?'Ver Wallet':'Elegir '+item.name;
   const planPick=(year?'12':'1')+'-'+(area==='WEB'?'100':'010')+'-0';
   const guest=wallet?'/register?service=WALLET':'/register?pick='+planPick;
-  const detail=current?'<b>Ya tienes este servicio</b><span>Consulta el importe de tu contrato.</span>':wallet?'<b>Según tus sucursales</b><span>Verás el total y las fechas antes de confirmar.</span>':
+  const detail=hold?'<b>'+esc(hold.state)+'</b><span>'+esc(hold.note)+'</span>':current?'<b>Ya tienes este servicio</b><span>Consulta el importe de tu contrato.</span>':wallet?'<b>Según tus sucursales</b><span>Verás el total y las fechas antes de confirmar.</span>':
     `<b>${money(p.amount)} el ${readableDay(p.cut)}</b><span>${p.days===p.total?'Período completo':p.days+' de '+p.total+' días'} si empiezas hoy.</span>`;
   return `<article class="rate-card${wallet?' rate-highlight':''}" data-plan="${area}">
     ${wallet?'<div class="rate-ribbon">Un mes gratis en tu primera activación</div>':''}
@@ -49,8 +50,12 @@ function assistantCard({publicPage,signedIn,admin,assistant}) {
     <div class="rate-channel-links">${pill(path,title)}
     ${admin||publicPage&&signedIn?'':assistant?.paused?localLink('/services/manage/ai','Revisar pausa'):localLink(web,assistant?.prepared?'Configurar chat web':'Incluir chat web')}</div></div></article>`;
 }
-function fixed(area,{publicPage,signedIn,admin,units}) {
-  const item=rates[area],video=area==='SOCIAL';
+function fixed(area,{publicPage,signedIn,admin,units,pauses,day}) {
+  const item=rates[area],video=area==='SOCIAL',hold=pauseInfo(area,pauses,day);
+  if(hold)return `<article class="rate-card" data-plan="${area}"><div class="rate-inside">${serviceHeading(area)}
+    <p>${item.intro}</p>${price(item.unit,video?'/ video':'pago único')}
+    <div class="rate-note"><b>${esc(hold.state)}</b><span>${esc(hold.note)}</span></div>
+    ${pill(hold.path,hold.action)}</div></article>`;
   const path=signedIn?'/plans?kind=once#prices':video?'/register?pick=1-000-'+units:'/register?pick=1-001-0';
   const fields=publicPage?'':hidden('area',area);
   const cta=publicPage?(signedIn?'Ver en mi espacio':'Crear cuenta'):video?'Revisar pedido':'Elegir diseño de marca';
@@ -67,11 +72,11 @@ function fixed(area,{publicPage,signedIn,admin,units}) {
 }
 const switcher=(key,label,choices,selected)=>`<div class="rate-switch" role="radiogroup" aria-label="${label}">${choices.map(([id,name])=>
   `<label><input type="radio" name="${key}" value="${id}"${selected===id?' checked':''}><span>${name}</span></label>`).join('')}</div>`;
-export function priceDeck({publicPage=false,signedIn=true,admin=false,history=[],selection={},plans=[],assistant=null}={}) {
+export function priceDeck({publicPage=false,signedIn=true,admin=false,history=[],selection={},plans=[],assistant=null,pauses}={}) {
   const day=localDay(),units=/^(?:[1-9]\d?|100)$/.test(selection.quantity)?Number(selection.quantity):1;
   const chosen=decodePick(selection.pick);
   const term=chosen?.months||(selection.months==='12'?'12':'1');
-  const options={publicPage,signedIn,admin,history,day,units,plans,selection,term,assistant,radio:switcher};
+  const options={publicPage,signedIn,admin,history,day,units,plans,selection,term,assistant,radio:switcher,pauses:publicPage||admin?undefined:pauses};
   return `<section aria-labelledby="price-title" id="prices" class="rate-ui${publicPage?' rate-public':''}" data-rate-deck>
     <header class="rate-top"><h2 id="price-title">${publicPage?'Precios por servicio':'Elige tus servicios'}</h2>
     ${switcher('rate-kind','Tipo de servicio',[['plans','Suscripciones'],['once','Pagos únicos'],['mix','Combinar']],chosen||selection.kind==='mix'?'mix':selection.kind==='once'?'once':'plans')}</header>

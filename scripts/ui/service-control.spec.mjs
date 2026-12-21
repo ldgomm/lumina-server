@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {serviceReview} from '../../src/test/resources/com/premierdarkcoffee/loyalty/lumina/helpers.mjs';
 import {workspaceBrowser} from './workspace-browser.mjs';
 
 await workspaceBrowser(async({business,world,page,browser,ctx,visit,resize,theme,fit})=>{
@@ -51,6 +52,44 @@ await workspaceBrowser(async({business,world,page,browser,ctx,visit,resize,theme
   await page.reload();await fit();assert.equal(rows(),1);
   assert.match(await page.locator('.sc-decision').innerText(),/Sin renovación/);
 
+  // A saved mix drops unavailable components and keeps the others in their original positions.
+  const hold=await serviceReview(business.client,'social');
+  assert.equal((await business.client.post(hold.path,hold.data)).status,303);
+  await visit('/plans?kind=mix&pick=1-111-3#prices');
+  const mix=page.locator('[data-combination]');
+  for(const width of [320,390,768,1280]){
+    await resize(width);
+    await page.evaluate(n=>document.documentElement.style.fontSize=n+'%',width===320?125:100);
+    await fit();
+    const links=mix.locator('[data-mix-paused] a');
+    assert.equal(await links.count(),2);
+    assert.ok(await links.evaluateAll(els=>els.every(e=>e.offsetHeight>=44&&e.scrollWidth<=e.clientWidth+2)));
+  }
+  assert.equal(await mix.locator('[data-mix-preset]').count(),0);
+  assert.equal(await mix.locator('[data-mix-full]').textContent(),'$5');
+  assert.equal(await mix.locator('[data-mix-once]').textContent(),'$50');
+  await mix.locator('[name=cycle][value="12"]').check();
+  assert.equal(await mix.locator('[data-mix-full]').textContent(),'$50');
+  await mix.locator('[data-mix-clear]').click();
+  assert.ok(await mix.locator('button.rate-cta').isDisabled());
+  await mix.locator('[data-mix-undo]').press('Enter');
+  assert.equal(await mix.locator('[data-mix-full]').textContent(),'$50');
+  await mix.locator('button.rate-cta').click();
+  await page.waitForURL('**/plans/combine?*');
+  const pick=new URL(page.url()).searchParams;
+  assert.equal(pick.get('videos'),'0');
+  assert.equal(pick.get('web'),null);
+  assert.equal(pick.get('brand'),'yes');
+  assert.equal(pick.get('maps'),'yes');
+  assert.equal(pick.get('cycle'),'12');
+  await visit('/plans?kind=once#prices');
+  await page.locator('[data-plan=SOCIAL] a[href="/services/manage/social"]').click();
+  await page.waitForURL('**/services/manage/social');
+  assert.equal(rows(),2);
+  const reopen=await serviceReview(business.client,'social','resume');
+  assert.equal((await business.client.post(reopen.path,reopen.data)).status,303);
+  assert.equal(rows(),3);
+
   const session=await ctx.cookies();
   await ctx.close();
   const plain=await browser.newContext({javaScriptEnabled:false,viewport:{width:320,height:780},locale:'es-EC',serviceWorkers:'block'});
@@ -62,14 +101,22 @@ await workspaceBrowser(async({business,world,page,browser,ctx,visit,resize,theme
     await tab.locator('.sc-decision-form label.check').click();
     await tab.getByRole('button',{name:'Confirmar desactivación'}).click();
     await tab.waitForURL('**/services/manage/brand?saved=*');
-    await tab.getByRole('link',{name:'Volver a Mis servicios'}).click();
+    await tab.goto(world.origin+'/plans?kind=mix&pick=1-111-3#prices');
+    const chooser=tab.locator('[data-combination]');
+    assert.equal(await chooser.locator('[data-mix-paused]').count(),2);
+    assert.equal(await chooser.locator('[data-mix-once]').textContent(),'$30');
+    await chooser.locator('button.rate-cta').click();
+    await tab.waitForURL('**/plans/combine?*');
+    assert.equal(new URL(tab.url()).searchParams.get('brand'),null);
+    assert.equal(new URL(tab.url()).searchParams.get('videos'),'3');
+    await tab.goto(world.origin+'/services');
     await tab.locator('label:has(input[value=paused])').click();
     await tab.locator('#paused-services .sc-action').click();
     await tab.locator('.sc-decision-form label.check').click();
     await tab.getByRole('button',{name:'Reabrir servicio'}).click();
     await tab.waitForURL('**/services/manage/brand?saved=*');
     assert.match(await tab.locator('.sc-decision').innerText(),/Servicio reabierto/);
-    assert.equal(rows(),3);
+    assert.equal(rows(),5);
   }finally{await plain.close();}
 });
 console.log('RESULTADO=BAJA_POR_SERVICIO');
