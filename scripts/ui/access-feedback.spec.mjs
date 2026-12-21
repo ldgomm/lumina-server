@@ -82,6 +82,16 @@ await workspaceBrowser(async({page,world,actor,browser,business,visit,resize,the
   await page.emulateMedia({forcedColors:'active'});
   await fit();
   assert.match(await form.locator('.access-help').innerText(),/WhatsApp.*chat web.*Sin cobro por ahora/s);
+  const help=page.locator('.access-help details');
+  const question=help.locator('summary');
+  assert.ok((await question.boundingBox()).height>=44);
+  await question.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await help.locator('li:visible').count(),3);
+  assert.match(await help.innerText(),/10 dígitos.*13 dígitos.*correo.*Activar mi acceso/s);
+  await fit();
+  await question.click();
+  assert.ok(!await help.evaluate(e=>e.open));
   await doc.fill('1791234567001');
   assert.equal(await meter(doc).evaluate(el=>el.classList.contains('near-limit')),false);
   await doc.blur();
@@ -101,6 +111,9 @@ await workspaceBrowser(async({page,world,actor,browser,business,visit,resize,the
     assert.equal((await p.goto(world.origin+'/register?service=AI')).status(),200);
     assert.equal(await p.locator('form[action="/register"] input[name=company]').getAttribute('maxlength'),'100');
     assert.ok(await p.getByRole('button',{name:'Crear mi cuenta'}).isVisible());
+    assert.equal((await p.goto(world.origin+'/login')).status(),200);
+    await p.locator('.access-help summary').click();
+    assert.equal(await p.locator('.access-help li:visible').count(),3);
   }finally{await basic.close();}
   assert.deepEqual(posts,[]);
   console.log('RESULTADO=ACCESO_Y_LIMITES');

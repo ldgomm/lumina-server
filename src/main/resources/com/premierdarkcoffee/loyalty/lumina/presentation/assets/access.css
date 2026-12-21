@@ -43,3 +43,19 @@
   .public-access .access-form .access-wide>.field-hint {margin-top:.48rem}
   .public-access .access-form .registration-note,.public-access .access-form label.check {font-size:.84rem;line-height:1.5}
 }
+
+.public-access .access-panel .access-help details {
+  border-radius:17px;border:1px solid var(--field-line);background:var(--field-lustre),var(--field-face);
+  box-shadow:var(--field-edge);color:var(--ui-ink)
+}
+.public-access .access-panel .access-help summary {
+  min-height:48px;align-content:center;padding:.7rem .88rem;line-height:1.4;
+  font-size:.89rem;color:var(--ui-link);font-weight:630;cursor:pointer;border-radius:inherit
+}
+.public-access .access-help details ul {
+  list-style:none;margin:0;padding:0 1rem .9rem;font-size:.9rem;line-height:1.5;
+  display:grid;gap:.62rem
+}
+.public-access .access-help details li {border-top:1px solid var(--ui-rule);padding-top:.6rem}
+.public-access .access-help details strong {display:block;font-weight:675}
+@media(forced-colors:active){.public-access .access-help details{border:1px solid CanvasText}}

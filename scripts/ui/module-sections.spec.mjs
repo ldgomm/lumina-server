@@ -44,6 +44,14 @@ await workspaceBrowser(async({page,resize,theme,fit,visit})=>{
     for(const width of [320,390,580,761,820,1024,1280,1536,390]){
       await resize(width);await whole({active:true});
       if(!await toggle.isVisible())continue;
+      if(width<870){
+        const badge=await toggle.evaluate(button=>{
+          const r=button.getBoundingClientRect();
+          return {text:getComputedStyle(button,'::after').content.replace(/"/g,''),
+            box:r.height>=44&&r.width>=44&&button.scrollWidth<=button.clientWidth+1};
+        });
+        assert.deepEqual(badge,{text:'Todas',box:true});
+      }
       await toggle.click();
       assert.equal(await toggle.getAttribute('aria-expanded'),'true');
       await whole({expanded:true});

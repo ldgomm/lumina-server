@@ -285,3 +285,19 @@
     .lumina-loyalty #app #refreshOverview {min-height:44px;padding:.5rem .8rem;border:1px solid var(--field-line);border-radius:1rem;background:var(--field-face);color:var(--ui-link);box-shadow:var(--field-edge);gap:.65rem}
   }
 }
+
+@media screen and (max-width:869px){
+  html body.signed-in :is(#content,#app) .module-tabs.can-scroll>button.module-expand[aria-expanded=false]{
+    flex-direction:column;width:clamp(48px,3.125rem,62px);height:auto;min-height:48px;
+    border-radius:16px;padding:5px 2px
+  }
+  html body.signed-in :is(#content,#app) .module-tabs.can-scroll>button.module-expand[aria-expanded=false]::before{
+    flex:none;margin:5px 0 7px
+  }
+  html body.signed-in :is(#content,#app) .module-tabs.can-scroll>button.module-expand[aria-expanded=false]::after{
+    content:"Todas";font-size:clamp(.7rem,2.9vw,.8rem);line-height:1.2;font-weight:690
+  }
+  @media(forced-colors:active){
+    html body.signed-in :is(#content,#app) .module-tabs.can-scroll>button.module-expand[aria-expanded=false]::before{margin:0 0 3px}
+  }
+}

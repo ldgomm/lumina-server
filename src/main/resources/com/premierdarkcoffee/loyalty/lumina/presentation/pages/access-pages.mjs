@@ -68,7 +68,14 @@ export function publicPage(path,setupAvailable,{values={},error=''}={}) {
         password('password','Contraseña','required maxlength="128" autocomplete="current-password"')+
         submit('Ingresar','Ingresando…'),'access-form')+
         `<p class="access-switch">${localLink('/legacy-login','Ya tenía una cuenta con correo','legacy-access')}</p>`+
-        `<div class="access-help"><details><summary>¿Necesitas ayuda para ingresar?</summary><p>Comprueba tu cédula y contraseña. Si eres colaborador y es tu primera vez, activa el código que te entregó el negocio.</p></details></div>`+
+        `<div class="access-help"><details>
+          <summary>¿Necesitas ayuda para ingresar?</summary>
+          <ul>
+            <li><strong>Ya tengo acceso.</strong> Usa los 10 dígitos de tu cédula y tu contraseña. Si eres dueño, también puedes usar el RUC de 13 dígitos de tu negocio.</li>
+            <li><strong>Antes ingresaba con correo.</strong> Elige «Ya tenía una cuenta con correo» para asociar tu cédula a esa cuenta.</li>
+            <li><strong>Me invitaron.</strong> Elige «Activar mi acceso». Necesitas el código, la cédula y el teléfono que registró el negocio.</li>
+          </ul>
+        </details></div>`+
         `<div class="access-choices"><a class="access-choice" href="/register${query}"><span>¿Tienes un negocio?</span><strong>Crear mi cuenta <span aria-hidden="true">→</span></strong></a><a class="access-choice" href="/activate"><span>¿Te invitaron a un equipo?</span><strong>Activar mi acceso <span aria-hidden="true">→</span></strong></a></div>`+
         (setupAvailable?`<div class="agency-setup-link">${localLink('/setup','Configurar la agencia')}</div>`:'')};
   }
