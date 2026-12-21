@@ -356,3 +356,26 @@ html:root body dialog.gp-panel button.gp-price-submit {background:var(--ui-actio
   #content .ai-return-actions>* {width:100%}
   #content .ai-return-actions small {text-align:center}
 }
+
+html:root body dialog.gp-panel button:is(.gp-price-currency,.gp-price-unit) {
+  display:flex;align-items:center;justify-content:space-between;gap:.4rem;min-width:0;
+  text-align:left;font-size:1rem;color:var(--ui-ink);min-height:46px;overflow-wrap:anywhere;
+}
+dialog.gp-panel :is(.gp-price-currency,.gp-price-unit)::after {
+  content:"";flex:none;width:.46rem;height:.46rem;margin:0 .18rem .22rem 0;
+  border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);
+}
+.gp-price-actions,.gp-price-options {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.58rem;
+}
+html:root body dialog.gp-panel :is(.gp-price-options,.gp-price-actions) button {
+  min-width:0;min-height:48px;overflow-wrap:anywhere;padding:.58rem .5rem;border-radius:1.35rem;
+}
+html:root body dialog.gp-panel .gp-price-options button[aria-pressed=true] {
+  color:var(--ui-action-text);background:var(--ui-action);border-color:transparent;
+  display:flex;align-items:center;justify-content:center;gap:.65rem;
+}
+.gp-price-option[aria-pressed=true]::before {
+  content:"";flex:none;width:.34rem;height:.65rem;border:solid currentColor;
+  border-width:0 2px 2px 0;transform:translateY(-.05rem) rotate(45deg);
+}

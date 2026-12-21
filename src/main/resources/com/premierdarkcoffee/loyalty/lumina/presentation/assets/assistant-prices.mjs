@@ -13,13 +13,64 @@ function build({box,accept}) {
     wrap.append(part('span','price-heading',title),field);
     return wrap;
   };
-  const menu=(name,choices)=>{
-    const select=part('select','price-'+name);
-    // A picker already owns this dialog. Keep these short menus native.
-    select.dataset.nativePicker='';
-    for(const [code,caption] of choices)select.add(new Option(caption,code));
-    return select;
-  };
+  const title=box.querySelector('.gp-title'),heading=title.textContent;
+  const list=part('div','price-options'),back=part('button','price-back','Volver sin cambiar');
+  list.setAttribute('role','group');
+  list.setAttribute('aria-labelledby',title.id);
+  list.hidden=back.hidden=true;
+  let active=null;
+  function closeChoices() {
+    if(!active)return;
+    const prior=active;
+    active=null;
+    form.hidden=false;
+    list.hidden=back.hidden=true;
+    title.textContent=heading;
+    prior.focus();
+  }
+  back.addEventListener('click',closeChoices);
+  // Keep one dialog and return to the unfinished price on Escape or close.
+  box.addEventListener('keydown',event=>{
+    if(!active||event.isComposing||event.key!=='Escape')return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    closeChoices();
+  },true);
+  box.addEventListener('cancel',event=>{
+    if(active){event.preventDefault();closeChoices();}
+  });
+  box.addEventListener('click',event=>{
+    if(!active||!event.target.closest('.gp-close'))return;
+    event.stopPropagation();
+    closeChoices();
+  },true);
+  function menu(name,caption,choices) {
+    const field=part('button','price-'+name);
+    function select([value,text]){
+      field.value=value;
+      field.textContent=text;
+      field.setAttribute('aria-label',caption+' · '+text);
+    }
+    select(choices[0]);
+    field.addEventListener('click',()=>{
+      active=field;
+      title.textContent=caption;
+      form.hidden=true;
+      list.hidden=back.hidden=false;
+      list.replaceChildren(...choices.map(choice=>{
+        const item=part('button','price-option',choice[1]);
+        item.setAttribute('aria-pressed',String(choice[0]===field.value));
+        item.addEventListener('click',()=>{
+          select(choice);
+          closeChoices();
+          refresh();
+        });
+        return item;
+      }));
+      list.querySelector('[aria-pressed=true]').focus();
+    });
+    return field;
+  }
   const name=part('input','price-product'),cost=part('input','price-amount');
   name.type=cost.type='text';
   name.maxLength=100;
@@ -28,16 +79,17 @@ function build({box,accept}) {
   name.enterKeyHint='next';
   name.placeholder='Producto y presentación';
   cost.placeholder='0,00';
-  const currency=menu('currency',[['$','USD'],['€','EUR'],...['COP','MXN','PEN','ARS','CLP'].map(code=>[code,code])]);
-  const unit=menu('unit',[['','Precio único'],...['unidad','persona','sesión','hora','día','noche','mes','año','kg'].map(word=>[' por '+word,'Por '+word])]);
+  const currency=menu('currency','Moneda',[['$','USD'],['€','EUR'],...['COP','MXN','PEN','ARS','CLP'].map(code=>[code,code])]);
+  const unit=menu('unit','Unidad',[['','Precio único'],...['unidad','persona','sesión','hora','día','noche','mes','año','kg'].map(word=>[' por '+word,'Por '+word])]);
   const variable=part('input','price-variable');
   variable.type='checkbox';
   const range=part('label','price-range');
   range.append(variable,part('span','price-heading','Mostrar «desde»'));
   const pair=part('div','price-pair');
   pair.append(label('Moneda',currency),label('Importe',cost));
-  const preview=part('output','price-preview'),add=part('button','price-submit','Añadir a la ficha');
-  add.type='submit';
+  const preview=part('output','price-preview'),add=part('button','price-submit','Añadir y cerrar');
+  const more=part('button','price-more','Añadir y seguir');
+  add.type=more.type='submit';
   const error=(message,field)=>{
     preview.textContent=message;
     preview.dataset.error='yes';
@@ -73,15 +125,25 @@ function build({box,accept}) {
       return error('Ese nombre ya figura en la ficha. Añade la presentación o edita la línea existente.',name);
     const next=offering.value+(offering.value&&!offering.value.endsWith('\n')?'\n':'')+text;
     if(next.length>offering.maxLength)return error('La ficha no tiene espacio. Acorta el texto de productos y vuelve a intentar.',name);
-    accept(()=>{
+    const append=()=>{
       offering.value=next;
       notify(offering);
       offering.scrollTop=offering.scrollHeight;
       editor.querySelector('[data-prices]').open=true;
-    });
+    };
+    if(event.submitter!==more)return accept(append);
+    if(!available(trigger))return;
+    append();
+    name.value=cost.value='';
+    variable.checked=false;
+    refresh();
+    preview.textContent='Añadido al borrador. Se conservan moneda y unidad para el siguiente precio.';
+    name.focus();
   });
-  form.append(label('Nombre',name),pair,label('Unidad',unit),range,preview,add);
-  box.append(form);
+  const actions=part('div','price-actions');
+  actions.append(add,more);
+  form.append(label('Nombre',name),pair,label('Unidad',unit),range,preview,actions);
+  box.append(form,list,back);
   refresh();
   name.autofocus=true;
   return ()=>name.focus({preventScroll:true});
