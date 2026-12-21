@@ -11,22 +11,23 @@ function cycleComparison(){
   const cycle=(key,label)=>'<button type="button" data-compare-cycle="'+key+'" aria-pressed="false">'+
     '<span><b>'+label+'</b><small data-cycle-state></small></span>'+
     '<span><span>Primer pago</span><strong data-cycle-first></strong></span>'+
-    '<small data-cycle-period></small>'+
+    '<small data-cycle-period></small><small data-cycle-coverage></small>'+
     '<span><span>Renovación</span><strong data-cycle-next></strong></span>'+
     '<small data-cycle-renew></small></button>';
   return '<details class="mix-compare" data-mix-compare hidden>'+
     '<summary>Comparar mensual y anual'+icon('chevron')+'</summary>'+
-    '<p>Elige la frecuencia para tus suscripciones. Podrás revisar tu selección antes de confirmar.</p>'+
+    '<p>El primer pago cubre solo los días de servicio. Elige la frecuencia y revisa el cálculo antes de confirmar.</p>'+
     '<div role="group" aria-label="Comparar frecuencias de pago">'+cycle('1','Mensual')+cycle('12','Anual')+'</div>'+
     '<p data-compare-year></p><p data-compare-once hidden></p></details>';
 }
 function bill({first=0,full=0,once=0,saving=0,months=1,day=localDay(),actions='',locked=false}){
   const period=calendarPrice(day,months,1000);
+  const coverage=p=>p.days===1?'Solo el '+readableDay(p.start):'Del '+readableDay(p.start)+' al '+readableDay(p.through);
   const dates=term=>{
     const p=calendarPrice(day,term,1000);
-    return [term,readableDay(p.cut),p.days+' de '+p.total+' días',readableDay(calendarPrice(p.cut,term,1000).cut)];
+    return [term,readableDay(p.cut),p.days+' de '+p.total+' días',readableDay(calendarPrice(p.cut,term,1000).cut),coverage(p)];
   };
-  const attrs=[dates(1),dates(12)].map(([m,cut,days,next])=>`data-cut-${m}="${cut}" data-days-${m}="${days}" data-next-${m}="${next}"`).join(' ');
+  const attrs=[dates(1),dates(12)].map(([m,cut,days,next,range])=>`data-range-${m}="${range}" data-cut-${m}="${cut}" data-days-${m}="${days}" data-next-${m}="${next}"`).join(' ');
   return `<div class="mix-bill" id="budget" tabindex="-1" ${attrs}>
     <div class="mix-hero">
       <div class="mix-title">${icon('calendar')}${locked?'Resumen de pagos':'Tu presupuesto'}</div>
@@ -37,7 +38,7 @@ function bill({first=0,full=0,once=0,saving=0,months=1,day=localDay(),actions=''
     <div class="mix-account">
       ${locked?'':'<p class="mix-items" data-mix-items hidden></p>'}
       <p data-mix-empty${first||once?' hidden':''}>Aquí verás el primer pago, las renovaciones y las entregas por separado.</p>
-      <div class="mix-event" data-mix-active${first?'':' hidden'}>${icon('clock')}<div><b>Primer período</b><span data-mix-days>${period.days} de ${period.total} días</span></div><strong data-mix-first>${money(first)}</strong></div>
+      <div class="mix-event" data-mix-active${first?'':' hidden'}>${icon('clock')}<div><b>Primer período</b><span data-mix-coverage>${coverage(period)}</span><span data-mix-days>${period.days} de ${period.total} días</span></div><strong data-mix-first>${money(first)}</strong></div>
       <div class="mix-event" data-mix-active${first?'':' hidden'}>${icon('calendar')}<div><b data-mix-label>${months===12?'Cada 1 de enero':'El día 1 de cada mes'}</b><span data-mix-repeat>Desde el ${dates(months)[3]}</span></div><strong data-mix-full>${money(full)}</strong></div>
       <div class="mix-event" data-mix-work${once?'':' hidden'}>${icon('check')}<div><b>Al entregar</b><span>Pago único por trabajo</span></div><strong data-mix-once>${money(once)}</strong></div>
       <p class="mix-saving" data-mix-saving${saving?'':' hidden'}>${saving?'Ahorras '+money(saving)+' por año completo.':''}</p>

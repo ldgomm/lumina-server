@@ -144,7 +144,8 @@ function connectSelection(deck,checked){
       option.setAttribute('aria-pressed',String(current));
       set('state',current?'Elegido':'Elegir');
       set('first',usd(sum('first-'+months)));
-      set('period',bill.getAttribute('data-cut-'+months)+' · '+bill.getAttribute('data-days-'+months));
+      set('period','El '+bill.getAttribute('data-cut-'+months)+' · '+bill.getAttribute('data-days-'+months));
+      set('coverage',bill.getAttribute('data-range-'+months));
       set('next',usd(sum('price-'+months))+(months==='12'?'/año':'/mes'));
       set('renew','Desde el '+bill.getAttribute('data-next-'+months));
     }
@@ -215,6 +216,7 @@ function connectSelection(deck,checked){
     show('jump',ready);
     put('short',[first?usd(first)+' primer pago':'',once?usd(once)+' al entregar':''].filter(Boolean).join(' · '));
     for(const preset of presets)preset.setAttribute('aria-pressed',String(valid&&preset.dataset.mixPreset===flags+'-'+units));
+    put('coverage',bill.getAttribute('data-range-'+term));
     put('days',bill.getAttribute('data-days-'+term));
     put('first',usd(first));
     put('full',usd(full));

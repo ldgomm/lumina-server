@@ -163,6 +163,7 @@ test('el saldo del período en curso no baja al consultar el contrato más tarde
 test('Combinar separa el primer período, la renovación y el pago por entrega sin incluir Wallet',async t=>{
   const w=await setup(t),{form,body}=await combined(w);
   assert.equal(form.pick,'1-111-3');
+  assert.match(body,/data-mix-coverage>Del 12 dic 2026 al 31 dic 2026</);
   assert.ok(body.includes('Desde el 1 feb 2027')&&body.includes('renovación automática mensual'));
   assert.ok(body.includes('data-mix-first>$16.13')&&body.includes('data-mix-full>$25')&&body.includes('data-mix-once>$80'));
   assert.equal(w.db.get('SELECT COUNT(*) n FROM service_agreements').n,0);

@@ -8,7 +8,7 @@ await workspaceBrowser(async({page,world,visit,fit,resize,theme,actor,agencyUser
   const deck=page.locator('[data-rate-deck]'),mix=deck.locator('[data-combination]');
   const preset=id=>mix.locator('[data-mix-preset="'+id+'"]');
   const amount=key=>page.locator('#budget [data-mix-'+key+']').textContent();
-  const totals=()=>Promise.all(['amount','first','full','once','due','days','repeat','saving'].map(amount));
+  const totals=()=>Promise.all(['amount','first','full','once','due','days','repeat','saving','coverage'].map(amount));
   const count=mix.locator('[name=videos]');
   await visit('/plans?kind=mix#prices');
   assert.match(await preset('110-0').innerText(),/\$25\/mes/);
@@ -38,12 +38,15 @@ await workspaceBrowser(async({page,world,visit,fit,resize,theme,actor,agencyUser
   assert.equal(await annual.getAttribute('aria-pressed'),'true');
   assert.equal(await annual.locator('[data-cycle-first]').textContent(),old[1]);
   assert.equal(await annual.locator('[data-cycle-next]').textContent(),'$250/año');
+  assert.match(await amount('coverage'),/^(?:Solo el |Del )\d/);
+  assert.equal(await annual.locator('[data-cycle-coverage]').textContent(),await amount('coverage'));
   assert.equal(await monthly.locator('[data-cycle-next]').textContent(),'$25/mes');
   assert.match(await comparison.locator('[data-compare-year]').innerText(),/Doce mensualidades suman \$300.*Ahorras \$50/);
   assert.match(await comparison.locator('[data-compare-once]').innerText(),/\$70 una sola vez/);
   await monthly.press('Enter');
   assert.equal(await monthly.getAttribute('aria-pressed'),'true');
   assert.equal(await monthly.locator('[data-cycle-first]').textContent(),await amount('first'));
+  assert.equal(await monthly.locator('[data-cycle-coverage]').textContent(),await amount('coverage'));
   assert.ok(await deck.locator('[name=rate-term][value="1"]').isChecked());
   assert.equal(await amount('once'),'$70');
   assert.equal(await amount('full'),'$25');
