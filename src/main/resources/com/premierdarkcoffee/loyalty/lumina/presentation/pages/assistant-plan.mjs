@@ -7,10 +7,12 @@ export function assistantConsent(quote){
   const detail=(label,day,prefix='')=>'<div><dt>'+label+'</dt><dd>'+prefix+'<time datetime="'+esc(day)+'">'+esc(readableDay(day))+'</time></dd></div>';
   return hidden('plan_key',quote.key)+hidden('fingerprint',quote.fingerprint)+
     '<div class="ai-terms">'+(quote.transition?'<p class="ai-transition">'+esc(quote.transition)+'</p>':'')+
-    '<dl>'+(quote.trial?detail('Gratis hasta',quote.trial):'')+detail('Inicio del plan',quote.start)+
+    (quote.initial?'<p class="ai-free-title"><strong>Primer mes gratis</strong> · Hoy pagas $0</p>':'')+
+    '<dl>'+(quote.trial?detail('Gratis hasta',quote.trial):'')+detail(quote.initial?'Inicio automático del plan de pago':'Inicio del plan',quote.start,quote.initial?esc(quote.offer.price)+' al mes · ':'')+
     detail('Primer cargo',quote.cut,esc(quote.offer.price)+' · ')+'</dl>'+
     '<p>'+esc(quote.renewal)+'</p>'+
-    check('consent','Acepto el plan de '+quote.offer.label+' por '+quote.offer.price+' al mes y su renovación mensual.',false,true)+'</div>';
+    '<a href="/terms" target="_blank" rel="noopener noreferrer">Leer los términos de uso</a>'+
+    check('consent',quote.consent,false,true)+'</div>';
 }
 export function assistantRecord(plan){
   if(!plan?.tracked)return '';
@@ -34,7 +36,7 @@ export function assistantPlanPage(actor,company,plan,quote,history,notice,error)
       'Último día de servicio · '+readableDay(through(row.stops_before)))+'</p>':'')+
     '<p>'+esc('Cargos registrados · '+row.issued+(row.pending?' · Pendientes de envío · '+money(row.pending):''))+'</p>')).join('');
   const next=quote?form('/plans/assistant',actor,assistantConsent(quote)+button(free?'Continuar después de la prueba':'Confirmar plan de WhatsApp','rate-cta'),'rate-confirm'):
-    '<p>'+esc(available?'Después de la prueba puedes continuar por '+basic.price+' al mes.':
+    '<p>'+esc(available?'Al aceptar la prueba, el plan de '+basic.price+' al mes se activa automáticamente cuando termina el mes gratis. Puedes cancelar la continuidad antes, sin cargo.':
       agreement?'Puedes gestionar las respuestas y la conexión sin modificar las condiciones que aceptaste.':
       prior?'Tus canales conservan su configuración.':'Conecta tu número antes de elegir el plan de WhatsApp.')+'</p>';
   const offer=agreement?assistantOffer(agreement.offer):basic;
@@ -46,12 +48,13 @@ export function assistantPlanPage(actor,company,plan,quote,history,notice,error)
     <p>${esc(text)}</p>
     ${available||free?'<div class="rate-fig"><strong>$0</strong><span>durante la prueba de WhatsApp</span></div>':''}
     ${localLink(link,plan.prepared?'Abrir Lúmina IA':'Preparar mi ficha','rate-cta')}
+    ${scheduled?'<p>Si cancelas la continuidad antes del '+esc(readableDay(agreement.starts_on))+', mantienes el mes gratis y pagas $0.</p>':''}
     ${renew}
     </div></article>
     <article class="rate-card"><div class="rate-inside"><h2>${quote?(free?'Después del mes gratis':'Reactivar el plan'):esc(company.name)}</h2>
     ${prior?'':`<div class="rate-fig"><strong>${esc(agreement?money(agreement.rate_minor):basic.price)}</strong><span>/ mes · ${esc(offer.label)}</span></div>`}
     ${next}
-    ${agreement||prior?'':'<div class="rate-note"><b>WhatsApp + chat web · '+bundle.price+' al mes en total</b><span>Incluye el chat en tu sitio actual. '+localLink('/assistant?offer=AI_WEB','Ver combo')+'</span></div>'}
+    ${agreement&&!scheduled||prior?'':'<div class="rate-note"><b>WhatsApp + chat web · '+bundle.price+' al mes en total</b><span>Incluye el chat en tu sitio actual. '+localLink('/assistant?offer=AI_WEB','Ver combo')+'</span></div>'}
     </div></article></div>
     ${signed?card('Condiciones aceptadas',signed):''}</section>`};
 }

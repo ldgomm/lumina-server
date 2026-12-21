@@ -19,7 +19,7 @@ const services = [
 
 const questions = [
   ['¿Cómo funciona la tarjeta de Wallet?', 'El cliente guarda la tarjeta en su celular. Tu equipo registra la compra en caja y, según la promoción que armes, el cliente acumula puntos o sellos para canjear un premio.'],
-  ['¿Cuándo empieza mi mes gratis de Lúmina IA?', 'Al activar por primera vez las respuestas de WhatsApp. Preparar la ficha, esperar la aprobación y vincular el número no consumen tu prueba. Después puedes continuar por '+assistantOffer('AI').price+' al mes. El chat web pertenece al plan combinado.'],
+  ['¿Cuándo empieza mi mes gratis de Lúmina IA?', 'Al activar por primera vez las respuestas de WhatsApp. Preparar la ficha, esperar la aprobación y vincular el número no consumen tu prueba. Al aceptar la prueba, el plan continúa automáticamente por '+assistantOffer('AI').price+' al mes. Puedes cancelar antes de que termine el mes gratis y pagar $0. El chat web pertenece al plan combinado.'],
   ['¿Puedo integrar Lúmina IA en la página que ya tengo?', 'Sí. El plan de WhatsApp + chat web cuesta '+assistantOffer('AI_WEB').price+' al mes en total. Con la ficha aprobada, abre Configurar chat web, indica la dirección HTTPS de tu sitio y pega el código en tu página. El diseño y el alojamiento del sitio se contratan aparte.'],
   ['¿Quién controla las respuestas de Lúmina IA?', 'Tú preparas la ficha con los datos de tu negocio. El equipo de Lúmina revisa los cambios antes de publicarlos. Mientras tanto, los canales activos usan la última versión aprobada. Tu equipo puede retomar los chats.'],
   ['¿Puedo empezar con un solo servicio?', 'Sí. Puedes pedir un trabajo puntual, elegir un plan o combinar servicios. Después puedes sumar otros desde la misma cuenta.'],
@@ -64,7 +64,7 @@ function assistantFeature(signedIn,role) {
     ${chatDemo()}
     <div class="feature-copy"><p class="kicker">Lúmina IA</p><h3 id="ia-title">Responde mientras trabajas.</h3>
       <p>Atiende preguntas sobre precios, productos y horarios en tu WhatsApp y en tu web con la misma ficha aprobada. Por WhatsApp, Lúmina también confirma reservas según tus horarios y cupos y las sincroniza con Google Calendar. Tu equipo puede tomar la conversación cuando haga falta.</p>
-      <div class="channel-plans">${plans}</div><p class="install-info">¿Ya tienes página web? Copia el código de Lúmina IA y pégalo en tu sitio. El diseño y el alojamiento van aparte.</p></div></article>`;
+      <div class="channel-plans">${plans}</div><p class="install-info">Al terminar el mes gratis, WhatsApp continúa automáticamente por ${assistantOffer('AI').price} al mes salvo que canceles. ¿Ya tienes página web? Copia el código de Lúmina IA y pégalo en tu sitio. El diseño y el alojamiento van aparte.</p></div></article>`;
 }
 
 export function homepage({signedIn = false, role = '', origin = ''} = {}) {

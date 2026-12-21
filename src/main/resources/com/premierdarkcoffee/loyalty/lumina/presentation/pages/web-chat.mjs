@@ -83,7 +83,7 @@ function settings(actor,site,origin,whatsapp,plan,quote,setup,name) {
   const offer=plan?.web?'':`<div class="web-price"><strong>${esc(combo.label)}</strong><span><b>${esc(combo.price)}</b> al mes en total</span></div>
     <details class="web-add web-compare"><summary>Comparar los dos planes</summary><p>${esc(assistantPrice)}</p>
     <p>El combo incluye ambos canales. Puedes instalar el chat antes de conectar tu línea.</p></details>`;
-  const entry=plan?.agreement&&!plan.web?'<p>Ya tienes un plan de WhatsApp. Puedes cambiar al combo cuando termine tu período. '+planLink()+'</p>':
+  const entry=plan?.agreement&&!plan.web&&!quote?'<p>Ya tienes un plan de WhatsApp. Puedes cambiar al combo cuando termine tu período. '+planLink()+'</p>':
     `<p>Incluye https y usa www si forma parte del dominio. Omite las rutas y los parámetros.${site.version?' Un cambio de dominio cierra las sesiones del chat y requiere otro código.':''}</p>`+
     form(path,actor,version+hidden('action','enable')+field+
       `<div class="web-check" data-registered="${esc(site.origin)}">

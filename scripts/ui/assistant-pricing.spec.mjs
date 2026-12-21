@@ -57,9 +57,45 @@ try{
   await visit('/assistant');
   const count=table=>db.get('SELECT count(*) n FROM '+table).n;
   assert.equal(count('assistant_trials'),0);
-  await submit(page.locator('form[action="/assistant/replies"] button'));
+  const start=page.locator('form[action="/assistant/replies"]');
+  assert.match(await start.innerText(),/Primer mes gratis.*Hoy pagas \$0/i);
+  assert.match(await start.innerText(),/se activa automáticamente el plan de \$5 al mes/);
+  assert.match(await start.innerText(),/Puedes cancelar la continuidad sin cargo/);
+  assert.match(await start.innerText(),/Acepto los términos de uso y cobro/);
+  assert.equal(await start.locator('a[href="/terms"]').count(),1);
+  for(const width of [320,375,820,1280]){
+    await page.setViewportSize({width,height:800});
+    await checkDates(3);
+    await fit();
+  }
+  const dates=await start.locator('time').evaluateAll(group=>group.map(n=>n.dateTime));
+  await page.setViewportSize({width:375,height:810});
+  await start.locator('button').click();
+  assert.equal(count('assistant_trials')+count('assistant_agreements')+count('assistant_charges'),0);
+  assert.equal(await start.locator('[name=consent]').evaluate(el=>el.required&&!el.checked),true);
+  await start.locator('[name=consent]').check();
+  await submit(start.locator('button'));
   assert.equal(count('assistant_trials'),1);
+  assert.equal(count('assistant_agreements'),1);
+  assert.equal(count('assistant_charges'),0);
+  const plan=db.get('SELECT * FROM assistant_agreements');
+  assert.equal(plan.rate_minor,500);
+  assert.equal(plan.starts_on,dates[1]);
+  assert.equal(plan.starts_on,db.get('SELECT ends_before FROM assistant_trials').ends_before);
+  assert.match(plan.terms,/términos de uso y cobro/);
   await visit('/plans/assistant');
+  const terms=page.locator('.ai-membership');
+  assert.match(await terms.innerText(),/activa automáticamente/);
+  assert.equal(await terms.locator('form[action="/plans/assistant"]').count(),0);
+  await page.getByText('Cancelar continuidad',{exact:true}).click();
+  const cancel=page.locator('form[action="/plans/assistant/stop"]');
+  assert.equal(await cancel.locator('[name=confirm]').isChecked(),false);
+  await cancel.locator('[name=confirm]').check();
+  await submit(cancel.locator('button'));
+  assert.equal(count('assistant_charges'),0);
+  assert.equal(db.get('SELECT count(*) n FROM assistant_agreements WHERE stops_before IS NULL').n,0);
+  assert.match(await terms.innerText(),/Mes gratis activo/);
+  // After an explicit cancellation, a new agreement still requires its own consent.
   for(const width of [320,375,820,1280]){
     await page.setViewportSize({width,height:800});
     await checkDates(3);
@@ -67,15 +103,16 @@ try{
   }
   await page.setViewportSize({width:375,height:810});
   await page.locator('form[action="/plans/assistant"] button').click();
-  assert.equal(count('assistant_agreements'),0);
+  assert.equal(count('assistant_agreements'),1);
+  assert.equal(db.get('SELECT count(*) n FROM assistant_agreements WHERE stops_before IS NULL').n,0);
   await page.locator('[name="consent"]').check();
   await submit(page.locator('form[action="/plans/assistant"] button'));
-  assert.equal(db.get('SELECT rate_minor FROM assistant_agreements').rate_minor,500);
+  assert.equal(db.get('SELECT rate_minor FROM assistant_agreements WHERE stops_before IS NULL').rate_minor,500);
   await page.getByText('Cancelar continuidad',{exact:true}).click();
   const stop=page.locator('form[action="/plans/assistant/stop"]');
   await stop.locator('[name="confirm"]').check();
   await submit(stop.locator('button'));
-  assert.equal(db.get('SELECT starts_on=stops_before AS ended FROM assistant_agreements').ended,1);
+  assert.equal(db.get('SELECT count(*) AS ended FROM assistant_agreements WHERE starts_on=stops_before').ended,2);
   await visit('/plans?kind=mix');
   await submit(page.locator('a[href="/assistant?offer=AI_WEB"]:visible').first());
   await checkDates(2);

@@ -41,12 +41,14 @@ function assistantCard({publicPage,signedIn,admin,assistant}) {
   const review=assistant?.tracked;
   const path=review?'/plans/assistant':href(basic.code);
   const title=admin?'Administrar Lúmina IA':review?'Ver mi plan de IA':assistant?.prepared?'Continuar en Lúmina IA':publicPage&&signedIn?'Ver Lúmina IA':'Probar Lúmina IA';
-  const note=review?assistant.label+' · '+assistant.summary:'La prueba empieza cuando activas las respuestas. Después, tú decides si continúas.';
+  const intro=!review||assistant.free;
+  const note=review?assistant.summary:'La prueba empieza al activar las respuestas. Luego el plan continúa automáticamente hasta que lo canceles.';
   return `<article class="rate-card rate-highlight rate-assistant" data-plan="AI" id="plan-assistant" tabindex="-1">
-    <div class="rate-ribbon">${review?'Primer mes gratis en la primera activación':'Primer mes gratis'}</div>
+    <div class="rate-ribbon">${review?esc(assistant.label):'Primer mes gratis'}</div>
     <div class="rate-inside"><div class="rate-heading"><span class="rate-mark" aria-hidden="true" data-mark="AI">${icon('chat')}</span><h3>Lúmina IA</h3></div>
     <p>Responde por WhatsApp y toma reservas.</p>
-    ${price(basic.rate,'/ mes')}<p class="rate-save">${esc(note)}</p>
+    ${intro?price(0,'primer mes'):price(assistant.agreement?.rate_minor??basic.rate,'/ mes')}
+    <p class="rate-save">${intro&&!review?'Después, <strong>'+esc(basic.price)+'</strong> / mes. ':''}${esc(note)}</p>
     ${pill(path,title)}
     <ul><li>${icon('check')}Respuestas con tu ficha aprobada</li><li>${icon('check')}Horarios y cupos que tú defines</li><li>${icon('check')}Tu equipo puede retomar el chat</li></ul>
     <div class="rate-note"><b>${esc(bundle.label)} · ${esc(bundle.price)} al mes en total</b>

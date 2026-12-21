@@ -62,7 +62,8 @@ async function business(w,index,offering,approved=true) {
   const b=await owner(w,'Negocio '+index,index);
   const lineId=index===1?'401':'402';
   const revision=()=>String(w.db.get('SELECT revision FROM assistant_profiles WHERE company_id=?',b.id).revision);
-  const post=(action,data={})=>b.client.post('/assistant/'+action,{revision:revision(),...data});
+  const post=async(action,data={})=>b.client.post('/assistant/'+action,{revision:revision(),
+    ...action==='replies'&&data.mode==='on'?await planConsent(b.client,'/assistant'):{},...data});
   const link=(id=lineId)=>post('link',{phone_id:id,waba:lines[id].waba,code:lines[id].code});
   assert.equal((await b.client.post('/services/activate',{service:'AI'})).location,'/assistant');
   assert.equal((await post('profile',{offering,details:'Horario de prueba',voice:'Cercano',escalation:'Deriva las citas.'})).status,303);
@@ -1175,7 +1176,12 @@ test('canales · precios mensuales claros, sin contratación al visitar y límit
     assert.ok(res.body.includes('WhatsApp $5 al mes · Primer mes gratis · WhatsApp + chat web $25 al mes en total'),path);
   }
   const edit=(await a.client.get('/assistant?edit=1')).body;
-  for(const n of [4000,2500,350,800])assert.ok(edit.includes(' / '+n+' caracteres'));
+  for(const n of [4000,2500,350,800]){
+    const meter=edit.match(new RegExp('<small class="field-counter" data-max="'+n+'">([^]*?)</small>'));
+    assert.ok(meter,'Contador de '+n);
+    assert.ok(edit.includes('maxlength="'+n+'"'));
+    assert.ok(meter[1].replace(/<[^>]+>/g,'').endsWith(' / '+n+' caracteres'));
+  }
   assert.ok(edit.includes('Enviar cambios a Admin'));
   assert.equal(siteInfo(w,a),undefined);
   assert.equal(w.db.get('SELECT count(*) n FROM service_agreements').n,0);

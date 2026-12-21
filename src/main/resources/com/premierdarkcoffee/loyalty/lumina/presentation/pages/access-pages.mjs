@@ -15,8 +15,9 @@ export function publicPage(path,setupAvailable,{values={},error=''}={}) {
   const choice=wallet?'WALLET':offer?.code;
   const pick=!choice&&decodePick(values.pick)?.pick;
   const query=choice?'?service='+choice:pick?'?pick='+pick:'';
-  const intro=wallet?(path==='/register'?'Tu primer mes de Wallet es gratis.':'Wallet'):offer?`Lúmina IA · ${offer.label} · ${offer.price} al mes${offer.web?' en total':' · Primer mes gratis'}`:'';
-  const hintText=wallet?(path==='/register'?'Una vez creada la cuenta, tú eliges cuándo activar la prueba.':'Consulta tu tarjeta y tu plan al ingresar.'):'Preparar tu ficha no genera cargos. Lúmina la revisa antes de publicarla.';
+  const intro=wallet?(path==='/register'?'Tu primer mes de Wallet es gratis.':'Wallet'):offer?`Lúmina IA · ${offer.label} · ${offer.price} al mes${offer.web?' en total':' · Primer mes gratis al activar.'}`:'';
+  const hintText=wallet?(path==='/register'?'Una vez creada la cuenta, tú eliges cuándo activar la prueba.':'Consulta tu tarjeta y tu plan al ingresar.'):
+    offer?.trial?'Después se renueva automáticamente hasta que canceles.':'Preparar tu ficha no genera cargos. Lúmina la revisa antes de publicarla.';
   const selection=choice?`<input type="hidden" name="service" value="${choice}"><p class="access-help"><strong>${esc(intro)}</strong> ${esc(hintText)}</p>`:selectionNotice(pick);
   if(path==='/register') {
     const business=group('Tu negocio',

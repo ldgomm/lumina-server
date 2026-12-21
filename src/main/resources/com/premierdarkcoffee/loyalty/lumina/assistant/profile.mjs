@@ -26,7 +26,7 @@ export function setReplies(db, actor, data, platform) {
     const enable = data.mode === 'on';
     if (enable) requireApproved(profile);
     if (enable) requireThat(platform.metaReady && platform.aiReady && profile.connected && profile.offering,'Guarda la información del negocio y completa la conexión antes de activar las respuestas.',409);
-    if (enable) activateAssistantTrial(db,actor);
+    if (enable) activateAssistantTrial(db,actor,profile,data);
     if (enable === (profile.enabled_since !== null)) return;
     if (!enable) stopPending(db,actor.company_id);
     db.run('UPDATE assistant_profiles SET enabled_since=?,revision=revision+1 WHERE company_id=?',enable ? seconds() : null,actor.company_id);

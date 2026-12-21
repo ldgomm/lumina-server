@@ -24,8 +24,16 @@ async function ready(t,day='2027-01-15'){
     WHERE company_id=?`,id);
   db.run("UPDATE sessions SET expires_at='2032-01-01T05:00:00.000Z'");
   const state=()=>assistantPlan(db,id);
-  const toggle=async mode=>client.post('/assistant/replies',{mode,revision:String(db.get('SELECT revision FROM assistant_profiles WHERE company_id=?',id).revision)});
-  return {...world,id,client,admin,toggle,state,time:day=>t.mock.timers.setTime(at(day))};
+  const toggle=async(mode,data={})=>client.post('/assistant/replies',{mode,...data,revision:String(db.get('SELECT revision FROM assistant_profiles WHERE company_id=?',id).revision)});
+  // Preserve and exercise the old opt-in path for a business whose trial
+  // began before the automatic offer. It has no signed plan on file.
+  const legacyTrial=async()=>{
+    const today=state().day;
+    const ownerId=db.get("SELECT id FROM accounts WHERE company_id=? AND kind='OWNER'",id).id;
+    db.run('INSERT INTO assistant_trials(company_id,owner_id,started_on,ends_before) VALUES(?,?,?,?)',id,ownerId,today,assistantCut(today));
+    return toggle('on');
+  };
+  return {...world,id,client,admin,toggle,state,legacyTrial,time:day=>t.mock.timers.setTime(at(day))};
 }
 
 test('Lúmina IA figura en suscripciones por $5 y el combo por $25, sin iniciar la prueba en visitas, registro o revisión',async t=>{
@@ -46,10 +54,10 @@ test('Lúmina IA figura en suscripciones por $5 y el combo por $25, sin iniciar 
   assert.equal(w.db.get('SELECT count(*) n FROM assistant_trials').n,0);
   assert.equal(w.db.get('SELECT count(*) n FROM assistant_agreements').n,0);
 });
-test('el mes de WhatsApp empieza al activar respuestas, no se reinicia con pausas ni genera cargos',async t=>{
+test('una prueba de WhatsApp anterior sin acuerdo firmado se conserva al pausar y termina sin cargos',async t=>{
   const w=await ready(t);
   w.time('2027-01-31');
-  assert.equal((await w.toggle('on')).status,303);
+  assert.equal((await w.legacyTrial()).status,303);
   const first=w.db.get('SELECT * FROM assistant_trials');
   assert.equal(first.started_on,'2027-01-31');assert.equal(first.ends_before,'2027-02-28');
   assert.ok(w.state().whatsapp);assert.equal(w.state().web,false);
@@ -69,7 +77,7 @@ test('el mes de WhatsApp empieza al activar respuestas, no se reinicia con pausa
   assert.equal(w.db.get('SELECT count(*) n FROM wallet_trials').n,0);
 });
 test('el dueño acepta una sola vez, con CSRF y una cotización de su negocio vigente, incluso si reintenta',async t=>{
-  const w=await ready(t);await w.toggle('on');
+  const w=await ready(t);await w.legacyTrial();
   const form=await planConsent(w.client);assert.ok(form.fingerprint);
   assert.equal((await w.admin.get(path)).status,403);
   assert.equal((await w.admin.post(path,form)).status,403);
@@ -106,7 +114,7 @@ test('el dueño acepta una sola vez, con CSRF y una cotización de su negocio vi
     [['2027-02-15','2027-03-14','2027-03-15',500],['2027-03-15','2027-04-14','2027-04-15',500]]);
 });
 test('cancelar antes de terminar la prueba conserva el mes gratis sin facturar ningún período',async t=>{
-  const w=await ready(t);await w.toggle('on');
+  const w=await ready(t);await w.legacyTrial();
   const form=await planConsent(w.client);
   assert.equal((await w.client.post(path,form)).status,303);
   const stop={plan_key:form.plan_key,confirm:'yes',end:'2027-02-15'};
@@ -153,7 +161,7 @@ test('el chat web requiere consentimiento propio, cobra el total de $25 y conser
   assert.equal(assistantCut('2027-12-31'),'2028-01-31');
 });
 test('una factura pendiente de IA usa el tenant y la clave originales al reintentar',async t=>{
-  const w=await ready(t);await w.toggle('on');
+  const w=await ready(t);await w.legacyTrial();
   assert.equal((await w.client.post(path,await planConsent(w.client))).status,303);
   const tenant=randomUUID(),invoice=randomUUID(),calls=[];
   w.db.run('UPDATE companies SET loyalty_tenant=? WHERE id=?',tenant,w.id);
@@ -192,7 +200,7 @@ test('la extensión conserva líneas anteriores, uso pausado y sitios publicados
 test('planes IA · cambiar de prueba a combo exige revisar el fin de la prueba y no suma cuotas',async t=>{
   const w=await ready(t);
   const old=await planConsent(w.client,web);
-  assert.equal((await w.toggle('on')).status,303);
+  assert.equal((await w.legacyTrial()).status,303);
   const basic=await planConsent(w.client);
   const changed=await w.client.post(web,{...site,...old});
   assert.equal(changed.status,409);
@@ -218,7 +226,7 @@ test('planes IA · cambiar de prueba a combo exige revisar el fin de la prueba y
 
 test('planes IA · al cambiar la fecha vuelve a mostrar la oferta sin aceptar y conserva la pausa al contratar',async t=>{
   const w=await ready(t);
-  await w.toggle('on');
+  await w.legacyTrial();
   const before=await planConsent(w.client);
   w.time('2027-02-15');
   assert.doesNotMatch((await w.client.get('/assistant')).body,/Pausar respuestas|Abrir chat de WhatsApp/);
@@ -254,4 +262,108 @@ test('planes IA · recontratar el combo tras el corte cierra sesiones anteriores
   assert.ok(active.version>1);
   assert.equal(w.db.get('SELECT enabled_since FROM assistant_profiles').enabled_since,null);
   assert.equal(w.db.get('SELECT count(*) n FROM assistant_agreements WHERE stops_before IS NULL').n,1);
+});
+
+test('contratar WhatsApp exige el consentimiento vigente, programa un único plan de $5 y solo factura después del mes de pago',async t=>{
+  const w=await ready(t,'2027-01-30');
+  const trial=async()=>planConsent(w.client,'/assistant');
+  const quote=await trial();
+  assert.ok(quote.fingerprint);
+  const opening=(await w.client.get('/assistant')).body;
+  assert.match(opening,/Primer mes gratis[\s\S]*Hoy pagas \$0/);
+  assert.match(opening,/Inicio automático del plan de pago[\s\S]*\$5 al mes[\s\S]*datetime="2027-02-28"/);
+  assert.match(opening,/Primer cargo[\s\S]*datetime="2027-03-28"/);
+  assert.match(opening,/href="\/terms"/);
+  assert.doesNotMatch(opening,/name="consent"[^>]*checked/);
+  assert.equal((await w.toggle('on')).status,400);
+  assert.equal((await w.toggle('on',{...quote,consent:'no'})).status,400);
+  assert.equal((await w.toggle('on',{...quote,fingerprint:'old'})).status,409);
+  assert.equal((await w.toggle('on',{...quote,_csrf:'bad'})).status,403);
+  assert.equal((await w.admin.post('/assistant/replies',{...quote,mode:'on',revision:'3'})).status,403);
+  assert.equal((await w.client.post(path,quote)).status,409,'el alta solo se confirma al habilitar la línea');
+  w.time('2027-01-31');
+  const expired=await w.toggle('on',quote);
+  assert.equal(expired.status,409);
+  assert.match(expired.body,/Cambiaron las condiciones o la fecha/);
+  assert.doesNotMatch(expired.body,/name="consent"[^>]*checked/);
+  for(const name of ['assistant_trials','assistant_agreements','assistant_charges'])
+    assert.equal(w.db.get('SELECT count(*) n FROM '+name).n,0);
+  assert.equal(w.db.get('SELECT enabled_since FROM assistant_profiles').enabled_since,null);
+  const form=await trial();
+  const rev=w.db.get('SELECT revision FROM assistant_profiles').revision;
+  assert.equal((await w.toggle('on',{...form,offer:'AI_WEB',rate_minor:'1',starts_on:'2027-01-01'})).status,303);
+  assert.equal((await w.client.post('/assistant/replies',{mode:'on',revision:rev,...form})).status,409);
+  const agreement=w.state().agreement;
+  assert.equal(agreement.id,form.plan_key);
+  assert.equal(agreement.owner_id,w.db.get('SELECT owner_id FROM assistant_trials').owner_id);
+  assert.equal(agreement.offer,'AI');
+  assert.equal(agreement.rate_minor,500);
+  assert.equal(agreement.starts_on,'2027-02-28');
+  assert.equal(w.db.get('SELECT ends_before FROM assistant_trials').ends_before,agreement.starts_on);
+  assert.match(agreement.terms,/Hoy pagas \$0.+términos de uso y cobro.+automática.+\$5 al mes/);
+  assert.match(agreement.terms,/Puedes cancelar la continuidad sin cargo/);
+  assert.equal(w.state().free,true);
+  assert.equal(w.state().scheduled,true);
+  assert.equal((await w.toggle('off')).status,303);
+  assert.equal((await w.toggle('on')).status,303);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_trials').n,1);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_agreements').n,1);
+  for(const day of ['2027-02-27','2027-02-28','2027-03-27']){
+    w.time(day);closeServicePeriods(w.db);
+    assert.equal(w.state().free,day<'2027-02-28');
+    assert.equal(w.state().whatsapp,true);
+    assert.ok(w.db.get('SELECT enabled_since FROM assistant_profiles').enabled_since);
+    assert.equal(w.db.get('SELECT count(*) n FROM assistant_charges').n,0);
+  }
+  w.time('2027-03-28');closeServicePeriods(w.db);closeServicePeriods(w.db);
+  assert.deepEqual(w.db.all('SELECT service_from,due_on,amount_minor FROM assistant_charges')
+    .map(c=>[c.service_from,c.due_on,c.amount_minor]),[['2027-02-28','2027-03-28',500]]);
+});
+
+test('el dueño conserva el mes gratis si cancela y se invalida una oferta de combo anterior',async t=>{
+  const w=await ready(t);
+  const quote=await planConsent(w.client,'/assistant');
+  assert.equal((await w.toggle('on',quote)).status,303);
+  const combo=await planConsent(w.client,web);
+  assert.ok(combo.fingerprint);
+  assert.match((await w.client.get(web)).body,/Se cancela el plan de \$5[\s\S]+Acepto sustituir el plan pendiente por el combo/);
+  assert.equal((await w.client.post(web,{...site,...combo,consent:'no'})).status,400);
+  assert.equal(w.state().agreement.id,quote.plan_key);
+  const stop={plan_key:quote.plan_key,confirm:'yes',end:'2027-02-15'};
+  assert.equal((await w.client.post(path+'/stop',stop)).status,303);
+  assert.equal(w.state().agreement,null);
+  assert.equal(w.state().free,true);
+  assert.equal((await w.client.post(web,{...site,...combo})).status,409);
+  assert.equal((await w.toggle('off')).status,303);
+  assert.equal((await w.toggle('on')).status,303);
+  assert.equal(w.state().agreement,null);
+  w.time('2027-02-15');closeServicePeriods(w.db);closeServicePeriods(w.db,'2027-03-15');
+  assert.equal(w.state().whatsapp,false);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_charges').n,0);
+  assert.equal(w.db.get('SELECT enabled_since FROM assistant_profiles').enabled_since,null);
+});
+
+test('el combo aceptado durante la prueba reemplaza el automático, conserva el historial y factura solo $25',async t=>{
+  const w=await ready(t);
+  const start=await planConsent(w.client,'/assistant');
+  assert.equal((await w.toggle('on',start)).status,303);
+  const combo=await planConsent(w.client,web);
+  assert.equal((await w.client.post(web,{...site,...combo,origin:'http://wrong.test'})).status,400);
+  assert.equal(w.state().agreement.id,start.plan_key);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_web_sites').n,0);
+  assert.equal((await w.client.post(web,{...site,...combo,rate_minor:'500'})).status,303);
+  const all=w.db.all('SELECT * FROM assistant_agreements');
+  assert.equal(all.length,2);
+  const replaced=all.find(a=>a.id===start.plan_key);
+  assert.equal(replaced.stops_before,replaced.starts_on);
+  assert.equal(w.state().agreement.id,combo.plan_key);
+  assert.match(w.state().agreement.terms,/Acepto sustituir el plan pendiente/);
+  assert.equal(w.state().agreement.rate_minor,2500);
+  assert.equal(w.state().web,true);
+  assert.equal(w.state().free,false);
+  assert.equal((await w.client.post(web,{...site,...combo})).status,409);
+  w.time('2027-03-15');
+  closeServicePeriods(w.db);closeServicePeriods(w.db);
+  const bills=w.db.all('SELECT agreement_id,amount_minor FROM assistant_charges ORDER BY due_on');
+  assert.deepEqual(bills.map(b=>[b.agreement_id,b.amount_minor]),[[combo.plan_key,2500],[combo.plan_key,2500]]);
 });

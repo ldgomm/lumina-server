@@ -178,7 +178,12 @@ export async function assistantRoutes({db,key,platform,queue,compactPreview=fals
     case '/assistant/disconnect':
       disconnectPhone(db,actor,data);return redirect('/assistant?saved=disconnected');
     case '/assistant/replies':
-      setReplies(db,actor,data,platform);return redirect('/assistant?saved=replies');
+      try { setReplies(db,actor,data,platform); }
+      catch(issue) {
+        if(!(issue instanceof Problem)||![400,409].includes(issue.status)||actor.kind!=='OWNER'||!plan.available)throw issue;
+        return view(null,{edit:false,error:issue.message},issue.status);
+      }
+      return redirect('/assistant?saved=replies');
     case '/assistant/preview': {
       checkRevision(p,data.revision);
       const useDraft=p.review_state!=='APPROVED'||data.source!=='approved';

@@ -158,7 +158,7 @@ const assets = {
   '/assets/web-chat.css':[['web-chat.css','assistant-terms.css'],'text/css; charset=utf-8'],
   '/assets/assistant-admin.js':['assistant-admin.js','text/javascript; charset=utf-8'],
   '/assets/assistant-admin.css':['assistant-admin.css','text/css; charset=utf-8'],
-  '/assets/assistant.css':['assistant.css','text/css; charset=utf-8'],
+  '/assets/assistant.css':[['assistant.css','assistant-terms.css'],'text/css; charset=utf-8'],
   '/assets/portada-social.jpg':['portada-social.jpg','image/jpeg'],
   '/assets/portada.webp':['portada.webp','image/webp'],
   '/assets/portada-small.webp':['portada-small.webp','image/webp'],

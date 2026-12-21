@@ -6,7 +6,7 @@ Si quieres consultar puntos o premios, sigue la [guía de Lúmina Wallet para cl
 
 ## Prueba Lúmina IA por WhatsApp
 
-En **Paquetes y servicios → Suscripciones → Mensual** elige **Probar Lúmina IA**. Tu primer mes gratis comienza cuando activas las respuestas en WhatsApp. En [Mi plan de Lúmina IA](https://lumina.premierdarkcoffee.com/plans/assistant) puedes elegir si continúas por USD 5 al mes. El [combo de WhatsApp y chat web](lumina-ia.md#canales-y-tarifas) cuesta USD 25 al mes en total.
+En **Paquetes y servicios → Suscripciones → Mensual** elige **Probar Lúmina IA**. Tu primer mes gratis comienza cuando activas las respuestas en WhatsApp. Al aceptar las condiciones de la prueba, autorizas que el servicio continúe automáticamente por USD 5 al mes. En [Mi plan de Lúmina IA](https://lumina.premierdarkcoffee.com/plans/assistant) puedes revisar las fechas y cancelar antes de que empiece el plan de pago sin perder los días gratis. El [combo de WhatsApp y chat web](lumina-ia.md#canales-y-tarifas) cuesta USD 25 al mes en total.
 
 ## Atención del negocio
 
@@ -73,4 +73,4 @@ Una vez preparada la aplicación, se guardan localmente la pantalla de reconexi�
 
 ## Validación de la versión
 
-Antes de publicar, el servidor ejecuta las pruebas de las herramientas de despliegue, las [815 pruebas del portal en 52 archivos](../scripts/test_lumina.py) y las [pruebas de fidelización y de PostgreSQL](../scripts/checkpoint.py). El portal se prueba en serie, con un límite de 1.050 segundos y otros 60 segundos para la limpieza y el informe. Los fallos, las omisiones, las cancelaciones o los recuentos inesperados detienen la publicación. El servidor también comprueba el entorno aislado, la restauración del respaldo, el candidato y el acceso por HTTPS.
+Antes de publicar, el servidor ejecuta las pruebas de las herramientas de despliegue, las [818 pruebas del portal en 52 archivos](../scripts/test_lumina.py) y las [pruebas de fidelización y de PostgreSQL](../scripts/checkpoint.py). El portal se prueba en serie, con un límite de 1.050 segundos y otros 60 segundos para la limpieza y el informe. Los fallos, las omisiones, las cancelaciones o los recuentos inesperados detienen la publicación. El servidor también comprueba el entorno aislado, la restauración del respaldo, el candidato y el acceso por HTTPS.

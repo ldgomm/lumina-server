@@ -29,7 +29,7 @@ Si Lúmina ofrece varias horas por WhatsApp, el cliente puede contestar con el n
 
 En **Solicitudes**, usa **Me toca responder** y quita los filtros uno a uno para ampliar la búsqueda en la misma carpeta. Abre la conversación y vuelve al último mensaje para retomar el hilo. En la ficha de **Lúmina IA** revisa el estado del borrador antes de enviarlo a Administración. La prueba del editor usa el borrador guardado y la principal usa la ficha aprobada.
 
-En [Paquetes y servicios](https://lumina.premierdarkcoffee.com/plans) la opción de **WhatsApp cuesta USD 5 al mes**. El primer mes gratis empieza con la primera activación de las respuestas. **WhatsApp y chat web cuestan USD 25 al mes en total**. Puedes ajustar cantidades y revisar el total de un combo antes de aceptar sus condiciones.
+En [Paquetes y servicios](https://lumina.premierdarkcoffee.com/plans) la opción de **WhatsApp cuesta USD 5 al mes**. El primer mes gratis empieza con la primera activación de las respuestas. Revisa las fechas y acepta las condiciones de uso y cobro para comenzar. Al terminar la prueba, el plan se activa automáticamente. Puedes cancelar antes del inicio del plan de pago para conservar el mes gratis sin generar cargos. **WhatsApp y chat web cuestan USD 25 al mes en total**. Puedes ajustar cantidades y revisar el total de un combo antes de aceptar sus condiciones.
 
 ## Atiende en Wallet
 

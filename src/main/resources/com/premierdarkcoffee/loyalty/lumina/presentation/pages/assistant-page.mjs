@@ -1,4 +1,5 @@
-import { planLink } from './assistant-plan.mjs';
+import { planLink,assistantConsent } from './assistant-plan.mjs';
+import { trialQuote } from '../../memberships/assistant-plan.mjs';
 import { attentionStrip } from './attention-strip.mjs';
 import { icon } from './icons.mjs';
 import { seconds } from '../../assistant/profile.mjs';
@@ -37,10 +38,13 @@ function linePanel(actor,p,platform,prefs,hasAgenda,plan) {
     controls='<p>Cuando Admin apruebe la ficha, podrás vincular WhatsApp y configurar el chat de tu página web.</p>';
   } else if (p.connected) {
     const ready = p.offering && platform.aiReady && platform.metaReady;
-    if(plan?.available)controls+='<p>El primer mes de WhatsApp es gratis desde que activas las respuestas. Tú decides si continúas.</p>';
+    if(plan?.available&&!ready)controls+='<p>El primer mes de WhatsApp es gratis desde que activas las respuestas. Antes de comenzar, revisa el precio y la continuidad automática.</p>';
     if(plan?.tracked)controls+='<p>'+esc(plan.summary)+' '+planLink()+'</p>';
-    if(!open&&ready&&(!plan||plan.whatsapp||plan.available))
-      controls+=form('/assistant/replies',actor,rev(p)+hidden('mode','on')+button('Activar respuestas'));
+    if(!open&&ready&&plan&&(plan.whatsapp||plan.available)){
+      const q=plan.available?trialQuote(actor,p,plan):null;
+      controls+=form('/assistant/replies',actor,rev(p)+hidden('mode','on')+
+        (q?assistantConsent(q):'')+button(q?'Activar respuestas y mes gratis':'Activar respuestas'),q?'ai-activation':'');
+    }
     if (!p.offering) controls += '<p>Guarda los productos o servicios que puede ofrecer tu negocio.</p>';
     if (!platform.metaReady || !platform.aiReady) controls+='<p>Lúmina debe completar la conexión con '+[!platform.metaReady?'Meta':'',!platform.aiReady?'el proveedor de IA':''].filter(Boolean).join(' y ')+'.</p>';
     else if (open && /^\+[1-9]\d{5,14}$/.test(p.display_phone))
@@ -227,7 +231,7 @@ export function assistantPage({actor,offer=null,plan=null,attention=null,profile
   const previous=attempt?compareAttempt(attempt,editorSheet(profile)):'';
   const alert=error?`<section class="notice" role="alert"><p>${esc(error)}</p>${previous}</section>`:'';
   const approved=profile.review_state==='APPROVED';
-  const selection=owner&&offer&&!approved?`<p class="ai-plan">${esc(offer.label)} · ${esc(offer.price)} al mes${offer.web?' en total':' · Primer mes gratis desde que activas las respuestas'}. Con tu ficha aprobada podrás conectar WhatsApp${offer.web?' y configurar el chat de tu sitio web':''}.</p>`:'';
+  const selection=owner&&offer&&!approved?`<p class="ai-plan">${esc(offer.label)} · ${esc(offer.price)} al mes${offer.web?' en total':' · Primer mes gratis desde que activas las respuestas. Después el plan continúa automáticamente salvo que lo canceles'}. Con tu ficha aprobada podrás conectar WhatsApp${offer.web?' y configurar el chat de tu sitio web':''}.</p>`:'';
   const showEditor=owner && (!approved || edit);
   const editor=showEditor?profilePanel(actor,profile,values||editorSheet(profile),Boolean(values&&error&&!attempt)):'';
   const script=showEditor?'<script defer src="/assets/assistant-draft.js"></script>'+
