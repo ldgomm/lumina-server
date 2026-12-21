@@ -53,7 +53,7 @@ function walletPeriod(db,company,today){
   const renewal=!!(current&&cut&&(!s.ends_before||s.ends_before>cut));
   const reviewable=!!cut&&!multiple&&(!shared||included.length>0)&&(current?renewal:!!inTrial);
   return {...info,shared,included:[...new Set(included)],multiple,plan:s.name,price:s.amount_minor,perBranch:standardIds.includes(s.plan_id),
-    months:s.months,renewal,needsReview:!reviewable&&(multiple||shared||!cut),
+    months:s.months,renewal,needsReview:!reviewable&&(multiple||!cut||shared&&!included.length),
     stop:reviewable?{kind:'wallet',id:s.id,intent:current?'renewal':'change',until:cut}:null};
 }
 function agreement(db,actor,code,today){

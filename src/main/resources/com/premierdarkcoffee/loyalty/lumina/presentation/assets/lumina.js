@@ -88,7 +88,7 @@ document.addEventListener('submit', event => {
 window.addEventListener('pageshow', () => {
   for (const form of document.querySelectorAll('form[data-busy]')) restoreForm(form);
   // Returning to a cached review never counts as fresh consent.
-  for(const confirm of document.querySelectorAll('.sc-decision-form input[name="confirm"]'))confirm.checked=false;
+  for(const confirm of document.querySelectorAll('input[data-fresh-consent]'))confirm.checked=false;
 });
 
 for(const form of document.querySelectorAll('form.wallet-trial-pause')){

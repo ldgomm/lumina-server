@@ -4,7 +4,7 @@ export { servicePanel } from './payment-schedule.mjs';
 import { rates, calendarPrice, readableDay, money } from '../../memberships/rates.mjs';
 import { standardFor, standardIds } from '../../memberships/trial.mjs';
 import { localDay, uuid } from '../../shared/domain.mjs';
-import { esc, form, check, hidden, textarea, button, localLink } from './components.mjs';
+import { esc, form, consentCheck, hidden, textarea, button, localLink } from './components.mjs';
 import { icon } from './icons.mjs';
 
 const pill=(href,title)=>localLink(href,title,'rate-cta');
@@ -99,7 +99,7 @@ export function serviceReview(actor,company,q) {
     `<dl><dt>Precio unitario</dt><dd>${money(q.rate)}</dd><dt>Cantidad</dt><dd>${q.units}</dd><dt>Pago</dt><dd>Al entregar</dd></dl><p>${q.area==='BRAND'?'Incluye logos y tipografías.':q.item.intro}</p>`;
   const confirm=hidden('request_key',uuid())+hidden('fingerprint',q.fingerprint)+hidden('area',q.area)+hidden('months',q.months)+hidden('quantity',q.units)+
     textarea('brief','Indicaciones para el equipo (opcional)','maxlength="2000" rows="3"')+
-    check('consent','Acepto '+(p?'el primer pago de '+money(q.amount)+' y la renovación '+(q.months===1?'mensual':'anual')+' de '+money(q.rate):'el pago único de '+money(q.amount))+' para '+company.name+'.',false,true)+
+    consentCheck('consent','Acepto '+(p?'el primer pago de '+money(q.amount)+' y la renovación '+(q.months===1?'mensual':'anual')+' de '+money(q.rate):'el pago único de '+money(q.amount))+' para '+company.name+'.')+
     button(p?'Confirmar suscripción':'Confirmar pedido','rate-cta');
   return `<section class="rate-ui rate-review">${localLink(back,'← Volver a los precios')}
     <div class="rate-grid"><div class="rate-card"><div class="rate-inside">${serviceHeading(q.area)}

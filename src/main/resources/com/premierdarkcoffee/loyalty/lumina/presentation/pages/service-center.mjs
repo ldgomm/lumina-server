@@ -30,7 +30,10 @@ export function serviceInfo(code,active,model){
       (assistant?.approved?detail('/assistant/web','Chat web'):'')};
   if(code==='WALLET'){
     const last=status.trial?.used && status.key==='TRIAL_ACTIVE' && status.trial.lastDay;
-    const line=last?'Gratis hasta el '+readableDay(last):status.key==='TRIAL_AVAILABLE'?
+    const during=last&&('Gratis hasta el '+readableDay(last)+'. '+(status.scheduledOn?
+      (status.scheduledName||'Tu plan')+' se activa automáticamente el '+readableDay(status.scheduledOn)+'.':
+      'La prueba termina sin cobro.'));
+    const line=last?during:status.key==='TRIAL_AVAILABLE'?
       'Si continúas, '+money(rates.WALLET.monthly)+' al mes o '+money(rates.WALLET.yearly)+' al año por sucursal.':wallet.plan||wallet.note||copy;
     return {tag:wallet.title,line,more:active?detail('/plans/wallet','Mi suscripción'):''};
   }
@@ -78,13 +81,15 @@ function serviceRow(actor,model,{code,service,state}){
     tag=pause.renewal==='stop'?'Sin renovación':'Baja programada';
     line='Último día de acceso el '+readableDay(through(pause.starts_on))+'.';
     more+=detail(manage,'Ver baja');
-  }else if(plan&&model.status.renewalStopped&&model.status.lastDay&&!walletStop){
+  }else if(plan&&!model.status.attention&&model.status.renewalStopped&&model.status.lastDay&&!walletStop){
     tag='Sin renovación';
     line='Último día de acceso el '+readableDay(model.status.lastDay)+'.';
     more+=detail(manage,'Ver baja');
   }else if(active||paid){
-    const title=paid?'Cancelar renovación':plan?'Ver finalización':'Desactivar';
-    more+=`<a class="sc-detail sc-manage" href="${manage}" aria-label="${esc(title+' de '+service.name)}">${title}</a>`;
+    const bundled=!plan&&!ai&&!paid&&model.packages.some(c=>c.schedule_id&&!c.stop_on&&c.items.some(i=>serviceArea(i.service)===code));
+    const title=bundled?'Gestionar paquete':paid?'Cancelar renovación':plan?'Ver finalización':'Desactivar';
+    const label=title+(title==='Desactivar'?' ':' de ')+service.name+(bundled?' con Wallet':'');
+    more+=`<a class="sc-detail sc-manage" href="${bundled?'/services/manage/wallet':manage}" aria-label="${esc(label)}">${title}</a>`;
   }
   const action=paused?localLink(manage,'Reabrir servicio','sc-action'):active?localLink(service.path,'Abrir '+service.name,'sc-action')
     :setup||plan&&model.status.key!=='TRIAL_AVAILABLE'?localLink(plan?.href||service.path,ai?(ai.approved?'Abrir Lúmina IA':ai.action||'Ver ficha'):plan?.action||'Ver servicio','sc-action')

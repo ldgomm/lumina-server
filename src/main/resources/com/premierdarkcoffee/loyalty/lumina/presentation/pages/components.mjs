@@ -51,8 +51,10 @@ export const options = (values, selected) => values.map(([key,caption]) =>
   `<option value="${esc(key)}"${key === selected ? ' selected' : ''}>${esc(caption)}</option>`).join('');
 export const select = (name,caption,values,selected,extra='') =>
   `<label><span>${esc(caption)}</span><select name="${esc(name)}" ${extra}>${options(values,selected)}</select></label>`;
-export const check = (name,caption,checked = false,required = false) =>
-  `<label class="check"><input type="checkbox" name="${esc(name)}" value="yes" ${checked ? 'checked' : ''} ${required ? 'required' : ''}><span>${esc(caption)}</span></label>`;
+const checkbox = (name,caption,checked,required,fresh) =>
+  `<label class="check"><input type="checkbox" name="${esc(name)}" value="yes"${fresh?' autocomplete="off" data-fresh-consent':''} ${checked ? 'checked' : ''} ${required ? 'required' : ''}><span>${esc(caption)}</span></label>`;
+export const check = (name,caption,checked=false,required=false)=>checkbox(name,caption,checked,required,false);
+export const consentCheck = (name,caption)=>checkbox(name,caption,false,true,true);
 export const form = (action,actor,body,css='',id='') =>
   `<form method="post" action="${esc(action)}" class="${css}"${id?' id="'+esc(id)+'"':''}>${actor ? hidden('_csrf',actor.csrf) : ''}${body}</form>`;
 export const passwordField = (name,caption,extra='',id='password-'+name) => `<div class="password-field"><label for="${esc(id)}">${esc(caption)}</label><div class="password-control"><input id="${esc(id)}" name="${esc(name)}" type="password" ${extra || 'required minlength="12" maxlength="128" autocomplete="new-password"'}><button type="button" class="secondary" data-password-toggle aria-controls="${esc(id)}" aria-label="Mostrar ${esc(caption.toLowerCase().replace(/^crea (?:una |tu )/,''))}" aria-pressed="false" hidden>Mostrar</button></div></div>`;

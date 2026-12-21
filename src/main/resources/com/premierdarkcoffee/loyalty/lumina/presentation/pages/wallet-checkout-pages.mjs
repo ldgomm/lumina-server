@@ -5,7 +5,7 @@ import { firstPackageStatement, firstStatement, nextCut, paidFrom, scheduledTria
 import { outlookAmounts } from '../../memberships/cut-outlook.mjs';
 import { walletDues } from '../../memberships/wallet-balance.mjs';
 import { areas, localDay, uuid } from '../../shared/domain.mjs';
-import { button, check, disclosure, displayAmount, esc, form, hidden, localLink } from './components.mjs';
+import { button, consentCheck, disclosure, displayAmount, esc, form, hidden, localLink } from './components.mjs';
 import { contactField } from './contact.mjs';
 import { icon } from './icons.mjs';
 import { firstChargePreview, upcomingWalletCharge, walletCutUrl } from './billing-account-pages.mjs';
@@ -158,9 +158,12 @@ function openSelections(rows) {
 function cancelFuture(actor,next,trial=null) {
   const impact=trial?'<p>Si cancelas este plan ahora, el importe a pagar por él quedará en '+money(0)+'. '+
     (trial.enabled?'Tu prueba seguirá activa hasta el '+esc(trialDate(trial.lastDay))+'.':'Tu prueba seguirá en pausa.')+'</p>'+packageScope(next):'';
-  return disclosure('Cancelar el cambio a '+next.name,'<p>Este cambio está previsto para el '+esc(dayLabel(next.starts_on))+'.</p>'+impact+
+  const change='Cancelar el cambio a '+next.name;
+  const title=trial?'Cancelar renovación':change;
+  const message=trial?change+' evita que se active el '+dayLabel(next.starts_on)+'.':'Este cambio está previsto para el '+dayLabel(next.starts_on)+'.';
+  return disclosure(title,'<p>'+esc(message)+'</p>'+impact+
     form('/plans/wallet/stop',actor,hidden('schedule',next.schedule_id)+hidden('intent','change')+hidden('until',next.starts_on)+
-      check('confirm','Quiero cancelar este cambio programado.',false,true)+button('Cancelar cambio','secondary')));
+      consentCheck('confirm',trial?'Confirmo que el plan no se activará al terminar mi prueba.':'Quiero cancelar este cambio programado.')+button(trial?'Confirmar cancelación':'Cancelar cambio','secondary')));
 }
 
 function closingAmounts(account,outlook) {
@@ -180,9 +183,12 @@ function renewalManagement(actor,company,{schedule,booked,plans,ongoing,blocked,
   const changes=[];
   if(schedule&&!schedule.stop_on){
     const end=dayLabel(inclusiveEnd(schedule.ends_before));
-    changes.push(disclosure('Detener la renovación','<p>El período contratado de <strong>'+esc(schedule.name)+'</strong> termina el <strong>'+esc(end)+'</strong>. Si confirmas, será el último período.</p>'+
-      closingAmounts(account,outlook)+form('/plans/wallet/stop',actor,hidden('schedule',schedule.schedule_id)+hidden('intent','renewal')+hidden('until',schedule.ends_before)+
-        check('confirm','Quiero detener la renovación de este plan.',false,true)+button('Detener renovación','secondary'))));
+    const members=[...new Set(schedule.items.map(i=>serviceArea(i.service)))].filter(area=>area&&area!=='WALLET');
+    const bundled=members.length>0;
+    const scope=bundled?'<p>La baja se aplica a todo el paquete. Incluye Wallet y '+esc(members.map(area=>areas[area]).join(', '))+'.</p>':'';
+    changes.push(disclosure('Cancelar renovación','<p>El período contratado de <strong>'+esc(schedule.name)+'</strong> termina el <strong>'+esc(end)+'</strong>. Si confirmas, será el último período.</p>'+
+      scope+closingAmounts(account,outlook)+form('/plans/wallet/stop',actor,hidden('schedule',schedule.schedule_id)+hidden('intent','renewal')+hidden('until',schedule.ends_before)+
+        consentCheck('confirm',bundled?'Confirmo que el paquete completo no se renovará.':'Confirmo que Wallet no se renovará al terminar este período.')+button('Confirmar cancelación','secondary'))));
   }else if(schedule?.stop_on&&!booked.length){
     const end=dayLabel(inclusiveEnd(schedule.stop_on));
     const offer=plans.find(p=>p.id===(schedule.source_plan_id||schedule.plan_id));
@@ -340,7 +346,7 @@ export function walletReviewPage({actor,url,order,line,error,walletAvailable,wal
     action='<p>El negocio puede consultar la propuesta mientras el acceso está restringido.</p>';
   }else{
     action=form(url(base+'/accept'),actor,identity+(order.checkoutHash?hidden('offerHash',order.checkoutHash):'')+
-      (previouslyAccepted?hidden('confirm','yes'):'<a href="/terms#wallet-plan" target="_blank" rel="noopener noreferrer">Leer los términos de uso y cobro</a>'+check('confirm',consent,false,true))+button(cta),'wallet-confirm')+
+      (previouslyAccepted?hidden('confirm','yes'):'<a href="/terms#wallet-plan" target="_blank" rel="noopener noreferrer">Leer los términos de uso y cobro</a>'+consentCheck('confirm',consent))+button(cta),'wallet-confirm')+
       discard;
   }
   return '<div class="wallet-flow wallet-review">'+localLink('/plans/wallet','← Mi suscripción de Wallet')+

@@ -2,7 +2,7 @@ import {serviceCatalog} from '../../businesses/services.mjs';
 import {through,readableDay} from '../../memberships/rates.mjs';
 import {trialDate} from '../../memberships/trial.mjs';
 import {uuid} from '../../shared/domain.mjs';
-import {button,check,displayAmount,esc,form,hidden,localLink} from './components.mjs';
+import {button,consentCheck,displayAmount,esc,form,hidden,localLink} from './components.mjs';
 import {icon} from './icons.mjs';
 
 const path=code=>'/services/manage/'+code.toLowerCase();
@@ -56,7 +56,7 @@ function review(actor,state){
     'Confirmo que quiero desactivar '+name+' ahora.';
   const submit=resume?'Reabrir servicio':cancel?'Confirmar cancelación':'Confirmar desactivación';
   return form(path(code),actor,hidden('key',uuid())+hidden('version',version)+hidden('action',action)+hidden('until',until)+
-    check('confirm',confirm,false,true).replace('<input ','<input autocomplete="off" ')+`<div class="sc-decision-actions">${button(submit,resume?'':'secondary')}${localLink('/services','Volver sin cambios','btn secondary')}</div>`,'sc-decision-form');
+    consentCheck('confirm',confirm)+`<div class="sc-decision-actions">${button(submit,resume?'':'secondary')}${localLink('/services','Volver sin cambios','btn secondary')}</div>`,'sc-decision-form');
 }
 
 function otherPlans({code,billing:b}){

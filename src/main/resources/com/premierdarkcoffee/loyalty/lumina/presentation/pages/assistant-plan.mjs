@@ -1,5 +1,5 @@
 import {assistantOffer,money,readableDay,through} from '../../memberships/rates.mjs';
-import {card,check,esc,hidden,localLink,disclosure} from './components.mjs';
+import {card,consentCheck,esc,hidden,localLink,disclosure} from './components.mjs';
 import {icon} from './icons.mjs';
 
 export const planLink=(label='Ver consumo de IA')=>localLink('/plans/assistant',label);
@@ -9,7 +9,7 @@ export function assistantConsent(quote){
     '<div class="ai-terms"><p class="ai-free-title"><strong>'+esc(quote.introduction)+'</strong></p>'+
     '<p>'+esc(quote.notice)+'</p>'+
     '<a href="/terms#assistant-plan" target="_blank" rel="noopener noreferrer">Leer los términos de uso</a>'+
-    check('consent',quote.consent,false,true)+'</div>';
+    consentCheck('consent',quote.consent)+'</div>';
 }
 
 export function assistantRecord(plan){

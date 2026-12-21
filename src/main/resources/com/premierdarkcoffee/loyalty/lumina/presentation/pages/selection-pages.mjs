@@ -1,7 +1,7 @@
 import { localDay } from '../../shared/domain.mjs';
 import { assistantOffer, rates, money, calendarPrice, readableDay } from '../../memberships/rates.mjs';
 import { decodePick, selectedItems, selectionLabel } from '../../memberships/service-selection.mjs';
-import { button, check, esc, form, hidden, localLink, textarea } from './components.mjs';
+import { button, consentCheck, esc, form, hidden, localLink, textarea } from './components.mjs';
 import { icon } from './icons.mjs';
 
 export const rateMark=area=>`<span class="rate-mark" data-mark="${area}" aria-hidden="true">${icon(rates[area].icon)}</span>`;
@@ -142,7 +142,7 @@ export function selectionReview(actor,company,review){
     once?money(once)+' por los trabajos de pago único':''].filter(Boolean).join(' y ');
   const back='/plans?kind=mix&pick='+selection.pick+'#prices';
   const consent=hidden('pick',selection.pick)+hidden('selection_key',key)+hidden('version',version)+
-    check('consent','Acepto '+terms+' para '+company.name+'.',false,true)+button('Confirmar selección','rate-cta')+
+    consentCheck('consent','Acepto '+terms+' para '+company.name+'.')+button('Confirmar selección','rate-cta')+
     '<p class="mix-safe">Los cargos se registran en tu cuenta. No hay débito bancario automático.</p>';
   const actions=company.approved?consent:'<p>Tu negocio necesita verificación antes de contratar.</p>'+localLink('/account','Revisar datos','rate-cta');
   const parts=lines.map(line=>`<div class="mix-reviewed">

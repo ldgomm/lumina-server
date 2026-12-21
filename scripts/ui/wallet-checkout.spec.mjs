@@ -230,7 +230,14 @@ try {
     await page.setViewportSize({width:390,height:844});
     await page.goto(w.origin+'/plans/wallet');
     await page.getByRole('button',{name:'Revisar plan mensual',exact:true}).click();
-    await page.locator('.wallet-confirm input[name="confirm"]').check();
+    const signup=page.locator('.wallet-confirm input[name="confirm"]');
+    await signup.check();
+    const termsPage=page.url();
+    await page.goto(w.origin+'/services');await page.goBack();
+    await page.waitForURL(termsPage);
+    assert.equal(await signup.isChecked(),false);
+    assert.equal(await signup.getAttribute('autocomplete'),'off');
+    await signup.check();
     await page.getByRole('button',{name:'Confirmar para después de mi prueba'}).click();
     await page.getByRole('heading',{name:'Tu cambio está programado',exact:true}).waitFor();
     const trialCompany=w.db.get('SELECT company_id FROM accounts WHERE document=?',newOwner).company_id;
@@ -241,6 +248,21 @@ try {
     assert.match(await page.locator('.first-wallet-charge').innerText(),/1 sucursal × \$\s*5,00 por mes/);
     await checkTermsAppearance(page,true);
     for(const width of [320,390,1440]){await page.setViewportSize({width,height:844});await fit();}
+    await page.setViewportSize({width:320,height:590});
+    await page.goto(w.origin+'/services');
+    const card=page.locator('.sc-row[data-service="WALLET"]');
+    assert.match(await card.innerText(),/Wallet mensual se activa automáticamente el 2 mar 2027/);
+    await card.getByRole('link',{name:'Cancelar renovación de Wallet'}).click();
+    const consent=page.locator('.sc-decision-form input[name=confirm]');
+    assert.equal(await consent.isChecked(),false);await consent.check();
+    await page.getByRole('button',{name:'Confirmar cancelación'}).click();
+    await page.waitForURL('**/services/manage/wallet?saved=*');
+    assert.match(await page.locator('.sc-decision p[role=status]').innerText(),/La prueba terminará sin cobro/);
+    assert.equal(w.db.get('SELECT COUNT(*) n FROM contracts WHERE company_id=? AND cancelled_at IS NULL',trialCompany).n,0);
+    await page.getByRole('link',{name:'Volver a Mis servicios'}).click();
+    assert.match(await card.innerText(),/La prueba termina sin cobro/);
+    assert.equal(await card.getByRole('link',{name:'Cancelar renovación de Wallet'}).count(),0);
+    await fit();
   }
   await context.close();
  }
