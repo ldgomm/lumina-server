@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { agency, colleague, documentFor, owner, portal } from './helpers.mjs';
+import { agency, colleague, documentFor, owner, portal, priorWalletTrial } from './helpers.mjs';
 
 const field=(html,name)=>html.match(new RegExp('name="'+name+'" value="([^"]+)"'))?.[1];
 const records=body=>body.match(/<ul class="inbox-records">[\s\S]*?<\/ul>/)?.[0]||'';
@@ -350,7 +350,11 @@ test('a new message in another tab keeps the draft and requires review, while a 
 });
 
 test('non-urgent notices leave the request task visible and the owner can navigate without scripts',async t=>{
-  const w=await setup(t),choices=(await w.client.get('/requests/new')).body;
+  const w=await setup(t);
+  // A fresh month is not the last week of the legacy December entitlement.
+  priorWalletTrial(w.db,w.id);
+  const choices=(await w.client.get('/requests/new')).body;
+  assert.match(choices,/data-wallet-status="TRIAL_ACTIVE" data-attention="false"/);
   assert.match(choices,/class="service-choice" href="\/requests\/new\?area=AI"><span class="service-symbol">/);
   assert.equal(choices.split('Elige un servicio y cuéntanos tu idea.').length,2);
   assert.ok(choices.indexOf('service-choice-grid')<choices.indexOf('data-wallet-status='));
@@ -358,6 +362,17 @@ test('non-urgent notices leave the request task visible and the owner can naviga
   assert.ok(form.includes('data-request-preview')&&form.includes('name="quantity"'));
   assert.ok(form.includes('name="preferred"')&&form.includes('Enviar solicitud'));
   assert.match((await w.client.get('/home')).body,/class="mobile-shortcuts"[^>]*>[\s\S]*?href="\/requests"[\s\S]*?>Bandeja<\/span>/);
+});
+
+test('Solicitudes · el aviso de fin de prueba próximo sigue visible antes de escoger un servicio',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-28T16:00:00Z')});
+  const w=await setup(t);
+  priorWalletTrial(w.db,w.id,'2026-11-30');
+  const page=await w.client.get('/requests/new');
+  assert.equal(page.status,200);
+  assert.match(page.body,/data-wallet-status="TRIAL_ACTIVE" data-attention="true"/);
+  assert.match(page.body,/Tu prueba termina en 2 días/);
+  assert.ok(page.body.indexOf('data-wallet-status=')<page.body.indexOf('service-choice-grid'));
 });
 
 test('correo de solicitudes · carpetas por lado, vista previa y acciones desde la lista con versión',async t=>{

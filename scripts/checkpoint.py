@@ -698,7 +698,7 @@ def main(arguments=None, updates=None, origin=None):
             if workflow:
                 report['status'] = 'WORKFLOW_TESTS_FAILED_NO_COMMIT'
                 break
-            if run(prefix+'lumina_http', [sys.executable,'scripts/test_lumina.py'],1110,env):
+            if run(prefix+'lumina_http', [sys.executable,'scripts/test_lumina.py'],1380,env):
                 report['status'] = 'LUMINA_TESTS_FAILED_NO_COMMIT'
                 break
             command = ['bash','gradlew','--no-daemon','--console=plain','clean','test','installDist']
