@@ -27,7 +27,9 @@ export function describe(t,p) {
     if(due)mode=t.through_seq<t.seq?'next':'idle';
     else if((due=pendingDeadline(t,p.auto_minutes)))mode='next';
   }
-  return {...t,reasonLabel:reason,due,mode};
+  const waitingForTeam=Boolean(t.human && p.active && p.team_minutes && !due &&
+    (t.reason==='person'||t.reason==='staff'));
+  return {...t,reasonLabel:reason,due,mode,waitingForTeam};
 }
 
 function history(db,p,f,check) {

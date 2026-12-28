@@ -9,20 +9,38 @@ import { handoffReply, partnerRemoved, profileFor, seconds, tokenContext } from 
 import { afterInference, localReply } from './conversation.mjs';
 import { mayResume, optionsFor, pause, recordDraft, resume, tableDraft } from './followup.mjs';
 import { busySending, checkInboxRow, releaseIdleTeams, resumeOnTurn, teamAnswered } from './team-return.mjs';
-import { sensitive } from './catalog.mjs';
+import { sensitive, words } from './catalog.mjs';
 import { isPointer, offersOverview, wantsOverview } from './overview.mjs';
 import { ProviderFailure } from './providers.mjs';
 
 const day = 86400;
 const validPeer = peer => typeof peer === 'string' && /^(?:[1-9]\d{5,14}|[A-Z]{2}\.(?:ENT\.)?[0-9]{1,32})$/.test(peer);
 export const inWindow = time => Number.isSafeInteger(time) && time > seconds()-day && time <= seconds()+60;
-const manualRequest = body => /^(?:un[ao]? )?(?:asesor[a]?|agente|humano|persona|atenci[oó]n humana)(?: por favor)?[.!?]*$|(?:p[aá]same|quiero|necesito|prefiero|habla[r]? con)\s+(?:con |a )?(?:(?:un|una|el|la) )?(?:persona|humano|humana|asesor[a]?|encargad[oa]|agente)\b|\b(?:hablar|comunicarme|contactar|conversar|atenci[oó]n)\s+(?:(?:con|a|de)\s+)?(?:(?:un|una|el|la)\s+)?(?:persona|humano|humana|asesor[a]?|agente)|\b(?:human agent|speak to a (?:person|human))\b/i.test(body);
+const manualRequest = body => /\b(?:hablar|conversar|comunicarme) con alguien\b|^(?:un[ao]? )?(?:asesor[a]?|agente|humano|persona|atenci[oó]n humana)(?: por favor)?[.!?]*$|(?:p[aá]same|quiero|necesito|prefiero|habla[r]? con)\s+(?:con |a )?(?:(?:un|una|el|la) )?(?:persona|humano|humana|asesor[a]?|encargad[oa]|agente)\b|\b(?:hablar|comunicarme|contactar|conversar|atenci[oó]n)\s+(?:(?:con|a|de)\s+)?(?:(?:un|una|el|la)\s+)?(?:persona|humano|humana|asesor[a]?|agente)|\b(?:human agent|speak to a (?:person|human))\b/i.test(body);
 const rows = value => Array.isArray(value) ? value : [];
 const sleepBackoff = n => Math.min(900,5*2**Math.min(n,7));
+
+function disputedFee(question){
+  const s=words(question);
+  return /\b(?:recargos?|(?:valor|cargo|importe|cobro|costo|precio) (?:extras?|adicional(?:es)?|de servicio|por servicio)|cobran (?:de mas|extra))\b/.test(s)
+    && /\b(?:por ?que|no (?:me |nos |lo )?(?:dijeron|dijo|avisaron|aviso|informaron|mencion\w*|explicaron|entiendo|estoy de acuerdo)|en ningun momento|nunca|reclamo|de donde|ahora|al inicio)\b/.test(s);
+}
+function handoffText(reason,history,question){
+  if(reason==='person')return 'Claro. Te dejo con el equipo. Puedes seguir escribiendo por aquí.';
+  if(reason==='media')return 'Gracias por enviarlo. Dejo el archivo para que el equipo lo revise por aquí.';
+  if(reason==='staff')return 'Para darte una respuesta precisa, dejo este tema con el equipo.';
+  if(/\b(?:reserva\w*|mesa|cita|pedido)\b/.test(words(question)))
+    return 'Gracias por los datos. El equipo necesita revisar tu solicitud antes de poder confirmarla.';
+  if(history.at(-1)?.role==='assistant'&&history.at(-1).content.endsWith(handoffReply))
+    return 'Gracias por la aclaración. El equipo puede ver los nuevos detalles en este chat.';
+  return handoffReply;
+}
 
 export async function proposeReply(platform,profile,history,question,media=false,draft=null,unix=seconds(),quoted=false) {
   let result;
   if (media || manualRequest(question)) result={handoff:true,reason:media?'media':'person'};
+  else if(disputedFee(question))result={handoff:true,reason:'staff',
+    answer:'Entiendo tu duda sobre el cargo adicional. No tengo cómo verificar por qué se añadió. Dejo la consulta al equipo para que te explique el desglose.'};
   else if(wantsOverview(history,question,quoted)){
     // Start from the approved sheet instead of feeding an earlier pricing loop back to the model.
     const summary=await platform.answer(profile,[],question,unix,{overview:true});
@@ -30,7 +48,7 @@ export async function proposeReply(platform,profile,history,question,media=false
   }else result=localReply(profile,history,question,draft,unix)
     || afterInference(await platform.answer(profile,history,question,unix),question,profile,draft,history);
   const intro = history.some(m=>m.role==='assistant') ? '' : 'Soy el asistente virtual de '+profile.name+'. ';
-  return {...result,answer:intro+(result.answer || handoffReply)};
+  return {...result,answer:intro+(result.answer || handoffText(result.reason,history,question))};
 }
 
 function enqueue(db, profile, message) {
@@ -260,7 +278,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
           return;
         }
         handoff = true;
-        answer = 'Soy el asistente virtual de '+p.name+'. '+handoffReply;
+        answer = (history.some(m=>m.role==='assistant')?'':'Soy el asistente virtual de '+p.name+'. ')+handoffReply;
       }
     }
 

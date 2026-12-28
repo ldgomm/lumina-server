@@ -18,14 +18,15 @@
     const left=Number(until.dataset.iaUntil)-now;
     until.dataset.urgent=String(left<=900);
     if(left<=0){
-      until.textContent='El plazo terminó. Conserva tu texto y actualiza el chat cuando el cliente vuelva a escribir.';
+      until.dataset.closed='true';
+      until.textContent='Se cerró la ventana de WhatsApp. Conserva tu texto y actualiza el chat cuando el cliente vuelva a escribir.';
       const button=until.closest('form').querySelector('button[type=submit]');
       button.disabled=true;
       return 0;
     }
     const h=Math.floor(left/3600),m=Math.floor(left%3600/60);
     const label=h?h+' h'+(m?' '+m+' min':''):m?m+' min':'menos de 1 min';
-    const copy='Tiempo para responder · '+label;
+    const copy='Tiempo para responder por WhatsApp · '+label;
     if(until.textContent!==copy)until.textContent=copy;
     return Math.min(60,left);
   }

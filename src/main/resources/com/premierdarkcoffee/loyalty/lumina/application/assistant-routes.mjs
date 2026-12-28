@@ -105,6 +105,7 @@ export async function assistantRoutes({db,key,platform,queue,compactPreview=fals
     status:choice(query.get('status')||'all',['all','team','ai','manual','timed'],'el filtro'),
     q:text(query.get('q')||'','búsqueda',0,80),page:pageNo,
   });
+  const liveReply=method==='POST'&&path==='/assistant/thread'&&data.action==='reply'&&data.live_scope!==undefined;
   function conversations(id,error='',status=200) {
     requireThat(p.review_state==='APPROVED'&&p.phone_id&&p.connected,'Vincula primero la línea de WhatsApp.',409);
     const thread=id?integer(String(id),'conversación',{min:1}):null;
@@ -123,12 +124,13 @@ export async function assistantRoutes({db,key,platform,queue,compactPreview=fals
         stamp:chats.selected?.human?inboxStamp(db,thread):null,
         draft:error&&data?.action==='reply'?(data.answer||''):'',error};
     });
-    if(method==='GET'&&!before) {
+    if((method==='GET'||liveReply)&&!before) {
       const {selected,profile,canReply,stamp,windowOpen,busy}=model;
       const scope=['whatsapp',profile.phone_id,thread,selected?.peer,canReply,filter];
       const list=[profile,model.counts,model.items,model.f.page];
-      const chat=selected?[selected,profile.active,windowOpen,busy,stamp,model.bookings,model.messages.map(m=>[m.seq,m.state])]:null;
+      const chat=selected?[selected,profile.active,profile.team_minutes,windowOpen,busy,stamp,model.bookings,model.messages.map(m=>[m.seq,m.state])]:null;
       const version=activityVersion(key,actor,scope,list,chat,activity);
+      if(liveReply)return json(res,status,{accepted:!error,stamp:version.stamp,now:model.now,...whatsappPanels(model)});
       if(activity?.check)return json(res,200,version.changed);
       if(activity)return json(res,200,{stamp:version.stamp,now:model.now,...whatsappPanels(model)});
       model.activity=version.stamp;
@@ -140,6 +142,13 @@ export async function assistantRoutes({db,key,platform,queue,compactPreview=fals
     requireThat(can(actor,'AI','EDIT'),'Necesitas permiso para responder conversaciones.',403);
     const quick=data.action==='resume-inbox';
     const selection=filters();
+    if(liveReply){
+      requireThat(data.stamp && !query.has('before'),'Vuelve a abrir la conversación.',409);
+      const thread=integer(data.thread,'conversación',{min:1});
+      const current=db.get('SELECT peer FROM assistant_threads WHERE id=? AND company_id=? AND phone_id=?',thread,p.company_id,p.phone_id);
+      requireThat(current,'Conversación no encontrada.',404);
+      activityVersion(key,actor,['whatsapp',p.phone_id,thread,current.peer,true,selection],null,null,{scope:data.live_scope});
+    }
     try { teamAction(db,p,data); }
     catch(e) {
       if(quick && e instanceof Problem && e.status===409)return view(null,{teamError:e.message},409);
@@ -152,6 +161,7 @@ export async function assistantRoutes({db,key,platform,queue,compactPreview=fals
       return redirect('/assistant?saved=resumed&page='+back+'#atencion-personal');
     }
     queue.wake();
+    if(liveReply)return conversations(data.thread);
     return redirect(threadUrl(selection,encodeURIComponent(data.thread))+'#mensajes');
   }
   requireOwner(actor);

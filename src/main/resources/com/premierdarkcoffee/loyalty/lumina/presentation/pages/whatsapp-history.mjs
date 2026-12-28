@@ -9,6 +9,7 @@ const contact=peer=>/^\d+$/.test(peer)?'+'+peer:peer;
 function timer(t,p) {
   if(!p.active)return '<span class="ia-hint">Respuestas inactivas</span>';
   if(!t.human)return '<span class="ia-hint">Sin pausa</span>';
+  if(t.waitingForTeam)return '<span class="ia-hint">Retorno manual hasta que responda el equipo · Después, '+p.team_minutes+' min sin mensajes</span>';
   if(!t.due)return '<span class="ia-hint">Retorno manual</span>';
   return `<span class="ia-clock">Retorno previsto ·
     <time datetime="${new Date(t.due*1000).toISOString()}">${at(t.due)}</time>
@@ -42,6 +43,8 @@ const handler=(t,p,verbose=false)=>t.human?badge(verbose?'Con el equipo':'Equipo
   p.active?badge(verbose?'Atiende la IA':'IA','success'):badge('IA en pausa');
 function returnHint(t,p){
   if(!p.active)return 'Las respuestas están inactivas. Cumplir el plazo de este chat no activa la línea.';
+  if(t.waitingForTeam)return (t.reason==='person'?'El cliente pidió una persona. ':'')+
+    'Aún no se ha detectado una respuesta del equipo. Cuando respondas aquí o Meta avise de tu respuesta desde el celular, la IA volverá tras '+p.team_minutes+' min sin mensajes.';
   if(t.mode==='idle')return 'Si nadie escribe antes del plazo, la IA vuelve a atender. Espera una pregunta nueva para responder.';
   if(t.due&&t.reason==='media')return 'Revisa el archivo en WhatsApp. Al vencer el plazo, la IA vuelve a atender y solo responderá al próximo mensaje.';
   if(t.mode==='next')return t.reason==='staff'?
@@ -51,7 +54,7 @@ function returnHint(t,p){
   if(t.reason==='media')return 'Revisa el archivo en WhatsApp. La IA espera a que tu equipo le devuelva el chat.';
   if(t.reason==='table')return 'Confirma la mesa con el cliente antes de devolver el chat a la IA.';
   if(t.reason==='person')return 'El cliente pidió una persona. El paso del tiempo no cambia quién atiende este chat.';
-  return 'Este chat sigue con el equipo hasta que alguien lo devuelva a la IA o inicie un nuevo plazo.';
+  return 'La IA está en pausa. Cuando termines de atender, pulsa «Devolver a la IA».';
 }
 function returnOptions(f,counts,profile){
   if(!['manual','timed','team'].includes(f.status))return '';
@@ -95,18 +98,18 @@ function composer({actor,profile:p,selected:t,f,canReply,stamp,windowOpen,busy,e
   if(!canReply)reason='Tu acceso permite consultar los mensajes.';
   else if(!p.active)reason='La línea no está disponible para responder.';
   else if(!t.human)reason='Lúmina IA atiende los próximos mensajes de este chat.';
-  else if(busy)reason='Hay un envío en curso. Actualiza el chat antes de responder.';
   const action=threadUrl(f,null,null,'/assistant/thread')+'#mensajes';
   const context=hidden('thread',t.id)+hidden('stamp',stamp);
-  const resume=!reason?form(action,actor,context+hidden('action','resume')+button('Devolver a la IA','secondary'),'ia-resume'):'';
+  const resume=!reason&&!busy?form(action,actor,context+hidden('action','resume')+button('Devolver a la IA','secondary'),'ia-resume'):'';
   if(!reason&&!windowOpen)reason='La ventana de respuesta de WhatsApp se cerró. Espera otro mensaje del cliente.';
   if(reason)return feedback+'<p class="ia-hint">'+esc(reason)+'</p>'+
     (draft?textarea('draft','Tu respuesta sin enviar','readonly rows="3"',draft):'')+resume;
   return feedback+form(action,actor,context+hidden('action','reply')+hidden('key',randomUUID())+
     textarea('answer','Respuesta del equipo','id="chat-reply" required rows="3" maxlength="3500"',draft)+
-    '<div class="ia-row"><small class="ia-reply-limit">Plazo · '+compactTime(t.last_in+86400)+
-    '.<b data-ia-until="'+(t.last_in+86400)+'"></b></small><button type="submit" data-pending-label="Enviando…">Enviar por WhatsApp</button></div>','ia-answer')+
-    resume+'<small>Al devolver el chat, la IA responderá al siguiente mensaje.</small>';
+    '<div class="ia-row"><small class="ia-reply-limit">WhatsApp permite responder desde aquí hasta '+compactTime(t.last_in+86400)+
+    '.<b data-ia-until="'+(t.last_in+86400)+'"></b>La ventana de 24 h es independiente del retorno de la IA.</small>'+
+    (busy?'<button type="submit" disabled data-ia-sending>Enviando…</button>':'<button type="submit" data-pending-label="Enviando…">Enviar por WhatsApp</button>')+
+    '</div>','ia-answer')+(busy?'':resume+'<small>Al devolver el chat, la IA responderá al siguiente mensaje.</small>');
 }
 
 function reservations({actor,bookings,now}){
@@ -138,12 +141,14 @@ function conversation(model){
   if(!t)return '<section class="card ia-history"><h2>Mensajes</h2>'+message('Elige una conversación para ver el historial y quién la atiende.')+'</section>';
   return `<section class="card ia-history" id="mensajes" tabindex="-1">
     ${conversationHead(contact(t.peer),handler(t,profile,true),threadUrl(f)+'#conversaciones',threadUrl(f,t.id)+'#mensajes')}
-    ${t.human?'<div class="ia-person"><span>'+esc(t.reason==='person'?'Por solicitud del cliente':t.reasonLabel)+'</span>'+timer(t,profile)+'</div>':''}
+    ${t.human?'<div class="ia-person"><span>'+esc(t.reason==='person'?'Por solicitud del cliente':t.reasonLabel)+'</span>'+(t.due||model.busy?'':timer(t,profile))+'</div>':''}
     ${older?localLink(threadUrl(f,t.id,older)+'#mensajes','Ver mensajes anteriores'):''}
     <div class="ia-transcript" role="region" aria-label="Historial de mensajes" tabindex="0">
       ${messages.map(turn).join('')||message('No hay texto registrado. Las respuestas desde el celular pueden pausar la IA sin guardar el mensaje.')}
     </div>
-    ${t.human?'<p class="ia-return-explain">'+esc(returnHint(t,profile))+'</p>':''}
+    ${t.human&&model.busy?'<p class="ia-return-explain" role="status">Enviando por WhatsApp. Ya puedes escribir el siguiente mensaje.</p>':
+      t.human?'<div class="ia-return-explain"><strong>Vuelta de la IA</strong> '+
+      (t.due?timer(t,profile):'')+'<p>'+esc(returnHint(t,profile))+'</p></div>':''}
     ${reservations(model)}
     ${composer(model)}</section>`;
 }

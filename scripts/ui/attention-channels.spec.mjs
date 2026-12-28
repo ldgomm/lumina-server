@@ -109,7 +109,14 @@ try{
     assert.equal(response.status(),200,path);
   }
   async function shot(label,tab=page){
-    assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label);
+    await tab.waitForLoadState('load');
+    const overflow=await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1?null:{
+      viewport:innerWidth,width:document.documentElement.scrollWidth,
+      nodes:[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>innerWidth+1||
+        el.clientWidth&&el.scrollWidth>el.clientWidth+1&&getComputedStyle(el).overflowX==='visible')
+        .slice(0,14).map(el=>[el.tagName,String(el.className).slice(0,45),Math.round(el.getBoundingClientRect().right),el.scrollWidth])
+    });
+    assert.equal(overflow,null,label+' '+JSON.stringify(overflow));
     if(directory){
       await mkdir(directory,{recursive:true});
       await tab.screenshot({path:directory+'/'+label+'.png',animations:'disabled'});
@@ -182,6 +189,8 @@ try{
   await page.locator('.ia-peer').click();
   const keep=async(selector,body)=>{
     const field=page.locator(selector+' textarea');
+    await field.waitFor();
+    await page.waitForLoadState('load');
     await field.fill('   ');
     assert.ok(!await field.evaluate(el=>el.checkValidity()));
     await field.fill(body);

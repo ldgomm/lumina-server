@@ -1012,6 +1012,84 @@ async function pausedExample(t,minutes='15'){
   return {w,a,thread,human,armed,advance,sweep};
 }
 
+test('continuidad · retoma la pregunta por el nombre para una mesa sin confundir el pedido con el número de personas',async()=>{
+  const request='Buenos días. ¿Podemos hacer la reserva para 8 personas este miércoles 30 de diciembre?';
+  const opening=askTable(request);
+  assert.match(opening.answer,/8 personas.*miércoles 30 de diciembre.*nombre/);
+  const history=[{role:'user',content:request},{role:'assistant',content:opening.answer}];
+  const reply='De acuerdo, el nombre sería de la empresa Sol, necesitaríamos 10 platos individuales';
+  for(const draft of [opening.draft,null]){
+    const next=await proposeReply({},restaurantProfile,history,reply,false,draft);
+    assert.equal(next.handoff,false);assert.equal(next.draft.party,8);assert.equal(next.draft.name,'Sol');
+    assert.match(next.answer,/pedido.*hora/);assert.doesNotMatch(next.answer,/bandeja|confirmada|nombre de quién/);
+    const final=askTable('13:30',next.draft);
+    assert.equal(final.reason,'table');assert.match(final.answer,/pendiente de confirmación[\s\S]*Personas: 8[\s\S]*pedido/);
+  }
+  const noDraft=(h,q=reply,opts={})=>localReply({...restaurantProfile,...opts},h,q,null,stamp());
+  assert.equal(noDraft(history,reply,{tables_mode:'off'}),null);
+  assert.equal(noDraft([...history,{role:'assistant',content:'Otro tema.'}]),null);
+  assert.equal(noDraft([{role:'user',content:'Reserva para 8 mañana'},history[1]]),null);
+});
+
+test('continuidad · reconoce un recargo en disputa sin inventar condiciones ni repetir el aviso de atención',async()=>{
+  const requests=[['Quieroo hablar con alguien','person'],['Ese valor extra en ningún momento me lo mencionaron. ¿Por qué sale ahora?','staff'],
+    ['¿Por qué ese cargo por servicio de $400?','staff']];
+  const history=[];
+  for(const [q,reason] of requests){
+    const r=await proposeReply({},restaurantProfile,history,q);
+    assert.equal(r.reason,reason);assert.equal(r.handoff,true);
+    assert.doesNotMatch(r.answer,/bandeja|\$|400|debes pagar/);
+    if(reason==='staff')assert.match(r.answer,/cargo adicional/);
+    history.push({role:'user',content:q},{role:'assistant',content:r.answer});
+  }
+});
+
+test('continuidad · respuesta de celular por identificador, cliente a los tres minutos y silencio hasta el próximo turno',async t=>{
+  const w=await world(t),a=await business(w,1,'Café | $2');await enable(a);
+  await configureTeam(a.client,'5');
+  const now=stamp(),user='EC.12345677',at=now-230;
+  w.db.run('UPDATE assistant_profiles SET enabled_since=? WHERE company_id=?',now-700,a.id);
+  const msg=(id,body,ts)=>({...message(id,body),from_user_id:user,timestamp:String(ts)});
+  await webhook(w,batch('401',[msg('intro','Hola',now-480)]));await until(()=>w.f.sends.length===1);
+  const mobile=batch('401',[],{message_echoes:[{to:peer,to_user_id:user,id:'from-app',timestamp:String(at),text:{body:'Texto privado de prueba'}}]});
+  mobile.entry[0].changes[0].field='smb_message_echoes';
+  await webhook(w,mobile);
+  await webhook(w,batch('401',[msg('clarify','¿Por qué ese valor extra?',at+180)]));
+  await webhook(w,mobile);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_threads').n,1);
+  assert.equal(w.db.get("SELECT count(*) n FROM assistant_messages WHERE body LIKE '%privado%'").n,0);
+  assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='clarify'").state,'HELD');
+  assert.equal(w.db.transaction(()=>releaseIdleTeams(w.db,at+479)),0);
+  assert.equal(w.db.transaction(()=>releaseIdleTeams(w.db,at+480)),1);
+  assert.equal(w.f.sends.length,1);
+});
+
+test('continuidad · el panel permite escribir durante el envío y distingue el retorno de la ventana de WhatsApp',async t=>{
+  const {a,w,thread,armed}=await pausedExample(t,'5');
+  const detail='/assistant/threads/'+thread,path='/assistant/thread';
+  const first=(await a.client.get(detail)).body;
+  assert.match(first,/Aún no se ha detectado.+5 min/);
+  assert.match(first,/ventana de 24 h es independiente/);
+  const row=html=>html.match(/name="stamp" value="([^"]+)"/)[1];
+  const scope=first.match(/data-activity="([\w-]+)\./)[1];
+  const payload={thread,action:'reply',key:randomUUID(),stamp:row(first),live_scope:scope,answer:'Hola'};
+  assert.equal((await a.client.post(path,{...payload,live_scope:'a'.repeat(43)})).status,409);
+  assert.equal(w.f.sends.length,1);
+  const response=await a.client.post(path,payload);
+  assert.equal(response.status,200);
+  const pending=JSON.parse(response.body);
+  assert.ok(pending.accepted);assert.match(pending.chat,/id="chat-reply"/);assert.match(pending.chat,/data-ia-sending/);
+  assert.doesNotMatch(pending.chat,/Actualiza el chat antes|Devolver a la IA/);
+  await until(armed);
+  const after=(await a.client.get(detail)).body;
+  assert.match(after,/data-ia-due=/);assert.doesNotMatch(after,/data-ia-sending/);
+  const next={...payload,key:randomUUID(),answer:'¿En qué te ayudo?',stamp:row(after)};
+  assert.equal((await a.client.post(path,next)).status,200);
+  assert.equal((await a.client.post(path,next)).status,200);
+  await until(()=>w.f.sends.length===3);
+  assert.equal(w.db.get("SELECT count(*) AS n FROM assistant_messages WHERE source='TEAM'").n,2);
+});
+
 test('retorno · el dueño configura su negocio sin tocar la línea, el modo manual ni las pausas ajenas',async t=>{
   const {a,w,sweep,human,armed}=await pausedExample(t,null);
   const b=await business(w,2,'Otro');await enable(b);

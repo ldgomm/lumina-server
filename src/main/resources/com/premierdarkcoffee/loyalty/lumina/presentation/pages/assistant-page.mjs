@@ -55,7 +55,8 @@ function returnPreferences({actor,profile,prefs,hasAgenda,teamTimer,ready,pageNo
   return '<section class="card ai-returns" id="whatsapp-return" tabindex="-1">'+
     '<h2>¿Cuándo vuelve la IA a WhatsApp?</h2>'+feedback+
     (!ready?'<p class="ai-return-off">Las respuestas están inactivas. Guardar los tiempos no activa la línea. '+localLink('#whatsapp-line','Revisar conexión')+'</p>':'')+
-    '<p>Elige cuánto esperar sin actividad. Al vencer el plazo, el chat vuelve a la IA aunque nadie escriba. Solo responderá a mensajes nuevos.</p>'+
+    '<p>Elige cuántos minutos de silencio esperar. La IA solo responderá al siguiente mensaje nuevo. Si alguien escribe durante la espera, el tiempo empieza de nuevo.</p>'+
+    '<p>Si el cliente pide hablar con una persona o hay un reclamo, primero responde tu equipo. Las 24 h que ves al enviar son la ventana de WhatsApp, independiente de estos tiempos.</p>'+
     '<p class="ai-example-title">Ejemplo · Última actividad a las <time>10:00</time></p>'+
     form('/assistant/return?page='+pageNo+'#whatsapp-return',actor,settings,'ai-return-settings')+details+'</section>';
 }
@@ -192,7 +193,8 @@ function teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,te
     if(turn.due) {
       const time=shortTime(turn.due);
       state=turn.reasonLabel+' · Vuelve a la IA a partir de '+time;
-    }else if(active)state+=' · Retorno manual';
+    }else if(turn.waitingForTeam)state+=' · La IA vuelve tras responder el equipo y pasar '+teamTimer.minutes+' min sin mensajes';
+    else if(active)state+=' · Retorno manual';
     const control=active&&canReply?form('/assistant/thread?page='+pageNo,actor,
       hidden('thread',t.id)+hidden('action','resume-inbox')+hidden('stamp',t.stamp)+
       '<button type="submit" class="secondary" aria-label="Reactivar IA para '+esc(t.peer)+'">Reactivar IA</button>','ai-return-action'):'';

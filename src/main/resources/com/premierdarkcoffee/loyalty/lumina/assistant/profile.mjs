@@ -8,7 +8,7 @@ import { requireApproved } from './review.mjs';
 
 export const seconds = () => Math.floor(Date.now()/1000);
 export const tokenContext = (company, phone) => ['assistant',company,phone].join(':');
-export const handoffReply = 'Voy a dejar tu consulta en la bandeja del equipo para que una persona pueda atenderte.';
+export const handoffReply = 'Necesito que el equipo revise tu consulta. La dejo aquí para que puedan responderte en este chat.';
 
 export function profileFor(db, company) {
   return db.get('SELECT p.*, c.name FROM assistant_profiles p JOIN companies c ON c.id=p.company_id WHERE p.company_id=?',company);

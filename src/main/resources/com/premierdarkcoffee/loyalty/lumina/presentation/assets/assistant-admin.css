@@ -136,4 +136,11 @@
   color:var(--ui-secondary);opacity:1;line-height:1.4;font-size:.9rem;margin:0;overflow-wrap:anywhere
 }
 #content .ia-desk .ia-return .ia-modes a {flex:1 1 auto;overflow-wrap:anywhere}
-#content .ia-desk .ia-return-explain {padding:.1rem .15rem .65rem}
+#content .ia-desk .ia-return-explain {
+  display:grid;gap:.35rem;padding:.8rem 1rem;border-radius:16px;
+  background:var(--ui-raised);border:1px solid var(--ui-rule);
+}
+#content .ia-desk .ia-return-explain strong {color:var(--ui-ink)}
+#content .ia-desk .ia-return-explain p {margin:0}
+#content .ia-desk .ia-return-explain .ia-clock b {color:var(--ui-link)}
+#content .ia-desk .ia-reply-limit b:not([data-urgent=true]) {color:inherit;font-weight:500}

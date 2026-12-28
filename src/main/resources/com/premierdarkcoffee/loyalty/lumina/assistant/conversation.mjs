@@ -53,9 +53,9 @@ const tableIntent=s=>requestTable.test(s) && !notTable.test(s) && !/\b(?:precio|
 
 function nameValue(text,loose=false) {
   const first=text.trim().replace(/[.?!]+$/,'');
-  const prefixed=first.match(/(?:^|\s)(?:a nombre de|mi nombre es|me llamo|soy|nombre\s*:?)\s+(.+)/iu);
+  const prefixed=first.match(/(?:^|\s)(?:a nombre de|(?:el |mi )?nombre (?:es|ser[ií]a)(?: de)?|me llamo|soy|nombre\s*:?)\s+(?:(?:la )?empresa\s+)?(.+)/iu);
   if(!prefixed&&!loose) return;
-  const candidate=(prefixed?.[1]||first).split(/(?:[,;!\n]|\s+(?:para|hoy|mañana|pasado|a la|somos|el|este|fecha|hora|y somos|por favor|[0-9])\b)/iu)[0].trim();
+  const candidate=(prefixed?.[1]||first).split(/(?:[,;!\n]|\s+(?:para|hoy|mañana|pasado|a la|somos|el|este|fecha|hora|y somos|por favor|(?:y )?(?:necesitar[ií]amos|necesitamos|queremos|quis[ié]eramos)|[0-9])\b)/iu)[0].trim();
   const key=words(candidate);
   if(!/^[\p{L}][\p{L}'’\-]{1,29}(?:\s+[\p{L}][\p{L}'’\-]{0,29}){0,4}$/u.test(candidate) ||
     key.length>64 || /^(?:hola|alo|si|no|por|la|las|el|que|como|cuando|gracias|para|ahi|buenas|puedo|podria|donde|cuanto|quiero|oye|una|hay|tienen|me|somos|con|ya|hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|este|a|listo|bien|vale|ok|perdon|ayer|menu|en|para|pueden|ustedes|entonces|quieres|eso|tengo|es|dime|necesito|reserva|reservar|aqui|yo|sabes|abren|abierto|atienden|hora|personas|mesa|disculpa)\b/.test(key)) return;
@@ -91,6 +91,18 @@ function extract(text,draft,unix) {
 }
 
 const say=(answer,draft)=>({answer,handoff:false,draft});
+// A delayed answer to our own name question can follow the one-hour draft.
+// Recover only the immediately preceding, dated request in this chat. Never
+// infer a new booking, an old guest's name or a date relative to a different day.
+function delayedTable(history,question,unix){
+  const [request,prompt]=history.slice(-2);
+  if(request?.role!=='user'||prompt?.role!=='assistant'||!prompt.content.endsWith(fieldLabels.name)||
+    !nameValue(question)||/[¿?]/.test(question)||!tableIntent(words(request.content))||
+    /\b(?:hoy|manana|ayer)\b/.test(words(request.content)))return null;
+  const previous=extract(request.content,null,unix);
+  if(!previous.party||!previous.date||!/\d/.test(previous.date)||previous.name)return null;
+  return previous;
+}
 const clarify=d=>d ? say('¿Me lo aclaras, por favor? '+repeat(d)) :
   say('No alcancé a entenderte. ¿Puedes decirme con otras palabras qué necesitas?');
 
@@ -106,7 +118,7 @@ export function localReply(p,history,question,draft,unix) {
     (['BAKERY','PASTRY','ICE_CREAM','DRINKS'].includes(category) && bookedTables);
   const canCollect=mode!=='off' && !refusal.test(sheet) &&
     (mode==='on'||(!differentSector && food && /\breserv\w*|apartar (?:una )?mesa/.test(sheet)));
-  const current=canCollect ? draft : null;
+  const current=canCollect ? draft||delayedTable(history,question,unix) : null;
   const correction=corrections.test(s);
   const lastReservation=history.slice(-6).some(m=>m.role==='user' && tableIntent(words(m.content)));
   if(isArithmetic(question)&&!(current&&/^\d{1,2}[-/]\d{1,2}(?:[-/]\d{2,4})?$/.test(question.trim())))return say('Puedo ayudarte con consultas sobre '+p.name+'. ¿Qué te gustaría saber del negocio?');
@@ -134,11 +146,17 @@ export function localReply(p,history,question,draft,unix) {
   if(!start&&!current) return null;
   if(current && !start && (/[?¿]/.test(question)||/\b(?:almorzar|precios?|venden|ubicacion|horarios?|tienen|llegar|menu|parqueadero|direccion|abren|atienden)\b/.test(s))) return null;
   const next=extract(question,current,unix);
+  const withOrder=Boolean(current&&!current.name&&next.name&&
+    /\b(?:necesitamos|necesitariamos|queremos|quisieramos|pedimos|vamos a pedir)\s+\d{1,3} (?!personas?\b|comensales\b|pax\b)[a-z]{3,}/.test(s));
+  if(withOrder)next.orderRequested=true;
   const open=missing(next);
   if(!open.length) {
     return {handoff:true,reason:'table',answer:'Tu solicitud de mesa queda pendiente de confirmación por el equipo.\nNombre: '+next.name+
-      '\nDía: '+next.date+'\nHora: '+next.time+'\nPersonas: '+next.party+'\nTe responderán en este chat para confirmar la disponibilidad.'};
+      '\nDía: '+next.date+'\nHora: '+next.time+'\nPersonas: '+next.party+
+      (next.orderRequested?'\nEl equipo también debe confirmar el pedido que mencionaste.':'\nTe responderán en este chat para confirmar la disponibilidad.')};
   }
+  if(withOrder)return say('Gracias, tengo el nombre y los detalles del pedido. '+repeat(next)+' Así el equipo podrá revisar la mesa y el pedido juntos.',next);
+  if(!current&&next.party&&next.date&&!next.name)return say('Entendido, una mesa para '+next.party+(next.party===1?' persona':' personas')+' el '+next.date.replace(/^este /i,'')+'. '+fieldLabels.name,next);
   if(!current&&!Object.keys(next).length) return say('¡Claro! Podemos tomar tu solicitud por aquí. ¿A nombre de quién, para qué día y hora y para cuántas personas? El equipo confirmará la disponibilidad.',next);
   if(current && JSON.stringify(current)===JSON.stringify(next) && !start) return clarify(current);
   return say(repeat(next),next);

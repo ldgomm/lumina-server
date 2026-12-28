@@ -1,6 +1,6 @@
 // Compare two opaque revisions while the inbox is visible. A check never
-// inserts, marks as read, submits, or replaces messages. A manual refresh or
-// an expired WhatsApp timer can request a fresh, authorized panel.
+// inserts, marks as read or submits messages. Refresh a WhatsApp panel after
+// a reply, when delivery changes or when the inactivity timer expires.
 (() => {
   'use strict';
   const desk=document.querySelector('.ia-desk[data-activity],.web-desk[data-activity]');
@@ -13,6 +13,8 @@
   const field='.ia-answer textarea,.web-answer textarea,textarea[data-unsent]';
   if(!CSS.supports('selector(:has(*))')||!list())return;
   const version=/^[\w-]{43}\.[\w-]{43}\.[\w-]{43}$/;
+  const sending=()=>!web&&Boolean(chat()?.querySelector('[data-ia-sending]'));
+  let posting=false;
   let stamp=desk.dataset.activity;
   if(!version.test(stamp))return;
   let timer,request,failures=0,stopped=false,away=false,notified=false;
@@ -116,7 +118,7 @@
     if(next)keepText(previous,next);
     return next;
   }
-  function apply(data,part,automatic=false){
+  function apply(data,part,automatic=false,accepted=false){
     if(!version.test(data.stamp)||!Number.isSafeInteger(data.now))throw Error();
     const [scope,rows,turn]=stamp.split('.');
     const [next,items,message]=data.stamp.split('.');
@@ -139,10 +141,10 @@
       else panel.replaceWith(fragment);
       const current=chat();
       current.dispatchEvent(new CustomEvent('lumina:chat',{bubbles:true,detail:{search}}));
-      const input=restore(current,previous);
+      const input=restore(current,accepted?null:previous);
       if(!current.querySelector('.mf-root'))history.scrollTop=history.scrollHeight;
-      updated(current,previous?.value?(input?.readOnly?'Puedes copiar tu borrador.':'Tu texto sigue aquí. Revisa el chat.'):'Conversación actualizada.');
-      if(active===previous&&input)input.focus({preventScroll:true});
+      if(!accepted&&!sending())updated(current,previous?.value?(input?.readOnly?'Puedes copiar tu borrador.':'Tu texto sigue aquí. Revisa el chat.'):'Conversación actualizada.');
+      if((active===previous||accepted&&panel.contains(active))&&input)input.focus({preventScroll:true});
       else if(!automatic&&!search?.focus&&(!active?.isConnected||active===document.body)){
         history.focus({preventScroll:true});
         history.scrollIntoView({block:'center',behavior:'instant'});
@@ -171,7 +173,10 @@
 
   function plan(delay){
     clearTimeout(timer);
-    if(ready()&&!notified&&!request){
+    if(!ready()||request||posting)return;
+    if(sending()){
+      timer=setTimeout(()=>read('delivery'),Math.min(12000,800*2**Math.min(failures,4)));
+    }else if(!notified){
       const wait=failures?Math.min(150000,15000*2**failures):20000;
       timer=setTimeout(()=>read(),delay??wait+Math.floor(Math.random()*3000));
     }
@@ -196,13 +201,13 @@
     }
   }
   async function read(part){
-    if(!ready()||request)return;
+    if(!ready()||request||posting)return;
     if(desk.querySelector('form[data-busy]')){plan();return;}
     clearTimeout(timer);
     const call=new AbortController();
     request=call;
     const deadline=setTimeout(()=>call.abort(),10000);
-    const automatic=part==='timer';
+    const automatic=part==='timer'||part==='delivery';
     if(part&&!automatic)desk.setAttribute('aria-busy','true');
     try{
       const res=await fetch(path,{method:'GET',cache:'no-store',credentials:'same-origin',
@@ -219,8 +224,8 @@
         if(scope!==fresh||Boolean(data.chat)!==Boolean(chat()))throw Error();
         const expired=panel=>Array.from(panel?.querySelectorAll('[data-ia-due]')||[])
           .some(el=>Number(el.dataset.iaDue)<=data.now);
-        const updateChat=expired(chat())&&turn!==message;
-        const updateList=expired(list())&&rows!==items;
+        const updateChat=(sending()||expired(chat()))&&turn!==message;
+        const updateList=(part==='delivery'||expired(list()))&&rows!==items;
         keepPosition(()=>{
           if(updateChat)apply(data,'chat',true);
           if(updateList)apply(data,'list',true);
@@ -272,7 +277,58 @@
     cancel();
     read(fromList?'list':'chat');
   });
-  desk.addEventListener('submit',()=>{cancel();plan();});
+  // A POST is always initiated by the agent pressing Send. A delayed response,
+  // a visibility change or a lost acknowledgement can only trigger reads.
+  desk.addEventListener('submit',async event=>{
+    if(event.defaultPrevented)return;
+    const form=event.target;
+    if(posting){event.preventDefault();return;}
+    cancel();
+    if(web||!form.matches('#mensajes form.ia-answer')){plan();return;}
+    event.preventDefault();
+    if(!ready()){
+      if(navigator.onLine===false)banner(chat(),'Sin conexión. Tu texto sigue aquí. Cuando vuelvas a tener señal, pulsa Enviar.','','offline');
+      return;
+    }
+    const button=form.querySelector('button[type=submit]');
+    if(button.disabled||sending()){plan();return;}
+    const input=form.querySelector('textarea');
+    const body=new URLSearchParams(new FormData(form));
+    body.set('live_scope',stamp.split('.')[0]);
+    const call=new AbortController(),timeout=setTimeout(()=>call.abort(),15000);
+    posting=true;
+    button.disabled=input.readOnly=true;
+    button.textContent='Enviando…';
+    try{
+      const pathToReply=new URL(form.getAttribute('action'),location.href);
+      if(pathToReply.origin!==location.origin||pathToReply.pathname!=='/assistant/thread')throw Error();
+      const res=await fetch(pathToReply,{method:'POST',body,credentials:'same-origin',redirect:'error',
+        cache:'no-store',signal:call.signal,headers:{Accept:'application/json'}});
+      if([401,403,404,423].includes(res.status)){unavailable();return;}
+      if(!res.headers.get('content-type')?.startsWith('application/json'))throw Error();
+      const data=await res.json();
+      if(typeof data.accepted!=='boolean'||data.accepted!==res.ok||!form.isConnected)throw Error();
+      if(!data.accepted&&data.stamp===stamp){
+        banner(chat(),'No se envió el mensaje. Revisa el texto y el estado del chat.','Ver cambios','retry');
+        return;
+      }
+      apply(data,'chat',true,data.accepted);
+      if(!form.isConnected&&data.stamp.split('.')[1]!==stamp.split('.')[1])apply(data,'list',true);
+      notified=false;
+      failures=0;
+    }catch{
+      if(form.isConnected)banner(chat(),'No se pudo confirmar el envío. Revisa el chat antes de repetirlo.','Ver cambios','retry');
+    }finally{
+      clearTimeout(timeout);
+      posting=false;
+      if(form.isConnected){
+        input.readOnly=false;
+        button.disabled=stopped||Boolean(form.querySelector('[data-ia-until][data-closed]'));
+        button.textContent='Enviar por WhatsApp';
+      }
+      plan();
+    }
+  });
   document.addEventListener('visibilitychange',()=>document.hidden?cancel():plan(500));
   window.addEventListener('offline',cancel);
   window.addEventListener('online',()=>plan(500));

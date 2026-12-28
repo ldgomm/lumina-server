@@ -107,6 +107,12 @@ Prueba desde el chat con «¿Qué precios tienen?», «Aquí mismo» y el nombre
 
 ## Atención personal
 
+En **WhatsApp**, puedes escribir el siguiente mensaje mientras se envía el anterior. El botón vuelve a estar disponible cuando se actualiza el estado del envío. Si llega un mensaje nuevo antes de que envíes tu respuesta, revisa el chat. Tu borrador sigue en pantalla.
+
+**Vuelta de la IA** indica quién atiende y cuándo puede volver la IA. Si el cliente pidió hablar con una persona, primero debe intervenir el equipo. **Tiempo para responder por WhatsApp** muestra cuánto queda de la ventana de 24 horas desde el último mensaje del cliente. Ese límite se aplica a los envíos desde el panel y es independiente de la pausa de la IA.
+
+Para que cuenten las respuestas desde WhatsApp Business, la app de Meta debe estar suscrita a `smb_message_echoes`. Lúmina comprueba la cuenta, la línea, el identificador y la hora del aviso. El texto del celular no se añade al historial de Lúmina. Una respuesta anterior a la suscripción puede no haberse registrado.
+
 En **Lúmina IA → Atención personal**, pulsa **Reactivar IA** junto al número para que el asistente conteste el próximo mensaje. Si el chat cambió desde que abriste la lista, revisa la última actividad antes de volver a pulsar. El dueño gestiona los permisos de consulta y respuesta en **Equipos y roles → Lúmina IA**.
 
 El dueño configura [cuándo vuelve la IA](https://lumina.premierdarkcoffee.com/assistant#whatsapp-return) y pulsa **Guardar preferencias**. La espera **Después de que responde tu equipo** empieza en **Manual**. Puedes elegir 5, 10, 15, 30, 60 o 120 minutos. El ajuste se aplica a las próximas respuestas del equipo y a las esperas ya iniciadas. Los chats anteriores sin temporizador se mantienen con el equipo. Volver a **Manual** cancela las esperas del equipo.
