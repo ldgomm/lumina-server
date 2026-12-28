@@ -1,5 +1,5 @@
 import { requireThat, searchText } from '../shared/domain.mjs';
-import { reasons } from './followup.mjs';
+import { pendingDeadline, pendingSql, reasons } from './followup.mjs';
 import { teamDeadline } from './team-return.mjs';
 
 const batchSize=24, historySize=40;
@@ -25,10 +25,7 @@ export function describe(t,p) {
   if(t.human && p.active) {
     due=teamDeadline({...t,minutes:p.team_minutes});
     if(due)mode=t.through_seq<t.seq?'next':'idle';
-    else if(['question','failure'].includes(t.reason)&&p.auto_minutes) {
-      due=Math.max(t.last_in,t.since)+60*p.auto_minutes;
-      mode='next';
-    }
+    else if((due=pendingDeadline(t,p.auto_minutes)))mode='next';
   }
   return {...t,reasonLabel:reason,due,mode};
 }
@@ -52,7 +49,7 @@ function returns(profile) {
   if(!profile?.active)return {timed:'0',manual:'0'};
   const conditions=[];
   if(profile.team_minutes)conditions.push("(h.reason='staff' AND a.ticket IS NOT NULL)");
-  if(profile.auto_minutes)conditions.push("h.reason IN ('question','failure')");
+  if(profile.auto_minutes)conditions.push("h.reason IN "+pendingSql);
   const timer=conditions.length?'coalesce(('+conditions.join(' OR ')+'),0)':'0';
   return {timed:'t.human=1 AND '+timer,manual:'t.human=1 AND NOT '+timer};
 }

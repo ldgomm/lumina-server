@@ -1,6 +1,6 @@
 // Compare two opaque revisions while the inbox is visible. A check never
-// inserts, marks as read, submits, or replaces messages. Only an explicit
-// refresh reads a panel and the server rechecks the session and permissions.
+// inserts, marks as read, submits, or replaces messages. A manual refresh or
+// an expired WhatsApp timer can request a fresh, authorized panel.
 (() => {
   'use strict';
   const desk=document.querySelector('.ia-desk[data-activity],.web-desk[data-activity]');
@@ -116,7 +116,7 @@
     if(next)keepText(previous,next);
     return next;
   }
-  function apply(data,part){
+  function apply(data,part,automatic=false){
     if(!version.test(data.stamp)||!Number.isSafeInteger(data.now))throw Error();
     const [scope,rows,turn]=stamp.split('.');
     const [next,items,message]=data.stamp.split('.');
@@ -143,7 +143,7 @@
       if(!current.querySelector('.mf-root'))history.scrollTop=history.scrollHeight;
       updated(current,previous?.value?(input?.readOnly?'Puedes copiar tu borrador.':'Tu texto sigue aquí. Revisa el chat.'):'Conversación actualizada.');
       if(active===previous&&input)input.focus({preventScroll:true});
-      else if(!search?.focus&&(!active?.isConnected||active===document.body)){
+      else if(!automatic&&!search?.focus&&(!active?.isConnected||active===document.body)){
         history.focus({preventScroll:true});
         history.scrollIntoView({block:'center',behavior:'instant'});
       }
@@ -155,7 +155,7 @@
       if(filter){input.value=filter.value;keepText(filter,input);}
       updated(fragment,'Bandeja actualizada.');
       if(active===filter)input.focus({preventScroll:true});
-      else if(!active?.isConnected||active===document.body){
+      else if(!automatic&&(!active?.isConnected||active===document.body)){
         fragment.tabIndex=-1;
         fragment.focus({preventScroll:true});
         fragment.scrollIntoView({block:'start',behavior:'instant'});
@@ -166,7 +166,7 @@
     desk.dataset.activity=stamp;
     if(!web)desk.dataset.iaNow=String(data.now);
     desk.dispatchEvent(new Event('lumina:desk'));
-    announce({list:updating&&rows!==items,chat:!updating&&turn!==message});
+    if(!automatic)announce({list:updating&&rows!==items,chat:!updating&&turn!==message});
   }
 
   function plan(delay){
@@ -202,7 +202,8 @@
     const call=new AbortController();
     request=call;
     const deadline=setTimeout(()=>call.abort(),10000);
-    if(part)desk.setAttribute('aria-busy','true');
+    const automatic=part==='timer';
+    if(part&&!automatic)desk.setAttribute('aria-busy','true');
     try{
       const res=await fetch(path,{method:'GET',cache:'no-store',credentials:'same-origin',
         redirect:'error',signal:call.signal,headers:{Accept:'application/json','X-Lumina-Activity':(part?'read ':'check ')+stamp}});
@@ -211,7 +212,22 @@
       if(!res.ok||!res.headers.get('content-type')?.startsWith('application/json'))throw Error();
       const data=await res.json();
       if(request!==call||!ready()||desk.querySelector('form[data-busy]'))return;
-      if(part)apply(data,part);
+      if(automatic){
+        if(!version.test(data.stamp)||!Number.isSafeInteger(data.now))throw Error();
+        const [scope,rows,turn]=stamp.split('.');
+        const [fresh,items,message]=data.stamp.split('.');
+        if(scope!==fresh||Boolean(data.chat)!==Boolean(chat()))throw Error();
+        const expired=panel=>Array.from(panel?.querySelectorAll('[data-ia-due]')||[])
+          .some(el=>Number(el.dataset.iaDue)<=data.now);
+        const updateChat=expired(chat())&&turn!==message;
+        const updateList=expired(list())&&rows!==items;
+        keepPosition(()=>{
+          if(updateChat)apply(data,'chat',true);
+          if(updateList)apply(data,'list',true);
+          if(updateChat||updateList)announce({list:!updateList&&rows!==items,chat:!updateChat&&turn!==message});
+        });
+      }
+      else if(part)apply(data,part);
       else{
         if(typeof data.list!=='boolean'||typeof data.chat!=='boolean')throw Error();
         const retries=desk.querySelectorAll('.conversation-news[data-mode=retry]');
@@ -235,6 +251,7 @@
       }
     }
   }
+  if(!web)desk.addEventListener('lumina:return-due',()=>read('timer'));
   desk.addEventListener('click',event=>{
     // Follow only a disclosure the reader opened. Restoring its open state
     // during a chat refresh must not move a draft or a search result.

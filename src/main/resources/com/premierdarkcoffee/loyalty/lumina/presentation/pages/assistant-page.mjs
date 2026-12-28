@@ -42,20 +42,20 @@ function returnPreferences({actor,profile,prefs,hasAgenda,teamTimer,ready,pageNo
     setting('team_minutes','Después de que responde tu equipo',teamTimer.minutes,
       'La IA vuelve si nadie más escribe. Si responde el cliente, la espera empieza de nuevo.')+
     setting('minutes','Si la IA dejó una consulta pendiente',prefs.minutes,
-      'Desde esta hora, la IA puede retomar el chat al recibir otro mensaje.')+
+      'La IA vuelve a atender. Esta espera también se aplica a audios, imágenes y otros archivos.')+
     '</div>'+tables+
     '<div class="ai-return-actions"><small role="status" data-return-change hidden>Hay cambios sin guardar.</small>'+
       '<button type="reset" class="secondary" hidden>Deshacer cambios</button>'+button('Guardar preferencias')+'</div>';
   const details=disclosure('¿Cuándo sigue el equipo a cargo?',
-    '<p>Si el cliente pide una persona, el chat queda con el equipo hasta que alguien responda o lo devuelva a la IA. Los archivos y los envíos por verificar requieren revisión manual.</p>'+
+    '<p>Si el cliente pide una persona, el chat queda con el equipo hasta que alguien responda o lo devuelva a la IA. Los envíos por verificar requieren revisión manual.</p>'+
     (dining&&prefs.tables_mode!=='off'?'<p>Tu equipo también revisa las solicitudes de mesa recogidas sin Agenda.</p>':'')+
-    '<p>La espera comienza al responder desde Lúmina o cuando Meta avisa de la respuesta desde el celular. Si el cliente escribe antes del plazo, el equipo sigue a cargo hasta que llegue otro mensaje tras la nueva espera.</p>'+
+    '<p>La espera comienza al responder desde Lúmina o cuando Meta avisa de la respuesta desde el celular. Si entra otro mensaje durante la espera, el tiempo vuelve a contar desde esa actividad.</p>'+
     '<p>Al elegir «Manual» para el equipo se cancelan sus esperas automáticas en curso.</p>'+
     '<p>Con la espera automática para consultas pendientes, un saludo o una pregunta de precios puede retomar antes un chat derivado por uno de esos motivos.</p>');
   return '<section class="card ai-returns" id="whatsapp-return" tabindex="-1">'+
     '<h2>¿Cuándo vuelve la IA a WhatsApp?</h2>'+feedback+
     (!ready?'<p class="ai-return-off">Las respuestas están inactivas. Guardar los tiempos no activa la línea. '+localLink('#whatsapp-line','Revisar conexión')+'</p>':'')+
-    '<p>Elige cuánto esperar sin actividad. La IA solo responde a mensajes nuevos.</p>'+
+    '<p>Elige cuánto esperar sin actividad. Al vencer el plazo, el chat vuelve a la IA aunque nadie escriba. Solo responderá a mensajes nuevos.</p>'+
     '<p class="ai-example-title">Ejemplo · Última actividad a las <time>10:00</time></p>'+
     form('/assistant/return?page='+pageNo+'#whatsapp-return',actor,settings,'ai-return-settings')+details+'</section>';
 }
@@ -191,16 +191,17 @@ function teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,te
     let state=turn.reasonLabel;
     if(turn.due) {
       const time=shortTime(turn.due);
-      state=turn.mode==='next'?'IA al recibir otro mensaje desde '+time:'Vuelve a la IA a partir de '+time;
+      state=turn.reasonLabel+' · Vuelve a la IA a partir de '+time;
     }else if(active)state+=' · Retorno manual';
     const control=active&&canReply?form('/assistant/thread?page='+pageNo,actor,
       hidden('thread',t.id)+hidden('action','resume-inbox')+hidden('stamp',t.stamp)+
       '<button type="submit" class="secondary" aria-label="Reactivar IA para '+esc(t.peer)+'">Reactivar IA</button>','ai-return-action'):'';
+    const clock=turn.due?'<small data-ia-due="'+turn.due+'"></small>':'';
     return '<li><div>'+localLink('/assistant/threads/'+t.id+'#mensajes',t.peer)+'<small>'+esc(shortTime(t.last_in))+
-      ' · '+esc(state)+'</small></div>'+control+'</li>';
+      ' · '+esc(state)+'</small>'+clock+'</div>'+control+'</li>';
   }).join('');
   const pending=list?'<ul class="ai-inbox">'+list+'</ul>':'<p>Los chats de WhatsApp que necesitan a una persona aparecerán aquí.</p>';
-  return '<div id="atencion-personal" tabindex="-1">'+card('Atención personal',feedback+pending+hint)+'</div>';
+  return '<div id="atencion-personal" tabindex="-1" data-ia-now="'+seconds()+'">'+card('Atención personal',feedback+pending+hint)+'</div>';
 }
 
 function reservationPanel(bookings,google,ready,stale) {

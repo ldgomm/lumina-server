@@ -42,7 +42,7 @@ export function helpPage(actor,catalog,provider) {
   }else{
     if(owner) {
       if(tasks.has('assistant-return'))guide('¿Cuándo vuelve la IA a WhatsApp?',[
-        'Ajusta dos esperas por separado. Una para cuando responde tu equipo y otra para consultas pendientes de la IA.',
+        'Ajusta dos esperas por separado. Una para cuando responde tu equipo y otra para consultas pendientes, audios, imágenes y otros archivos.',
         'Elige los minutos o «Manual». Revisa la hora del ejemplo y guarda los cambios.',
         'Con la línea activa, la IA puede responder al siguiente mensaje. Si el cliente pide una persona, el chat sigue con tu equipo.'
       ],'assistant-return','assistant');
@@ -103,7 +103,7 @@ export function helpPage(actor,catalog,provider) {
       ],'counter');
     }
     guide('¿Qué chats de WhatsApp necesitan atención manual?',[
-      'En «Equipo» elige «Con reloj» para revisar los plazos. Abre el chat para saber si hace falta un mensaje nuevo.',
+      'En «Equipo» elige «Con reloj» para revisar los plazos. Al vencer la espera, el chat vuelve a la IA aunque nadie escriba.',
       'En «Manual» quedan los chats que no vuelven a la IA por el paso del tiempo. Si el cliente pidió una persona, atiéndelo primero.',
       'El vencimiento del reloj no envía mensajes al cliente. Si hay un envío por verificar, comprueba en WhatsApp si llegó antes de responder.'
     ],'whatsapp-team','assistant-return');

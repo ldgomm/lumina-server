@@ -10,8 +10,7 @@ function timer(t,p) {
   if(!p.active)return '<span class="ia-hint">Respuestas inactivas</span>';
   if(!t.human)return '<span class="ia-hint">Sin pausa</span>';
   if(!t.due)return '<span class="ia-hint">Retorno manual</span>';
-  const next=t.mode==='next';
-  return `<span class="ia-clock">${next?'Próximo mensaje desde':'Retorno previsto'} ·
+  return `<span class="ia-clock">Retorno previsto ·
     <time datetime="${new Date(t.due*1000).toISOString()}">${at(t.due)}</time>
     <b data-ia-due="${t.due}" data-ia-mode="${t.mode}"></b></span>`;
 }
@@ -44,9 +43,10 @@ const handler=(t,p,verbose=false)=>t.human?badge(verbose?'Con el equipo':'Equipo
 function returnHint(t,p){
   if(!p.active)return 'Las respuestas están inactivas. Cumplir el plazo de este chat no activa la línea.';
   if(t.mode==='idle')return 'Si nadie escribe antes del plazo, la IA vuelve a atender. Espera una pregunta nueva para responder.';
+  if(t.due&&t.reason==='media')return 'Revisa el archivo en WhatsApp. Al vencer el plazo, la IA vuelve a atender y solo responderá al próximo mensaje.';
   if(t.mode==='next')return t.reason==='staff'?
-    'Llegó otro mensaje. Tu equipo sigue a cargo. Después del plazo, una consulta nueva puede devolver el chat a la IA.':
-    'El equipo puede responder ahora. Al terminar la espera, la IA puede atender una consulta nueva.';
+    'Llegó otro mensaje. La espera se reinició. Al terminar, la IA volverá a atender el chat.':
+    'El equipo puede responder ahora. Al terminar la espera, la IA vuelve automáticamente y solo contesta mensajes nuevos.';
   if(t.reason==='review')return 'Comprueba en WhatsApp si llegó el envío antes de contestar de nuevo.';
   if(t.reason==='media')return 'Revisa el archivo en WhatsApp. La IA espera a que tu equipo le devuelva el chat.';
   if(t.reason==='table')return 'Confirma la mesa con el cliente antes de devolver el chat a la IA.';

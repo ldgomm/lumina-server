@@ -48,8 +48,11 @@ function enqueue(db, profile, message) {
   if(prior?.human && !late && received>=prior.last_in) {
     const keep=!plain?'media':manualRequest(body)?'person':sensitive(body)?'staff':'';
     if(keep) {
-      const h=db.get('SELECT reason FROM assistant_pauses WHERE thread_id=?',prior.id);
-      if(h && !['review','table','media'].includes(h.reason))pause(db,prior.id,keep,received);
+      const h=db.get(`SELECT h.reason,a.ticket IS NOT NULL AS timed FROM assistant_pauses h
+        LEFT JOIN assistant_team_turns a ON a.thread_id=h.thread_id WHERE h.thread_id=?`,prior.id);
+      // A file must never replace a manual handoff with an expiring one.
+      if(h && !['review','table','person'].includes(h.reason) &&
+        !(keep==='media' && h.reason==='staff' && !h.timed))pause(db,prior.id,keep,received);
     } else if(!resumeOnTurn(db,prior,received))mayResume(db,profile,prior,received,plain,body);
   }
   const thread = db.get(`INSERT INTO assistant_threads(company_id,phone_id,peer,last_in) VALUES(?,?,?,?)
@@ -177,7 +180,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
   let lastCleanup=0, lastReminders=0, lastReturn=0;
   function claimNext() {
     return db.transaction(()=>{
-      if(seconds()-lastReturn>=15){releaseIdleTeams(db);lastReturn=seconds();}
+      if(platform.aiReady && seconds()-lastReturn>=5){releaseIdleTeams(db);lastReturn=seconds();}
       if(seconds()-lastReminders>=30){dueReminders(db);lastReminders=seconds();}
       if(seconds()-lastCleanup>=300) {
         db.run('DELETE FROM assistant_table_drafts WHERE expires<=?',seconds());

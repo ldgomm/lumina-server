@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { operatingSql } from '../businesses/operation-state.mjs';
+import { assistantPlan } from '../memberships/assistant-plan.mjs';
 import { requireThat } from '../shared/domain.mjs';
-import { minuteOptions, resume, writeOptions, optionsFor } from './followup.mjs';
+import { defaults, minuteOptions, pendingSql, resume, writeOptions, optionsFor } from './followup.mjs';
 import { seconds } from './profile.mjs';
 
 export function teamSettings(db,company) {
@@ -92,22 +93,41 @@ export function resumeOnTurn(db,thread,received) {
   return true;
 }
 
-// Called inside the queue transaction. Keep unanswered customer messages visible
-// until another turn arrives. Never send answers to old messages from this sweep.
+// The queue owns the transaction. Use the same deadlines as the inbox and the
+// webhook, including activity after a team reply. No message is created here.
+const readySql=`SELECT t.id,t.company_id,
+    CASE WHEN h.reason='staff' AND a.ticket IS NOT NULL AND s.minutes>0
+          AND p.enabled_since<=a.answered_at AND h.since<=a.answered_at
+      THEN max(a.answered_at,t.last_in,h.since)+s.minutes*60
+      WHEN h.reason IN ${pendingSql} AND coalesce(o.minutes,${defaults.minutes})>0
+          AND p.enabled_since<=h.since
+      THEN max(t.last_in,h.since)+coalesce(o.minutes,${defaults.minutes})*60
+    END AS deadline
+  FROM assistant_pauses h JOIN assistant_threads t ON t.id=h.thread_id
+  JOIN assistant_profiles p ON p.company_id=t.company_id AND p.phone_id=t.phone_id
+  LEFT JOIN assistant_team_turns a ON a.thread_id=t.id
+  LEFT JOIN assistant_team_settings s ON s.company_id=t.company_id
+  LEFT JOIN assistant_options o ON o.company_id=t.company_id
+  WHERE h.thread_id>? AND t.human=1 AND p.connected=1 AND p.review_state='APPROVED'
+    AND p.enabled_since IS NOT NULL AND deadline<=? AND ${operatingSql('t.company_id')}
+    AND NOT EXISTS(SELECT 1 FROM assistant_messages m WHERE m.thread_id=t.id
+      AND m.state IN ('PENDING','WORKING','SENDING'))
+  ORDER BY h.thread_id LIMIT 100`;
+
 export function releaseIdleTeams(db,now=seconds()) {
-  const ready=db.all(`SELECT t.id, a.answered_at+s.minutes*60 AS deadline
-    FROM assistant_team_turns a JOIN assistant_pauses h ON h.thread_id=a.thread_id
-    JOIN assistant_threads t ON t.id=a.thread_id
-    JOIN assistant_team_settings s ON s.company_id=t.company_id
-    JOIN assistant_profiles p ON p.company_id=t.company_id AND p.phone_id=t.phone_id
-    WHERE a.answered_at<=? AND t.human=1 AND h.reason='staff'
-      AND p.connected=1 AND p.review_state='APPROVED' AND p.enabled_since<=a.answered_at
-      AND s.minutes>0 AND a.answered_at+s.minutes*60<=?
-      AND t.last_in<=a.answered_at AND h.since<=a.answered_at AND a.through_seq=${latest}
-      AND ${operatingSql('t.company_id')}
-      AND NOT EXISTS(SELECT 1 FROM assistant_messages m WHERE m.thread_id=t.id
-        AND m.state IN ('PENDING','WORKING','SENDING'))
-    ORDER BY a.answered_at LIMIT 100`,now-300,now);
-  for(const t of ready)resume(db,t.id,t.deadline);
-  return ready.length;
+  const access=new Map();
+  let after=0,released=0;
+  // Skip blocked subscriptions without letting them starve other businesses.
+  while(released<100){
+    const rows=db.all(readySql,after,now);
+    for(const t of rows){
+      if(!access.has(t.company_id))access.set(t.company_id,assistantPlan(db,t.company_id).whatsapp);
+      if(!access.get(t.company_id))continue;
+      resume(db,t.id,t.deadline);
+      if(++released===100)return released;
+    }
+    if(rows.length<100)break;
+    after=rows.at(-1).id;
+  }
+  return released;
 }

@@ -706,7 +706,7 @@ test('Human takeovers, disabled timeout, legacy pauses and uncertain deliveries 
   await webhook(w,batch('401',[message('h1','Quiero hablar con una persona')]));
   await until(()=>w.f.sends.length===1);
   const th=w.db.get('SELECT * FROM assistant_threads WHERE company_id=?',a.id);
-  for(const reason of ['person','staff','review','media','legacy','question']){
+  for(const reason of ['person','staff','review','legacy','question','media']){
     if(reason==='legacy') w.db.run('DELETE FROM assistant_pauses WHERE thread_id=?',th.id);
     else w.db.run('INSERT OR REPLACE INTO assistant_pauses VALUES(?,?,?)',th.id,reason,stamp());
     if(reason==='question') assert.equal((await a.client.post('/assistant/attention',{version:'0',minutes:'0',tables_mode:'auto'})).status,303);
@@ -1099,8 +1099,8 @@ test('retorno · actividad nueva conserva la consulta en la bandeja y reinicia e
   await phoneReply(w,'cell');
   advance(50);
   await webhook(w,batch('401',[message('recent','Gracias')]));
-  assert.equal(sweep(stamp()+899),0);assert.equal(human(),1);
-  assert.match((await a.client.get('/assistant')).body,/IA al recibir otro mensaje/);
+  assert.equal(sweep(stamp()+240),0);assert.equal(human(),1);
+  assert.match((await a.client.get('/assistant')).body,/Vuelve a la IA a partir de/);
   assert.equal(w.f.sends.length,1);assert.ok(armed());
   advance(301);
   await webhook(w,batch('401',[message('new','Hola')]));
@@ -1108,20 +1108,128 @@ test('retorno · actividad nueva conserva la consulta en la bandeja y reinicia e
   assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='recent'").state,'HELD');
 });
 
-test('retorno · una persona solicitada, un archivo o una entrega incierta no vencen en silencio',async t=>{
+test('retorno · un archivo no anula una petición de persona, una mesa ni una entrega incierta',async t=>{
   const {w,sweep,human,armed,thread}=await pausedExample(t);
   await phoneReply(w,'answer');
   await webhook(w,batch('401',[message('person-again','asesor')]));
   assert.ok(!armed());assert.equal(sweep(stamp()+9999),0);
-  await phoneReply(w,'answer2');
-  await webhook(w,batch('401',[{...message('photo'),type:'image'}]));
-  assert.ok(!armed());
-  for(const reason of ['media','table','review']){
+  for(const reason of ['person','table','review']){
     w.db.run('UPDATE assistant_pauses SET reason=? WHERE thread_id=?',reason,thread);
-    await phoneReply(w,'phone-'+reason);
+    await webhook(w,batch('401',[{...message('photo-'+reason),type:'image'}]));
+    if(reason!=='person')await phoneReply(w,'phone-'+reason);
+    assert.equal(w.db.get('SELECT reason FROM assistant_pauses WHERE thread_id=?',thread).reason,reason);
     assert.ok(!armed());assert.equal(sweep(stamp()+9999),0);assert.equal(human(),1);
   }
   assert.equal(w.f.sends.length,1);
+});
+
+test('retorno · todos los plazos y Manual se aplican a equipo, archivos y consultas sin esperar otro webhook',async t=>{
+  const {w,a,sweep}=await pausedExample(t,'5');
+  const db=w.db,at=stamp(),armedAt=at+10,last=at+50;
+  let n=0;
+  for(const minutes of [0,5,10,15,30,60,120]){
+    const r=await a.post('return',{team_version:String(n+1),version:String(n),team_minutes:String(minutes),minutes:String(minutes)});
+    assert.equal(r.status,303);
+    const ids=[];
+    for(const reason of ['media','failure','question','staff']){
+      const {id}=db.get("INSERT INTO assistant_threads(company_id,phone_id,peer,human,last_in) VALUES(?,'401',?,1,?) RETURNING id",
+        a.id,'593001'+String(n*4+ids.length).padStart(6,'0'),last);
+      db.run('INSERT INTO assistant_pauses VALUES(?,?,?)',id,reason,at);
+      if(reason==='staff')db.run('INSERT INTO assistant_team_turns VALUES(?,?,?,?)',id,armedAt,0,randomUUID());
+      db.run("INSERT INTO assistant_messages(thread_id,external_id,source,body,received,state) VALUES(?,?,'CUSTOMER','En espera',?,'HELD')",id,randomUUID(),last);
+      ids.push(id);
+    }
+    const due=last+minutes*60;
+    if(!minutes){
+      assert.equal(sweep(last+99999),0);
+      for(const id of ids){
+        assert.equal(db.get('SELECT human FROM assistant_threads WHERE id=?',id).human,1);
+        db.run("UPDATE assistant_pauses SET reason='person' WHERE thread_id=?",id);
+      }
+    }else{
+      assert.equal(sweep(due-1),0);
+      assert.equal(sweep(due),4);
+      assert.equal(sweep(due+1),0);
+      for(const id of ids){
+        const row=db.get('SELECT human,resumed_at FROM assistant_threads WHERE id=?',id);
+        assert.equal(row.human,0);assert.equal(row.resumed_at,due);
+        assert.equal(db.get('SELECT state FROM assistant_messages WHERE thread_id=?',id).state,'HELD');
+        assert.ok(!db.get('SELECT 1 FROM assistant_pauses WHERE thread_id=?',id));
+      }
+    }
+    n++;
+  }
+  assert.equal(w.f.sends.length,1);
+});
+
+test('retorno · audios e imágenes ya en espera regresan sin envíos y solo se contesta el próximo mensaje nuevo',async t=>{
+  const w=await world(t),a=await business(w,1,'Lavado | $20'),db=w.db;
+  await enable(a);
+  assert.equal((await a.client.post('/assistant/attention',{version:'0',minutes:'5',tables_mode:'auto'})).status,303);
+  const people=[peer,'593000000098','593000000097'];
+  const files=people.map((who,i)=>({...message('file-'+i,'',who),type:i===2?'image':'audio'}));
+  await webhook(w,batch('401',files));
+  await until(()=>db.get("SELECT count(*) n FROM assistant_messages WHERE state='SENT'").n===3);
+  await webhook(w,batch('401',[message('while-paused','Sigo aquí',people[2])]));
+  const list=(await a.client.get('/assistant/threads?status=timed')).body;
+  assert.match(list,/Con reloj <b>3<\/b>/);
+  assert.match(list,/Archivo recibido/);
+  assert.match((await a.client.get('/assistant')).body,/data-ia-due=/);
+  assert.equal(w.f.sends.length,3);
+  const now=stamp();
+  db.run('UPDATE assistant_profiles SET enabled_since=? WHERE company_id=?',now-3600,a.id);
+  db.run("UPDATE assistant_threads SET last_in=?",now-301);
+  db.run("UPDATE assistant_pauses SET since=? WHERE reason='media'",now-301);
+  const count=db.transaction(()=>releaseIdleTeams(db,now));
+  assert.equal(count,3);
+  assert.equal(db.get('SELECT sum(human) AS n FROM assistant_threads').n,0);
+  assert.equal(db.get("SELECT state FROM assistant_messages WHERE external_id='while-paused'").state,'HELD');
+  assert.equal(w.f.sends.length,3);
+  await webhook(w,batch('401',files));
+  await webhook(w,batch('401',[{...message('out-of-order','Hola'),timestamp:String(now-30)}]));
+  assert.equal(db.get("SELECT state FROM assistant_messages WHERE external_id='out-of-order'").state,'HELD');
+  const fresh=batch('401',[message('only-new','Precios')]);
+  await webhook(w,fresh);await webhook(w,fresh);
+  await until(()=>w.f.sends.length===4);
+  assert.match(w.f.sends[3].body.text.body,/Lavado — \$20/);
+  assert.equal(db.get("SELECT count(*) n FROM assistant_messages WHERE state='HELD'").n,2);
+});
+
+test('retorno · un mensaje nuevo tras un archivo puede adelantarse al barrido sin duplicar la respuesta',async t=>{
+  const w=await world(t),a=await business(w,1,'Lavado | $20');
+  await enable(a);
+  await webhook(w,batch('401',[{...message('voice'),type:'audio'}]));
+  await until(()=>w.db.get("SELECT state FROM assistant_messages WHERE external_id='voice'")?.state==='SENT');
+  const {id}=w.db.get('SELECT id FROM assistant_threads');
+  makeHumanOlder(w.db,id,901);
+  w.db.run('UPDATE assistant_profiles SET enabled_since=? WHERE company_id=?',stamp()-2000,a.id);
+  await webhook(w,batch('401',[message('after-voice','Precios')]));
+  await until(()=>w.f.sends.length===2);
+  assert.equal(w.db.get('SELECT human FROM assistant_threads').human,0);
+  assert.equal(w.db.transaction(()=>releaseIdleTeams(w.db,stamp()+3600)),0);
+  assert.match(w.f.sends[1].body.text.body,/Lavado — \$20/);
+});
+
+test('retorno · una consulta no reanuda otra línea, una etapa anterior, una cuenta suspendida ni un envío ocupado',async t=>{
+  const {w,a,sweep,human,thread}=await pausedExample(t);
+  const db=w.db,at=stamp();
+  db.run("UPDATE assistant_pauses SET reason='media',since=? WHERE thread_id=?",at,thread);
+  db.run("UPDATE assistant_threads SET phone_id='retired' WHERE id=?",thread);
+  assert.equal(sweep(at+3600),0);
+  db.run("UPDATE assistant_threads SET phone_id='401' WHERE id=?",thread);
+  db.run('UPDATE assistant_profiles SET enabled_since=? WHERE company_id=?',at+30,a.id);
+  assert.equal(sweep(at+3600),0);
+  db.run('UPDATE assistant_profiles SET enabled_since=? WHERE company_id=?',at,a.id);
+  db.run("INSERT INTO business_controls(company_id,state,revision,reason,updated_at) VALUES(?,'SUSPENDED',1,'Prueba',CURRENT_TIMESTAMP) ON CONFLICT(company_id) DO UPDATE SET state='SUSPENDED'",a.id);
+  assert.equal(sweep(at+3600),0);
+  db.run("UPDATE business_controls SET state='ACTIVE' WHERE company_id=?",a.id);
+  for(const state of ['PENDING','WORKING','SENDING']){
+    db.run("UPDATE assistant_messages SET state=?,available=? WHERE thread_id=?",state,at+9999,thread);
+    assert.equal(sweep(at+3600),0);assert.equal(human(),1);
+  }
+  db.run("UPDATE assistant_messages SET state='SENT' WHERE thread_id=?",thread);
+  assert.equal(sweep(at+3600),1);
+  assert.equal(human(),0);assert.equal(w.f.sends.length,1);
 });
 
 test('retorno · pausa global, suspensión y envíos pendientes mantienen el control del equipo',async t=>{
@@ -2104,17 +2212,18 @@ test('WhatsApp del negocio · separa las pausas manuales de las que tienen reloj
     const row=w.db.get('INSERT INTO assistant_threads(company_id,phone_id,peer,last_in,human) VALUES(?,?,?,?,1) RETURNING id',company,phone,peer,stamp());
     if(reason)w.db.run('INSERT INTO assistant_pauses VALUES(?,?,?)',row.id,reason,stamp());
   }
-  for(let i=0;i<25;i++)add('5930100010'+String(i).padStart(2,'0'),['media','review','table','staff',null][i%5]);
+  for(let i=0;i<25;i++)add('5930100010'+String(i).padStart(2,'0'),['person','review','table','staff',null][i%5]);
+  add('593020000003','media');
   add('593020000001','question');add('593020000002','failure');
   add('593030000003','person','402');add('593030000004','question','402');
   const last=(await a.client.get(url('manual','&page=99'))).body;
-  assert.match(last,/Equipo <b>28<\/b>/);
+  assert.match(last,/Equipo <b>29<\/b>/);
   assert.match(last,/Página 2/);
   assert.equal((last.match(/class="ia-peer"/g)||[]).length,1);
   const clocks=(await a.client.get(url('timed'))).body;
-  assert.match(clocks,/Con reloj <b>3<\/b>/);
+  assert.match(clocks,/Con reloj <b>4<\/b>/);
   assert.match(clocks,/Manual <b>25<\/b>/);
-  assert.equal((clocks.match(/class="ia-peer"/g)||[]).length,3);
+  assert.equal((clocks.match(/class="ia-peer"/g)||[]).length,4);
   assert.doesNotMatch(clocks,/59303000000|5930100010/);
   assert.match((await a.client.get(timed)).body,/Con reloj <b>1<\/b>/);
   assert.match((await a.client.get(manual)).body,/Manual <b>0<\/b>/);
@@ -2125,7 +2234,7 @@ test('WhatsApp del negocio · separa las pausas manuales de las que tienen reloj
   assert.ok(!(await a.client.get('/help')).body.includes(shortcut));
   assert.doesNotMatch(inactive,/class="ia-peer"|class="ia-return"/);
   assert.match(inactive,/respuestas están inactivas/);
-  assert.match((await a.client.get(url('team'))).body,/Equipo <b>28<\/b>/);
+  assert.match((await a.client.get(url('team'))).body,/Equipo <b>29<\/b>/);
   assert.equal(w.f.sends.length,1);assert.equal(human(),1);
 });
 

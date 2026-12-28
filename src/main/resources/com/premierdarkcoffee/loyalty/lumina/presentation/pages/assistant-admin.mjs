@@ -88,7 +88,7 @@ function details(model) {
     ${summary([['Conversaciones',p.chats],['Con el equipo',p.human],['Tras responder el equipo',delay(p.team_minutes)],['Consultas pendientes',delay(p.auto_minutes)]])}
     <details><summary>Cómo funcionan los temporizadores</summary>
     <p>El primer plazo empieza tras una respuesta del equipo, si estaba activado. Si el cliente vuelve a escribir, el plazo se calcula desde su último mensaje.</p>
-    <p>El segundo permite que la IA retome una consulta pendiente con un mensaje nuevo. Los casos que requieren a una persona mantienen el retorno manual. Los ajustes se gestionan desde la cuenta del negocio.</p></details></section>
+    <p>El segundo devuelve el chat a la IA tras una consulta pendiente o un archivo. La IA solo responde al próximo mensaje. Los casos que requieren a una persona mantienen el retorno manual. Los ajustes se gestionan desde la cuenta del negocio.</p></details></section>
     ${p.readable?'<div class="ia-columns">'+threadList(model)+messages(model)+'</div>':message(p.operation!=='ACTIVE'?'La operación de este negocio está detenida.':'Los mensajes estarán disponibles cuando el negocio tenga una línea aprobada y conectada.') }`;
 }
 export function agencyAssistantPage(model) {

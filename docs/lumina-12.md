@@ -55,8 +55,8 @@ La [guía de canales](lumina-11.md) explica cómo ensayar una reserva, comprobar
 
 Abre [WhatsApp → Equipo](https://lumina.premierdarkcoffee.com/assistant/threads?status=team) o busca «chats con reloj» en **Buscar tareas**. Puedes fijar ese acceso en **Mi jornada**.
 
-- **Con reloj** muestra los plazos de la línea activa. Después de una respuesta del equipo, si nadie más escribe antes de la hora indicada, la IA vuelve a atender los siguientes mensajes. Si llegó otra pregunta durante la espera, el equipo sigue a cargo. Tras la nueva espera, otra consulta puede devolver el chat a la IA.
-- **Manual** reúne los chats que no vuelven por el paso del tiempo. Por ejemplo, si el cliente pidió hablar con alguien, debe atenderlo una persona. Revisa los archivos y los envíos dudosos en WhatsApp antes de contestar.
+- **Con reloj** muestra cuándo vuelve la IA. Si el cliente escribe durante la espera, el plazo vuelve a contar desde el último mensaje. Los audios, imágenes y demás archivos usan el tiempo de consultas pendientes. Al terminar la espera el chat vuelve automáticamente a la IA, incluso si no llega otro mensaje.
+- **Manual** reúne los chats que no vuelven por el paso del tiempo. Si el cliente pidió hablar con alguien, debe atenderlo una persona. Revisa los envíos dudosos y las solicitudes de mesa con el equipo.
 - **Equipo** reúne ambos grupos. Si la línea está en pausa, el dueño debe revisar la conexión y las respuestas. Cambiar los tiempos no enciende la línea.
 
 El dueño configura los [dos tiempos de espera](https://lumina.premierdarkcoffee.com/assistant#whatsapp-return). Solo se responde a un mensaje nuevo. El vencimiento del reloj nunca envía una respuesta al cliente por sí solo.

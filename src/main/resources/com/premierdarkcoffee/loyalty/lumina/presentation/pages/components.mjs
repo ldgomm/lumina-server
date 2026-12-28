@@ -139,6 +139,7 @@ const enhancements = [
   ['booking-find', /id="agenda-find"/],
   ['booking-settings', /id="booking-settings"/],
   ['assistant-return', /class="ai-return-settings"/],
+  ['assistant-admin', /id="atencion-personal"[^>]*data-ia-now=.*data-ia-due=/s],
   ['assistant-preview', /id="assistant-preview"/],
 ];
 
