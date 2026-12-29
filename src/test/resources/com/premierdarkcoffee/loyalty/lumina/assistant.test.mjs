@@ -316,10 +316,10 @@ test('panel de agencia · distingue persona, temporizador del equipo, consulta p
   const {w,a,thread,human,armed}=await pausedExample(t,'5');
   const url=businessPanel(a)+'&thread='+thread;
   const manual=await w.admin.get(url);
-  assert.match(manual.body,/Pidió hablar con el equipo/);assert.match(manual.body,/Retorno manual/);
+  assert.match(manual.body,/Pidió hablar con el equipo/);assert.match(manual.body,/Retorno previsto/);
   assert.match(manual.body,/Tras responder el equipo<\/dt><dd>5 min/);
-  assert.match(manual.body,/Consultas pendientes<\/dt><dd>15 min/);
-  assert.doesNotMatch(manual.body,/data-ia-due=/);
+  assert.match(manual.body,/Primera respuesta<\/dt><dd>5 min/);
+  assert.match(manual.body,/data-ia-due=/);
   await phoneReply(w,'phone-answered');
   const turn=armed(),calls=w.f.calls.length;
   const arm=await w.admin.get(url);
@@ -330,8 +330,8 @@ test('panel de agencia · distingue persona, temporizador del equipo, consulta p
   assert.match((await w.admin.get(url)).body,/data-ia-mode="next"/);
   assert.equal(human(),1);assert.deepEqual(armed(),turn);
   w.db.run("UPDATE assistant_pauses SET reason='question' WHERE thread_id=?",Number(thread));
-  const last=w.db.get('SELECT last_in FROM assistant_threads WHERE id=?',thread).last_in;
-  assert.match((await w.admin.get(url)).body,new RegExp('data-ia-due="'+(last+900)+'"'));
+  const last=w.db.get('SELECT since FROM assistant_pauses WHERE thread_id=?',thread).since;
+  assert.match((await w.admin.get(url)).body,new RegExp('data-ia-due="'+(last+300)+'"'));
   w.db.run('UPDATE assistant_profiles SET enabled_since=NULL WHERE company_id=?',a.id);
   const off=await w.admin.get(url);assert.doesNotMatch(off.body,/data-ia-due=/);assert.match(off.body,/Respuestas desactivadas/);
   assert.equal(w.f.calls.length,calls);assert.equal(human(),1);
@@ -574,6 +574,8 @@ import { proposeReply } from '../../../../../../main/resources/com/premierdarkco
 const restaurantProfile={name:'Prueba',offering:'Restaurante y parrilladas. Aceptamos reservas por WhatsApp.',display_phone:'+593960000001'};
 const askTable=(q,d=null,overrides={})=>localReply({...restaurantProfile,...overrides},[],q,d,stamp());
 const makeHumanOlder=(db,id,n=3600)=>{
+  db.run('UPDATE assistant_profiles SET enabled_since=min(enabled_since,?) WHERE company_id=(SELECT company_id FROM assistant_threads WHERE id=?)',stamp()-n-1,id);
+  db.run('UPDATE assistant_messages SET received=? WHERE thread_id=? AND state=\'HELD\'',stamp()-n,id);
   db.run('UPDATE assistant_threads SET last_in=? WHERE id=?',stamp()-n,id);
   db.run('UPDATE assistant_pauses SET since=? WHERE thread_id=?',stamp()-n,id);
 };
@@ -641,6 +643,7 @@ test('A single message or several can complete a request without promising avail
 
 test('Live chat simulation collects the four fields, handles the correction and queues a single pending request for the right team',async t=>{
   const w=await world(t),a=await business(w,1,restaurantProfile.offering);await enable(a);
+  w.db.run('UPDATE assistant_profiles SET enabled_since=? WHERE company_id=?',stamp()-7200,a.id);
   const identity=()=>w.db.get('SELECT sealed_token,enabled_since,waba_id,phone_id,connected,display_phone,linked_at FROM assistant_profiles WHERE company_id=?',a.id);
   const before=identity();
   const send=async (id,body)=>{
@@ -680,7 +683,7 @@ test('Timeout can be changed by its owner only, and takes effect on the first ne
   assert.equal((await a.client.post('/assistant/attention',prefs)).status,303);
   assert.equal((await a.client.post('/assistant/attention',prefs)).status,409);
   assert.match((await a.client.get('/assistant')).body,/value="5" selected/);
-  assert.match((await b.client.get('/assistant')).body,/value="15" selected/);
+  assert.match((await b.client.get('/assistant')).body,/value="30" selected/);
   await webhook(w,batch('401',[message('h1','¿Está disponible una cita?')]));await until(()=>w.f.sends.length===1);
   const th=w.db.get('SELECT * FROM assistant_threads WHERE company_id=?',a.id);
   assert.equal(th.human,1);
@@ -695,8 +698,8 @@ test('Timeout can be changed by its owner only, and takes effect on the first ne
   assert.equal(w.f.sends.length,2);
   await webhook(w,batch('401',[message('h4','¿Tengo cita?')]));await until(()=>w.f.sends.length===3);
   await webhook(w,batch('401',[message('h5','Quiero hablar con un asesor')]));
-  assert.equal(w.db.get('SELECT reason FROM assistant_pauses WHERE thread_id=?',th.id).reason,'person');
-  makeHumanOlder(w.db,th.id,400);
+  assert.equal(w.db.get('SELECT reason FROM assistant_pauses WHERE thread_id=?',th.id).reason,'question');
+  makeHumanOlder(w.db,th.id,240);
   await webhook(w,batch('401',[message('h6','Hola')]));
   assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='h6'").state,'HELD');
 });
@@ -706,7 +709,7 @@ test('Human takeovers, disabled timeout, legacy pauses and uncertain deliveries 
   await webhook(w,batch('401',[message('h1','Quiero hablar con una persona')]));
   await until(()=>w.f.sends.length===1);
   const th=w.db.get('SELECT * FROM assistant_threads WHERE company_id=?',a.id);
-  for(const reason of ['person','staff','review','legacy','question','media']){
+  for(const reason of ['staff','review','legacy','question','person','media']){
     if(reason==='legacy') w.db.run('DELETE FROM assistant_pauses WHERE thread_id=?',th.id);
     else w.db.run('INSERT OR REPLACE INTO assistant_pauses VALUES(?,?,?)',th.id,reason,stamp());
     if(reason==='question') assert.equal((await a.client.post('/assistant/attention',{version:'0',minutes:'0',tables_mode:'auto'})).status,303);
@@ -930,7 +933,7 @@ test('atención · tarifas aisladas por línea, vista del borrador y publicació
   }
   assert.equal(profile().sealed_token,before.sealed_token);assert.equal(profile().enabled_since,before.enabled_since);
 });
-test('atención · reanuda un falso positivo antiguo sin reenviar pendientes y respeta al asesor solicitado',async t=>{
+test('atención · ni un saludo ni un precio adelantan la primera espera',async t=>{
   const w=await world(t),a=await business(w,1,'Consulta | USD 40');await enable(a);
   await webhook(w,batch('401',[message('old-price','losp recios')]));
   await until(()=>w.db.get("SELECT state FROM assistant_messages WHERE external_id='old-price'")?.state==='SENT');
@@ -938,9 +941,12 @@ test('atención · reanuda un falso positivo antiguo sin reenviar pendientes y r
   w.db.run('UPDATE assistant_threads SET human=1 WHERE id=?',id);
   w.db.run("INSERT INTO assistant_pauses VALUES(?,'question',?)",id,stamp());
   await webhook(w,batch('401',[message('waiting','Bueno')]));
+  await webhook(w,batch('401',[message('too-early','Hey')]));
+  assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='too-early'").state,'HELD');
+  makeHumanOlder(w.db,id,301);
   await webhook(w,batch('401',[message('resume-price','Hey')]));
   await until(()=>w.f.sends.length===2);
-  assert.match(w.f.sends[1].body.text.body,/Hola/);
+  assert.equal(w.db.get("SELECT count(*) n FROM assistant_waiting WHERE reply_seq IS NULL").n,0);
   assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='waiting'").state,'HELD');
   await webhook(w,batch('401',[message('manual','asesor')]));await until(()=>w.f.sends.length===3);
   await webhook(w,batch('401',[message('stay','precios')]));
@@ -1044,7 +1050,7 @@ test('continuidad · reconoce un recargo en disputa sin inventar condiciones ni 
   }
 });
 
-test('continuidad · respuesta de celular por identificador, cliente a los tres minutos y silencio hasta el próximo turno',async t=>{
+test('continuidad · respuesta de celular por identificador, cliente a los tres minutos y consulta pendiente al vencer',async t=>{
   const w=await world(t),a=await business(w,1,'Café | $2');await enable(a);
   await configureTeam(a.client,'5');
   const now=stamp(),user='EC.12345677',at=now-230;
@@ -1054,13 +1060,14 @@ test('continuidad · respuesta de celular por identificador, cliente a los tres 
   const mobile=batch('401',[],{message_echoes:[{to:peer,to_user_id:user,id:'from-app',timestamp:String(at),text:{body:'Texto privado de prueba'}}]});
   mobile.entry[0].changes[0].field='smb_message_echoes';
   await webhook(w,mobile);
-  await webhook(w,batch('401',[msg('clarify','¿Por qué ese valor extra?',at+180)]));
+  await webhook(w,batch('401',[msg('clarify','¿Me indicas los precios?',at+180)]));
   await webhook(w,mobile);
   assert.equal(w.db.get('SELECT count(*) n FROM assistant_threads').n,1);
   assert.equal(w.db.get("SELECT count(*) n FROM assistant_messages WHERE body LIKE '%privado%'").n,0);
   assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='clarify'").state,'HELD');
   assert.equal(w.db.transaction(()=>releaseIdleTeams(w.db,at+479)),0);
   assert.equal(w.db.transaction(()=>releaseIdleTeams(w.db,at+480)),1);
+  assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='clarify'").state,'PENDING');
   assert.equal(w.f.sends.length,1);
 });
 
@@ -1068,7 +1075,7 @@ test('continuidad · el panel permite escribir durante el envío y distingue el 
   const {a,w,thread,armed}=await pausedExample(t,'5');
   const detail='/assistant/threads/'+thread,path='/assistant/thread';
   const first=(await a.client.get(detail)).body;
-  assert.match(first,/Aún no se ha detectado.+5 min/);
+  assert.match(first,/Esperando al negocio[\s\S]+5 min desde la transferencia/);
   assert.match(first,/ventana de 24 h es independiente/);
   const row=html=>html.match(/name="stamp" value="([^"]+)"/)[1];
   const scope=first.match(/data-activity="([\w-]+)\./)[1];
@@ -1098,16 +1105,19 @@ test('retorno · el dueño configura su negocio sin tocar la línea, el modo man
   const editor=await colleague(w,a.client,{name:'Editora',document:documentFor('editor-return'),'AI.VIEW':'yes','AI.EDIT':'yes'});
   assert.equal((await configureTeam(editor.session)).status,403);
   assert.equal((await configureTeam(a.client,'-1')).status,400);
+  assert.ok((await a.client.get('/assistant')).body.includes('10:30'));
   await phoneReply(w,'before-enable');
+  assert.ok(armed());
   assert.equal((await configureTeam(a.client,'5')).status,303);
   assert.equal((await configureTeam(a.client,'30')).status,409);
-  assert.equal(sweep(stamp()+9000),0);
-  assert.equal(human(),1);assert.ok(!armed());
+  assert.equal(sweep(armed().answered_at+299),0);
+  assert.equal(human(),1);assert.ok(armed());
   await phoneReply(w,'enabled');assert.ok(armed());
   await phoneReply(w,'other','402');
-  assert.equal(w.db.get('SELECT count(*) AS n FROM assistant_team_turns').n,1);
+  assert.equal(w.db.get('SELECT count(*) AS n FROM assistant_team_turns').n,2);
   assert.equal((await configureTeam(a.client,'0','1')).status,303);
-  assert.ok(!armed());assert.equal(sweep(stamp()+9000),0);
+  assert.ok(!armed());assert.equal(sweep(stamp()+9000),1);
+  assert.equal(human(),1);
   assert.deepEqual(snapshot(),before);
 });
 
@@ -1140,7 +1150,7 @@ test('retorno · un toque desde la bandeja, sin duplicar mensajes ni actuar por 
 
 test('retorno · después de la respuesta del celular caduca una vez, sin mensajes, aunque Meta repita el aviso',async t=>{
   const {w,sweep,human,armed}=await pausedExample(t);
-  assert.equal(sweep(stamp()+7200),0);
+  assert.equal(sweep(stamp()+240),0);
   await phoneReply(w,'mobile');
   const initial=armed();
   await phoneReply(w,'mobile');
@@ -1187,9 +1197,11 @@ test('retorno · actividad nueva conserva la consulta en la bandeja y reinicia e
 });
 
 test('retorno · un archivo no anula una petición de persona, una mesa ni una entrega incierta',async t=>{
-  const {w,sweep,human,armed,thread}=await pausedExample(t);
+  const {w,a,sweep,human,armed,thread}=await pausedExample(t);
   await phoneReply(w,'answer');
   await webhook(w,batch('401',[message('person-again','asesor')]));
+  assert.ok(armed());assert.equal(sweep(stamp()+300),0);
+  assert.equal((await a.post('return',{team_version:'1',version:'0',team_minutes:'0',minutes:'0'})).status,303);
   assert.ok(!armed());assert.equal(sweep(stamp()+9999),0);
   for(const reason of ['person','table','review']){
     w.db.run('UPDATE assistant_pauses SET reason=? WHERE thread_id=?',reason,thread);
@@ -1204,6 +1216,7 @@ test('retorno · un archivo no anula una petición de persona, una mesa ni una e
 test('retorno · todos los plazos y Manual se aplican a equipo, archivos y consultas sin esperar otro webhook',async t=>{
   const {w,a,sweep}=await pausedExample(t,'5');
   const db=w.db,at=stamp(),armedAt=at+10,last=at+50;
+  db.run("UPDATE assistant_pauses SET reason='review'");
   let n=0;
   for(const minutes of [0,5,10,15,30,60,120]){
     const r=await a.post('return',{team_version:String(n+1),version:String(n),team_minutes:String(minutes),minutes:String(minutes)});
@@ -1222,15 +1235,16 @@ test('retorno · todos los plazos y Manual se aplican a equipo, archivos y consu
       assert.equal(sweep(last+99999),0);
       for(const id of ids){
         assert.equal(db.get('SELECT human FROM assistant_threads WHERE id=?',id).human,1);
-        db.run("UPDATE assistant_pauses SET reason='person' WHERE thread_id=?",id);
+        db.run("UPDATE assistant_pauses SET reason='review' WHERE thread_id=?",id);
       }
     }else{
-      assert.equal(sweep(due-1),0);
-      assert.equal(sweep(due),4);
+      assert.equal(sweep(at+minutes*60-1),0);
+      assert.equal(sweep(at+minutes*60),3);
+      assert.equal(sweep(armedAt+minutes*60),1);
       assert.equal(sweep(due+1),0);
       for(const id of ids){
         const row=db.get('SELECT human,resumed_at FROM assistant_threads WHERE id=?',id);
-        assert.equal(row.human,0);assert.equal(row.resumed_at,due);
+        assert.equal(row.human,0);assert.equal(row.resumed_at,(id===ids.at(-1)?armedAt:at)+minutes*60);
         assert.equal(db.get('SELECT state FROM assistant_messages WHERE thread_id=?',id).state,'HELD');
         assert.ok(!db.get('SELECT 1 FROM assistant_pauses WHERE thread_id=?',id));
       }
@@ -1240,7 +1254,7 @@ test('retorno · todos los plazos y Manual se aplican a equipo, archivos y consu
   assert.equal(w.f.sends.length,1);
 });
 
-test('retorno · audios e imágenes ya en espera regresan sin envíos y solo se contesta el próximo mensaje nuevo',async t=>{
+test('retorno · los archivos no se reenvían y un texto pendiente se atiende al vencer',async t=>{
   const w=await world(t),a=await business(w,1,'Lavado | $20'),db=w.db;
   await enable(a);
   assert.equal((await a.client.post('/assistant/attention',{version:'0',minutes:'5',tables_mode:'auto'})).status,303);
@@ -1261,16 +1275,16 @@ test('retorno · audios e imágenes ya en espera regresan sin envíos y solo se 
   const count=db.transaction(()=>releaseIdleTeams(db,now));
   assert.equal(count,3);
   assert.equal(db.get('SELECT sum(human) AS n FROM assistant_threads').n,0);
-  assert.equal(db.get("SELECT state FROM assistant_messages WHERE external_id='while-paused'").state,'HELD');
+  assert.equal(db.get("SELECT state FROM assistant_messages WHERE external_id='while-paused'").state,'PENDING');
   assert.equal(w.f.sends.length,3);
-  await webhook(w,batch('401',files));
+  await webhook(w,batch('401',files));await until(()=>w.f.sends.length===4);
   await webhook(w,batch('401',[{...message('out-of-order','Hola'),timestamp:String(now-30)}]));
   assert.equal(db.get("SELECT state FROM assistant_messages WHERE external_id='out-of-order'").state,'HELD');
   const fresh=batch('401',[message('only-new','Precios')]);
   await webhook(w,fresh);await webhook(w,fresh);
-  await until(()=>w.f.sends.length===4);
-  assert.match(w.f.sends[3].body.text.body,/Lavado — \$20/);
-  assert.equal(db.get("SELECT count(*) n FROM assistant_messages WHERE state='HELD'").n,2);
+  await until(()=>w.f.sends.length===5);
+  assert.match(w.f.sends[4].body.text.body,/Lavado — \$20/);
+  assert.equal(db.get("SELECT count(*) n FROM assistant_messages WHERE state='HELD'").n,1);
 });
 
 test('retorno · un mensaje nuevo tras un archivo puede adelantarse al barrido sin duplicar la respuesta',async t=>{
@@ -2109,7 +2123,7 @@ test('retorno · guardar los dos tiempos respeta los permisos, la revisión de l
   assert.match(page,/class="ai-return-settings"/);
   w.db.run("UPDATE companies SET category='CAFE' WHERE id=?",a.id);
   assert.match((await a.client.get('/assistant')).body,/revisa las solicitudes de mesa recogidas sin Agenda/);
-  assert.match(page,/10:05/);assert.match(page,/10:15/);
+  assert.match(page,/10:05/);assert.match(page,/Espera de la primera respuesta/);
   assert.doesNotMatch((await member.session.get('/assistant')).body,/ai-return-settings|team_minutes/);
   assert.equal((await member.session.post(url,form)).status,403);
   assert.equal((await a.client.post(url,{...form,revision:'0'})).status,409);
@@ -2255,6 +2269,7 @@ test('WhatsApp · cada chat enlaza solo sus reservas y distingue el envío vigen
 test('WhatsApp del negocio · separa las pausas manuales de las que tienen reloj, por línea y búsqueda',async t=>{
   const {w,a,thread,human,armed}=await pausedExample(t,'5');
   const base='/assistant/threads',url=(status,extra='')=>base+'?status='+status+extra;
+  assert.equal((await a.post('attention',{minutes:'0',version:'0',tables_mode:'auto'})).status,303);
   const manual=url('manual','&q=59300'),timed=url('timed','&q=59300');
   const first=(await a.client.get(manual)).body;
   const shortcut='href="/assistant/threads?status=team"';
@@ -2279,18 +2294,19 @@ test('WhatsApp del negocio · separa las pausas manuales de las que tienen reloj
   const changed=JSON.parse((await watch(a.client,manual,'read')).body);
   assert.doesNotMatch(changed.list,/class="ia-peer"/);
   assert.match(changed.list,/Con reloj <b>1<\/b>/);
-  assert.match((await a.client.get(base+'/'+thread+'?status=timed')).body,/Si nadie escribe antes del plazo/);
+  assert.match((await a.client.get(base+'/'+thread+'?status=timed')).body,/Cada respuesta del equipo reinicia el plazo/);
   await webhook(w,batch('401',[message('extra-clock','¿Y el jueves?')]));
   const details=(await a.client.get(base+'/'+thread+'?status=timed')).body;
-  assert.match(details,/Llegó otro mensaje/);
-  assert.doesNotMatch(details,/Si nadie escribe antes del plazo/);
+  assert.match(details,/desde el primer mensaje pendiente/);
+  assert.doesNotMatch(details,/Cada respuesta del equipo reinicia el plazo/);
   assert.equal(armed().ticket,turn.ticket);
   const company=w.db.get('SELECT company_id FROM assistant_threads WHERE id=?',thread).company_id;
   function add(peer,reason,phone='401'){
     const row=w.db.get('INSERT INTO assistant_threads(company_id,phone_id,peer,last_in,human) VALUES(?,?,?,?,1) RETURNING id',company,phone,peer,stamp());
     if(reason)w.db.run('INSERT INTO assistant_pauses VALUES(?,?,?)',row.id,reason,stamp());
   }
-  for(let i=0;i<25;i++)add('5930100010'+String(i).padStart(2,'0'),['person','review','table','staff',null][i%5]);
+  assert.equal((await a.post('attention',{minutes:'5',version:'1',tables_mode:'auto'})).status,303);
+  for(let i=0;i<25;i++)add('5930100010'+String(i).padStart(2,'0'),['review','table','staff',null][i%4]);
   add('593020000003','media');
   add('593020000001','question');add('593020000002','failure');
   add('593030000003','person','402');add('593030000004','question','402');
@@ -2436,4 +2452,95 @@ test('Panorama · una consulta general interrumpe la confirmación de Agenda sin
   assert.match(await send('Confirmo'),/Reserva confirmada/);
   assert.equal(rows().length,1);
   assert.equal(w.f.prompts.length,1);
+});
+
+test('dos plazos · la transferencia vence en 5 minutos y agrupa los textos sin otra pregunta',async t=>{
+  const {w,a,thread,human,sweep}=await pausedExample(t,null);
+  const first=w.db.get('SELECT since FROM assistant_pauses WHERE thread_id=?',thread).since;
+  const chat='/assistant/threads/'+thread;
+  const msg=(id,body,n)=>({...message(id,body),timestamp:String(first+n)});
+  const incoming=batch('401',[msg('part-one','¿Aceptan tarjetas?',10),msg('part-two','¿Tienen estacionamiento?',44)]);
+  await webhook(w,incoming);
+  const page=(await a.client.get(chat)).body;
+  assert.match(page,/Esperando al negocio/);
+  assert.ok(page.includes('data-ia-due="'+(first+300)+'"'));
+  assert.equal(sweep(first+299),0);
+  assert.equal(sweep(first+300),1);
+  assert.equal(sweep(first+301),0);
+  assert.equal(human(),0);
+  assert.equal(w.db.get("SELECT count(*) n FROM assistant_messages WHERE state='PENDING'").n,1);
+  // Re-delivery wakes the worker without introducing any new input.
+  await webhook(w,incoming);
+  await until(()=>w.db.get("SELECT state FROM assistant_messages WHERE external_id='part-two'").state==='SENT');
+  assert.equal(w.f.sends.length,2);
+  assert.match(w.f.prompts.at(-1).input.at(-1).content,/tarjetas[\s\S]+estacionamiento/);
+  assert.doesNotMatch((await a.client.get(chat)).body,/· En espera/);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_waiting').n,0);
+});
+
+test('dos plazos · la respuesta despeja la espera y solo el primer mensaje pendiente inicia otros 30 minutos',async t=>{
+  const {w,a,thread,armed,human,sweep}=await pausedExample(t,null);
+  const chat='/assistant/threads/'+thread;
+  await webhook(w,batch('401',[message('sure','¿Seguro?')]));
+  assert.match((await a.client.get(chat)).body,/· En espera/);
+  const reply={thread,action:'reply',key:randomUUID(),answer:'Sí'};
+  assert.equal((await a.client.post('/assistant/thread',reply)).status,303);
+  await until(armed);
+  const at=armed().answered_at;
+  const after=(await a.client.get(chat)).body;
+  assert.match(after,/Atención humana activa/);
+  assert.doesNotMatch(after,/· En espera/);
+  assert.ok(after.includes('data-ia-due="'+(at+1800)+'"'));
+  assert.equal(sweep(at+300),0);
+  const msg=(id,n)=>({...message(id,'Precios'),timestamp:String(at+n)});
+  await webhook(w,batch('401',[msg('first',10),msg('second',40)]));
+  assert.ok((await a.client.get(chat)).body.includes('data-ia-due="'+(at+1810)+'"'));
+  assert.equal(sweep(at+1809),0);
+  assert.equal(sweep(at+1810),1);
+  assert.equal(human(),0);
+  assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='second'").state,'PENDING');
+  assert.equal(w.db.get("SELECT state FROM assistant_messages WHERE external_id='sure'").state,'HELD');
+  await webhook(w,batch('401',[]));
+  await until(()=>w.f.sends.length===3);
+  assert.match(w.f.sends[2].body.text.body,/Lavado/);
+});
+
+test('dos plazos · pausa indefinida por chat, incluso tras responder desde el celular',async t=>{
+  const {w,a,thread,armed,human,sweep}=await pausedExample(t,null);
+  const view=async()=>(await a.client.get('/assistant/threads/'+thread)).body;
+  const action=async action=>a.client.post('/assistant/thread',{thread,action,
+    stamp:(await view()).match(/name="stamp" value="([^"]+)"/)[1]});
+  assert.match(await view(),/Pausar indefinidamente/);
+  assert.equal((await action('pin')).status,303);
+  await webhook(w,batch('401',[message('on-hold','¿Están abiertos?')]));
+  await phoneReply(w,'mobile-hold');
+  assert.equal(sweep(stamp()+9000),0);
+  assert.equal(human(),1);assert.ok(!armed());
+  const pinned=await view();
+  assert.doesNotMatch(pinned,/data-ia-due=|· En espera/);
+  assert.match(pinned,/Pausa indefinida/);
+  assert.equal((await action('resume')).status,303);
+  assert.equal(human(),0);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_manual_holds').n,0);
+  assert.equal(w.f.sends.length,1);
+});
+
+test('dos plazos · tiempos por negocio, un nuevo envío del equipo reinicia el segundo y el retorno sin pendientes es silencioso',async t=>{
+  const {w,a,thread,armed,sweep}=await pausedExample(t,null);
+  const b=await business(w,2,'Mecánica');await enable(b);
+  assert.equal((await a.post('return',{team_version:'0',version:'0',team_minutes:'60',minutes:'10'})).status,303);
+  await webhook(w,batch('402',[message('other-tenant','Quiero persona')]));
+  await until(()=>w.f.sends.length===2);
+  const first=w.db.get('SELECT since FROM assistant_pauses WHERE thread_id=?',thread).since;
+  const other=w.db.get('SELECT h.since FROM assistant_pauses h JOIN assistant_threads t ON t.id=h.thread_id WHERE t.company_id=?',b.id).since;
+  assert.equal(sweep(other+300),1);
+  assert.ok((await a.client.get('/assistant/threads/'+thread)).body.includes('data-ia-due="'+(first+600)+'"'));
+  await phoneReply(w,'one');
+  const at=armed().answered_at;
+  await webhook(w,batch('401',[{...message('pending','¿Precios?'),timestamp:String(at+15)}]));
+  await phoneReply(w,'two','401',peer,at+40);
+  assert.equal(sweep(at+3639),0);
+  assert.equal(sweep(at+3640),1);
+  assert.equal(w.db.get("SELECT count(*) n FROM assistant_messages WHERE state='PENDING'").n,0);
+  assert.equal(w.f.sends.length,2);
 });

@@ -1,7 +1,7 @@
 import { requireAgency } from '../access/accounts.mjs';
 import { businessStateSql, operationLabels } from '../businesses/operation-state.mjs';
 import { choice, integer, isId, requireThat, searchText, text } from '../shared/domain.mjs';
-import { defaults } from './followup.mjs';
+import { defaults, defaultTeamMinutes } from './followup.mjs';
 import { seconds } from './profile.mjs';
 import { assistantStatus } from './status.mjs';
 import { phoneQuery, threadHistory } from './whatsapp-history.mjs';
@@ -13,7 +13,7 @@ const directory=`WITH lines AS (
   SELECT p.company_id,c.name,p.display_phone,p.phone_id,p.connected,p.enabled_since,p.review_state,u.state AS updating,w.enabled AS web_enabled,
     CASE WHEN p.review_state='APPROVED' AND ${operating}='ACTIVE' THEN
       (SELECT count(*) FROM assistant_web_threads wt WHERE wt.company_id=p.company_id AND wt.revision>0) ELSE 0 END AS web_chats,
-    ${operating} AS operation,coalesce(s.minutes,0) AS team_minutes,coalesce(o.minutes,${defaults.minutes}) AS auto_minutes
+    ${operating} AS operation,coalesce(s.minutes,${defaultTeamMinutes}) AS team_minutes,coalesce(o.minutes,${defaults.minutes}) AS auto_minutes
   FROM assistant_profiles p JOIN companies c ON c.id=p.company_id
   LEFT JOIN assistant_web_sites w ON w.company_id=p.company_id
   LEFT JOIN assistant_sheet_updates u ON u.company_id=p.company_id

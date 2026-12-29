@@ -7,7 +7,7 @@ import { operationState } from '../businesses/operation-state.mjs';
 import { isId, requireThat, text } from '../shared/domain.mjs';
 import { handoffReply, partnerRemoved, profileFor, seconds, tokenContext } from './profile.mjs';
 import { afterInference, localReply } from './conversation.mjs';
-import { mayResume, optionsFor, pause, recordDraft, resume, tableDraft } from './followup.mjs';
+import { groupWaiting, optionsFor, pause, recordDraft, resume, tableDraft } from './followup.mjs';
 import { busySending, checkInboxRow, releaseIdleTeams, resumeOnTurn, teamAnswered } from './team-return.mjs';
 import { sensitive, words } from './catalog.mjs';
 import { isPointer, offersOverview, wantsOverview } from './overview.mjs';
@@ -51,6 +51,14 @@ export async function proposeReply(platform,profile,history,question,media=false
   return {...result,answer:intro+(result.answer || handoffText(result.reason,history,question))};
 }
 
+// Never queue a second handoff notice for an attachment or a request for a person.
+function waitForTeam(db,id,seq,body,plain,received) {
+  const answerable=plain&&!manualRequest(body)&&!sensitive(body)&&!disputedFee(body);
+  db.run(`INSERT OR IGNORE INTO assistant_waiting(seq,thread_id,can_reply)
+    SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM assistant_team_turns WHERE thread_id=? AND answered_at>?)`,
+    seq,id,Number(answerable),id,received);
+}
+
 function enqueue(db, profile, message) {
   const peer = message.from_user_id || message.from;
   const received = Number(message.timestamp);
@@ -63,21 +71,21 @@ function enqueue(db, profile, message) {
   if (!receipt.changes) return;
   const prior=db.get('SELECT id,human,last_in,resumed_at FROM assistant_threads WHERE company_id=? AND phone_id=? AND peer=?',profile.company_id,profile.phone_id,peer);
   const late=prior && received<prior.resumed_at;
+  let resumed=false;
   if(prior?.human && !late && received>=prior.last_in) {
-    const keep=!plain?'media':manualRequest(body)?'person':sensitive(body)?'staff':'';
-    if(keep) {
-      const h=db.get(`SELECT h.reason,a.ticket IS NOT NULL AS timed FROM assistant_pauses h
-        LEFT JOIN assistant_team_turns a ON a.thread_id=h.thread_id WHERE h.thread_id=?`,prior.id);
-      // A file must never replace a manual handoff with an expiring one.
-      if(h && !['review','table','person'].includes(h.reason) &&
-        !(keep==='media' && h.reason==='staff' && !h.timed))pause(db,prior.id,keep,received);
-    } else if(!resumeOnTurn(db,prior,received))mayResume(db,profile,prior,received,plain,body);
+    if(plain && (sensitive(body)||disputedFee(body))){
+      // A new dispute requires a person even during an active timed conversation.
+      pause(db,prior.id,'staff',received);
+    }else if(plain&&!manualRequest(body))resumed=resumeOnTurn(db,prior,received);
+    // A repeated request, an attachment or a follow-up never restarts the first clock.
   }
   const thread = db.get(`INSERT INTO assistant_threads(company_id,phone_id,peer,last_in) VALUES(?,?,?,?)
     ON CONFLICT(company_id,phone_id,peer) DO UPDATE SET last_in=max(last_in,excluded.last_in)
     RETURNING id,human`,profile.company_id,profile.phone_id,peer,received);
   const inserted=db.get(`INSERT INTO assistant_messages(thread_id,external_id,source,body,received,state) VALUES(?,?,?,?,?,?)
     ON CONFLICT(thread_id,external_id) DO NOTHING RETURNING seq`,thread.id,message.id,plain?'CUSTOMER':'MEDIA',body,received,thread.human||late?'HELD':'PENDING');
+  if(inserted&&!late&&thread.human)waitForTeam(db,thread.id,inserted.seq,body,plain,received);
+  if(inserted&&resumed)groupWaiting(db,thread.id,inserted.seq);
   const reference=message.context?.id;
   if(!inserted||thread.human||late||!plain||!isPointer(body)||typeof reference!=='string'||!reference||reference.length>500)return;
   // The webhook may identify a reply. Never trust quoted text or look up an ID outside this chat.
@@ -157,8 +165,14 @@ export function threadFor(db, profile, rawId) {
 export function teamAction(db, profile, data) {
   db.transaction(()=>{
     const thread = threadFor(db,profile,data.thread);
-    requireThat(['resume','resume-inbox','reply'].includes(data.action),'Acción de conversación desconocida.');
+    requireThat(['resume','resume-inbox','reply','pin'].includes(data.action),'Acción de conversación desconocida.');
     requireThat(profile.review_state==='APPROVED' && profile.enabled_since !== null && assistantPlan(db,profile.company_id).whatsapp && thread.human,'La conversación cambió. Vuelve a abrirla.',409);
+    if (data.action==='pin') {
+      checkInboxRow(db,thread,data);
+      requireThat(!busySending(db,thread.id),'Espera a que termine el envío de la respuesta.',409);
+      db.run('INSERT OR IGNORE INTO assistant_manual_holds SELECT thread_id FROM assistant_pauses WHERE thread_id=?',thread.id);
+      return;
+    }
     if (data.action === 'resume' || data.action==='resume-inbox') {
       if(data.action==='resume-inbox'||data.stamp!==undefined)checkInboxRow(db,thread,data);
       requireThat(!busySending(db,thread.id),'Espera a que termine el envío de la respuesta.',409);
@@ -240,7 +254,10 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
       update(job,'SKIPPED');return null;
     }
     if ((job.source === 'TEAM') !== Boolean(t.human)) {
-      update(job,'HELD');
+      if(update(job,'HELD') && job.source!=='TEAM' && !job.response && !job.outbound_id){
+        if(sensitive(job.body)||disputedFee(job.body))pause(db,job.thread_id,'staff');
+        waitForTeam(db,job.thread_id,job.seq,job.body,job.source==='CUSTOMER',job.received);
+      }
       return null;
     }
     return p;
@@ -249,7 +266,14 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
   async function handle(job) {
     const p = live(job);
     if (!p) return;
-    const history = historyFor(db,job.thread_id,job.seq);
+    // One reply for the whole unanswered turn. Preserve each original message
+    // in the transcript, and use the same group on provider retries.
+    const group=job.source==='CUSTOMER'?db.all(`SELECT m.seq,m.body FROM assistant_waiting w
+      JOIN assistant_messages m ON m.seq=w.seq AND m.thread_id=w.thread_id
+      WHERE w.thread_id=? AND w.reply_seq=? AND m.received>=? AND m.received>?
+      ORDER BY m.seq DESC LIMIT 20`,job.thread_id,job.seq,p.enabled_since,seconds()-day).reverse():[];
+    const history = historyFor(db,job.thread_id,group[0]?.seq??job.seq);
+    if(group.length)job.body=[...group.map(m=>m.body),job.body].join('\n').slice(-4096);
     let answer = job.body, handoff = false, reason='failure', draft;
     const prefs=optionsFor(db,p.company_id);
     if (job.source !== 'TEAM') {
@@ -302,6 +326,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
       db.transaction(()=>{
         const accepted=db.run("UPDATE assistant_messages SET state='SENT',outbound_id=?,claim=NULL WHERE seq=? AND claim=?",id,job.seq,job.claim);
         const earlyAck=!accepted.changes && db.get("SELECT 1 FROM assistant_messages WHERE seq=? AND state='SENT' AND outbound_id=?",job.seq,id);
+        if(accepted.changes || earlyAck)db.run('DELETE FROM assistant_waiting WHERE thread_id=? AND reply_seq=?',job.thread_id,job.seq);
         if((accepted.changes || earlyAck) && job.source==='TEAM' && job.external_id.startsWith('team:'))
           teamAnswered(db,job.thread_id,seconds(),job.seq);
         if((accepted.changes || earlyAck) && draft!==undefined && optionsFor(db,p.company_id).version===prefs.version &&

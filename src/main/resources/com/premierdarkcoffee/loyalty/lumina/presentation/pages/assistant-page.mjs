@@ -39,24 +39,23 @@ function returnPreferences({actor,profile,prefs,hasAgenda,teamTimer,ready,pageNo
     localLink('/bookings?tab=settings','configura la disponibilidad')+' y elige la confirmación automática en Agenda.</p>'):'';
   const settings=rev(profile)+hidden('team_version',teamTimer.version)+hidden('version',prefs.version)+
     '<div class="ai-return-grid">'+
+    setting('minutes','Espera de la primera respuesta del equipo',prefs.minutes,
+      'La IA vuelve si tu equipo aún no respondió. Los mensajes del cliente no alargan el plazo.')+
     setting('team_minutes','Después de que responde tu equipo',teamTimer.minutes,
-      'La IA vuelve si nadie más escribe. Si responde el cliente, la espera empieza de nuevo.')+
-    setting('minutes','Si la IA dejó una consulta pendiente',prefs.minutes,
-      'La IA vuelve a atender. Esta espera también se aplica a audios, imágenes y otros archivos.')+
+      'Cada respuesta del equipo reinicia este plazo. Si el cliente escribe, se cuenta desde el primer mensaje pendiente.')+
     '</div>'+tables+
     '<div class="ai-return-actions"><small role="status" data-return-change hidden>Hay cambios sin guardar.</small>'+
       '<button type="reset" class="secondary" hidden>Deshacer cambios</button>'+button('Guardar preferencias')+'</div>';
   const details=disclosure('¿Cuándo sigue el equipo a cargo?',
-    '<p>Si el cliente pide una persona, el chat queda con el equipo hasta que alguien responda o lo devuelva a la IA. Los envíos por verificar requieren revisión manual.</p>'+
+    '<p>La primera espera comienza al transferir el chat, incluso si el cliente pide una persona o envía un archivo. Los reclamos y envíos por verificar requieren revisión manual.</p>'+
     (dining&&prefs.tables_mode!=='off'?'<p>Tu equipo también revisa las solicitudes de mesa recogidas sin Agenda.</p>':'')+
-    '<p>La espera comienza al responder desde Lúmina o cuando Meta avisa de la respuesta desde el celular. Si entra otro mensaje durante la espera, el tiempo vuelve a contar desde esa actividad.</p>'+
-    '<p>Al elegir «Manual» para el equipo se cancelan sus esperas automáticas en curso.</p>'+
-    '<p>Con la espera automática para consultas pendientes, un saludo o una pregunta de precios puede retomar antes un chat derivado por uno de esos motivos.</p>');
+    '<p>La segunda espera comienza cuando WhatsApp acepta tu respuesta o Meta avisa que respondiste desde el celular.</p>'+
+    '<p>Elige «Manual» para desactivar un plazo o «Pausar indefinidamente» en un chat para mantenerlo con tu equipo.</p>');
   return '<section class="card ai-returns" id="whatsapp-return" tabindex="-1">'+
     '<h2>¿Cuándo vuelve la IA a WhatsApp?</h2>'+feedback+
     (!ready?'<p class="ai-return-off">Las respuestas están inactivas. Guardar los tiempos no activa la línea. '+localLink('#whatsapp-line','Revisar conexión')+'</p>':'')+
-    '<p>Elige cuántos minutos de silencio esperar. La IA solo responderá al siguiente mensaje nuevo. Si alguien escribe durante la espera, el tiempo empieza de nuevo.</p>'+
-    '<p>Si el cliente pide hablar con una persona o hay un reclamo, primero responde tu equipo. Las 24 h que ves al enviar son la ventana de WhatsApp, independiente de estos tiempos.</p>'+
+    '<p>Configura los dos tiempos de tu negocio. Al volver, la IA responde los textos pendientes. Si no hay ninguno, espera en silencio.</p>'+
+    '<p>La ventana de 24 h para responder por WhatsApp es independiente de estos tiempos.</p>'+
     '<p class="ai-example-title">Ejemplo · Última actividad a las <time>10:00</time></p>'+
     form('/assistant/return?page='+pageNo+'#whatsapp-return',actor,settings,'ai-return-settings')+details+'</section>';
 }
@@ -91,7 +90,7 @@ function linePanel(actor,p,platform,prefs,plan,teamTimer) {
   if (p.phone_id) {
     if(approved)controls+=
       '<a class="ai-timer-link" href="#whatsapp-return">'+icon('clock')+'<span><strong>¿Cuándo vuelve la IA?</strong>'+
-      'Tras tu equipo · '+delayName(teamTimer.minutes)+'<br>Consulta pendiente · '+delayName(prefs.minutes)+'</span>'+icon('chevron')+'</a>';
+      'Primera respuesta · '+delayName(prefs.minutes)+'<br>Tras tu equipo · '+delayName(teamTimer.minutes)+'</span>'+icon('chevron')+'</a>';
     const pause=approved&&p.connected&&open?'<p>Al pausar, la IA dejará de atender por WhatsApp. El chat web y los acuerdos anteriores se mantienen.</p>'+
       form('/assistant/replies',actor,rev(p)+hidden('mode','off')+button('Pausar respuestas','secondary')):'';
     controls += disclosure(pause?'Pausa y conexión':'Administrar conexión',pause+
@@ -193,7 +192,7 @@ function teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,te
     if(turn.due) {
       const time=shortTime(turn.due);
       state=turn.reasonLabel+' · Vuelve a la IA a partir de '+time;
-    }else if(turn.waitingForTeam)state+=' · La IA vuelve tras responder el equipo y pasar '+teamTimer.minutes+' min sin mensajes';
+    }else if(turn.waitingForTeam)state+=' · La IA vuelve tras responder el equipo y pasar '+teamTimer.minutes+' min de espera';
     else if(active)state+=' · Retorno manual';
     const control=active&&canReply?form('/assistant/thread?page='+pageNo,actor,
       hidden('thread',t.id)+hidden('action','resume-inbox')+hidden('stamp',t.stamp)+

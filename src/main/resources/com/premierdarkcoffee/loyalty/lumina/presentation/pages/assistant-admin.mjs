@@ -45,7 +45,7 @@ function directory(model) {
       <div><b>${p.chats} ${p.chats===1?'conversación':'conversaciones'}</b>
       <span>${p.human} con el equipo</span>
       <small>WhatsApp · ${p.last_in?'Última entrada · '+at(p.last_in):'Sin mensajes entrantes'}</small></div>
-      <div><b>Temporizadores</b><span>Equipo · ${delay(p.team_minutes)}</span><span>Consultas · ${delay(p.auto_minutes)}</span></div>
+      <div><b>Temporizadores</b><span>Primera respuesta · ${delay(p.auto_minutes)}</span><span>Equipo · ${delay(p.team_minutes)}</span></div>
       <div>${localLink(url({business:p.company_id}),p.readable?'Ver mensajes':'Ver estado','ia-open')}
       ${p.review_state==='APPROVED'&&p.operation==='ACTIVE'?localLink('/admin/assistant/web?business='+p.company_id,'Chat web · '+(p.web_enabled?p.web_chats:p.web_enabled===0?'En pausa':'Sin activar')):''}
       ${p.updating==='PENDING'||p.review_state==='PENDING'?localLink('/admin/businesses/'+p.company_id+'/assistant',p.updating?'Revisar cambios':'Revisar ficha'):''}</div>
@@ -85,10 +85,10 @@ function details(model) {
     <section class="card ia-line"><div class="ia-row"><div><h2>${esc(p.name)}</h2>
     <strong>${esc(p.display_phone||'Sin número vinculado')}</strong> · ${p.connected?'WhatsApp conectado':'WhatsApp sin conectar'}</div>
     ${status(p)}</div>
-    ${summary([['Conversaciones',p.chats],['Con el equipo',p.human],['Tras responder el equipo',delay(p.team_minutes)],['Consultas pendientes',delay(p.auto_minutes)]])}
+    ${summary([['Conversaciones',p.chats],['Con el equipo',p.human],['Primera respuesta',delay(p.auto_minutes)],['Tras responder el equipo',delay(p.team_minutes)]])}
     <details><summary>Cómo funcionan los temporizadores</summary>
-    <p>El primer plazo empieza tras una respuesta del equipo, si estaba activado. Si el cliente vuelve a escribir, el plazo se calcula desde su último mensaje.</p>
-    <p>El segundo devuelve el chat a la IA tras una consulta pendiente o un archivo. La IA solo responde al próximo mensaje. Los casos que requieren a una persona mantienen el retorno manual. Los ajustes se gestionan desde la cuenta del negocio.</p></details></section>
+    <p>El primer plazo comienza al transferir el chat. Cada respuesta del equipo inicia el segundo. Si el cliente escribe, cuenta desde el primer mensaje pendiente.</p>
+    <p>Al vencer el plazo, la IA atiende los textos pendientes o vuelve sin enviar nada. El negocio configura los dos tiempos.</p></details></section>
     ${p.readable?'<div class="ia-columns">'+threadList(model)+messages(model)+'</div>':message(p.operation!=='ACTIVE'?'La operación de este negocio está detenida.':'Los mensajes estarán disponibles cuando el negocio tenga una línea aprobada y conectada.') }`;
 }
 export function agencyAssistantPage(model) {

@@ -42,9 +42,9 @@ export function helpPage(actor,catalog,provider) {
   }else{
     if(owner) {
       if(tasks.has('assistant-return'))guide('¿Cuándo vuelve la IA a WhatsApp?',[
-        'Ajusta dos esperas por separado. Una para cuando responde tu equipo y otra para consultas pendientes, audios, imágenes y otros archivos.',
+        'Configura la espera de la primera respuesta del equipo (5 min) y la de atención humana activa (30 min).',
         'Elige los minutos o «Manual». Revisa la hora del ejemplo y guarda los cambios.',
-        'Con la línea activa, la IA puede responder al siguiente mensaje. Si el cliente pide una persona, el chat sigue con tu equipo.'
+        'Cada respuesta del equipo reinicia el segundo plazo. Si el cliente escribe, solo el primer mensaje pendiente inicia una nueva espera.'
       ],'assistant-return','assistant');
       else guide('¿Cómo activo WhatsApp?',[
         'Prepara la ficha de tu negocio y envíala a revisión desde Lúmina IA.',
@@ -104,8 +104,8 @@ export function helpPage(actor,catalog,provider) {
     }
     guide('¿Qué chats de WhatsApp necesitan atención manual?',[
       'En «Equipo» elige «Con reloj» para revisar los plazos. Al vencer la espera, el chat vuelve a la IA aunque nadie escriba.',
-      'En «Manual» quedan los chats que no vuelven a la IA por el paso del tiempo. Si el cliente pidió una persona, atiéndelo primero.',
-      'El vencimiento del reloj no envía mensajes al cliente. Si hay un envío por verificar, comprueba en WhatsApp si llegó antes de responder.'
+      'En «Manual» quedan los chats que no vuelven a la IA por el paso del tiempo. Usa «Pausar indefinidamente» para mantener un chat con tu equipo.',
+      'La IA responde los textos pendientes. Si no hay ninguno, vuelve en silencio. Si hay un envío por verificar, comprueba en WhatsApp si llegó antes de responder.'
     ],'whatsapp-team','assistant-return');
     if(owner)guide('¿Qué datos debo poner en mi ficha de IA?',[
       'Abre «¿Qué escribo en mi ficha?» y elige un ejemplo. Los ejemplos nunca se copian a tu borrador.',

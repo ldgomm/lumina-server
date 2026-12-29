@@ -21,7 +21,7 @@ await workspaceBrowser(async ({world,business,agencyUser,page,ctx,visit,fit})=>{
     return t;
   }
   const chat=hold('593000000099','media');
-  hold('593000000098','person');
+  hold('593000000098','review');
   const home=await ctx.newPage();
   await home.goto(world.origin+'/assistant');
   const panel=home.locator('#atencion-personal');

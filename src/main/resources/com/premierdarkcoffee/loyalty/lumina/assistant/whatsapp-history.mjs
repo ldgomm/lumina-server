@@ -9,12 +9,12 @@ export function phoneQuery(value) {
 
 // Only the current company/line pair, including team conversations that started on the phone.
 // SELECT the presence of a timer ticket, never its value or an API credential.
-const threadRows=`SELECT t.id,t.peer,t.human,t.last_in,h.reason,h.since,
+const threadRows=`SELECT t.id,t.peer,t.human,t.last_in,h.reason,h.since,h.first_pending,h.pinned,
     a.ticket IS NOT NULL AS ticket,a.answered_at,a.through_seq,coalesce(m.seq,0) AS seq,
     max(t.last_in,coalesce(h.since,0),coalesce(m.received,0)) AS activity,
     substr(CASE WHEN m.state='SENT' AND m.response<>'' THEN m.response ELSE m.body END,1,120) AS preview
   FROM assistant_threads t
-  LEFT JOIN assistant_pauses h ON h.thread_id=t.id
+  LEFT JOIN assistant_return_pauses h ON h.thread_id=t.id
   LEFT JOIN assistant_team_turns a ON a.thread_id=t.id
   LEFT JOIN assistant_messages m ON m.seq=(SELECT max(x.seq) FROM assistant_messages x WHERE x.thread_id=t.id)
   WHERE t.company_id=? AND t.phone_id=?`;
@@ -24,18 +24,19 @@ export function describe(t,p) {
   let due=null,mode='';
   if(t.human && p.active) {
     due=teamDeadline({...t,minutes:p.team_minutes});
-    if(due)mode=t.through_seq<t.seq?'next':'idle';
+    if(due)mode=t.first_pending!=null?'next':'idle';
     else if((due=pendingDeadline(t,p.auto_minutes)))mode='next';
   }
-  const waitingForTeam=Boolean(t.human && p.active && p.team_minutes && !due &&
+  const waitingForTeam=Boolean(t.human && p.active && p.team_minutes && !due && !t.pinned &&
     (t.reason==='person'||t.reason==='staff'));
-  return {...t,reasonLabel:reason,due,mode,waitingForTeam};
+  return {...t,reasonLabel:t.pinned?'Pausa indefinida':reason,due,mode,waitingForTeam};
 }
 
 function history(db,p,f,check) {
   const t=db.get(threadRows+' AND t.id=?',p.company_id,p.phone_id,f.thread);
   requireThat(t,'Conversación no encontrada en esta línea.',404);
   const columns=check?'m.seq,m.state':`m.seq,m.body,m.response,m.received,m.state,m.source,
+      EXISTS(SELECT 1 FROM assistant_waiting w WHERE w.seq=m.seq AND w.reply_seq IS NULL) AS waiting,
       (m.source='TEAM' AND m.external_id LIKE 'agenda:%') AS reminder`;
   const rows=db.all(`SELECT ${columns}
     FROM assistant_messages m JOIN assistant_threads t ON t.id=m.thread_id
@@ -52,14 +53,14 @@ function returns(profile) {
   const conditions=[];
   if(profile.team_minutes)conditions.push("(h.reason='staff' AND a.ticket IS NOT NULL)");
   if(profile.auto_minutes)conditions.push("h.reason IN "+pendingSql);
-  const timer=conditions.length?'coalesce(('+conditions.join(' OR ')+'),0)':'0';
+  const timer=conditions.length?'coalesce((h.pinned=0 AND ('+conditions.join(' OR ')+')),0)':'0';
   return {timed:'t.human=1 AND '+timer,manual:'t.human=1 AND NOT '+timer};
 }
 export function threadCounts(db,company,phone,q='',settings=null){
   const modes=settings&&returns(settings);
   const fields=modes?`,count(*) FILTER(WHERE ${modes.timed}) AS timed,
     count(*) FILTER(WHERE ${modes.manual}) AS manual`:'';
-  const joins=modes?` LEFT JOIN assistant_pauses h ON h.thread_id=t.id
+  const joins=modes?` LEFT JOIN assistant_return_pauses h ON h.thread_id=t.id
     LEFT JOIN assistant_team_turns a ON a.thread_id=t.id`:'';
   const total=db.get(`SELECT count(*) AS n,count(*) FILTER(WHERE t.human=1) AS team${fields}
     FROM assistant_threads t${joins} WHERE t.company_id=? AND t.phone_id=?`+

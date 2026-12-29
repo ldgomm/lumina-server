@@ -31,7 +31,7 @@ await workspaceBrowser(async ({world,business,agencyUser,page,visit,fit,resize,t
   db.run("INSERT INTO assistant_pauses VALUES(?,'person',?)",thread,now);
   const incoming=key=>db.run("INSERT INTO assistant_messages(thread_id,external_id,source,body,received,state) VALUES(?,?,'CUSTOMER',?,?,'HELD')",thread,key,'Pregunta '+key,now);
   incoming('uno');
-  await visit('/assistant/threads/'+thread+'?status=manual#mensajes');
+  await visit('/assistant/threads/'+thread+'?status=timed#mensajes');
   const chat=page.locator('#mensajes'),box=chat.locator('#chat-reply'),button=chat.locator('.ia-answer button[type=submit]');
   const navigations=[];
   page.on('framenavigated',frame=>navigations.push(frame.url()));

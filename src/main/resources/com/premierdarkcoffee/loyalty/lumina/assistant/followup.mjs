@@ -1,15 +1,13 @@
-import { asksPrice, isGreeting, sensitive } from './catalog.mjs';
 import { requireThat } from '../shared/domain.mjs';
 import { seconds } from './profile.mjs';
 
-export const defaults = {minutes:15,tables_mode:'auto',version:0};
+export const defaults = {minutes:5,tables_mode:'auto',version:0};
 export const minuteOptions = [0,5,10,15,30,60,120];
-// A file hands off this turn, just like a question the assistant couldn't answer.
-// A request for a person, a reservation or a delivery review has no such deadline.
-export const pendingReasons = Object.freeze(['question','failure','media']);
+export const defaultTeamMinutes = 30;
+export const pendingReasons = Object.freeze(['person','question','failure','media']);
 export const pendingSql = '('+pendingReasons.map(reason=>"'"+reason+"'").join(',')+')';
-export const pendingDeadline=(t,minutes)=>minutes && pendingReasons.includes(t.reason)
-  ? Math.max(t.last_in,t.since)+60*minutes : null;
+export const pendingDeadline=(t,minutes)=>!t.pinned && minutes && pendingReasons.includes(t.reason)
+  ? t.since+60*minutes : null;
 export const reasons = {
   question:'Consulta pendiente', failure:'Respuesta pendiente', person:'Pidió hablar con el equipo',
   staff:'Atiende el equipo', table:'Solicitud de mesa', media:'Archivo recibido', review:'Revisar envío',
@@ -48,33 +46,32 @@ export function pause(db,id,reason,at=seconds()) {
   db.run('DELETE FROM assistant_table_drafts WHERE thread_id=?',id);
 }
 
-export function resume(db,id,at=seconds()) {
-  // The new turn gets a fresh job. Never replay old replies or messages held for a human.
+// The queue reuses one original message and its idempotent send path. Only
+// unanswered text from this turn can be grouped, never a previous handoff.
+export function groupWaiting(db,id,seq) {
+  db.run(`UPDATE assistant_waiting SET reply_seq=? WHERE thread_id=? AND reply_seq IS NULL
+    AND can_reply=1 AND seq<? AND seq IN (SELECT seq FROM assistant_messages WHERE thread_id=?
+      AND received>? AND state='HELD' AND response IS NULL AND outbound_id IS NULL)`,seq,id,seq,id,seconds()-86400);
+  db.run('DELETE FROM assistant_waiting WHERE thread_id=? AND reply_seq IS NULL',id);
+}
+
+export function resume(db,id,at=seconds(),mode='manual') {
   db.run("UPDATE assistant_messages SET state='HELD',claim=NULL WHERE thread_id=? AND source<>'TEAM' AND state IN ('PENDING','WORKING')",id);
+  if(mode==='timeout'){
+    const pending=db.get(`SELECT m.seq FROM assistant_waiting w JOIN assistant_messages m ON m.seq=w.seq
+      JOIN assistant_threads t ON t.id=m.thread_id JOIN assistant_profiles p ON p.company_id=t.company_id AND p.phone_id=t.phone_id
+      WHERE w.thread_id=? AND m.thread_id=w.thread_id AND w.reply_seq IS NULL AND w.can_reply=1
+        AND m.source='CUSTOMER' AND m.state='HELD' AND m.response IS NULL AND m.outbound_id IS NULL
+        AND m.received>=p.enabled_since AND m.received>? ORDER BY m.seq DESC LIMIT 1`,id,seconds()-86400);
+    if(pending){
+      groupWaiting(db,id,pending.seq);
+      db.run("UPDATE assistant_messages SET state='PENDING',available=0,claim=NULL WHERE seq=?",pending.seq);
+    }
+  }
+  if(mode!=='incoming')db.run('DELETE FROM assistant_waiting WHERE thread_id=? AND reply_seq IS NULL',id);
   db.run('UPDATE assistant_threads SET human=0,resumed_at=? WHERE id=?',at,id);
   db.run('DELETE FROM assistant_pauses WHERE thread_id=?',id);
   db.run('DELETE FROM assistant_table_drafts WHERE thread_id=?',id);
-}
-
-export function mayResume(db,profile,thread,received,plain,body) {
-  if(!plain || !thread.human || received < thread.last_in) return false;
-  const wait=db.get('SELECT reason,since FROM assistant_pauses WHERE thread_id=?',thread.id);
-  if(!wait || !pendingReasons.includes(wait.reason)) return false;
-  const {minutes}=optionsFor(db,profile.company_id);
-  const deadline=pendingDeadline({...wait,last_in:thread.last_in},minutes);
-  if(!deadline)return false;
-  if(Math.min(received,seconds()) < deadline){
-    // Recover only an old automated false positive on a fresh customer turn.
-    // Never wake a thread because a release was installed or a receipt retried.
-    if(wait.reason!=='question'||(!isGreeting(body)&&!asksPrice(body))||sensitive(body))return false;
-    const last=db.get(`SELECT body,source,received FROM assistant_messages WHERE thread_id=?
-      AND state='SENT' ORDER BY seq DESC LIMIT 1`,thread.id);
-    if(last?.source!=='CUSTOMER'||sensitive(last.body)||(!asksPrice(last.body)&&!isGreeting(last.body)))return false;
-  }
-  if(db.get(`SELECT 1 FROM assistant_messages WHERE thread_id=? AND (state='SENDING'
-      OR (source='TEAM' AND state IN ('WORKING','PENDING'))) LIMIT 1`,thread.id)) return false;
-  resume(db,thread.id,Math.min(received,deadline,seconds()));
-  return true;
 }
 
 export function tableDraft(db,id) {
