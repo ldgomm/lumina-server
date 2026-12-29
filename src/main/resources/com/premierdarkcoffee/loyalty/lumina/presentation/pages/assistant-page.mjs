@@ -19,6 +19,19 @@ const rev = p => hidden('revision',p.revision);
 const shortTime = n => timestamp(new Date(n*1000).toISOString());
 
 const delayName=n=>n?n+' min':'Manual';
+function mediaPanel(actor,profile,media,saved){
+  if(!profile.connected||!profile.phone_id||!media)return '';
+  const state=media.audio&&media.image?'Audio e imagen':media.audio?'Solo audio':media.image?'Solo imagen':'Desactivado';
+  return '<section class="card" id="whatsapp-media" tabindex="-1"><h2>Audios e imágenes de WhatsApp</h2>'+
+    badge(state,media.audio||media.image?'success':'')+
+    (saved?'<p role="status">Preferencias de archivos guardadas para esta línea.</p>':'')+
+    '<p>Elige qué puede interpretar la IA cuando atiende el chat. Responderá por escrito.</p>'+
+    form('/assistant/media',actor,rev(profile)+hidden('media_version',media.id)+
+      check('audio','Transcribir notas de voz y audios compatibles',Boolean(media.audio))+
+      check('image','Interpretar fotos junto con el mensaje',Boolean(media.image))+
+      '<small>Al guardar, autorizas enviar a OpenAI los nuevos archivos seleccionados. Lúmina conserva el texto o la descripción en el chat, sin guardar el archivo original. El equipo revisa los comprobantes de pago. '+
+      localLink('/privacy','Privacidad')+'</small><div class="actions">'+button('Guardar formatos')+'</div>')+'</section>';
+}
 function returnPreferences({actor,profile,prefs,hasAgenda,teamTimer,ready,pageNo,teamSaved,returnError}){
   const dining=!hasAgenda&&['CAFE','PIZZERIA','RESTAURANT','BURGERS','FAST_FOOD'].includes(prefs.business_category);
   const times=minuteOptions.map(n=>[String(n),n?n+' min':'Manual']);
@@ -47,7 +60,7 @@ function returnPreferences({actor,profile,prefs,hasAgenda,teamTimer,ready,pageNo
     '<div class="ai-return-actions"><small role="status" data-return-change hidden>Hay cambios sin guardar.</small>'+
       '<button type="reset" class="secondary" hidden>Deshacer cambios</button>'+button('Guardar preferencias')+'</div>';
   const details=disclosure('¿Cuándo sigue el equipo a cargo?',
-    '<p>La primera espera comienza al transferir el chat, incluso si el cliente pide una persona o envía un archivo. Los reclamos y envíos por verificar requieren revisión manual.</p>'+
+    '<p>La primera espera comienza al transferir el chat, por ejemplo, si el cliente pide una persona o envía un archivo que la IA no procesa. Los reclamos y envíos por verificar requieren revisión manual.</p>'+
     (dining&&prefs.tables_mode!=='off'?'<p>Tu equipo también revisa las solicitudes de mesa recogidas sin Agenda.</p>':'')+
     '<p>La segunda espera comienza cuando WhatsApp acepta tu respuesta o Meta avisa que respondiste desde el celular.</p>'+
     '<p>Elige «Manual» para desactivar un plazo o «Pausar indefinidamente» en un chat para mantenerlo con tu equipo.</p>');
@@ -251,7 +264,7 @@ function channelLinks(profile,web,conversation) {
 }
 
 export function assistantPage({actor,offer=null,plan=null,attention=null,profile,platform,web={},google={},bookings=[],usage=null,prefs=defaults,threads,pageNo,more,preview,notice,values,error,attempt,edit=false,conversation=null,
-  canReply=false,teamTimer={minutes:0,version:0},teamSaved='',teamError='',returnError=''}) {
+  canReply=false,teamTimer={minutes:0,version:0},teamSaved='',teamError='',returnError='',media=null}) {
   const owner = actor.kind === 'OWNER';
   const inbox=teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,teamError,prefs,platform});
   const shortcut=owner && profile.phone_id && profile.review_state==='APPROVED'?
@@ -279,7 +292,7 @@ export function assistantPage({actor,offer=null,plan=null,attention=null,profile
     const integrated=card('Chat para tu página web',badge(web.enabled?(platform.aiReady?'Activo':'Revisar conexión de Lúmina'):web.version?'En pausa':'Sin configurar',web.enabled&&platform.aiReady?'success':'')+
       '<p>'+esc(web.origin||'Integra el asistente en la página de tu negocio con un bloque de código.')+'</p>'+
       localLink('/assistant/web',web.enabled?'Ver conversaciones web':'Configurar chat web','btn secondary'));
-    columns=approved?`<div class="ai-grid ai-approved"><div>${line}${integrated}<div id="profile-sheet" tabindex="-1">${review}</div></div><div>${booking}${trial}</div></div>`
+    columns=approved?`<div class="ai-grid ai-approved"><div>${line}${mediaPanel(actor,profile,media,teamSaved==='media')}${integrated}<div id="profile-sheet" tabindex="-1">${review}</div></div><div>${booking}${trial}</div></div>`
       :`<div class="ai-grid"><div>${review}${editor}</div><div>${line}${trial}</div></div>`;
   }
   const setup=owner&&approved;

@@ -36,6 +36,7 @@ function history(db,p,f,check) {
   const t=db.get(threadRows+' AND t.id=?',p.company_id,p.phone_id,f.thread);
   requireThat(t,'Conversación no encontrada en esta línea.',404);
   const columns=check?'m.seq,m.state':`m.seq,m.body,m.response,m.received,m.state,m.source,
+      (SELECT kind FROM assistant_media_inputs x WHERE x.seq=m.seq AND x.outcome='read') AS interpreted,
       EXISTS(SELECT 1 FROM assistant_waiting w WHERE w.seq=m.seq AND w.reply_seq IS NULL) AS waiting,
       (m.source='TEAM' AND m.external_id LIKE 'agenda:%') AS reminder`;
   const rows=db.all(`SELECT ${columns}

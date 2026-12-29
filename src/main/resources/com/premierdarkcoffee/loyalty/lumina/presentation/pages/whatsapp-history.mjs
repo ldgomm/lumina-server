@@ -23,7 +23,8 @@ function bubble(name,body,info,kind) {
 function turn(m) {
   const sent=delivery[m.state]||'Sin estado',date=compactTime(m.received);
   if(m.source==='TEAM')return bubble(m.reminder?'Agenda':'Equipo',m.body,date+' · '+sent,'out');
-  const incoming=bubble(m.source==='MEDIA'?'Cliente · Archivo':'Cliente',m.body,
+  const incoming=bubble(m.interpreted==='audio'?'Cliente · Audio transcrito':m.interpreted==='image'?'Cliente · Foto interpretada':
+    m.source==='MEDIA'?'Cliente · Archivo':'Cliente',m.body,
     date+(m.response||m.state==='HELD'&&!m.waiting?'':' · '+sent),'in');
   return incoming+(m.response?bubble('Lúmina IA',m.response,sent,'out'):'');
 }

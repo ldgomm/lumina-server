@@ -207,6 +207,8 @@ function answerFor(db,job,now,history,example=null){
     return end(label+'\n'+describe(b,r)+(b.status==='cancelled'?'':'\nA nombre de '+b.name+'.'),b);
   }
   if(d?.wait==='confirm'&&positive.test(s)){
+    if(job.audio)return ask(d.last.split('\nPara evitar errores')[0].slice(0,1300)+
+      '\nPara evitar errores de transcripción, revisa el resumen y escribe CONFIRMO o NO.','confirm');
     const r=resource(db,c,d.resource);
     if(job.received<d.sentAt)return end('El mensaje llegó fuera de orden. Vuelve a pedir la reserva.');
     const prior=previousBooking(db,job,d,r,now);
@@ -294,7 +296,7 @@ function answerFor(db,job,now,history,example=null){
   }
   if(!d.name)return ask('¿A nombre de quién registro la reserva?','name');
   d.start=slot.start_at;d.end=slot.end_at;d.sentAt=now;
-  if(fresh&&directRequest(job,d,r,now))return save(r,false);
+  if(fresh&&!job.audio&&directRequest(job,d,r,now))return save(r,false);
   const msg=(d.action==='move'?'Nuevo horario':'Solicitud')+' · '+r.name+'\n'+d.name+' · '+human(d.start)+
     (r.kind==='party'?' · '+slot.units+' personas':r.kind==='night'?'\nSalida '+human(d.end):'')+
     (r.mode==='review'?'\nRequiere aprobación del equipo.':'')+'\n'+prompt+

@@ -105,6 +105,16 @@ En **Editar ficha**, usa una línea por producto o servicio. Incluye la presenta
 
 Prueba desde el chat con «¿Qué precios tienen?», «Aquí mismo» y el nombre de una opción. Cada página muestra hasta ocho precios y se avanza con «más». Si falta un importe, el cliente puede escribir «asesor» para pedir atención personal. Una regla expresa de derivar las consultas de precios al equipo tiene prioridad. Si una pregunta interrumpe la confirmación de una reserva en Agenda, se vuelve a mostrar el resumen antes de aceptarla.
 
+## Audios e imágenes de WhatsApp
+
+En **Mis servicios → Lúmina IA → Audios e imágenes de WhatsApp**, el dueño elige si autoriza transcribir audios, interpretar imágenes o ambas opciones. Pulsa **Guardar formatos**. Para desactivar un formato, desmárcalo y guarda. La preferencia se aplica a los archivos nuevos de esa conexión cuando la IA atiende el chat. Las demás líneas permanecen sin cambios. No se inicia una prueba ni se activa ningún cobro.
+
+Lúmina solicita el archivo a Meta con el número receptor verificado. Comprueba el tamaño y el contenido antes de enviarlo a OpenAI. El portal procesa el archivo en memoria y guarda en la conversación la transcripción o la descripción con el mensaje adjunto. No guarda el archivo original. La respuesta se envía por escrito. No se procesan archivos anteriores ni los recibidos mientras el equipo atiende la conversación.
+
+- Se admiten notas de voz OGG/Opus, MP3 y audio MP4/M4A de hasta 16 MB. Lúmina usa `gpt-transcribe`. Agenda puede recoger datos de voz y pide una confirmación escrita antes de crear, mover o cancelar una reserva.
+- Las fotos JPEG y PNG de hasta 5 MB se interpretan con el modelo configurado para el portal. Debe admitir imágenes y respuestas estructuradas. Una imagen por sí sola no ejecuta acciones en Agenda.
+- Si no se distingue el contenido, la IA pide una aclaración. Los comprobantes y documentos privados detectados quedan para revisión del equipo. Otros formatos, errores de descarga y archivos sin autorización conservan la atención por el equipo.
+
 ## Atención personal
 
 En **WhatsApp**, puedes escribir el siguiente mensaje mientras se envía el anterior. El botón vuelve a estar disponible cuando se actualiza el estado del envío. Si llega un mensaje nuevo antes de que envíes tu respuesta, revisa el chat. Tu borrador sigue en pantalla.
@@ -117,7 +127,7 @@ En **Lúmina IA → Atención personal**, pulsa **Reactivar IA** junto al númer
 
 El dueño configura [cuándo vuelve la IA](https://lumina.premierdarkcoffee.com/assistant#whatsapp-return) para su negocio. Cada plazo admite 5, 10, 15, 30, 60 o 120 minutos y **Manual**. Los ajustes guardados se conservan. Pulsa **Guardar preferencias** para modificar los dos tiempos sin activar la línea.
 
-- **Esperando al negocio** dura 5 minutos por defecto desde la transferencia. También se aplica si el cliente pide una persona o envía un archivo. Los mensajes siguientes del cliente no prolongan este plazo.
+- **Esperando al negocio** dura 5 minutos por defecto desde la transferencia. También se aplica si el cliente pide una persona o envía un archivo que la IA no procesa. Los mensajes siguientes del cliente no prolongan este plazo.
 - **Atención humana activa** dura 30 minutos por defecto. Cada respuesta aceptada por WhatsApp o registrada desde el celular reinicia este tiempo. Si el cliente escribe después, la espera se cuenta desde el primer mensaje pendiente. Los mensajes consecutivos no reinician el reloj.
 
 Al vencer el plazo, la IA responde en un solo turno los textos que siguen pendientes dentro de la ventana de WhatsApp. Si no hay textos pendientes, vuelve sin enviar nada. No reenvía archivos, avisos de transferencia ni mensajes anteriores a la actualización. Funciona con el panel cerrado.

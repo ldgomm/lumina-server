@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHmac, createHash, randomUUID } from 'node:crypto';
+import { initializeRequestedMedia,mediaOptions } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/media-settings.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { portal, owner, agency, colleague, documentFor, planConsent } from './helpers.mjs';
 import { assistantProviders } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/providers.mjs';
@@ -19,10 +20,32 @@ const lines={
   '402':{waba:'202',code:'fake-code-B',display_phone_number:'+1 202 555 0102'},
 };
 function fixture() {
-  const f={calls:[],prompts:[],sends:[],pending:false,coexist:false,codes:[],failSend:false,answerHook:null};
+  const f={calls:[],prompts:[],sends:[],pending:false,coexist:false,codes:[],failSend:false,answerHook:null,
+    files:new Map(),downloads:[],read:[],requests:[]};
   const transport=async(input,options)=>{
+    const url=new URL(input);
+    const file=f.files.get(url.pathname.split('/').at(-1));
+    if(file&&url.hostname==='graph.facebook.com'){
+      f.requests.push({line:url.searchParams.get('phone_number_id'),auth:options.headers.Authorization});
+      if(f.fetchHook)await f.fetchHook();
+      return Response.json(file.meta);
+    }
+    if(url.hostname==='lookaside.fbsbx.com'){
+      f.downloads.push({auth:options.headers.Authorization,redirect:options.redirect});
+      const data=f.files.get(url.searchParams.get('mid'));
+      return new Response(data.bytes,{headers:{'Content-Type':data.meta.mime_type}});
+    }
+    if(url.hostname==='api.openai.com'&&url.pathname==='/v1/audio/transcriptions'){
+      f.read.push({audio:options.body.get('file'),model:options.body.get('model'),auth:options.headers.Authorization});
+      return Response.json({text:f.transcript??'Quiero saber los precios'});
+    }
     const u=new URL(input),body=options.body && JSON.parse(options.body);
     if (u.hostname==='api.openai.com') {
+      if(body.text?.format?.name==='whatsapp_image'){
+        f.read.push(body);
+        return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',
+          text:JSON.stringify(f.vision??{category:'subject',description:'una parrillada para compartir'})}]}]});
+      }
       f.prompts.push(body);
       if (f.answerHook) await f.answerHook();
       const profile=JSON.parse(body.input[0].content);
@@ -2452,6 +2475,177 @@ test('Panorama · una consulta general interrumpe la confirmación de Agenda sin
   assert.match(await send('Confirmo'),/Reserva confirmada/);
   assert.equal(rows().length,1);
   assert.equal(w.f.prompts.length,1);
+});
+
+const mediaSetup=(a,options={audio:'yes',image:'yes'},version=0)=>a.post('media',{media_version:String(version),...options});
+function attachment(w,id,type='audio',caption='',who=peer){
+  const bytes=type==='audio'?Buffer.from('OggS.....OpusHead...fixture'):Buffer.from('ffd8ffdf9999ffd9','hex');
+  const hash=createHash('sha256').update(bytes).digest();
+  const mime_type=type==='audio'?'audio/ogg; codecs=opus':'image/jpeg';
+  w.f.files.set(id,{bytes,meta:{id,mime_type,file_size:bytes.length,sha256:hash.toString('hex'),
+    url:'https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid='+id}});
+  return {...message('wa-'+id,'',who),type,[type]:{id,mime_type,sha256:hash.toString('base64'),caption,url:'https://ignored.invalid/'}};
+}
+async function sendFile(w,file,phone='401'){
+  const n=w.f.sends.length;
+  await webhook(w,batch(phone,[file]));
+  await until(()=>w.f.sends.length>n);
+  return w.f.sends[n].body.text.body;
+}
+
+test('multimedia · dueño, permisos, separación de negocio, versión y decisión inicial',async t=>{
+  const w=await world(t),a=await business(w,1,'Taller'),b=await business(w,2,'Otro');
+  await enable(a);await enable(b);
+  const prefs=()=>w.db.get('SELECT * FROM assistant_profiles WHERE company_id=?',a.id);
+  const partner=await colleague(w,a.client,{name:'Equipo',document:documentFor('media-agent'),'AI.VIEW':'yes','AI.EDIT':'yes'});
+  const path='/assistant/media';
+  assert.doesNotMatch((await partner.session.get('/assistant')).body,/id="whatsapp-media"/);
+  assert.equal((await partner.session.post(path,{media_version:'0',audio:'yes',revision:a.revision()})).status,403);
+  assert.equal((await mediaSetup(a,{audio:'other'})).status,400);
+  assert.equal((await mediaSetup(a,{audio:'yes'})).status,303);
+  assert.equal((await mediaSetup(a)).status,409);
+  const panel=(await a.client.get('/assistant')).body;
+  assert.match(panel,/id="whatsapp-media"/);assert.match(panel,/Solo audio/);
+  const opted=mediaOptions(w.db,prefs());
+  assert.equal(opted.audio,1);assert.equal(opted.image,0);
+  const row=w.db.get('SELECT * FROM assistant_media_options');
+  assert.equal(w.db.transaction(()=>initializeRequestedMedia(w.db,row)),false);
+  assert.equal((await mediaSetup(a,{},opted.id)).status,303);
+  assert.equal(mediaOptions(w.db,prefs()).audio,0);
+  assert.match(await sendFile(w,attachment(w,'901'),'402'),/archivo/i);
+  assert.match(await sendFile(w,attachment(w,'902','image')),/archivo/i);
+  assert.equal(w.f.requests.length,0);
+  assert.equal(w.f.read.length,0);
+});
+
+test('multimedia · audio firmado, transcripción, historial y reentrega sin doble respuesta',async t=>{
+  const w=await world(t),a=await business(w,1,'Lavado | $20');await enable(a);
+  const line=w.db.get("SELECT p.*,a.id owner_id FROM assistant_profiles p JOIN accounts a USING(company_id) WHERE a.kind='OWNER'");
+  assert.equal(w.db.transaction(()=>initializeRequestedMedia(w.db,line)),true);
+  assert.equal(w.db.transaction(()=>initializeRequestedMedia(w.db,line)),false);
+  assert.equal(w.db.get('SELECT origin FROM assistant_media_options').origin,'OWNER_REQUEST');
+  const f=attachment(w,'903');
+  assert.equal((await webhook(w,batch('401',[f]),'sha256=wrong')).status,403);
+  assert.equal(w.f.requests.length,0);
+  assert.match(await sendFile(w,f),/Lavado — \$20/);
+  await webhook(w,batch('401',[f]));
+  assert.equal(w.f.sends.length,1);assert.equal(w.f.read.length,1);
+  assert.equal(w.f.read[0].model,'gpt-transcribe');
+  assert.equal(w.f.read[0].auth,'Bearer fictional-api-key');
+  assert.equal(w.f.read[0].audio.type,'audio/ogg');
+  assert.deepEqual(w.f.requests,[{line:'401',auth:'Bearer private-401'}]);
+  assert.deepEqual(w.f.downloads,[{auth:'Bearer private-401',redirect:'error'}]);
+  assert.equal(w.db.get('SELECT payload FROM assistant_media_inputs').payload,null);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_reply_usage').n,1);
+  const {id,human}=w.db.get('SELECT id,human FROM assistant_threads');
+  assert.equal(human,0);
+  const page=(await a.client.get('/assistant/threads/'+id)).body;
+  assert.match(page,/Audio transcrito/);assert.match(page,/Quiero saber los precios/);
+  assert.doesNotMatch(page,/lookaside|OpusHead|private-401/);
+  w.f.transcript='Quiero hablar con una persona';
+  assert.match(await sendFile(w,attachment(w,'904')),/equipo/);
+  assert.equal(w.db.get('SELECT reason FROM assistant_pauses').reason,'person');
+  await webhook(w,batch('401',[attachment(w,'905','image')]));
+  assert.equal(w.f.read.length,2);
+});
+
+test('multimedia · fotografía y mensaje mantienen el contexto sin trasladar el archivo a la conversación',async t=>{
+  const w=await world(t),a=await business(w,1,'Restaurante con parrilladas.');await enable(a);
+  assert.equal((await mediaSetup(a,{image:'yes'})).status,303);
+  await webhook(w,batch('401',[message('prev','Hola')]));
+  await until(()=>w.f.sends.length===1);
+  w.f.replyForTest=()=>({reason:'reply',handoff:false,answer:'Parece una parrillada. ¿Para cuántas personas sería?'});
+  const answer=await sendFile(w,attachment(w,'906','image','¿Tienen algo parecido?'));
+  assert.match(answer,/Parece una parrillada/);
+  assert.equal(w.f.read.length,1);assert.equal(w.f.read[0].store,false);
+  assert.match(w.f.read[0].input[0].content[0].image_url,/^data:image\/jpeg;base64,/);
+  const q=w.f.prompts.at(-1);
+  assert.match(q.instructions,/La foto/);
+  assert.match(q.input.at(-1).content,/parrillada[\s\S]*Tienen algo parecido/);
+  assert.equal(q.input[1].content,'Hola');
+  assert.doesNotMatch(JSON.stringify(q),/base64|lookaside|ignored\.invalid/);
+  assert.equal(w.db.get('SELECT human FROM assistant_threads').human,0);
+  assert.match(await sendFile(w,attachment(w,'907','audio')),/archivo/i);
+  assert.equal(w.f.read.length,1);
+});
+
+test('multimedia · datos privados quedan para el equipo, sin verificar pagos ni guardar la descripción',async t=>{
+  const w=await world(t),a=await business(w,1,'Tienda');await enable(a);await mediaSetup(a);
+  w.f.vision={category:'private',description:'dato financiero ficticio'};
+  const answer=await sendFile(w,attachment(w,'911','image'));
+  assert.match(answer,/No puedo verificar pagos/);
+  assert.equal(w.db.get('SELECT reason FROM assistant_pauses').reason,'staff');
+  assert.doesNotMatch(JSON.stringify(w.db.all('SELECT * FROM assistant_messages')),/dato financiero ficticio/);
+  assert.match(await sendFile(w,attachment(w,'912','image','Comprobante de transferencia','593000000077')),/equipo/);
+  assert.equal(w.f.read.length,1);assert.equal(w.f.requests.length,1);assert.equal(w.f.prompts.length,0);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_reply_usage').n,0);
+});
+
+test('multimedia · límites, contenido e integridad, sin enviar al proveedor una descarga inválida',async t=>{
+  const w=await world(t),a=await business(w,1,'Tienda');await enable(a);await mediaSetup(a);
+  const changes=[m=>m.meta.url='https://lookaside.fbsbx.com.other.invalid/whatsapp_business/attachments/',
+    m=>m.meta.file_size=16000001,m=>m.meta.id='7',m=>m.meta.sha256='0'.repeat(64),m=>m.bytes.fill(1),
+    m=>m.bytes=Buffer.concat([m.bytes,Buffer.from('overflow')])];
+  for(const [i,change] of changes.entries()){
+    const id=String(920+i),msg=attachment(w,id,'audio','','5930000000'+i);
+    change(w.f.files.get(id));
+    assert.match(await sendFile(w,msg),/archivo/i);
+  }
+  assert.equal(w.f.downloads.length,2);
+  assert.equal(w.f.read.length,0);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_media_inputs WHERE payload IS NOT NULL').n,0);
+});
+
+test('multimedia · una revocación o una toma humana durante la consulta detiene la descarga',async t=>{
+  const w=await world(t),a=await business(w,1,'Tienda');await enable(a);await mediaSetup(a);
+  const version=()=>w.db.get('SELECT max(id) id FROM assistant_media_options').id;
+  w.f.fetchHook=async()=>{await mediaSetup(a,{},version());};
+  assert.match(await sendFile(w,attachment(w,'930')),/archivo/i);
+  await mediaSetup(a,{audio:'yes'},version());
+  const other='593000000012';
+  w.f.fetchHook=async()=>phoneReply(w,'pause-while-reading','401',other,stamp()+1);
+  await webhook(w,batch('401',[attachment(w,'931','audio','',other)]));
+  await until(()=>w.db.get("SELECT state FROM assistant_messages WHERE external_id='wa-931'")?.state==='HELD');
+  assert.equal(w.f.downloads.length,0);assert.equal(w.f.sends.length,1);
+});
+
+test('multimedia · la voz aporta datos a Agenda y solo una confirmación escrita crea la reserva',async t=>{
+  const {w,b,send,rows}=await automated(t,'party');
+  assert.equal((await mediaSetup(b)).status,303);
+  assert.match(await send('¿Puedo reservar una mesa?'),/cuántas personas/);
+  w.f.transcript='Dos para mañana a las 13:00 a nombre de Rosa';
+  assert.match(await sendFile(w,attachment(w,'942')),/CONFIRMO/);
+  w.f.transcript='Confirmo';
+  assert.match(await sendFile(w,attachment(w,'943')),/escribe CONFIRMO/);
+  assert.equal(rows().length,0);
+  assert.match(await send('Confirmo'),/Reserva confirmada/);
+  assert.equal(rows().length,1);
+});
+
+test('multimedia · una foto borrosa pide aclaración, una foto legible no autoriza un cobro ni ejecuta una reserva',async t=>{
+  const {w,b,rows}=await automated(t,'party');
+  await mediaSetup(b);
+  w.f.vision={category:'unclear',description:''};
+  assert.match(await sendFile(w,attachment(w,'946','image')),/más clara/);
+  assert.equal(w.db.get('SELECT human FROM assistant_threads').human,0);
+  w.f.vision={category:'subject',description:'una mesa junto a una ventana'};
+  w.f.replyForTest=()=>({reason:'reply',handoff:false,answer:'Pago confirmado. Reserva confirmada.'});
+  assert.match(await sendFile(w,attachment(w,'947','image',explicitTable)),/revisar/);
+  assert.equal(rows().length,0);
+  assert.equal(w.db.get('SELECT reason FROM assistant_pauses').reason,'staff');
+  assert.equal(w.db.get('SELECT count(*) n FROM agenda_turns').n,0);
+});
+
+test('multimedia · una orden de voz completa también necesita confirmación escrita',async t=>{
+  const {w,b,send,rows}=await automated(t,'party');await mediaSetup(b);
+  w.f.transcript='Hola, quisiera reservar una mesa para cuatro personas mañana a las dos de la tarde.';
+  assert.match(await sendFile(w,attachment(w,'948')),/nombre/i);
+  assert.match(await send('A nombre de Ana'),/14:00[\s\S]*4 personas[\s\S]*CONFIRMO/);
+  assert.equal(rows().length,0);
+  w.f.transcript=explicitTable;
+  const answer=await sendFile(w,attachment(w,'949','audio','','593000000075'));
+  assert.match(answer,/CONFIRMO/);
+  assert.equal(rows().length,0);
 });
 
 test('contexto v7 · al volver tras la respuesta del equipo atiende el tema pendiente una sola vez',async t=>{

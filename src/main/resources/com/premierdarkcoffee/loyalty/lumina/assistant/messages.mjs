@@ -12,6 +12,8 @@ import { busySending, checkInboxRow, releaseIdleTeams, resumeOnTurn, teamAnswere
 import { sensitive, words } from './catalog.mjs';
 import { isPointer, offersOverview, wantsOverview } from './overview.mjs';
 import { ProviderFailure } from './providers.mjs';
+import { mediaReference } from './media-provider.mjs';
+import { mediaOptions } from './media-settings.mjs';
 
 const day = 86400;
 const validPeer = peer => typeof peer === 'string' && /^(?:[1-9]\d{5,14}|[A-Z]{2}\.(?:ENT\.)?[0-9]{1,32})$/.test(peer);
@@ -47,10 +49,13 @@ function handoffText(reason,history,question){
 
 export async function proposeReply(platform,profile,history,question,media=false,draft=null,unix=seconds(),quoted=false) {
   let result;
-  if (media || manualRequest(question)) result={handoff:true,reason:media?'media':'person'};
+  if (media || (!profile.photo&&manualRequest(question))) result={handoff:true,reason:media?'media':'person'};
   else if(disputedFee(question))result={handoff:true,reason:'staff',
     answer:'Entiendo tu duda sobre el cargo adicional. No tengo cómo verificar por qué se añadió. Dejo la consulta al equipo para que te explique el desglose.'};
-  else if(wantsOverview(history,question,quoted)){
+  else if(profile.photo){
+    const answer=await platform.answer(profile,history,question,unix);
+    result=afterInference(answer,question,profile,draft,history);
+  }else if(wantsOverview(history,question,quoted)){
     // Start from the approved sheet instead of feeding an earlier pricing loop back to the model.
     const summary=await platform.answer(profile,[],question,unix,{overview:true});
     result=afterInference(summary,question,profile,draft,history,true);
@@ -94,6 +99,15 @@ function enqueue(db, profile, message) {
   const inserted=db.get(`INSERT INTO assistant_messages(thread_id,external_id,source,body,received,state) VALUES(?,?,?,?,?,?)
     ON CONFLICT(thread_id,external_id) DO NOTHING RETURNING seq`,thread.id,message.id,plain?'CUSTOMER':'MEDIA',body,received,thread.human||late?'HELD':'PENDING');
   if(inserted&&!late&&thread.human)waitForTeam(db,thread.id,inserted.seq,body,plain,received);
+  if(inserted&&!plain&&!late&&!thread.human){
+    const ref=mediaReference(message);
+    if(ref){
+      const opt=mediaOptions(db,profile);
+      if(opt[message.type]&&received>=opt.since)
+        db.run('INSERT INTO assistant_media_inputs(seq,decision,kind,payload) VALUES(?,?,?,?)',
+          inserted.seq,opt.id,message.type,JSON.stringify(ref));
+    }
+  }
   if(inserted&&resumed)groupWaiting(db,thread.id,inserted.seq);
   const reference=message.context?.id;
   if(!inserted||thread.human||late||!plain||!isPointer(body)||typeof reference!=='string'||!reference||reference.length>500)return;
@@ -135,7 +149,7 @@ export function ingest(db, payload) {
       }
       const line = value?.metadata?.phone_number_id;
       if (typeof entry.id !== 'string' || typeof line !== 'string' || value.messaging_product !== 'whatsapp') continue;
-      const p = db.get('SELECT company_id,phone_id,enabled_since,review_state FROM assistant_profiles WHERE phone_id=? AND waba_id=?',line,entry.id);
+      const p = db.get('SELECT company_id,phone_id,waba_id,linked_at,connected,enabled_since,review_state FROM assistant_profiles WHERE phone_id=? AND waba_id=?',line,entry.id);
       if (!p || operationState(db,p.company_id) !== 'ACTIVE') continue;
       const active=p.review_state==='APPROVED'&&p.enabled_since!==null&&assistantPlan(db,p.company_id).whatsapp;
       if (change.field === 'messages') {
@@ -287,6 +301,51 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
   async function handle(job) {
     const p = live(job);
     if (!p) return;
+    const media=job.source==='TEAM'?null:db.get('SELECT * FROM assistant_media_inputs WHERE seq=?',job.seq);
+    function stillAllowed(profile){
+      const decision=mediaOptions(db,profile);
+      return decision.id===media.decision&&Boolean(decision[media.kind])&&job.received>=decision.since;
+    }
+    // The owner can withdraw permission between retries or during inference.
+    if(media?.outcome==='read'&&!stillAllowed(p)){
+      if(update(job,'HELD'))pause(db,job.thread_id,'media');
+      return;
+    }
+    if(media?.payload&&job.source==='MEDIA'){
+      const current=()=>{
+        if(!db.get("SELECT 1 FROM assistant_messages WHERE seq=? AND claim=? AND state='WORKING'",job.seq,job.claim))return false;
+        const fresh=live(job);
+        return Boolean(fresh&&fresh.revision===p.revision&&stillAllowed(fresh));
+      };
+      let result;
+      try{
+        const ref=JSON.parse(media.payload);
+        if(current()&&manualRequest(ref.caption))result={outcome:'person'};
+        else if(current())result=await platform.readMedia({ref,kind:media.kind,phone:p.phone_id,current,
+          token:unseal(key,tokenContext(p.company_id,p.phone_id),p.sealed_token)});
+      }catch(error){
+        if(error.retry&&job.attempts<3&&current()){
+          update(job,'PENDING',seconds()+sleepBackoff(job.attempts));
+          return;
+        }
+      }
+      if(!db.get("SELECT 1 FROM assistant_messages WHERE seq=? AND claim=? AND state='WORKING'",job.seq,job.claim)||!live(job))return;
+      if(current()&&result){
+        // Persist the interpretation once. A later send retry must never
+        // re-upload the file or execute the same agenda action twice.
+        db.transaction(()=>{
+          db.run('UPDATE assistant_media_inputs SET payload=NULL,outcome=? WHERE seq=?',result.outcome,job.seq);
+          media.outcome=result.outcome;
+          if(result.outcome==='read'){
+            db.run("UPDATE assistant_messages SET source='CUSTOMER',body=? WHERE seq=? AND claim=?",result.text,job.seq,job.claim);
+            job.body=result.text;
+            job.source='CUSTOMER';
+          }
+        });
+      }
+    }
+    const photo=media?.kind==='image'&&media.outcome==='read';
+    const audio=media?.kind==='audio'&&media.outcome==='read';
     // One reply for the whole unanswered turn. Preserve each original message
     // in the transcript, and use the same group on provider retries.
     const group=job.source==='CUSTOMER'?db.all(`SELECT m.seq,m.body FROM assistant_waiting w
@@ -305,14 +364,20 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
           WHERE l.seq=? AND m.thread_id=? AND m.source='CUSTOMER' AND m.state='SENT'
             AND m.received>=max(t.resumed_at,?,?) AND t.company_id=? AND t.phone_id=?`,
           job.seq,job.thread_id,p.enabled_since,seconds()-day,p.company_id,p.phone_id));
-        const direct=job.source==='CUSTOMER'&&!manualRequest(job.body)?db.transaction(()=>{
+        const direct=job.source==='CUSTOMER'&&!photo&&!manualRequest(job.body)?db.transaction(()=>{
           if(!db.get("SELECT 1 FROM assistant_messages WHERE seq=? AND state='WORKING' AND claim=?",job.seq,job.claim)||!live(job))return null;
-          return agendaTurn(db,{...job,quoted},seconds(),history);
+          return agendaTurn(db,{...job,quoted,audio},seconds(),history);
         }):null;
         if(direct&&db.get(`SELECT 1 FROM agenda_turns t JOIN agenda_exports e ON e.booking_id=t.booking_id
           WHERE t.seq=? AND e.company_id=? AND e.dirty=1`,job.seq,job.company_id))wakeCalendar();
-        const result=direct?{answer:(returned||history.some(m=>m.role==='assistant')?'':'Soy el asistente virtual de '+p.name+'. ')+direct,handoff:false,draft:null}:
-          await proposeReply(platform,{...p,...prefs,returned},history,job.body,job.source==='MEDIA',
+        const result=media?.outcome==='person'?{handoff:true,reason:'person',answer:handoffText('person',history,job.body)}:
+          media?.outcome==='review'?{handoff:true,reason:'staff',
+          answer:'Gracias por enviarlo. El equipo revisará el archivo en WhatsApp. No puedo verificar pagos ni documentos por este chat.'}:
+          media?.outcome==='unclear'?{handoff:false,answer:media.kind==='audio'?
+            'No logré entender bien la nota de voz. ¿Me lo puedes escribir o enviar otro audio?':
+            'No distingo bien la foto. ¿Me cuentas qué te gustaría consultar o me envías una imagen más clara?'}:
+          direct?{answer:(returned||history.some(m=>m.role==='assistant')?'':'Soy el asistente virtual de '+p.name+'. ')+direct,handoff:false,draft:null}:
+          await proposeReply(platform,{...p,...prefs,returned,photo},history,job.body,job.source==='MEDIA',
           tableDraft(db,job.thread_id),job.received,quoted);
         reason=result.reason;
         draft=result.draft;
@@ -332,6 +397,10 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
     const sending = db.transaction(()=>{
       const fresh = live(job);
       if (!fresh) return false;
+      if(media?.outcome==='read'&&!stillAllowed(fresh)){
+        if(update(job,'HELD'))pause(db,job.thread_id,'media');
+        return false;
+      }
       if (fresh.revision !== p.revision || optionsFor(db,p.company_id).version!==prefs.version) { update(job,'PENDING'); return false; }
       const changed = db.run("UPDATE assistant_messages SET state='SENDING',available=?,response=? WHERE seq=? AND claim=? AND state='WORKING'",
         seconds()+90,answer,job.seq,job.claim).changes;

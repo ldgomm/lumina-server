@@ -200,8 +200,14 @@ function polished(answer,p,menu) {
 
 export function afterInference(result,question,p,draft,history=[],overview=false) {
   const key=words(question);
+  if(p.photo&&/\b(?:confirmad[oa]|verificad[oa]|recibimos tu pago|pago recibido|te reserve|se reservo|he registrado|he reservado|pago exitoso|pago valido)\b/.test(words(result.answer)))
+    return {handoff:true,reason:'staff',answer:'Necesitamos revisar esa información. El equipo puede ver tu foto en WhatsApp.'};
   // The router already handled a fresh request for a person. A model
   // prediction alone must not reopen a conversation the team just returned.
+  // Agenda handles its own records first. Checking the customer's existing
+  // appointment outside Agenda is a new verification, not a request for staff.
+  if(p.returned&&result.handoff&&result.reason!=='person'&&/^(?:tengo (?:una )?(?:cita|reserva|turno)|(?:pueden )?verificar mi (?:cita|reserva|turno))$/.test(key))
+    return {handoff:true,reason:'question'};
   if(p.returned&&sensitive(question)&&result.reason==='person')return {handoff:true,reason:'staff'};
   if(p.returned&&!sensitive(question)&&(result.handoff||['person','team','policy'].includes(result.reason)||
       escalationText.test(words(result.answer))||/\b(?:te (?:dejo|paso|comunico|conecto|pongo en contacto) con|(?:paso|dejo|envio) tu (?:consulta|mensaje|solicitud)|el equipo (?:te|se))\b/.test(words(result.answer))))
