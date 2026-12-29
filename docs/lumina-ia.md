@@ -122,6 +122,8 @@ El dueño configura [cuándo vuelve la IA](https://lumina.premierdarkcoffee.com/
 
 Al vencer el plazo, la IA responde en un solo turno los textos que siguen pendientes dentro de la ventana de WhatsApp. Si no hay textos pendientes, vuelve sin enviar nada. No reenvía archivos, avisos de transferencia ni mensajes anteriores a la actualización. Funciona con el panel cerrado.
 
+Al volver a la IA, la solicitud anterior de hablar con una persona queda atendida. El cliente puede escribir «asesor» de nuevo cuando quiera. Un «¿aló?» al final de varios mensajes mantiene el tema pendiente. Si el cliente escribe solo «sí» y falta una pregunta de referencia, la IA pide una aclaración. Las reservas que requieren revisión, los reclamos, los archivos y los envíos por verificar conservan sus controles.
+
 **Pausar indefinidamente** mantiene al equipo a cargo de ese chat incluso si responde de nuevo. **Devolver a la IA ahora** deja que la IA atienda a partir del próximo mensaje. Los envíos por verificar y las solicitudes de mesa pendientes de revisión mantienen la atención manual.
 
 La ficha y las conversaciones se identifican por negocio y número receptor. Los tokens de cada negocio se cifran con la clave privada existente del portal. Los mensajes firmados se guardan antes de confirmar su recepción a Meta. Si se interrumpe un envío y se desconoce su resultado, queda en revisión para evitar duplicarlo.

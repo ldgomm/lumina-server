@@ -6,7 +6,7 @@ import { unseal } from '../access/security.mjs';
 import { operationState } from '../businesses/operation-state.mjs';
 import { isId, requireThat, text } from '../shared/domain.mjs';
 import { handoffReply, partnerRemoved, profileFor, seconds, tokenContext } from './profile.mjs';
-import { afterInference, localReply } from './conversation.mjs';
+import { afterInference, localReply, waitingQuestion } from './conversation.mjs';
 import { groupWaiting, optionsFor, pause, recordDraft, resume, tableDraft } from './followup.mjs';
 import { busySending, checkInboxRow, releaseIdleTeams, resumeOnTurn, teamAnswered } from './team-return.mjs';
 import { sensitive, words } from './catalog.mjs';
@@ -16,7 +16,16 @@ import { ProviderFailure } from './providers.mjs';
 const day = 86400;
 const validPeer = peer => typeof peer === 'string' && /^(?:[1-9]\d{5,14}|[A-Z]{2}\.(?:ENT\.)?[0-9]{1,32})$/.test(peer);
 export const inWindow = time => Number.isSafeInteger(time) && time > seconds()-day && time <= seconds()+60;
-const manualRequest = body => /\b(?:hablar|conversar|comunicarme) con alguien\b|^(?:un[ao]? )?(?:asesor[a]?|agente|humano|persona|atenci[oó]n humana)(?: por favor)?[.!?]*$|(?:p[aá]same|quiero|necesito|prefiero|habla[r]? con)\s+(?:con |a )?(?:(?:un|una|el|la) )?(?:persona|humano|humana|asesor[a]?|encargad[oa]|agente)\b|\b(?:hablar|comunicarme|contactar|conversar|atenci[oó]n)\s+(?:(?:con|a|de)\s+)?(?:(?:un|una|el|la)\s+)?(?:persona|humano|humana|asesor[a]?|agente)|\b(?:human agent|speak to a (?:person|human))\b/i.test(body);
+const person='(?:persona|human[oa]|asesora?|encargad[oa]|agente|atencion humana)';
+const directPerson=new RegExp('^(?:una? )?'+person+'(?: por favor| porfa| otra vez| de nuevo)?$');
+const requestPerson=new RegExp('\\b(?:quiero|necesito|prefiero|quisiera|atencion de) (?:un |una |el |la )?'+person+'\\b');
+const contactPerson=new RegExp('\\b(?:pasame|comunicame|conectame|transfiereme|pasar|comunicar|conectar|transferir|hablar?|comunicarme|contactar|conversar) (?:con |a )?(?:un |una |el |la |al )?(?:'+person+'|equipo|alguien)\\b');
+function manualRequest(body){
+  const s=words(body).split(/\b(?:pero|ahora si)\b/).at(-1).trim().replace(/^(?:(?:hola|por favor|porfa|otra vez) )+/,'');
+  if(/\b(?:no (?:me |quiero |necesito |hace falta |deseo |prefiero |volver a )*(?:pases|derives|transfieras|hablar|conversar|comunicarme|contactar|(?:una? )?(?:persona|asesora?|agente|humano))|ya (?:hable|me atendio|pedi|solicite)|antes (?:pedi|solicite))\b/.test(s))return false;
+  return directPerson.test(s)||requestPerson.test(s)||contactPerson.test(s)||
+    /\b(?:human agent|speak to a (?:person|human))\b/.test(s);
+}
 const rows = value => Array.isArray(value) ? value : [];
 const sleepBackoff = n => Math.min(900,5*2**Math.min(n,7));
 
@@ -47,7 +56,7 @@ export async function proposeReply(platform,profile,history,question,media=false
     result=afterInference(summary,question,profile,draft,history,true);
   }else result=localReply(profile,history,question,draft,unix)
     || afterInference(await platform.answer(profile,history,question,unix),question,profile,draft,history);
-  const intro = history.some(m=>m.role==='assistant') ? '' : 'Soy el asistente virtual de '+profile.name+'. ';
+  const intro = profile.returned||history.some(m=>m.role==='assistant') ? '' : 'Soy el asistente virtual de '+profile.name+'. ';
   return {...result,answer:intro+(result.answer || handoffText(result.reason,history,question))};
 }
 
@@ -193,18 +202,30 @@ export function teamAction(db, profile, data) {
   });
 }
 
-function historyFor(db, thread, seq) {
-  const messages = db.all(`SELECT source,body,response,state FROM assistant_messages WHERE thread_id=? AND seq<? AND received>?
-    ORDER BY seq DESC LIMIT 8`,thread,seq,seconds()-day).reverse();
+function historyFor(db,job,seq,enabledSince,turn) {
+  const cutoff=Math.max(seconds()-day+1,enabledSince);
+  const messages=db.all(`SELECT seq,body,response,received FROM assistant_messages
+    WHERE thread_id=? AND seq<? AND received>=? AND source='CUSTOMER' AND state='SENT'
+    ORDER BY seq DESC LIMIT 8`,job.thread_id,seq,cutoff).reverse();
   const history = [];
   for (const m of messages) {
-    if (m.source === 'CUSTOMER') history.push({role:'user',content:m.body});
-    if (m.state === 'SENT' && m.response) history.push({role:'assistant',content:m.response});
+    if(!m.response)continue;
+    if(manualRequest(m.body)){history.length=0;continue;}
+    // The first answer may concern texts received *before* the deadline.
+    // Rebuild that one answered turn from its IDs, never the entire pause.
+    if(turn?.seq===m.seq&&turn.at===job.resumed_at){
+      const parts=db.all(`SELECT body FROM assistant_messages WHERE thread_id=? AND received>=?
+        AND seq IN (SELECT value FROM json_each(?)) ORDER BY seq`,job.thread_id,cutoff,JSON.stringify(turn.ids));
+      m.body=waitingQuestion([...parts.map(x=>x.body),m.body]);
+    }else if(m.received<job.resumed_at)continue;
+    history.push({role:'user',content:m.body},{role:'assistant',content:m.response});
   }
   return history;
 }
 
 export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
+  // Bounded, per worker. No extra copy of chat text or change to the transcript.
+  const returnedTurns=new Map();
   let draining;
   let again = false;
   let closed = false;
@@ -225,7 +246,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
         db.run("UPDATE assistant_messages SET state='REVIEW',claim=NULL WHERE seq=?",m.seq);
         pause(db,m.thread_id,'review');
       }
-      const job = db.get(`SELECT m.*,t.peer,t.phone_id,t.company_id FROM assistant_messages m
+      const job = db.get(`SELECT m.*,t.peer,t.phone_id,t.company_id,t.resumed_at FROM assistant_messages m
         JOIN assistant_threads t ON t.id=m.thread_id WHERE m.state IN ('PENDING','WORKING') AND m.available<=?
         AND NOT EXISTS(SELECT 1 FROM assistant_messages prev WHERE prev.thread_id=m.thread_id AND prev.seq<m.seq
           AND prev.state IN ('PENDING','WORKING','SENDING')) ORDER BY m.seq LIMIT 1`,seconds());
@@ -272,8 +293,9 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
       JOIN assistant_messages m ON m.seq=w.seq AND m.thread_id=w.thread_id
       WHERE w.thread_id=? AND w.reply_seq=? AND m.received>=? AND m.received>?
       ORDER BY m.seq DESC LIMIT 20`,job.thread_id,job.seq,p.enabled_since,seconds()-day).reverse():[];
-    const history = historyFor(db,job.thread_id,group[0]?.seq??job.seq);
-    if(group.length)job.body=[...group.map(m=>m.body),job.body].join('\n').slice(-4096);
+    const returned=job.resumed_at>0;
+    const history=job.source==='CUSTOMER'?historyFor(db,job,group[0]?.seq??job.seq,p.enabled_since,returnedTurns.get(job.thread_id)):[];
+    if(group.length)job.body=waitingQuestion([...group.map(m=>m.body),job.body]);
     let answer = job.body, handoff = false, reason='failure', draft;
     const prefs=optionsFor(db,p.company_id);
     if (job.source !== 'TEAM') {
@@ -289,8 +311,8 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
         }):null;
         if(direct&&db.get(`SELECT 1 FROM agenda_turns t JOIN agenda_exports e ON e.booking_id=t.booking_id
           WHERE t.seq=? AND e.company_id=? AND e.dirty=1`,job.seq,job.company_id))wakeCalendar();
-        const result=direct?{answer:(history.some(m=>m.role==='assistant')?'':'Soy el asistente virtual de '+p.name+'. ')+direct,handoff:false,draft:null}:
-          await proposeReply(platform,{...p,...prefs},history,job.body,job.source==='MEDIA',
+        const result=direct?{answer:(returned||history.some(m=>m.role==='assistant')?'':'Soy el asistente virtual de '+p.name+'. ')+direct,handoff:false,draft:null}:
+          await proposeReply(platform,{...p,...prefs,returned},history,job.body,job.source==='MEDIA',
           tableDraft(db,job.thread_id),job.received,quoted);
         reason=result.reason;
         draft=result.draft;
@@ -301,8 +323,9 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
           update(job,'PENDING',seconds()+sleepBackoff(job.attempts));
           return;
         }
-        handoff = true;
-        answer = (history.some(m=>m.role==='assistant')?'':'Soy el asistente virtual de '+p.name+'. ')+handoffReply;
+        handoff = !(error instanceof ProviderFailure)||!returned||job.source!=='CUSTOMER'||sensitive(job.body)||disputedFee(job.body)||manualRequest(job.body);
+        answer = handoff?(returned||history.some(m=>m.role==='assistant')?'':'Soy el asistente virtual de '+p.name+'. ')+handoffReply:
+          'En este momento no pude consultar esa información. ¿Puedes volver a preguntarme en un momento?';
       }
     }
 
@@ -329,6 +352,11 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
         if(accepted.changes || earlyAck)db.run('DELETE FROM assistant_waiting WHERE thread_id=? AND reply_seq=?',job.thread_id,job.seq);
         if((accepted.changes || earlyAck) && job.source==='TEAM' && job.external_id.startsWith('team:'))
           teamAnswered(db,job.thread_id,seconds(),job.seq);
+        if((accepted.changes||earlyAck)&&!handoff&&job.source==='CUSTOMER'&&returned&&(group.length||job.received<job.resumed_at)){
+          returnedTurns.delete(job.thread_id);
+          returnedTurns.set(job.thread_id,{seq:job.seq,at:job.resumed_at,ids:group.map(m=>m.seq)});
+          if(returnedTurns.size>1000)returnedTurns.delete(returnedTurns.keys().next().value);
+        }
         if((accepted.changes || earlyAck) && draft!==undefined && optionsFor(db,p.company_id).version===prefs.version &&
           db.get('SELECT 1 FROM assistant_threads WHERE id=? AND human=0',job.thread_id)) recordDraft(db,job.thread_id,draft);
       });

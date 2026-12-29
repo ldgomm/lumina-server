@@ -1001,8 +1001,8 @@ function phoneReply(w,id,phone='401',to=peer,at=stamp()){
   data.entry[0].changes[0].field='smb_message_echoes';
   return webhook(w,data);
 }
-async function pausedExample(t,minutes='15'){
-  const w=await world(t),a=await business(w,1,'Lavado | $20');
+async function pausedExample(t,minutes='15',offering='Lavado | $20'){
+  const w=await world(t),a=await business(w,1,offering);
   await enable(a);
   if(minutes!==null)assert.equal((await configureTeam(a.client,minutes)).status,303);
   await webhook(w,batch('401',[message('human','Quiero un asesor')]));
@@ -2452,6 +2452,86 @@ test('Panorama · una consulta general interrumpe la confirmación de Agenda sin
   assert.match(await send('Confirmo'),/Reserva confirmada/);
   assert.equal(rows().length,1);
   assert.equal(w.f.prompts.length,1);
+});
+
+test('contexto v7 · al volver tras la respuesta del equipo atiende el tema pendiente una sola vez',async t=>{
+  const {w,a,thread,human,armed,sweep}=await pausedExample(t,null,'Restaurante\nParrillada | $8\nCuy | $15');
+  const reply={thread,action:'reply',key:randomUUID(),answer:'Hola'};
+  assert.equal((await a.client.post('/assistant/thread',reply)).status,303);
+  await until(armed);
+  const at=armed().answered_at;
+  const texts=['Qué tal?','hola','HOla','2+ 2?','Tengo hambre','Aló?'];
+  const incoming=batch('401',texts.map((q,i)=>({...message('waiting-'+i,q),timestamp:String(at+1+i)})));
+  await webhook(w,incoming);
+  assert.equal(sweep(at+1800),0);
+  assert.equal(sweep(at+1801),1);
+  await webhook(w,incoming);
+  await until(()=>w.f.sends.length===3);
+  const answer=w.f.sends[2].body.text.body;
+  assert.match(answer,/Parrillada.*Cuy/);
+  assert.doesNotMatch(answer,/equipo|asistente|persona|\$|bandeja|deriv/i);
+  assert.equal(human(),0);
+  assert.equal(w.f.prompts.length,0);
+  assert.equal(sweep(at+3600),0);
+  assert.equal(w.db.get("SELECT body FROM assistant_messages WHERE external_id='waiting-5'").body,'Aló?');
+});
+
+test('contexto v7 · separa la atención anterior, recuerda la consulta agrupada y exige una solicitud nueva',async t=>{
+  const {w,thread,human,advance}=await pausedExample(t,'5');
+  await phoneReply(w,'echo');
+  await webhook(w,batch('401',[message('held-question','¿Tienen estacionamiento?')]));
+  advance(301);
+  w.f.replyForTest=()=>({answer:'¿Te interesa la sucursal del centro?',reason:'reply',handoff:false});
+  await webhook(w,batch('401',[message('after','¡Aló!')]));
+  await until(()=>w.f.sends.length===2);
+  assert.deepEqual(w.f.prompts[0].input.slice(1).map(x=>x.content),['¿Tienen estacionamiento?']);
+  assert.match(w.f.prompts[0].instructions,/Retomas la conversación/);
+  w.f.replyForTest=()=>({answer:'Te dejo con el equipo.',reason:'person',handoff:true});
+  await webhook(w,batch('401',[message('follow','Me interesa la del centro, por favor')]));
+  await until(()=>w.f.sends.length===3);
+  assert.deepEqual(w.f.prompts[1].input.slice(1).map(x=>x.content),
+    ['¿Tienen estacionamiento?','¿Te interesa la sucursal del centro?','Me interesa la del centro, por favor']);
+  assert.equal(human(),0);
+  assert.doesNotMatch(w.f.sends[2].body.text.body,/equipo|asistente|bandeja/);
+  await webhook(w,batch('401',[message('again','¿Me puedes pasar con un asesor otra vez?')]));
+  await until(()=>w.f.sends.length===4);
+  assert.equal(human(),1);
+  assert.equal(w.db.get('SELECT reason FROM assistant_pauses WHERE thread_id=?',thread).reason,'person');
+});
+
+test('contexto v7 · un sí aislado no recupera tarifas, uno que responde al menú sí',async t=>{
+  const {w,a,thread,human}=await pausedExample(t,null);
+  assert.equal((await a.client.post('/assistant/thread',{thread,action:'resume'})).status,303);
+  let n=1;
+  async function send(q){
+    await webhook(w,batch('401',[message('new-'+n,q)]));
+    n++;
+    await until(()=>w.f.sends.length===n);
+    return w.f.sends.at(-1).body.text.body;
+  }
+  assert.doesNotMatch(await send('Sí'),/Lavado|equipo|asistente|\$/);
+  assert.match(await send('Menú'),/Quieres ver los precios/);
+  assert.match(await send('Sí, por favor'),/Lavado — \$20/);
+  assert.equal(human(),0);
+  assert.equal(w.f.prompts.length,0);
+  assert.match(await send('¿Por qué este cargo adicional? No me avisaron.'),/cargo adicional/);
+  assert.equal(human(),1);
+});
+
+test('contexto v7 · evita promesas de transferencia inventadas y respeta las peticiones explícitas',async()=>{
+  const p={...restaurantProfile,returned:true};
+  for(const [reason,handoff] of [['team',true],['policy',true],['person',true],['reply',false]]){
+    const platform={answer:async()=>({reason,handoff,answer:'Claro. Te dejo con el equipo.'})};
+    for(const q of ['No quiero hablar con una persona','Ya hablé con un asesor','¿Qué hay de especial esta semana?']){
+      const r=await proposeReply(platform,p,[],q);
+      assert.equal(r.handoff,false,q);
+      assert.doesNotMatch(r.answer,/equipo|bandeja|asistente/);
+    }
+  }
+  for(const q of ['Persona','¡Asesor, por favor!','Quiero hablar con alguien','Pásame con el equipo']){
+    assert.equal((await proposeReply({},p,[],q)).reason,'person',q);
+  }
+  assert.equal((await proposeReply({},p,[],'adjunto',true)).reason,'media');
 });
 
 test('dos plazos · la transferencia vence en 5 minutos y agrupa los textos sin otra pregunta',async t=>{

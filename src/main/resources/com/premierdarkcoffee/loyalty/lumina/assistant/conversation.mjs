@@ -1,4 +1,4 @@
-import { words, isGreeting, isSocial, isArithmetic, catalogAnswer, inquiry, sensitive, unsupportedAmount } from './catalog.mjs';
+import { words, isGreeting, isSocial, isArithmetic, catalog, catalogAnswer, inquiry, sensitive, unsupportedAmount } from './catalog.mjs';
 import { overviewReply } from './overview.mjs';
 const fold=s=>String(s||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const digits=s=>String(s||'').replace(/\D/g,'');
@@ -91,6 +91,23 @@ function extract(text,draft,unix) {
 }
 
 const say=(answer,draft)=>({answer,handoff:false,draft});
+
+// Work on complete messages, not fragments of a customer's question. Keep
+// dates, quantities and every substantive question in their original order.
+export function waitingQuestion(messages){
+  const topics=messages.filter(q=>!isGreeting(q));
+  const relevant=topics.filter(q=>!isArithmetic(q)||/^\s*\d{1,2}\s*[/-]\s*\d{1,2}(?:\s*[/-]\s*\d{2,4})?\s*$/.test(q));
+  return (relevant.length?relevant:topics.length?topics:[messages.at(-1)]).join('\n').slice(-4096);
+}
+
+function returnClarification(question,draft){
+  if(draft)return say('Sigamos con tu solicitud. '+repeat(draft));
+  const s=words(question);
+  if(/\b(?:horarios?|abren|cierran|atienden)\b/.test(s))return say('¿Para qué día quieres consultar el horario?');
+  if(/\b(?:precios?|opciones|costos?|cuanto|cuesta)\b/.test(s))return say('¿Qué opción te interesa? Así puedo revisar los detalles que tengo.');
+  if(/\b(?:reserva|reservar|cita|mesa)\b/.test(s))return say('¿Quieres hacer una reserva nueva o consultar una que ya tienes?');
+  return say('Aquí estoy. ¿Qué detalle te gustaría que revisemos?');
+}
 // A delayed answer to our own name question can follow the one-hour draft.
 // Recover only the immediately preceding, dated request in this chat. Never
 // infer a new booking, an old guest's name or a date relative to a different day.
@@ -119,6 +136,15 @@ export function localReply(p,history,question,draft,unix) {
   const canCollect=mode!=='off' && !refusal.test(sheet) &&
     (mode==='on'||(!differentSector && food && /\breserv\w*|apartar (?:una )?mesa/.test(sheet)));
   const current=canCollect ? draft||delayedTable(history,question,unix) : null;
+  if(food&&!differentSector&&!current&&/^(?:(?:hola|oye|pues|ya) )?(?:(?:tengo|tenemos) (?:mucha |bastante )?hambre|(?:quiero|queremos) comer(?: algo)?|que hambre)(?: que (?:me |nos )?recomiendas?)?$/.test(s)){
+    const options=catalog(p).filter(item=>item.label.length<=45&&
+      !/\b(?:envio|entrega|domicilio|recargo|servicio|reserva|parqueadero|entrada general|alquiler|hospedaje|precio|tarifa|secreto|contacto|asesor|pago|whatsapp)\b/.test(item.key))
+      .slice(0,2).map(item=>item.label);
+    return say(options.length===2?'¿Qué se te antoja más, '+new Intl.ListFormat('es',{type:'disjunction'}).format(options)+'?':
+      '¡Vamos a elegir algo rico! ¿Buscas algo para ti o para compartir?');
+  }
+  if(p.returned&&!current&&!history.length&&/^(?:si+|claro|dale|por favor|de una)(?: por favor| porfa)?$/.test(s))
+    return say(food&&!differentSector?'¿Te ayudo a elegir algo del menú o tenías otra consulta?':'¿Qué te gustaría que revisemos?');
   const correction=corrections.test(s);
   const lastReservation=history.slice(-6).some(m=>m.role==='user' && tableIntent(words(m.content)));
   if(isArithmetic(question)&&!(current&&/^\d{1,2}[-/]\d{1,2}(?:[-/]\d{2,4})?$/.test(question.trim())))return say('Puedo ayudarte con consultas sobre '+p.name+'. ¿Qué te gustaría saber del negocio?');
@@ -174,6 +200,12 @@ function polished(answer,p,menu) {
 
 export function afterInference(result,question,p,draft,history=[],overview=false) {
   const key=words(question);
+  // The router already handled a fresh request for a person. A model
+  // prediction alone must not reopen a conversation the team just returned.
+  if(p.returned&&sensitive(question)&&result.reason==='person')return {handoff:true,reason:'staff'};
+  if(p.returned&&!sensitive(question)&&(result.handoff||['person','team','policy'].includes(result.reason)||
+      escalationText.test(words(result.answer))||/\b(?:te (?:dejo|paso|comunico|conecto|pongo en contacto) con|(?:paso|dejo|envio) tu (?:consulta|mensaje|solicitud)|el equipo (?:te|se))\b/.test(words(result.answer))))
+    return returnClarification(question,draft);
   if(result.reason==='person') return {handoff:true,reason:'person'};
   if(result.reason==='policy') return {handoff:true,reason:'staff'};
   if(overview&&!result.handoff&&result.reason!=='team')return say(plainWhatsApp(overviewReply(p,history,result.answer,question),p.display_phone));

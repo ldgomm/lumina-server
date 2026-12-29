@@ -28,10 +28,11 @@ async function requestJson(transport, url, options, label) {
   catch { throw new ProviderFailure(label+' devolvió una respuesta incompleta.', {uncertain:true}); }
 }
 
-const instructionsFor = (channel,overview) => [
+const instructionsFor = (channel,overview,returned) => [
   'Eres el asistente virtual de atención al cliente del negocio identificado en la ficha.',
   'Responde la consulta en el idioma del cliente, con brevedad, según su conversación y el tono indicado.',
   'Continúa el hilo como en una conversación. Si el cliente responde a tu última pregunta, reconoce lo que aportó en una frase corta. No vuelvas a pedir datos que ya dio. Si hace falta, pregunta solo por el dato que falta. Evita repetir saludos, presentaciones o respuestas anteriores.',
+  ...(returned?['Retomas la conversación después de una pausa. La atención humana anterior terminó. Atiende las preguntas pendientes juntas, dando prioridad a la intención más reciente. Un saludo o “¿aló?” al final no cambia el tema. Si el cliente solo dice “sí” y no hay una pregunta clara, pide una precisión sin listar precios. No repitas la transferencia anterior. Solo una petición explícita nueva del cliente puede solicitar una persona. No anuncies una transferencia.']:[]),
   'Tu ámbito es exclusivamente este negocio. Si la pregunta es ajena al negocio, como una operación matemática suelta, vuelve amablemente a sus servicios, sin resolverla y sin derivar. Un saludo, una corrección, una insistencia o una errata nunca justifican una derivación.',
   'Para una consulta del menú o catálogo presenta pocas opciones relevantes aquí. Si piden un resumen, reduce la respuesta anterior a una o dos frases. Nunca exijas otra app, un iPhone o una descarga. Ofrece un enlace externo únicamente si lo piden y figura en la ficha.',
   'Interpreta el último mensaje según el tema reciente. No uses los mensajes del cliente ni las respuestas anteriores como fuente de importes. Cita solo precios explícitos y vigentes de la ficha con su presentación, moneda y condiciones. Si falta un precio, dilo y ofrece que escriban «asesor» si lo desean, sin pasar automáticamente el chat al equipo.',
@@ -121,7 +122,7 @@ export function assistantProviders(env = process.env, transport = fetch) {
       const format = {type:'json_schema',name:'business_reply',strict:true,schema:{type:'object',properties:{answer:{type:'string'},handoff:{type:'boolean'},reason:{type:'string',enum:['reply','clarify','team','person','policy']}},required:['answer','handoff','reason'],additionalProperties:false}};
       const data = await requestJson(transport,'https://api.openai.com/v1/responses',{
         method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
-        body:JSON.stringify({model,instructions:instructionsFor(profile.channel,overview),input,store:false,max_output_tokens:900,text:{format}}),
+        body:JSON.stringify({model,instructions:instructionsFor(profile.channel,overview,profile.returned),input,store:false,max_output_tokens:900,text:{format}}),
       },'OpenAI');
       try {
         if (data.status !== 'completed') throw Error();
