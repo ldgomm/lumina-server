@@ -229,6 +229,7 @@ function reservationPanel(bookings,google,ready,stale) {
     paused?'Los servicios están en pausa. Puedes volver a abrirlos desde sus horarios.':
     !automatic&&!review?'Tu equipo registra las reservas en Agenda. Cada servicio puede aceptar solicitudes por WhatsApp si lo configuras.':
     !ready?'Activa las respuestas por WhatsApp para recibir reservas.':
+    google.renew?'Renueva el permiso de Google para volver a confirmar reservas. Se conservarán tu calendario y tus horarios.':
     stale?'Actualiza los bloqueos de Google antes de aceptar nuevos horarios.':
     !automatic?'Las solicitudes de WhatsApp apartan el cupo hasta que tu equipo las revise en Agenda.':
     review?'Algunos servicios se confirman automáticamente con cupo disponible. Los que requieren tu aprobación quedan pendientes en Agenda.':
@@ -241,6 +242,7 @@ function reservationPanel(bookings,google,ready,stale) {
     [['slot','clock','Citas'],['party','clients','Personas'],['night','home','Noches']].map(([type,symbol,label])=>
       '<a href="/bookings?tab=settings&amp;new=1&amp;preset='+type+'">'+icon(symbol)+'<span>'+label+'</span></a>').join('')+'</nav>':'';
   const sync=!google.connected?'Vincular Google Calendar':
+    google.renew?'Renovar autorización de Google Calendar':
     google.error||google.busy||stale?'Revisa la sincronización con Google Calendar.':
     google.pending?'Cambios pendientes en Google Calendar · '+google.pending:
     !bookings.length?'Google Calendar vinculado · Falta definir la disponibilidad':
@@ -285,7 +287,7 @@ export function assistantPage({actor,offer=null,plan=null,attention=null,profile
   if (owner) {
     const review=reviewPanel(profile),line=linePanel(actor,profile,platform,prefs,plan,teamTimer);
     const ready=approved&&profile.connected&&profile.enabled_since!==null&&platform.aiReady&&platform.metaReady&&Boolean(profile.offering?.trim());
-    const stale=google.connected&&(!google.last||seconds()-google.last>300);
+    const stale=google.connected&&(google.renew||!google.last||seconds()-google.last>300);
     const booking=reservationPanel(bookings,google,ready,stale);
     if(approved&&profile.phone_id)timing=returnPreferences({actor,profile,prefs,hasAgenda:bookings.length>0,teamTimer,ready,pageNo,teamSaved,returnError});
     if(approved)titleAction=channelGuide({profile,platform,web,bookings,google,teamTimer,ready,stale});

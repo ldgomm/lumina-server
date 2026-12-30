@@ -143,8 +143,90 @@ async function linked(t){
   assert.notEqual(db.get('SELECT token FROM agenda_google').token,'fictional-refresh');
   assert.notEqual(db.get('SELECT secret FROM agenda_oauth_client').secret,settings.secret);
   const sync=async()=>{db.run('UPDATE agenda_google SET next_sync=0');await syncGoogle(db,key,g.transport,a.id);};
-  return {...w,g,sync,state};
+  return {...w,g,sync,state,key};
 }
+test('agenda · permiso vencido detiene reintentos y la renovación recupera el calendario y el envío original',async t=>{
+  const {db,a,r,key,run,g,session}=await linked(t);
+  const b=run('create',row(r,{detail:'Reunión de equipo',share_detail:'yes'}));
+  const status=()=>db.get('SELECT * FROM agenda_google');
+  const original=status();
+  let attempts=0;
+  const expired=async url=>{
+    attempts++;
+    assert.equal(new URL(url).hostname,'oauth2.googleapis.com');
+    return Response.json({error:'invalid_grant',error_description:'privado del proveedor'},{status:400});
+  };
+  await syncGoogle(db,key,expired,a.id);
+  assert.equal(attempts,1);assert.equal(status().renew_required,1);
+  assert.equal(status().token,original.token);
+  db.run('UPDATE agenda_google SET next_sync=0');
+  assert.equal(await syncGoogle(db,key,expired,a.id),false);assert.equal(attempts,1);
+  assert.throws(()=>run('create',row(r,{time:'11:00'})),/actualizar/);
+  const page=await a.client.get('/bookings?tab=google');
+  assert.match(page.body,/Renovar autorización/);assert.doesNotMatch(page.body,/privado del proveedor|Sincronizar ahora/);
+  assert.equal((await a.client.post('/bookings/google/sync')).status,409);
+  const start=await a.client.post('/bookings/google/start');
+  const url=new URL(start.body.match(/href="(https:\/\/accounts.google.com[^"]+)"/)[1].replaceAll('&amp;','&'));
+  assert.equal(url.searchParams.get('access_type'),'offline');
+  const state=url.searchParams.get('state');
+  assert.equal((await session().get('/bookings/google/callback?state='+state+'&code=renew')).status,200);
+  assert.equal((await a.client.post('/bookings/google/finish',{state})).status,303);
+  for(let i=0;i<150&&!g.events.size;i++)await delay(10);
+  assert.equal(status().renew_required,0);assert.equal(status().calendar,original.calendar);
+  assert.equal(status().failure,'');assert.equal(status().attempts,0);
+  assert.equal(g.calls.filter(c=>c.method==='POST'&&c.url.endsWith('/calendars')).length,1);
+  assert.equal(g.events.size,1);
+  assert.match(g.events.get('la'+b.id).description,/Reunión de equipo/);
+  assert.equal(db.get('SELECT dirty FROM agenda_exports').dirty,0);
+});
+
+test('agenda · los límites de Google reintentan y el permiso rotado se conserva cifrado',async t=>{
+  const {db,a,key,g}=await linked(t);
+  const status=()=>db.get('SELECT * FROM agenda_google');
+  const old=status().token;
+  const calls=[];
+  const transport=async(url,opt)=>{
+    if(new URL(url).hostname==='oauth2.googleapis.com'){
+      calls.push(opt.body.get('refresh_token'));
+      return Response.json(calls.length===1?{access_token:'temporal',refresh_token:'rotado',refresh_token_expires_in:3600}:{access_token:'temporal2'});
+    }
+    return calls.length===1?Response.json({error:{errors:[{reason:'rateLimitExceeded'}]}},{status:403}):g.transport(url,opt);
+  };
+  const sync=()=>{db.run('UPDATE agenda_google SET next_sync=0');return syncGoogle(db,key,transport,a.id);};
+  await sync();
+  const rotated=status();
+  assert.notEqual(rotated.token,old);assert.notEqual(rotated.token,'rotado');
+  assert.ok(rotated.refresh_expires>clock()+3500);assert.equal(rotated.renew_required,0);
+  assert.match(rotated.failure,/reintentará/);assert.ok(rotated.next_sync>clock());
+  await sync();
+  assert.deepEqual(calls,['fictional-refresh','rotado']);
+  assert.equal(status().token,rotated.token);assert.equal(status().failure,'');
+  assert.equal(status().refresh_expires,rotated.refresh_expires);
+});
+
+test('agenda · campo de detalle opcional y privado, con inclusión expresa en el evento',async t=>{
+  const {a,r,g,db,sync,run}=await linked(t);
+  const page=await a.client.get('/bookings?tab=new&resource='+r);
+  assert.match(page.body,/Motivo o detalle/);assert.match(page.body,/name="detail"/);
+  assert.doesNotMatch(page.body,/name="share_detail"[^>]+checked/);
+  const note='Privado <evento>';
+  assert.equal((await a.client.post('/bookings/create',row(r,{detail:note}))).status,303);
+  for(let i=0;i<120&&!g.events.size;i++)await delay(10);
+  assert.equal(g.events.size,1);
+  assert.doesNotMatch(JSON.stringify([...g.events.values()]),/Privado|Cliente privado/);
+  const result=(await a.client.get('/bookings?tab=next')).body;
+  assert.match(result,/Privado &lt;evento&gt;/);
+  assert.doesNotMatch(result,/<evento>/);
+  const other=run('create',row(r,{time:'11:00',detail:'Aniversario <b> & flores',share_detail:'yes'}));
+  await sync();
+  const event=()=>g.events.get('la'+other.id);
+  assert.equal(event().description,'Motivo o detalle · Aniversario &lt;b&gt; &amp; flores');
+  assert.doesNotMatch(JSON.stringify(event()),/Cliente privado/);
+  run('move',{booking:other.id,revision:1,date:tomorrow,time:'14:00'});await sync();
+  assert.equal(g.events.size,2);assert.match(event().description,/Aniversario/);
+  assert.throws(()=>run('create',row(r,{time:'15:00',detail:'a'.repeat(241)})),/detalle/);
+  assert.equal(db.get('SELECT count(*) n FROM agenda_bookings').n,2);
+});
 test('agenda · OAuth ligado a sesión, código de un uso, escritura repetible, actualización y baja',async t=>{
   const {a,run,g,sync,r,state}=await linked(t);
   assert.equal((await a.client.post('/bookings/google/finish',{state})).status,403);

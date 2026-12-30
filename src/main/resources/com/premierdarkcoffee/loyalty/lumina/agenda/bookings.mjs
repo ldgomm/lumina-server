@@ -137,8 +137,8 @@ export function remaining(db,r,start,end,except=''){
   return freeUnits(r,reservations(db,r,start,end,except),start,end);
 }
 function googleActive(db,r,now){
-  const link=db.get('SELECT last_sync,token IS NOT NULL AS active FROM agenda_google WHERE company_id=?',r.company_id);
-  if(link?.active)need(link.last_sync>=now-300,'Falta actualizar Google Calendar. Inténtalo en unos minutos o pide un asesor.',409);
+  const link=db.get('SELECT last_sync,renew_required,token IS NOT NULL AS active FROM agenda_google WHERE company_id=?',r.company_id);
+  if(link?.active)need(!link.renew_required&&link.last_sync>=now-300,'Falta actualizar Google Calendar. Inténtalo en unos minutos o pide un asesor.',409);
   return Boolean(link?.active);
 }
 function canFit(db,r,b,except,now){
@@ -309,11 +309,13 @@ export function change(db,c,who,action,data,now=clock()){
   const bid=old?.id||id();
   if(!existing){
     const name=field(data.name,1,100), contact=who.thread?'':field(data.contact||'',0,80);
+    const detail=action==='block'?'':text(data.detail??'','motivo o detalle',0,240).replace(/\s+/g,' ');
+    const shared=Number(Boolean(detail)&&data.share_detail==='yes');
     const code=bid.slice(0,10).toUpperCase();
     const origin=who.thread?'whatsapp':action==='block'?'block':'portal';
     const reminder=who.thread&&data.remind&&slot.start_at>now+3600?1:0;
-    db.run(`INSERT INTO agenda_bookings(id,company_id,resource_id,code,name,contact,start_at,end_at,units,nights,status,source,thread_id,created_at,updated_at,reminder)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,bid,c,r.id,code,name,contact,slot.start_at,slot.end_at,slot.units,slot.nights,status,origin,who.thread||null,now,now,reminder);
+    db.run(`INSERT INTO agenda_bookings(id,company_id,resource_id,code,name,contact,start_at,end_at,units,nights,status,source,thread_id,created_at,updated_at,reminder,detail,share_detail)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,bid,c,r.id,code,name,contact,slot.start_at,slot.end_at,slot.units,slot.nights,status,origin,who.thread||null,now,now,reminder,detail,shared);
   } else {
     const next=slot||old;
     db.run(`UPDATE agenda_bookings SET start_at=?,end_at=?,units=?,nights=?,status=?,revision=revision+1,updated_at=? WHERE id=? AND company_id=?`,

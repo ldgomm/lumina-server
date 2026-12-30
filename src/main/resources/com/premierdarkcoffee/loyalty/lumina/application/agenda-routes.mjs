@@ -234,7 +234,11 @@ function recoverBooking(db,actor,action,data,issue) {
     draft.date=safeDay('date');
     draft.time=clean('time',5);
     if(action!=='move')draft.name=clean('name',100);
-    if(action==='create')draft.contact=clean('contact',80);
+    if(action==='create'){
+      draft.contact=clean('contact',80);
+      draft.detail=clean('detail',240);
+      draft.share_detail=data.share_detail==='yes'?'yes':'';
+    }
     if(action==='block'){
       draft.until=safeDay('until');
       draft.end=clean('end',5);
@@ -300,6 +304,7 @@ export async function agendaRoutes({db,key,res,actor,getActor,method,path,query,
       disconnect(db,c);
       return redirect(googlePage+'&saved=off');
     }else if(path===root+'/google/sync'){
+      need(!googleStatus(db,c).renew,'Primero renueva la autorización de Google Calendar.',409);
       db.run('UPDATE agenda_google SET next_sync=0 WHERE company_id=? AND token IS NOT NULL',c);
     }else throw new Problem('Acción desconocida.',404);
     google.wake();

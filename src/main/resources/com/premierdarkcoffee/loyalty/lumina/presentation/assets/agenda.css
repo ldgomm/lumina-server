@@ -18,7 +18,8 @@
 .ag-panel code{white-space:normal;display:block;border-radius:.5rem;background:var(--lens-control,#edf3fa);padding:1rem;user-select:all;margin-bottom:1rem}
 .ag-space .ag-form{margin:1rem 0 .25rem}
 .ag-space .ag-form label:not(.check){display:grid;gap:.38rem;font-weight:550;font-size:.92rem}
-.ag-space .ag-form :is(input:not([type=checkbox]),select){width:100%;min-width:0;padding:.72rem;min-height:2.8rem;border-radius:.75rem;border:1px solid var(--edge);font-family:inherit;font-size:1rem;line-height:1.25}
+.ag-space .ag-form :is(input:not([type=checkbox]),select,textarea){width:100%;min-width:0;padding:.72rem;min-height:2.8rem;border-radius:.75rem;border:1px solid var(--edge);font-family:inherit;font-size:1rem;line-height:1.25}
+.ag-space .ag-form textarea[name=detail]{min-height:5.4rem;resize:vertical;line-height:1.5}
 .ag-form button,.ag-full{grid-column:1/-1;justify-self:start}
 .ag-head strong{font-size:1.15rem;font-variant-numeric:tabular-nums}
 .ag-head{display:flex;gap:.5rem;align-items:center;justify-content:space-between;flex-wrap:wrap}

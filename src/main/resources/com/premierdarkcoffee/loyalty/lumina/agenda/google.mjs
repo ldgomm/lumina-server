@@ -18,7 +18,8 @@ export function googleStatus(db,c){
   const pending=db.get('SELECT count(*) AS n FROM agenda_exports WHERE company_id=? AND dirty=1',c).n;
   return {configured:Boolean(config(db)),connected:Boolean(link?.token),url:link?.token?
     'https://calendar.google.com/calendar/u/0/r?cid='+encodeURIComponent(link.calendar):'',pending,
-    last:link?.last_sync,error:link?.failure,busy:link?.conflict};
+    last:link?.last_sync,error:link?.failure,busy:link?.conflict,
+    renew:Boolean(link?.renew_required),expires:link?.refresh_expires||0};
 }
 export function clientInfo(db){
   const cfg=config(db);
@@ -66,19 +67,30 @@ export function sessionFor(db,actor,state){
   return row;
 }
 class RemoteError extends Error{
-  constructor(status){super('Google Calendar');this.status=status;}
+  constructor(status,reason=''){super('Google Calendar');this.status=status;this.reason=reason;}
 }
 async function request(transport,url,options={}){
   const resp=await transport(url,{...options,redirect:'error',signal:AbortSignal.timeout(9000)});
-  if(!resp.ok)throw new RemoteError(resp.status);
+  if(!resp.ok){
+    // Never log OAuth responses, URLs with account identifiers or provider text.
+    let error;
+    try{error=(await resp.json()).error;}catch{}
+    const reason=url==='https://oauth2.googleapis.com/token'?
+      (['invalid_grant','invalid_client','unauthorized_client'].includes(error)?error:'oauth'):
+      (['rateLimitExceeded','userRateLimitExceeded','quotaExceeded'].includes(error?.errors?.[0]?.reason)?'quota':'calendar');
+    throw new RemoteError(resp.status,reason);
+  }
   return resp.status===204?{}:resp.json();
 }
 async function exchange(transport,key,cfg,fields){
   const tokens=await request(transport,'https://oauth2.googleapis.com/token',{method:'POST',
     body:new URLSearchParams({...fields,client_id:cfg.client,client_secret:unseal(key,'agenda:client:'+cfg.client,cfg.secret)})});
-  if(!tokens.access_token||tokens.scope&&!tokens.scope.split(' ').includes(scope))throw new RemoteError(403);
+  if(!tokens.access_token)throw new RemoteError(502);
+  if(tokens.scope&&!tokens.scope.split(' ').includes(scope))throw new RemoteError(403,'scope');
   return tokens;
 }
+const expiresAt=(auth,now)=>Number.isSafeInteger(auth.refresh_token_expires_in)&&auth.refresh_token_expires_in>0
+  ? now+auth.refresh_token_expires_in : 0;
 const api=(transport,token)=>(url,method='GET',json,etag)=>request(transport,url,{method,headers:{
   Authorization:'Bearer '+token,'Content-Type':'application/json',...(etag?{'If-Match':etag}:{})},
   body:json?JSON.stringify(json):undefined});
@@ -109,9 +121,10 @@ export async function finish({db,key,actor,origin,transport,current},state){
     }
     db.transaction(()=>{
       stillValid();
-      db.run(`INSERT INTO agenda_google(company_id,calendar,token,generation) VALUES(?,?,?,?)
+      db.run(`INSERT INTO agenda_google(company_id,calendar,token,generation,refresh_expires) VALUES(?,?,?,?,?)
         ON CONFLICT(company_id) DO UPDATE SET token=excluded.token,generation=excluded.generation,
-        last_sync=0,next_sync=0,lease=0,failure='',attempts=0`,c,calendar,seal(key,ctx(c,calendar),auth.refresh_token),id());
+        last_sync=0,next_sync=0,lease=0,failure='',attempts=0,renew_required=0,refresh_expires=excluded.refresh_expires`,
+        c,calendar,seal(key,ctx(c,calendar),auth.refresh_token),id(),expiresAt(auth,clock()));
       db.run(`INSERT INTO agenda_exports(company_id,booking_id,event_id)
         SELECT company_id,id,'la'||id FROM agenda_bookings WHERE company_id=? AND end_at>? AND status='confirmed'
         ON CONFLICT(booking_id) DO UPDATE SET dirty=1`,c,clock());
@@ -124,26 +137,31 @@ export async function finish({db,key,actor,origin,transport,current},state){
 export function disconnect(db,c){
   db.transaction(()=>{
     db.run('DELETE FROM agenda_auth WHERE company_id=?',c);
-    db.run("UPDATE agenda_google SET token=NULL,lease=0,generation=?,last_sync=0,failure='',conflict=0 WHERE company_id=?",id(),c);
+    db.run("UPDATE agenda_google SET token=NULL,lease=0,generation=?,last_sync=0,failure='',conflict=0,renew_required=0,refresh_expires=0 WHERE company_id=?",id(),c);
     db.run('DELETE FROM agenda_busy WHERE company_id=?',c);
   });
 }
 const timestamp=e=>e?.date?midnight(e.date):Date.parse(e?.dateTime)/1000;
 const owned=(event,b)=>event?.extendedProperties?.private?.lumina===b.booking_id;
 const label=b=>(b.source==='block'?'Bloqueo':'Reserva')+' · '+b.resource_name+' · #'+b.code+(b.units>1?' · '+b.units+' cupos':'');
-const fields=b=>({summary:label(b),start:{dateTime:iso(b.start_at),timeZone:zone},end:{dateTime:iso(b.end_at),timeZone:zone},
+// Google treats descriptions as HTML. Only include a deliberately shared
+// booking detail, never the customer's name, contact or conversation.
+const detail=b=>b.share_detail&&b.detail?'Motivo o detalle · '+b.detail.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'):'';
+const fields=b=>({summary:label(b),...(detail(b)?{description:detail(b)}:{}),
+  start:{dateTime:iso(b.start_at),timeZone:zone},end:{dateTime:iso(b.end_at),timeZone:zone},
   extendedProperties:{private:{lumina:b.booking_id}},visibility:'private'});
-const exportsSql=`SELECT x.*,b.start_at,b.end_at,b.status,b.source,b.units,b.code,b.revision,r.name AS resource_name
+const exportsSql=`SELECT x.*,b.start_at,b.end_at,b.status,b.source,b.units,b.code,b.revision,b.detail,b.share_detail,r.name AS resource_name
   FROM agenda_exports x JOIN agenda_bookings b ON x.booking_id=b.id AND x.company_id=b.company_id
   JOIN agenda_resources r ON b.resource_id=r.id AND r.company_id=b.company_id WHERE x.company_id=?`;
 function same(e,b){
-  return e.summary===label(b)&&timestamp(e.start)===b.start_at&&timestamp(e.end)===b.end_at;
+  return e.summary===label(b)&&timestamp(e.start)===b.start_at&&timestamp(e.end)===b.end_at&&
+    (!detail(b)||e.description===detail(b));
 }
 async function pull(db,c,go,path,now){
   const from=midnight(dateAt(now)),until=from+367*day;
   const remote=new Map(),busy=[],seen=new Set();
   const query=new URLSearchParams({timeMin:iso(from),timeMax:iso(until),singleEvents:'true',maxResults:'1000',
-    fields:'nextPageToken,items(id,status,start,end,summary,transparency,extendedProperties,etag)'});
+    fields:'nextPageToken,items(id,status,start,end,summary,description,transparency,extendedProperties,etag)'});
   let page;
   do{
     if(page)query.set('pageToken',page);
@@ -208,7 +226,7 @@ async function exportOne(db,c,go,path,remote,b){
 export async function syncGoogle(db,key,transport=fetch,only=null,halt=()=>false){
   const start=clock();
   const row=db.transaction(()=>{
-    const r=db.get(`SELECT g.* FROM agenda_google g WHERE token IS NOT NULL AND lease<=? AND next_sync<=?
+    const r=db.get(`SELECT g.* FROM agenda_google g WHERE token IS NOT NULL AND renew_required=0 AND lease<=? AND next_sync<=?
       AND (? IS NULL OR company_id=?) AND `+operatingSql('g.company_id')+' ORDER BY next_sync LIMIT 1',start,start,only,only);
     if(r)db.run('UPDATE agenda_google SET lease=?,next_sync=? WHERE company_id=?',start+120,start+delay,r.company_id);
     return r;
@@ -222,6 +240,14 @@ export async function syncGoogle(db,key,transport=fetch,only=null,halt=()=>false
   };
   try{
     const token=await exchange(transport,key,config(db),{grant_type:'refresh_token',refresh_token:unseal(key,ctx(c,row.calendar),row.token)});
+    guard();
+    // A short-lived access token never replaces the offline grant. Save a
+    // rotation only while we still own this exact calendar and worker lease.
+    if(token.refresh_token||token.refresh_token_expires_in){
+      const next=token.refresh_token?seal(key,ctx(c,row.calendar),token.refresh_token):row.token;
+      db.run(`UPDATE agenda_google SET token=?,refresh_expires=? WHERE company_id=? AND generation=? AND lease=?`,
+        next,expiresAt(token,start)||(token.refresh_token?0:row.refresh_expires),c,row.generation,start+120);
+    }
     const fetchGoogle=api(transport,token.access_token);
     const go=async(...args)=>{
       guard();
@@ -244,10 +270,14 @@ export async function syncGoogle(db,key,transport=fetch,only=null,halt=()=>false
       next_sync=CASE WHEN EXISTS(SELECT 1 FROM agenda_exports WHERE company_id=? AND dirty=1)
       THEN ? ELSE next_sync END WHERE company_id=? AND generation=?`,c,clock()+3,c,row.generation);
   }catch(e){
-    const failure=[400,401,403,404].includes(e.status)?'Revisa la autorización de Google Calendar.':
-      e.status===412?'Conflicto de edición en Google. Revisa los eventos.':'Google Calendar pendiente. Lúmina reintentará automáticamente.';
-    db.run('UPDATE agenda_google SET lease=0,failure=?,attempts=attempts+1,next_sync=? WHERE company_id=? AND generation=? AND lease=?',
-      failure,clock()+Math.min(240,15*2**Math.min(4,row.attempts)),c,row.generation,start+120);
+    const renew=e.reason==='invalid_grant'||e.reason==='scope';
+    const failure=renew?'Google ya no acepta el permiso anterior. Renueva la autorización con la misma cuenta para recuperar el calendario.':
+      ['invalid_client','unauthorized_client'].includes(e.reason)?'La agencia debe revisar el cliente de Google configurado en Lúmina.':
+      e.status===412?'Conflicto de edición en Google. Revisa los eventos.':
+      e.reason==='calendar'&&[403,404].includes(e.status)?'Revisa el acceso al calendario del negocio en Google.':
+      'Google Calendar pendiente. Lúmina reintentará automáticamente.';
+    db.run('UPDATE agenda_google SET lease=0,failure=?,renew_required=?,attempts=attempts+1,next_sync=? WHERE company_id=? AND generation=? AND lease=?',
+      failure,Number(renew),clock()+Math.min(240,15*2**Math.min(4,row.attempts)),c,row.generation,start+120);
   }
   return true;
 }

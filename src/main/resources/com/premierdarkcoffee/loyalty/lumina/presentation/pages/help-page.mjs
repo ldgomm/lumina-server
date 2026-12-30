@@ -57,6 +57,8 @@ export function helpPage(actor,catalog,provider) {
       ],'hours','booking-test','bookings');
       guide('¿Mi reserva llegó a Google Calendar?',[
         'Comprueba que el calendario del negocio esté vinculado en Agenda.',
+        'Si Google pide renovar la autorización, usa la cuenta con la que creaste el calendario. Lúmina volverá a enviar los cambios pendientes.',
+        'Puedes añadir un motivo al reservar. En WhatsApp, escribe «Detalle» seguido de tu indicación antes de confirmar.',
         'Las reservas confirmadas se envían automáticamente. Si requieren tu aprobación, primero revisa la solicitud.',
         tasks.has('calendar-check')?'Usa el código en «Comprobar un evento». Si el envío sigue pendiente, vuelve a consultar antes de crear otro evento.':'Configura tus horarios y cupos para empezar a recibir reservas.'
       ],tasks.has('calendar-check')?'calendar-check':'calendar-sync',tasks.has('calendar-check')?'bookings':'hours');

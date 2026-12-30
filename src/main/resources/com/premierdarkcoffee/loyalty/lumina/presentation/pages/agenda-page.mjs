@@ -1,7 +1,7 @@
 import {portalVersion} from '../../shared/domain.mjs';
 import {settings,serviceNav} from './booking-settings.mjs';
 import {icon} from './icons.mjs';
-import {esc,form,input,select,hidden,check,button,localLink} from './components.mjs';
+import {esc,form,input,select,hidden,check,button,localLink,textarea} from './components.mjs';
 import {dateAt,timeAt,minute,minutes,days,dow,humanDate,human,plus} from '../../agenda/bookings.mjs';
 
 const base='/bookings';
@@ -33,6 +33,7 @@ const dictionary={
 export function adminPage(actor,uri,info,saved){
   const copy=help('Habilita Google Calendar API. Crea un cliente OAuth de tipo Aplicación web y autoriza exactamente esta URI de redirección.')+
     '<code>'+esc(uri)+'</code>'+help('En la pantalla de consentimiento configura calendar.app.created. Cada dueño dará permiso para su propio calendario. El secreto se cifra y no se vuelve a mostrar.')+
+    help('Revisa Google Auth Platform → Público. Para uso continuo, publica la aplicación en producción. El permiso de Calendar en pruebas externas vence a los siete días.')+
     form('/admin/agenda-google',actor,hidden('rev',info.rev)+input('client','ID de cliente web','text','required maxlength="220"',info.client)+
       input('secret','Secreto de cliente','password','required maxlength="512" autocomplete="new-password"')+
       button(info.client?'Actualizar credenciales':'Guardar credenciales'),'ag-form');
@@ -101,15 +102,16 @@ function googleSettings(v) {
   const connect=form(google+'start',v.actor,button(g.connected?'Renovar autorización':'Conectar Google Calendar',g.connected?'secondary':''),'ag-form');
   const access=!g.configured?note('La agencia aún debe habilitar las credenciales de Google. Puedes utilizar la Agenda sin sincronización.'):
     !g.connected?connect:
-      bar(form(google+'sync',v.actor,button('Sincronizar ahora'))+localLink(g.url,'Abrir en Google ↗'))+
-      '<details><summary>Administrar vínculo</summary>'+connect+
+      (g.renew?connect:bar(form(google+'sync',v.actor,button('Sincronizar ahora'))+localLink(g.url,'Abrir en Google ↗')))+
+      (!g.renew&&g.expires?help('Google concedió acceso temporal hasta el '+human(g.expires)+'.'):'')+
+      '<details><summary>Administrar vínculo</summary>'+(g.renew?'':connect)+
       form(google+'disconnect',v.actor,check('confirm','Dejar de consultar los bloqueos de Google y conservar los eventos ya enviados',false,true)+
       button('Desvincular Google','secondary'),'ag-form')+'</details>';
   const status=g.connected?'<p class="ag-sync-line">'+icon(g.error||g.busy||stale||pending?'clock':'check')+
     '<span>'+esc(last)+' · '+(pending===1?'1 cambio pendiente':pending+' cambios pendientes')+'</span></p>':'';
   const explainer='<details class="ag-about"><summary>Cómo se actualiza el calendario</summary>'+
     help('Cada negocio tiene su calendario. Al confirmar una reserva, Lúmina crea el evento sin que debas volver a registrarlo. Los cambios y las cancelaciones también se envían automáticamente.')+
-    help('Enviamos recurso, referencia, cupo y horario. El nombre y el contacto del cliente permanecen en Lúmina.')+
+    help('Enviamos recurso, referencia, cupo y horario. Solo añadimos el motivo si se autoriza al reservar. Los campos de nombre y contacto se quedan en Lúmina.')+
     help('Crea eventos ocupados en ese calendario para bloquear todos los recursos. Para mover o cancelar una reserva usa Lúmina. Las ediciones de sus eventos en Google se reemplazan al sincronizar.')+
     help('Se consulta Google aproximadamente cada dos minutos. Tras cinco minutos sin poder consultarlo se pausan las nuevas confirmaciones.')+'</details>';
   const sync=panel(title,status+
@@ -167,7 +169,10 @@ function entryForm(action,actor,r,date,b=null,choice={},origin=choice){
     (r.kind==='night'?num('nights','Noches',choice.nights??b?.nights??1,1,90):
       time('time','Hora de inicio',choice.time??(b?timeAt(b.start_at):'')))+party;
   const customer=b?'':input('name','Cliente','text','required maxlength="100"',choice.name)+
-    input('contact','Contacto opcional','text','maxlength="80"',choice.contact);
+    input('contact','Contacto opcional','text','maxlength="80"',choice.contact)+
+    textarea('detail','Motivo o detalle (opcional)','maxlength="240" rows="2" placeholder="Ej. Cumpleaños, mesa cerca de la ventana"',choice.detail)+
+    check('share_detail','Incluir el detalle en el evento de Google Calendar',choice.share_detail==='yes')+
+    help('Hasta 240 caracteres. Evita datos privados. Si dejas la casilla vacía, el detalle se queda en Lúmina.');
   const choices='<div class="ag-choices" data-booking-times="'+esc(r.id)+'" data-rules="'+r.revision+'" hidden>'+
     '<button type="button" class="secondary" aria-expanded="false">'+(r.kind==='night'?'Consultar noches disponibles':'Ver horas disponibles')+'</button>'+
     '<p role="status"></p><div class="ag-time-grid" hidden></div></div>';
@@ -333,6 +338,7 @@ function item(v,b){
     '<p class="ag-target-note" role="status">'+esc(dictionary[v.saved])+'</p>':'';
   return '<article class="ag-item '+b.status+'" id="booking-'+esc(b.id)+'" tabindex="-1"'+(block?' data-block':'')+'>'+result+'<div class="ag-head"><strong>'+esc(text)+'</strong><span>'+mark+status+'</span></div>'+
     '<h3>'+esc(b.name)+'</h3>'+help(r.name+' · #'+b.code+(r.kind==='party'?' · '+b.units+' personas':''))+
+    (b.detail?'<p class="ag-detail"><strong>Motivo o detalle</strong> · '+esc(b.detail)+'</p>':'')+
     (v.actor.kind==='OWNER'&&v.google.connected&&b.status!=='cancelled'?
       '<a class="ag-check-link" href="/bookings?tab=google&amp;reference='+esc(b.code)+'#calendar-check">'+
         (googleReceipt(v,b)||help('Google Calendar · Comprobar envío'))+icon('chevron')+'</a>':googleReceipt(v,b))+
@@ -477,7 +483,8 @@ function agendaStatus(v){
     auto===list.length?'WhatsApp con confirmación automática':review===list.length?'WhatsApp con aprobación':
     'WhatsApp en '+(auto+review)+' de '+list.length+' servicios'+(auto?' · '+auto+' con confirmación automática':'');
   const g=v.google;
-  const sync=!g.last||v.now-g.last>300?'Nuevas confirmaciones en pausa hasta actualizar Google Calendar':
+  const sync=g.renew?'Confirmaciones en pausa hasta renovar la autorización de Google':
+    !g.last||v.now-g.last>300?'Nuevas confirmaciones en pausa hasta actualizar Google Calendar':
     g.busy||g.error?'Revisar Google Calendar':g.pending?'Envíos pendientes en Google':'Google al día';
   return '<p class="ag-detail">Ecuador continental · '+channel+
     (g.connected?' · <span data-sync-hint>'+sync+'</span>':'')+'</p>';

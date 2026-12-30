@@ -1640,6 +1640,52 @@ test('agenda · la aprobación crea un solo evento, moverlo conserva su ID y can
   assert.equal(rows()[0].status,'cancelled');
 });
 
+test('agenda · WhatsApp retoma la hora tras renovar Google y conserva el motivo del cliente sin duplicar',async t=>{
+  const {w,db,send,g,rows,b}=await bookingWithCalendar(t,'auto');
+  db.run('UPDATE agenda_google SET renew_required=1');
+  assert.match(await send('Necesito una mesa para 3 personas'),/fecha/);
+  assert.match(await send('Mañana domingo'),/hora/);
+  const failed=await send('13:00');
+  assert.match(failed,/REINTENTAR/);
+  assert.equal(rows().length,0);assert.equal(g.events.size,0);
+  db.run("UPDATE agenda_google SET renew_required=0,last_sync=?,failure=''",stamp());
+  assert.match(await send('Reintentar'),/nombre/);
+  const preview=await send('Lía Pérez');
+  assert.match(preview,/13:00/);assert.match(preview,/detalle|motivo/);
+  const note=await send('Es para un cumpleaños');
+  assert.match(note,/Motivo o detalle · cumpleaños/);assert.match(note,/Google Calendar/);
+  assert.equal(rows().length,0);
+  const answer=await send('Confirmo');
+  assert.match(answer,/Reserva confirmada/);
+  const [record]=rows();
+  assert.equal(record.name,'Lía Pérez');assert.equal(record.units,3);assert.equal(record.detail,'cumpleaños');
+  await until(()=>db.get('SELECT dirty FROM agenda_exports')?.dirty===0);
+  const ev=g.events.get('la'+record.id);
+  assert.match(ev.description,/cumpleaños/);
+  assert.doesNotMatch(JSON.stringify(ev),/Lía|Pérez|593000000099/);
+  assert.equal(ev.visibility,'private');
+  await webhook(w,batch('401',[message('book-7','Confirmo')]));
+  assert.equal(g.events.size,1);assert.equal(rows().length,1);
+  assert.equal(g.calls.filter(x=>x.method==='POST'&&x.url.endsWith('/events')).length,1);
+  assert.match((await b.client.get('/bookings?tab=next')).body,/cumpleaños/);
+});
+
+test('agenda · WhatsApp acepta detalle opcional sin compartirlo y pide confirmar antes de crear',async t=>{
+  const {db,send,rows,g}=await bookingWithCalendar(t,'auto');
+  const summary=await send(explicitTable+' Detalle: pedir 2 platos para las 15:00');
+  assert.match(summary,/CONFIRMO/);assert.match(summary,/pedir 2 platos/);
+  assert.equal(rows().length,0);
+  assert.match(await send('Solo en Lúmina'),/solo en Lúmina/);
+  assert.match(await send('Confirmo'),/Reserva confirmada/);
+  const [entry]=rows();
+  assert.equal(entry.detail,'pedir 2 platos para las 15:00');
+  assert.equal(entry.name,'Rosa Pérez');assert.equal(entry.units,4);
+  assert.equal(entry.start_at*1000,Date.parse('2026-12-20T18:00:00Z'));
+  await until(()=>db.get('SELECT dirty FROM agenda_exports')?.dirty===0);
+  assert.equal(g.events.size,1);
+  assert.doesNotMatch(JSON.stringify([...g.events.values()]),/pedir 2 platos|Rosa/);
+});
+
 test('agenda · una orden completa guarda una reserva y un evento de Google aunque WhatsApp repita el mensaje',async t=>{
   const {w,db,b,g,send,rows}=await bookingWithCalendar(t,'auto');
   const trial=await b.post('preview',{source:'approved',question:explicitTable});

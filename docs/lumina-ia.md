@@ -50,6 +50,16 @@ Para practicar con el horario guardado, abre [Simular una reserva](https://lumin
 
 En **Agenda**, una reserva que necesita aprobación conserva el aviso hasta que el negocio la aprueba. Si aparece **Google Calendar · Envío pendiente**, Lúmina comprueba el estado de esa versión hasta cuatro veces mientras la página está visible. **Sincronizada** significa que Google confirmó esa versión. Si cambió la hora, se perdió la conexión o falta la confirmación, usa **Actualizar agenda** para revisar el estado. Esta consulta no crea otro evento.
 
+En **Nueva reserva**, escribe hasta 240 caracteres en **Motivo o detalle**. Marca la casilla de Google Calendar si quieres incluirlo en el evento privado. El nombre y el contacto del cliente permanecen en Lúmina. Evita incluir datos privados en el motivo.
+
+En WhatsApp, antes de confirmar, el cliente puede escribir «Detalle cumpleaños familiar» o «Es para un aniversario». Lúmina muestra el motivo y avisa si se incluirá en Google. El cliente puede escribir **SOLO EN LÚMINA** para excluirlo del evento, **SIN DETALLE** para quitarlo o **CONFIRMO** para aceptar el resumen. Una petición completa con motivo se revisa antes de guardarse. Cambiar la hora mantiene el motivo.
+
+## Acceso continuo a Google Calendar
+
+El administrador de la aplicación externa debe comprobar **Google Auth Platform → Público → En producción**. En pruebas, [Google limita a siete días la autorización del calendario](https://developers.google.com/identity/protocols/oauth2#expiration). Tras publicar, cada dueño con un permiso vencido debe abrir **Agenda → Google Calendar → Renovar autorización** y elegir la misma cuenta. Al finalizar, Lúmina conserva el calendario, comprueba los bloqueos y sincroniza los eventos pendientes. La publicación de la aplicación por sí sola no recupera permisos revocados.
+
+Lúmina solicita acceso sin conexión y renueva el acceso automáticamente. Cuando Google invalida el permiso, se detienen los reintentos hasta que el dueño renueve el vínculo. Los errores temporales se reintentan solos. Si Lúmina no puede comprobar la disponibilidad, el cliente puede escribir **REINTENTAR** durante los siguientes 30 minutos. La solicitud conserva sus datos sin ocupar cupos ni crear eventos hasta que se confirme la reserva.
+
 Si tienes un código de reserva o de bloqueo, escríbelo en [Comprobar un evento](https://lumina.premierdarkcoffee.com/bookings?tab=google#calendar-check). Puedes incluir el signo # inicial. El resultado muestra el origen y el último estado registrado para ese horario. Para revisar la cita, usa **Ver en Agenda**.
 
 Los chats ya entregados al equipo se conservan. Verifica si alguien registró la reserva antes de retomarlos. Desde **Atención personal** puedes elegir **Reactivar IA** para que responda al siguiente mensaje. Las solicitudes anteriores no se procesan otra vez.

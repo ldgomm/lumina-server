@@ -15,7 +15,7 @@ export function reservationTest(db,company,query,now=clock()){
     const model={list,r,today:dateAt(now)};
     if(!r||!takesOrders(r))return model;
     const google=googleStatus(db,company);
-    const stale=google.connected&&(!google.last||now-google.last>300);
+    const stale=google.connected&&(google.renew||!google.last||now-google.last>300);
     const units=r.kind==='party'?integer(query.get('units')??'1','personas',{min:1,max:Math.min(r.capacity,99999)}):1;
     const nights=r.kind==='night'?integer(query.get('nights')??'1','noches',{min:1,max:90}):1;
     const last=plus(model.today,r.horizon);

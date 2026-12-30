@@ -88,7 +88,7 @@ export function widgetWhatsApp(db,key,site,platform){
   const booking=Boolean(db.get(`SELECT 1 FROM agenda_resources r
     WHERE r.company_id=? AND r.mode IN ('auto','review')
       AND NOT EXISTS(SELECT 1 FROM agenda_google g WHERE g.company_id=r.company_id
-        AND g.token IS NOT NULL AND g.last_sync<?) LIMIT 1`,site.company_id,seconds()-300));
+        AND g.token IS NOT NULL AND (g.renew_required=1 OR g.last_sync<?)) LIMIT 1`,site.company_id,seconds()-300));
   return {tag,phone:line.display_phone,booking};
 }
 export function openWeb(db,key,embed,referer,platform,tag) {

@@ -85,6 +85,12 @@ class ProductionTests(unittest.TestCase):
                 self.assertNotIn('assistant-waiting-media',p.PG_EXTENSIONS)
                 self.assertEqual(db.execute("SELECT checksum FROM lumina_extensions WHERE name='assistant-waiting-media'").fetchone(),(p.file_digest(p.SQL_ROOT/waiting),))
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM assistant_waiting_media').fetchone(),(0,))
+                details='lumina/infrastructure/extensions/agenda-details.sql'
+                self.assertIn(details,p.MEMBERSHIP_SQL)
+                self.assertNotIn('agenda-details',p.PG_EXTENSIONS)
+                self.assertEqual(db.execute("SELECT checksum FROM lumina_extensions WHERE name='agenda-details'").fetchone(),(p.file_digest(p.SQL_ROOT/details),))
+                db.execute('SELECT detail,share_detail FROM agenda_bookings LIMIT 0')
+                db.execute('SELECT renew_required,refresh_expires FROM agenda_google LIMIT 0')
                 usage='lumina/infrastructure/extensions/assistant-usage.sql'
                 self.assertIn(usage,p.MEMBERSHIP_SQL)
                 self.assertNotIn('assistant-usage',p.PG_EXTENSIONS)
