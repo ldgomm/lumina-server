@@ -125,7 +125,15 @@ Durante una pausa con regreso automático, Lúmina conserva la referencia de Wha
 
 - Se admiten notas de voz OGG/Opus, MP3 y audio MP4/M4A de hasta 16 MB. Lúmina usa `gpt-transcribe`. Agenda puede recoger datos de voz y pide una confirmación escrita antes de crear, mover o cancelar una reserva.
 - Las fotos JPEG y PNG de hasta 5 MB se interpretan con el modelo configurado para el portal. Debe admitir imágenes y respuestas estructuradas. Una imagen por sí sola no ejecuta acciones en Agenda.
+- En cualquier giro de negocio, Lúmina contrasta los rasgos visibles con la ficha aprobada de esa línea. Puede ofrecer un producto o servicio parecido, explicar diferencias o preguntar por un detalle si hay dos opciones. El parecido es orientativo. La IA no confirma identidad, compatibilidad, alérgenos ni disponibilidad por una foto.
+- Describe qué distingue cada opción y escribe una presentación por línea, por ejemplo «Mochila grande | $24» o «Parrillada serrana para dos | $23». La recomendación usa los precios publicados y respeta las restricciones del negocio. Ante «¿y la grande?» o «¿y para dos?» justo después, Lúmina consulta la variante en la ficha vigente.
 - Si no se distingue el contenido, la IA pide una aclaración. Los comprobantes y documentos privados quedan para revisión del equipo en WhatsApp. La IA puede volver para atender otras consultas al terminar la espera. Nunca valida un pago a partir de una imagen. Otros formatos, errores de descarga y archivos sin autorización quedan para el equipo.
+
+## Consultas durante una reserva por WhatsApp
+
+- Puedes pedir otros productos, ejemplos y precios sin perder la reserva en curso. Escribe «Retomar» para volver a la pregunta pendiente. Si el día no tiene cupos, revisa la fecha junto a cada alternativa antes de elegir.
+- Al revisar la reserva, escribe «Detalle» y envía tu indicación en el siguiente mensaje. Para cambiar solo la hora, escribe «Quiero cambiar la hora de #CÓDIGO a las 13:00» con la referencia de tu reserva. Se comprueba el horario antes de mostrar el cambio para confirmar.
+- Para una reserva futura del mismo chat, escribe «Quiero añadir servicios a #CÓDIGO». Explica qué necesitas y revisa el detalle completo. Escribe CONFIRMO para guardarlo o NO para salir. La nota mantiene la reserva, los cupos y el estado de aprobación. El equipo debe confirmar los extras y sus importes. Un detalle privado anterior permanece privado.
 
 ## Atención personal
 

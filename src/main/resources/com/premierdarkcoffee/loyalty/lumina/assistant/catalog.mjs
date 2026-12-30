@@ -6,6 +6,7 @@ const normalize = text => words(text)
   .replace(/\b(?:preicos?|precos?|prescios?)\b/g,'precios')
   .replace(/\s+/g,' ').trim();
 export const catalog=profile=>priceLines(profile).items;
+export const recommendable=p=>catalog(p).filter(row=>!/\b(?:recargo|anticipo|pago|whatsapp)\b/.test(row.key));
 
 const hi=/^(?:(?:he+y+|ey+|hola+|holi+s*|alo+|buenas?|buenos dias|buen dia|buenas tardes|buenas noches|sigues ahi|estas ahi|me escuchas|hay alguien ahi|hello|hi)(?: |$)){1,6}$/;
 const social=/^(?:(?:hola+|he+y+|buenas) )?(?:como estas?|como les va|como estan|que tal|como te va|que mas|como andas)$/;
@@ -97,10 +98,90 @@ function pricePage(rows,page){
 const noPrices='Todavía no tengo precios confirmados para darte por aquí. Si quieres consultarlos con el equipo en este chat, escribe «asesor».';
 const notListed='No tengo un precio confirmado para esa opción. Escribe «precios» para ver la lista disponible o «asesor» para consultarlo con el equipo.';
 
+export const pricesHidden=p=>/\b(?:no (?:dar|mostrar|indicar|informar|publicar|compartir|enviar|decir|se dan|se comparten) (?:los )?precios|precios (?:solo|unicamente) (?:en|por))\b/.test(normalize([p.offering,p.details].join(' ')));
+
+// Only follow the immediately preceding suggestion. The old reply identifies
+// a product by name. Its price and any other portion come from today's sheet.
+const serving=/ (individual|personal|familiar|complet[ao]|para (?:dos|2)|grande|pequen[ao]|median[ao]|talla [a-z0-9]+|premium|basico|estandar)$/;
+const portion=s=>s.replace(/para 2$/,'para dos');
+function photoFollowUp(history,s,rows){
+  const [photo,reply]=history.slice(-2);
+  if(photo?.role!=='user'||!/(?:^|\n)Foto · /.test(photo.content)||reply?.role!=='assistant')return;
+  const names=reply.content.split('\n').filter(line=>line.includes(' — ')).map(line=>words(line.split(' — ')[0]));
+  if(!names.length||names.length>2)return;
+  const picked=names.map(key=>rows.find(row=>row.key===key));
+  const target=/^(?:y )?(?:cuanto (?:vale|cuesta|sale) )?(?:el |la )?(?:somos |seria |seria para |para )?(dos|2|individual|personal|familiar|complet[ao]|grande|pequen[ao]|median[ao]|talla [a-z0-9]+|premium|basico|estandar)(?: personas?)?(?: por favor)?$/.exec(s);
+  const again=/^(?:y )?(?:cuanto (?:cuesta|vale|sale)|que precio tiene|precios?|esa|ese)(?: por favor)?$/.test(s);
+  if(/^(?:(?:lo|la|las|los) quiero|me interesa|quiero es[ea]|me quedo con es[ea])(?: por favor)?$/.test(s)&&picked.every(Boolean))
+    return picked.length===1?'Te interesa '+picked[0].label+'. ¿Te gustaría añadir algo más?':
+      '¿Cuál prefieres, '+picked[0].label+' o '+picked[1].label+'?';
+  if(!target&&!again)return;
+  if(picked.some(row=>!row))return notListed;
+  if(!target)return picked;
+  const size=/^(2|dos)$/.test(target[1])?'para dos':target[1];
+  const selected=rows.filter(row=>portion(row.key).endsWith(' '+size)&&
+    picked.some(prev=>prev.key.replace(serving,'')===row.key.replace(serving,'')));
+  return selected.length?selected:notListed;
+}
+
+const examples=/^(?:(?:me |nos )?(?:dame|dime|muestra|muestrame|puedes darme|quiero ver|dame algunos) )?(?:algunos )?ejemplos(?: por favor)?$/;
+const alternatives=/\b(?:otr[oa]s?|mas) (?:platos?|opciones|alternativas|productos?|servicios?|modelos?|ejemplos?|cosas|variedades|disenos?|articulos?)\b/;
+export const exploring=q=>examples.test(normalize(q))||alternatives.test(normalize(q));
+// Use the customer's recent topics to show examples from each category.
+// A list of prices from the assistant never introduces a new preference.
+function suggestions(p,history,s){
+  const other=alternatives.test(s);
+  const repeatPrices=/^(?:dame |dime )?(?:los )?precios(?: por favor)?$/.test(s)&&
+    history.at(-1)?.content.includes('Algunas opciones de tu consulta');
+  if(!other&&!examples.test(s)&&!repeatPrices)return;
+  const rows=recommendable(p);
+  if(!rows.length)return;
+  const candidates=history.filter(h=>h.role==='user').slice(-5).reverse();
+  const groups=[];
+  for(const h of candidates){
+    const key=normalize(h.content);
+    if(examples.test(key)||isGreeting(key))continue;
+    for(const t of new Set(terms(key).filter(t=>t.length>2))){
+      const matches=subset(rows,[t]);
+      if(matches.length)groups.push(matches);
+    }
+    if(groups.length||!prices.test(key))break;
+  }
+  const recentlyOffered=history.filter(h=>h.role==='assistant').slice(-4).map(h=>words(h.content));
+  const skip=new Set(other?[...groups.flat(),...subsetOfMessage(rows,s),
+    ...rows.filter(row=>recentlyOffered.some(text=>(' '+text+' ').includes(' '+row.key+' ')))]:[]);
+  const selected=other||!groups.length?rows.filter(row=>!skip.has(row)):
+    [...new Set([0,1,2].flatMap(i=>groups.map(g=>g[i]).filter(Boolean)))];
+  if(!selected.length)return;
+  if(repeatPrices&&needsPriceTeam(p))return {handoff:true,reason:'staff'};
+  const show=!pricesHidden(p)&&!needsPriceTeam(p);
+  if(repeatPrices&&!show)return noPrices;
+  if(repeatPrices)return pricePage(selected.slice(0,pageSize),1);
+  const header=other?'También te puedo ofrecer':'Algunas opciones de tu consulta';
+  return header+'\n'+selected.slice(0,4).map(row=>'• '+row.label+(show?' — '+row.price:'')).join('\n')+
+    '\n¿Cuál te interesa?';
+}
+function subsetOfMessage(rows,s){
+  return terms(s).filter(t=>t.length>2).flatMap(t=>subset(rows,[t]));
+}
+
 export function catalogAnswer(p,history,question){
   const s=normalize(question);
   let kind=inquiry(history,question);
   const prior=previous(history);
+  if(!issue.test(s)){
+    const list=suggestions(p,history,s);
+    if(list)return list;
+  }
+  if(history.at(-1)?.content.includes(' — ')){
+    const selected=photoFollowUp(history,s,catalog(p));
+    if(selected){
+      if(needsPriceTeam(p))return {handoff:true,reason:'staff'};
+      if(pricesHidden(p))return noPrices;
+      if(typeof selected==='string')return selected;
+      return selected.map(row=>row.label+' — '+row.price).join('\n');
+    }
+  }
   if(!kind && prior?.kind!=='price')return;
   const rows=catalog(p);
   const followItem=!kind&&prior?.kind==='price'&&!issue.test(s)&&!isGreeting(s)&&terms(s).length&&
@@ -116,7 +197,7 @@ export function catalogAnswer(p,history,question){
   }
   if(needsPriceTeam(p))return {handoff:true,reason:'staff'};
   const last=history.filter(x=>x.role==='assistant').at(-1)?.content||'';
-  if(!rows.length || /\b(?:no (?:dar|mostrar|indicar|informar|publicar|compartir|enviar|decir|se dan|se comparten) (?:los )?precios|precios (?:solo|unicamente) (?:en|por))\b/.test(normalize([p.offering,p.details].join(' ')))){
+  if(!rows.length || pricesHidden(p)){
     if(/\breserv(?:ar|a|as)\b/.test(s))return; // Booking fees and conditions need the full approved policy.
     if(last.endsWith(noPrices))return 'Entiendo que quieres los valores aquí mismo. No tengo una tarifa publicada. Si escribes «asesor», el equipo podrá atenderte por este chat.';
     if(prior?.kind==='price' && last.includes('«asesor»'))return 'Todavía no puedo confirmar el importe. Puedo darte más detalles de las opciones o pasarte con el equipo si escribes «asesor».';

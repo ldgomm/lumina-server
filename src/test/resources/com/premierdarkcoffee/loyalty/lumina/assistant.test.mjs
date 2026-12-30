@@ -744,8 +744,8 @@ test('Human takeovers, disabled timeout, legacy pauses and uncertain deliveries 
   assert.equal(w.f.sends.length,1);
 });
 
-async function automated(t,kind,mode='auto',extra={}){
-  const w=await world(t,extra),b=await business(w,1,'Ofrecemos atención con cita.');
+async function automated(t,kind,mode='auto',extra={},offering='Ofrecemos atención con cita.'){
+  const w=await world(t,extra),b=await business(w,1,offering);
   await enable(b);
   const hours=Object.fromEntries(Array.from({length:7},(_,i)=>['day'+i,'09:00-17:00']));
   const r=await b.client.post('/bookings/resource',{kind,mode,name:'Principal',notice:0,horizon:90,capacity:4,duration:60,step:30,arrival:'15:00',departure:'11:00',...hours});
@@ -1559,9 +1559,9 @@ const explicitTable='Hola, quiero reservar una mesa para mañana domingo a las 1
 // La caducidad se calcula con Date.now() y se comprueba con new Date().
 // Usa el mismo sábado para ambos sin detener los temporizadores de las colas.
 const saturday=t=>t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-19T18:26:00-05:00')});
-async function bookingWithCalendar(t,mode){
+async function bookingWithCalendar(t,mode,offering){
   saturday(t);
-  const g=fakeGoogle(),{w,b,send,rows}=await automated(t,'party',mode,{googleTransport:g.transport});
+  const g=fakeGoogle(),{w,b,send,rows}=await automated(t,'party',mode,{googleTransport:g.transport},offering);
   const {db,admin}=w;
   const settings={client:'example.apps.googleusercontent.com',secret:'fictional-secret-abcdef',rev:'0'};
   assert.equal((await admin.post('/admin/agenda-google',settings)).status,303);
@@ -2614,6 +2614,180 @@ test('multimedia · fotografía y mensaje mantienen el contexto sin trasladar el
   assert.equal(w.db.get('SELECT human FROM assistant_threads').human,0);
   assert.match(await sendFile(w,attachment(w,'907','audio')),/archivo/i);
   assert.equal(w.f.read.length,1);
+});
+
+const grillMenu=['Restaurante. La Serrana lleva choclo y habas. La Brasa lleva papas fritas.',
+  'Parrillada Serrana individual | $8.00','Parrillada Brasa individual | $9.00',
+  'Parrillada Serrana para dos | $23.00','Parrillada Brasa para dos | $24.00',
+  'Sopa | $4.00','Recargo | $5.00','Bebida | $2','Bebida | $3'].join('\n');
+const recommend=(match,items,answer,followUp='')=>({reason:'reply',handoff:false,answer,comparison:{match,items,followUp}});
+
+test('foto y carta · usa los acompañamientos y conserva el plato al preguntar para dos',async t=>{
+  const w=await world(t),a=await business(w,1,grillMenu);await enable(a);await mediaSetup(a);
+  w.f.vision={category:'subject',description:'parrillada de carnes con papas fritas'};
+  w.f.replyForTest=()=>recommend('close',[2],'Por las papas fritas, se parece a nuestra Parrillada Brasa.','¿La quieres para ti o para compartir?');
+  const first=await sendFile(w,attachment(w,'970','image'));
+  assert.match(first,/papas fritas.*Parrillada Brasa\.\nParrillada Brasa individual — \$9\.00\n¿La quieres/);
+  assert.doesNotMatch(first,/Serrana|Sopa/);
+  assert.match(w.f.read[0].instructions,/guarnición/);
+  const prompt=w.f.prompts[0];
+  assert.equal(prompt.store,false);
+  assert.ok(prompt.text.format.schema.required.includes('comparison'));
+  assert.match(prompt.instructions,/incluso sin pregunta/);
+  assert.deepEqual(JSON.parse(prompt.input[0].content).catalogo,[[1,'Parrillada Serrana individual'],[2,'Parrillada Brasa individual'],
+    [3,'Parrillada Serrana para dos'],[4,'Parrillada Brasa para dos'],[5,'Sopa']]);
+  assert.equal(await sendFile(w,message('971','¿Y para dos?')),'Parrillada Brasa para dos — $24.00');
+  assert.equal(w.f.prompts.length,1);
+  assert.equal(w.db.get('SELECT count(*) n FROM agenda_turns').n,0);
+  assert.equal(w.db.get('SELECT human FROM assistant_threads').human,0);
+});
+
+test('foto y carta · consulta ambigua, alternativa y plato sin equivalente',async t=>{
+  const w=await world(t),a=await business(w,1,grillMenu);await enable(a);await mediaSetup(a);
+  w.f.vision={category:'subject',description:'carnes al carbón sin guarnición visible'};
+  w.f.replyForTest=()=>recommend('uncertain',[3,4],'La Serrana lleva choclo y habas, y la Brasa lleva papas fritas.','¿Cuál prefieren?');
+  const options=await sendFile(w,attachment(w,'972','image','Somos dos, ¿qué tienen parecido?'));
+  assert.match(options,/choclo y habas.*papas fritas[\s\S]*Serrana para dos — \$23\.00\nParrillada Brasa para dos — \$24\.00\n¿Cuál/);
+  assert.doesNotMatch(options,/individual|Sopa/);
+  w.f.replyForTest=()=>recommend('similar',[3],'Por el choclo, lo más parecido es la Serrana.');
+  assert.match(await sendFile(w,attachment(w,'973','image','Mejor con choclo')),/parecido.*Serrana\.\nParrillada Serrana para dos — \$23/);
+  w.f.vision={category:'subject',description:'tazón de ramen'};
+  w.f.replyForTest=()=>recommend('none',[],'No veo ramen en nuestra carta.','¿Qué ingrediente te gustaría encontrar?');
+  assert.equal(await sendFile(w,attachment(w,'974','image')),'No veo ramen en nuestra carta. ¿Qué ingrediente te gustaría encontrar?');
+  assert.equal(w.db.get('SELECT count(*) n FROM agenda_bookings').n,0);
+});
+
+test('foto y carta · rechaza referencias inventadas, importes cruzados y precios privados',async()=>{
+  const p={name:'Restaurante',offering:grillMenu,photo:true};
+  const ask=async(result,profile=p)=>(await proposeReply({answer:async()=>result},profile,[],'Foto · carnes con choclo')).answer;
+  for(const ids of [[0],[-1],[1,2,3],[8],['1'],[1.5],[]]){
+    assert.doesNotMatch(await ask(recommend('close',ids,'Oferta falsa a $30.')),/Oferta|\$/);
+  }
+  const clean=await ask(recommend('similar',[1],'Es exactamente el mismo plato. Solo $4.00.','¿Te lo dejo a $2?'));
+  assert.match(clean,/Serrana individual — \$8\.00/);
+  assert.doesNotMatch(clean,/exactamente|\$4|\$2/);
+  for(const settings of [{details:'No publicar precios'},{escalation:'Derivar precios al equipo'},{offering:'Sopa | $3\nSopa | $5'}]){
+    assert.doesNotMatch(await ask(recommend('close',[1],'Prueba la especial.'),{...p,...settings}),/\$/);
+  }
+  assert.doesNotMatch(await ask(recommend('none',[],'La mega cuesta $23.00')),/\$/);
+});
+
+test('foto y carta · la continuación vuelve a consultar la ficha actual y respeta cambios de tema',()=>{
+  const history=[{role:'user',content:'Foto · carne con choclo'},{role:'assistant',content:'Se parece a nuestra Serrana.\nParrillada Serrana individual — $1\n¿Para cuántos?'}];
+  const p={offering:grillMenu.replace('$23.00','$27.00')};
+  assert.equal(catalogAnswer(p,history,'Somos 2'),'Parrillada Serrana para dos — $27.00');
+  assert.equal(catalogAnswer(p,history,'¿Cuánto cuesta?'),'Parrillada Serrana individual — $8.00');
+  assert.doesNotMatch(catalogAnswer(p,history,'La familiar'),/\$/);
+  assert.equal(catalogAnswer(p,history,'Precio de la sopa'),'Sopa — $4.00.');
+  assert.equal(catalogAnswer(p,history,'Quiero reservar una mesa para dos'),undefined);
+  assert.doesNotMatch(catalogAnswer({offering:'Otra parrillada para dos | $99'},history,'¿Y para dos?'),/\$/);
+  assert.doesNotMatch(catalogAnswer({...p,details:'No dar precios'},history,'Para dos'),/\$/);
+});
+
+test('catálogo visual · dos negocios con el mismo índice no comparten productos, servicios ni valores',async t=>{
+  const w=await world(t),a=await business(w,1,'Mochila pequeña | $14\nMochila grande | $23'),
+    b=await business(w,2,'Servicio de peinado | $19');
+  await enable(a);await enable(b);await mediaSetup(a);await mediaSetup(b);
+  w.f.vision={category:'subject',description:'una mochila azul con un bolsillo frontal'};
+  w.f.replyForTest=()=>recommend('similar',[1],'Por el cierre frontal, te recomiendo esta opción.');
+  assert.match(await sendFile(w,attachment(w,'981','image')),/Mochila pequeña — \$14/);
+  assert.equal(await sendFile(w,message('982','¿Y la grande?')),'Mochila grande — $23');
+  w.f.vision={category:'subject',description:'una trenza recogida'};
+  w.f.replyForTest=()=>recommend('similar',[1],'Podemos ofrecerte un estilo similar.');
+  assert.match(await sendFile(w,attachment(w,'983','image'),'402'),/Servicio de peinado — \$19/);
+  assert.doesNotMatch(JSON.stringify(w.f.prompts.at(-1).input),/Mochila|\$14/);
+  assert.match(await sendFile(w,message('984','lo quiero'),'402'),/Servicio de peinado/);
+  assert.equal(w.f.prompts.length,2);
+});
+
+test('agenda conversacional · la fecha sin cupos, otra opción y Detalle conservan los datos',async t=>{
+  const {w,db,b,send,rows}=await bookingWithCalendar(t,'auto',grillMenu);
+  db.run("UPDATE agenda_resources SET hours=json_set(hours,'$[2]',json('[]')) WHERE company_id=?",b.id);
+  assert.match(await send('Quiero reservar'),/cuántas/);
+  assert.match(await send('1'),/fecha/);
+  assert.match(await send('pero quiero otros platos también'),/Parrillada/);
+  assert.match(await send('No quiero solo parrilladas, también otros platos'),/Sopa/);
+  const other=await send('12/1/27');
+  assert.match(other,/No hay horarios.*12\/01\/2027[\s\S]*13\/01\/2027/);
+  assert.match(await send('3'),/nombre/);
+  const first=await send('Álex');
+  assert.match(first,/13\/01\/2027.*10:00 · 1 persona\n/);
+  assert.match(await send('Detalle'),/Escribe el motivo/);
+  assert.match(await send('Confirmo'),/Escribe el motivo/);
+  assert.equal(rows().length,0);
+  const preview=await send('Decoración para 3 personas a las 15:00');
+  assert.match(preview,/10:00 · 1 persona\nMotivo o detalle · Decoración para 3 personas a las 15:00/);
+  assert.match(await send('Confirmo'),/Reserva confirmada/);
+  assert.equal(rows()[0].units,1);assert.equal(w.f.prompts.length,0);
+});
+
+test('agenda conversacional · cambiar solo la hora con código mantiene fecha, identidad y cupos',async t=>{
+  const {db,g,send,rows}=await bookingWithCalendar(t,'auto');
+  await send(explicitTable);
+  const [original]=rows();
+  await until(()=>db.get('SELECT dirty FROM agenda_exports')?.dirty===0);
+  const request='Quiero cambiar la hora de '+original.code+' para la 15:00';
+  assert.match(await send(request,'593000000088'),/No encuentro/);
+  const summary=await send(request);
+  assert.match(summary,/Nuevo horario[\s\S]*20\/12\/2026 a las 15:00 · 4 personas[\s\S]*CONFIRMO/);
+  assert.equal(rows()[0].start_at,original.start_at);
+  assert.match(await send('Confirmo'),/Cambio confirmado/);
+  assert.equal(rows()[0].start_at,original.start_at+7200);
+  assert.equal(rows()[0].id,original.id);
+  await until(()=>db.get('SELECT synced FROM agenda_exports').synced===2);
+  assert.equal(g.events.size,1);
+});
+
+test('agenda conversacional · añade solicitudes tras consultar opciones, sin pedir de nuevo ni vender',async t=>{
+  const {w,db,g,send,rows}=await bookingWithCalendar(t,'auto',grillMenu+'\nJugo personal | $1\nJarra de jugo | $4\n'+
+    Array.from({length:19},(_,i)=>'Artículo '+i+' | $12').join('\n'));
+  await send(explicitTable);
+  const [old]=rows();
+  await until(()=>db.get('SELECT dirty FROM agenda_exports')?.dirty===0);
+  const request='Quiero añadir platos a '+old.code;
+  assert.match(await send(request,'593000000088'),/No encuentro/);
+  assert.match(await send(request),/Qué quieres añadir/);
+  assert.match(await send('Parrilladas y jugos'),/Detalle propuesto/);
+  const examples=await send('Dame ejemplos');
+  assert.match(examples,/Parrillada/);assert.match(examples,/Jugo personal/);assert.doesNotMatch(examples,/Sopa/);
+  assert.match(await send('Dame los precios'),/Jugo personal — \$1/);
+  await send('más');await send('más');
+  const extra='una costilla bbq, 3 habas con queso, 2 yaguarlocros';
+  const summary=await send('Quiero añadir '+extra);
+  assert.ok(summary.includes(extra));assert.match(summary,/Google Calendar[\s\S]*CONFIRMO/);
+  for(const q of ['Ya te dije','Revisa el hisotrial ya te lo estoy explicando','No mismo']){
+    const result=await send(q);
+    assert.ok(result.includes(extra));assert.doesNotMatch(result,/Qué detalle te gustaría|pedido confirmado/);
+  }
+  assert.equal(rows()[0].detail,'');
+  assert.match(await send('Sí'),/CONFIRMO/);
+  assert.equal(rows()[0].detail,'');
+  assert.match(await send('CONFIRMO'),/Guardé tu solicitud/);
+  const [saved]=rows();
+  assert.equal(saved.detail,extra);assert.equal(saved.revision,2);assert.equal(saved.start_at,old.start_at);
+  assert.equal(saved.units,old.units);assert.equal(saved.status,'confirmed');
+  await until(()=>db.get('SELECT synced FROM agenda_exports').synced===2);
+  assert.equal(g.events.size,1);assert.ok(g.events.get('la'+saved.id).description.includes(extra));
+  assert.equal(db.get("SELECT count(*) AS n FROM agenda_log WHERE action='detail'").n,1);
+  assert.equal(w.f.prompts.length,0);
+});
+
+test('agenda conversacional · una indicación privada se conserva y una versión antigua no sobrescribe la cita',async t=>{
+  const {db,send,rows,g}=await bookingWithCalendar(t,'auto');
+  await send(explicitTable+' Detalle: Ventana');
+  await send('Solo en Lúmina');await send('Confirmo');
+  const code=rows()[0].code;
+  assert.match(await send('Añadir una silla a mi reserva #'+code),/Ventana · una silla[\s\S]*solo en Lúmina/);
+  await send('NO');assert.equal(rows()[0].detail,'Ventana');
+  await send('Añadir una silla a mi reserva #'+code);
+  await send('CONFIRMO');
+  assert.equal(rows()[0].detail,'Ventana · una silla');assert.equal(rows()[0].share_detail,0);
+  await until(()=>db.get('SELECT synced FROM agenda_exports').synced===2);
+  assert.doesNotMatch(JSON.stringify([...g.events.values()]),/Ventana|silla/);
+  await send('Quiero agregar dos cojines a mi reserva #'+code);
+  db.run('UPDATE agenda_bookings SET revision=revision+1');
+  assert.match(await send('CONFIRMO'),/cambiaron/);
+  assert.equal(rows()[0].detail,'Ventana · una silla');
 });
 
 test('multimedia · datos privados quedan para el equipo, sin verificar pagos ni guardar la descripción',async t=>{

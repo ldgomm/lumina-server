@@ -271,6 +271,27 @@ export function describe(b,r){
     r.kind==='night'?' · salida '+human(b.end_at):'')+' · #'+b.code;
 }
 
+// A WhatsApp addition is a request for the team, never a sale, a new
+// reservation or a change to capacity, approval, contact or reminders.
+export function appendRequest(db,c,thread,d,now){
+  need(thread&&operationState(db,c)==='ACTIVE','No se pudo actualizar la solicitud.',409);
+  const old=byId(db,c,d.booking);
+  assertRevision(old,d.revision);
+  need(old.thread_id===thread&&old.source==='whatsapp'&&old.start_at>now&&old.status!=='cancelled',
+    'La reserva ya no admite cambios en este chat.',409);
+  const r=resource(db,c,old.resource_id);
+  assertRevision(r,d.resourceRevision);
+  need(r.id===d.resource&&['auto','review'].includes(r.mode),'La atención automática está en pausa.',409);
+  const detail=text(d.detail,'motivo o detalle',1,240).replace(/\s+/g,' ');
+  need(!old.detail||detail.startsWith(old.detail+' · '),'El detalle anterior cambió. Vuelve a consultarlo.',409);
+  const share=Number(d.share_detail==='yes'&&(!old.detail||old.share_detail));
+  db.run('UPDATE agenda_bookings SET detail=?,share_detail=?,revision=revision+1,updated_at=? WHERE company_id=? AND thread_id=? AND id=?',
+    detail,share,now,c,thread,old.id);
+  const saved=byId(db,c,old.id);
+  record(db,saved,'detail','WhatsApp',now);
+  return saved;
+}
+
 // Call only inside the same BEGIN IMMEDIATE as the WhatsApp turn or the portal action.
 export function change(db,c,who,action,data,now=clock()){
   need(operationState(db,c)==='ACTIVE','El negocio no está activo.',409);

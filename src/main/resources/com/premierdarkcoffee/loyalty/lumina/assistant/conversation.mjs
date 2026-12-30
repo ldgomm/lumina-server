@@ -1,5 +1,6 @@
 import { words, isGreeting, isSocial, isArithmetic, catalog, catalogAnswer, inquiry, sensitive, unsupportedAmount } from './catalog.mjs';
 import { overviewReply } from './overview.mjs';
+import { photoAnswer } from './photo-catalog.mjs';
 const fold=s=>String(s||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const digits=s=>String(s||'').replace(/\D/g,'');
 const marker='\uE001';
@@ -100,13 +101,18 @@ export function waitingQuestion(messages){
   return (relevant.length?relevant:topics.length?topics:[messages.at(-1)]).join('\n').slice(-4096);
 }
 
-function returnClarification(question,draft){
+function returnClarification(question,draft,history){
   if(draft)return say('Sigamos con tu solicitud. '+repeat(draft));
   const s=words(question);
   if(/\b(?:horarios?|abren|cierran|atienden)\b/.test(s))return say('¿Para qué día quieres consultar el horario?');
   if(/\b(?:precios?|opciones|costos?|cuanto|cuesta)\b/.test(s))return say('¿Qué opción te interesa? Así puedo revisar los detalles que tengo.');
   if(/\b(?:reserva|reservar|cita|mesa)\b/.test(s))return say('¿Quieres hacer una reserva nueva o consultar una que ya tienes?');
-  return say('Aquí estoy. ¿Qué detalle te gustaría que revisemos?');
+  const last=history.at(-1)?.content||'';
+  if(/\b(?:anadir|agregar|incluir|sumar|quiero llevar|lo quiero|la quiero)\b/.test(s))
+    return say('¿Quieres añadirlo a una reserva existente o consultar cómo pedirlo?');
+  if(/\b(?:ya te|historial|hisotrial|otra vez|no mismo)\b/.test(s)||last.includes('Qué detalle te gustaría')||last.includes('Qué te gustaría hacer'))
+    return say('Aún no he registrado cambios. Si necesitas que una persona revise lo que ya enviaste, escribe «asesor».');
+  return say('¿Qué te gustaría hacer con esa opción?');
 }
 // A delayed answer to our own name question can follow the one-hour draft.
 // Recover only the immediately preceding, dated request in this chat. Never
@@ -211,12 +217,12 @@ export function afterInference(result,question,p,draft,history=[],overview=false
   if(p.returned&&sensitive(question)&&result.reason==='person')return {handoff:true,reason:'staff'};
   if(p.returned&&!sensitive(question)&&(result.handoff||['person','team','policy'].includes(result.reason)||
       escalationText.test(words(result.answer))||/\b(?:te (?:dejo|paso|comunico|conecto|pongo en contacto) con|(?:paso|dejo|envio) tu (?:consulta|mensaje|solicitud)|el equipo (?:te|se))\b/.test(words(result.answer))))
-    return returnClarification(question,draft);
+    return returnClarification(question,draft,history);
   if(result.reason==='person') return {handoff:true,reason:'person'};
   if(result.reason==='policy') return {handoff:true,reason:'staff'};
   if(overview&&!result.handoff&&result.reason!=='team')return say(plainWhatsApp(overviewReply(p,history,result.answer,question),p.display_phone));
   const menu=inquiry(history,question)==='menu';
-  const answer=polished(result.answer,p,menu);
+  const answer=polished(p.photo&&!result.handoff?photoAnswer(p,result,question):result.answer,p,menu);
   if(!result.handoff && !sensitive(question) && unsupportedAmount(p,answer))
     return say('No tengo ese valor confirmado. Escribe «precios» para consultar lo que tengo disponible o «asesor» para hablar con el equipo.');
   if(result.reason==='clarify'){

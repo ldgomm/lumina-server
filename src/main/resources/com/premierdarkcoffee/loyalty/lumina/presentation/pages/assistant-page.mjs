@@ -29,6 +29,7 @@ function mediaPanel(actor,profile,media,saved){
     form('/assistant/media',actor,rev(profile)+hidden('media_version',media.id)+
       check('audio','Transcribir notas de voz y audios compatibles',Boolean(media.audio))+
       check('image','Interpretar fotos junto con el mensaje',Boolean(media.image))+
+      '<small>La IA compara las fotos con tus productos y servicios. Describe en tu ficha qué distingue cada opción y añade el precio de cada variante.</small>'+
       '<small>Al guardar, autorizas enviar a OpenAI los nuevos archivos seleccionados. Lúmina conserva el texto o la descripción en el chat, sin guardar el archivo original. El equipo revisa los comprobantes de pago. '+
       localLink('/privacy','Privacidad')+'</small><div class="actions">'+button('Guardar formatos')+'</div>')+'</section>';
 }
