@@ -1,6 +1,7 @@
 import { assistantPlan } from '../memberships/assistant-plan.mjs';
 import { confirmReply, stageReply } from '../memberships/assistant-usage.mjs';
-import { agendaTurn, dueReminders, validAlert } from '../agenda/chat.mjs';
+import { agendaTurn, dueReminders, lookupContext, validAlert } from '../agenda/chat.mjs';
+import { lookupKinds } from '../agenda/lookup.mjs';
 import { randomUUID } from 'node:crypto';
 import { unseal } from '../access/security.mjs';
 import { operationState } from '../businesses/operation-state.mjs';
@@ -47,7 +48,7 @@ function handoffText(reason,history,question){
   return handoffReply;
 }
 
-export async function proposeReply(platform,profile,history,question,media=false,draft=null,unix=seconds(),quoted=false) {
+export async function proposeReply(platform,profile,history,question,media=false,draft=null,unix=seconds(),quoted=false,lookup=false) {
   let result;
   if (media || (!profile.photo&&manualRequest(question))) result={handoff:true,reason:media?'media':'person'};
   else if(disputedFee(question))result={handoff:true,reason:'staff',
@@ -59,8 +60,14 @@ export async function proposeReply(platform,profile,history,question,media=false
     // Start from the approved sheet instead of feeding an earlier pricing loop back to the model.
     const summary=await platform.answer(profile,[],question,unix,{overview:true});
     result=afterInference(summary,question,profile,draft,history,true);
-  }else result=localReply(profile,history,question,draft,unix)
-    || afterInference(await platform.answer(profile,history,question,unix),question,profile,draft,history);
+  }else{
+    result=localReply(profile,history,question,draft,unix);
+    if(!result){
+      const inferred=await platform.answer(profile,history,question,unix,{lookup});
+      if(lookup&&lookupKinds.includes(inferred.lookup))return {lookup:inferred.lookup};
+      result=afterInference(inferred,question,profile,draft,history);
+    }
+  }
   const intro = profile.returned||history.some(m=>m.role==='assistant') ? '' : 'Soy el asistente virtual de '+profile.name+'. ';
   return {...result,answer:intro+(result.answer || handoffText(result.reason,history,question))};
 }
@@ -390,13 +397,26 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
           WHERE l.seq=? AND m.thread_id=? AND m.source='CUSTOMER' AND m.state='SENT'
             AND m.received>=max(t.resumed_at,?,?) AND t.company_id=? AND t.phone_id=?`,
           job.seq,job.thread_id,p.enabled_since,seconds()-day,p.company_id,p.phone_id));
-        const direct=job.source==='CUSTOMER'&&!photo&&!person&&!review&&!unread&&!manualRequest(job.body)?db.transaction(()=>{
-          if(!db.get("SELECT 1 FROM assistant_messages WHERE seq=? AND state='WORKING' AND claim=?",job.seq,job.claim)||!live(job))return null;
-          return agendaTurn(db,{...job,quoted,audio},seconds(),history);
-        }):null;
+        const eligible=job.source==='CUSTOMER'&&!photo&&!person&&!review&&!unread&&!manualRequest(job.body);
+        const context=eligible&&!disputedFee(job.body)?lookupContext(db,job,history,seconds()):null;
+        const scope=context?.check?await platform.bookingIntent?.(context.check):null;
+        function agenda(lookup){
+          return db.transaction(()=>{
+            if(!db.get("SELECT 1 FROM assistant_messages WHERE seq=? AND state='WORKING' AND claim=?",job.seq,job.claim))return;
+            const current=live(job);
+            if(!current)return;
+            if(current.revision!==p.revision||optionsFor(db,p.company_id).version!==prefs.version){
+              update(job,'PENDING');return;
+            }
+            return agendaTurn(db,{...job,quoted,audio,lookup},seconds(),history);
+          });
+        }
+        const direct=eligible?agenda(scope):null;
+        if(direct===undefined)return;
         if(direct&&db.get(`SELECT 1 FROM agenda_turns t JOIN agenda_exports e ON e.booking_id=t.booking_id
           WHERE t.seq=? AND e.company_id=? AND e.dirty=1`,job.seq,job.company_id))wakeCalendar();
-        const result=person?{handoff:true,reason:'person',answer:handoffText('person',history,job.body)}:
+        const localAnswer=text=>({answer:(returned||history.some(m=>m.role==='assistant')?'':'Soy el asistente virtual de '+p.name+'. ')+text,handoff:false,draft:null});
+        let result=person?{handoff:true,reason:'person',answer:handoffText('person',history,job.body)}:
           // A private file remains for review. It is not a staff reply and
           // cannot start the second timer or block the next conversation.
           review?{handoff:true,reason:'media',
@@ -404,9 +424,14 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
           unread?{handoff:false,answer:unread.kind==='audio'?
             'No logré entender bien la nota de voz. ¿Me lo puedes escribir o enviar otro audio?':
             'No distingo bien la foto. ¿Me cuentas qué te gustaría consultar o me envías una imagen más clara?'}:
-          direct?{answer:(returned||history.some(m=>m.role==='assistant')?'':'Soy el asistente virtual de '+p.name+'. ')+direct,handoff:false,draft:null}:
+          direct?localAnswer(direct):
           await proposeReply(platform,{...p,...prefs,returned,photo},history,job.body,job.source==='MEDIA',
-          tableDraft(db,job.thread_id),job.received,quoted);
+          tableDraft(db,job.thread_id),job.received,quoted,Boolean(context?.ordinary));
+        if(result.lookup){
+          const text=agenda(result.lookup);
+          if(!text)return;
+          result=localAnswer(text);
+        }
         reason=result.reason;
         draft=result.draft;
         handoff = result.handoff;

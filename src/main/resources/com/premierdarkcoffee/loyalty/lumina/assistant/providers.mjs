@@ -1,6 +1,7 @@
 import { localClock } from './conversation.mjs';
 import { mediaReader } from './media-provider.mjs';
 import { comparisonSchema, photoInstructions, photoOptions, selectionInstructions } from './photo-catalog.mjs';
+import { lookupInstructions, lookupKinds, lookupSchema } from '../agenda/lookup.mjs';
 import { createHmac } from 'node:crypto';
 import { Problem, requireThat } from '../shared/domain.mjs';
 
@@ -14,10 +15,10 @@ export class ProviderFailure extends Problem {
   }
 }
 
-async function requestJson(transport, url, options, label) {
+async function requestJson(transport, url, options, label,timeout=25_000) {
   let response;
   try {
-    response = await transport(url, {...options, redirect:'error', signal:AbortSignal.timeout(25_000)});
+    response = await transport(url, {...options, redirect:'error', signal:AbortSignal.timeout(timeout)});
   } catch {
     throw new ProviderFailure('No se pudo confirmar la respuesta de '+label+'.', {retry:true, uncertain:true});
   }
@@ -122,7 +123,25 @@ export function assistantProviders(env = process.env, transport = fetch) {
       const result = await graph(phone+'/smb_app_data',token,{}, {messaging_product:'whatsapp',sync_type:type});
       requireThat(result.request_id || result.success === true,'Meta no confirmó la sincronización.',502);
     },
-    async answer(profile, history, question, unix=Math.floor(Date.now()/1000),{overview=false}={}) {
+    // The booking wizard normally answers locally. Before consuming ambiguous
+    // prose as a field, ask for a read intent only, without any booking data.
+    async bookingIntent(input) {
+      if(!aiReady)return null;
+      const format={type:'json_schema',name:'booking_intent',strict:true,schema:{type:'object',
+        properties:{lookup:lookupSchema},required:['lookup'],additionalProperties:false}};
+      try{
+        const data=await requestJson(transport,'https://api.openai.com/v1/responses',{
+          method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
+          body:JSON.stringify({model,instructions:lookupInstructions,store:false,max_output_tokens:256,
+            input:[{role:'user',content:JSON.stringify(input)}],text:{format}}),
+        },'OpenAI',8000);
+        if(data.status!=='completed')return null;
+        const output=data.output.flatMap(item=>item.type==='message'?item.content:[]).find(item=>item.type==='output_text');
+        const {lookup}=JSON.parse(output.text);
+        return lookupSchema.enum.includes(lookup)?lookup:null;
+      }catch{return null;}
+    },
+    async answer(profile, history, question, unix=Math.floor(Date.now()/1000),{overview=false,lookup=false}={}) {
       requireThat(aiReady,'Lúmina debe configurar el proveedor de IA para probar las respuestas.',503);
       const options=photoOptions(profile);
       const catalogo=options.length?options.map((row,i)=>[i+1,row.label]):undefined;
@@ -132,14 +151,22 @@ export function assistantProviders(env = process.env, transport = fetch) {
         format.schema.properties.comparison=comparisonSchema;
         format.schema.required.push('comparison');
       }
+      const canRead=lookup&&profile.channel!=='web'&&!profile.photo&&!overview;
+      if(canRead){
+        format.schema.properties.lookup=lookupSchema;
+        format.schema.required.push('lookup');
+      }
+      const instructions=instructionsFor(profile.channel,overview,profile.returned,profile.photo,Boolean(catalogo))+
+        (canRead?'\n'+lookupInstructions+'\nSi lookup es distinto de other, devuelve answer vacío, handoff=false y reason=reply. Lúmina consultará la Agenda directamente.':'');
       const data = await requestJson(transport,'https://api.openai.com/v1/responses',{
         method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
-        body:JSON.stringify({model,instructions:instructionsFor(profile.channel,overview,profile.returned,profile.photo,Boolean(catalogo)),input,store:false,max_output_tokens:900,text:{format}}),
+        body:JSON.stringify({model,instructions,input,store:false,max_output_tokens:900,text:{format}}),
       },'OpenAI');
       try {
         if (data.status !== 'completed') throw Error();
         const output = data.output.flatMap(item=>item.type === 'message' ? item.content : []).find(item=>item.type === 'output_text');
         const result = JSON.parse(output.text);
+        if(canRead&&lookupKinds.includes(result.lookup)&&result.handoff===false)return {lookup:result.lookup};
         if (typeof result.handoff !== 'boolean' || typeof result.answer !== 'string' || (!result.handoff && !result.answer.trim() && result.reason!=='clarify')) throw Error();
         return {handoff:result.handoff,answer:result.answer.trim().slice(0,3400),reason:result.reason,
           ...(catalogo?{comparison:result.comparison}:{})};

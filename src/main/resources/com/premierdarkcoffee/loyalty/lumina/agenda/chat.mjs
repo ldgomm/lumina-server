@@ -3,6 +3,7 @@ import { acceptsPrices, exploring, inquiry, isArithmetic, isGreeting, sensitive,
 import { privateMedia } from '../assistant/media-provider.mjs';
 import { Problem } from '../shared/domain.mjs';
 import { subjectCommand, subjectTurn, dropPart, unansweredAddition } from './subject.mjs';
+import { lookupKinds, showBookings } from './lookup.mjs';
 import { updateDetail, availableResources, byId, change, checkSlot, clock, dateAt, day, days, describe, dow,
   human, humanDate, midnight, minute, minutes, nextSlots, pad, plus, resource, SlotConflict, timeAt } from './bookings.mjs';
 
@@ -137,6 +138,24 @@ function active(db,job,now){
 }
 const line=(db,b)=>describe(b,resource(db,b.company_id,b.resource_id))+(b.status==='pending'?' · pendiente':' · confirmada');
 const prompt='Responde CONFIRMO para continuar o NO para salir.';
+// Free conversation has a read-only intent in the usual AI response. Only
+// prose that the local wizard might otherwise consume needs a separate check.
+export function lookupContext(db,job,history,now){
+  const raw=job.body.trim(),s=words(raw);
+  if(!job.thread_id||!s||positive.test(s)||isGreeting(raw)||sensitive(s.replace(/\bconfirmar\b/g,''))||privateMedia(raw)||
+    subjectCommand(raw)||noteOnly.test(s)||remindMe.test(s)||/^(?:no|salir|retomar|continuar|volver a la reserva|olvidalo|ya no|otro tema|solo en lumina|sin detalle|reintentar|mis reservas|mis citas|mis turnos)$/.test(s)||
+    !db.get('SELECT 1 FROM agenda_resources WHERE company_id=?',job.company_id))return;
+  const draft=db.get('SELECT 1 FROM agenda_drafts WHERE thread_id=? AND expires>?',job.thread_id,now);
+  if(!draft&&!book.test(s))return {ordinary:true};
+  if(move.test(s)||cancel.test(s)||/\b(?:quiero|necesito|quisiera|deseo|puedo|podria) (?:hacer (?:una )?reserva|reservar|agendar|apartar|separar|una (?:cita|mesa|habitacion))\b/.test(s)||
+     /^(?:reservar|agendar|reservame|agendame|apartar|separar|reserva para|mesa para|cita para)\b/.test(s)||
+     /\b(?:a nombre de|me llamo|mi nombre es)\b/.test(s)||exploring(raw)||inquiry(history,raw))return;
+  // A name, a note, a numbered option, or a time alone is local form data.
+  if(draft&&!book.test(s)&&!/[?¿]/.test(raw)&&!/\b(?:cuando|cual|cuantos|que (?:dia|hora|fecha)|olvid\w*|recuerd\w*|anotad\w*|agendad\w*|qued\w*|tengo|tenia|tocaba|resum\w*|const\w*)\b/.test(s))return;
+  const question=raw.replace(/#?\b[a-f0-9]{10}\b/gi,'[referencia]').replace(/\S+@\S+|\+?\d[\d .()-]{6,}\d/g,'[dato]').slice(0,900);
+  return {check:{mensaje:question,solicitudEnCurso:Boolean(draft),
+    conversacionRecienteSobreReservas:history.slice(-6).some(m=>m.role==='assistant'&&/#[a-f0-9]{10}\b/i.test(m.content))}};
+}
 // A note is data, never a second booking command or another source of names,
 // dates and party sizes. Accept an explicit suffix or a separate occasion.
 function splitDetail(input){
@@ -178,6 +197,11 @@ function answerFor(db,job,now,history,example=null){
     return ask('Falta actualizar el calendario del negocio para comprobar el cupo. La reserva aún no está confirmada. Puedes escribir REINTENTAR durante los próximos 30 minutos para continuar con tus datos, o ASESOR para pedir ayuda.','calendar');
   };
   if(!d&&!options.length&&!db.get('SELECT 1 FROM agenda_resources WHERE company_id=?',c))return null;
+  // Keep common personal queries available when inference is offline, ahead
+  // of topic changes or the wizard consuming the question as a new request.
+  if(!command&&!move.test(s)&&!cancel.test(s)&&!sensitive(raw)&&!inquiry(history,raw)&&
+    /\b(?:mis (?:reservas|reservaciones|citas|turnos)|ver (?:mi )?(?:cita|reserva)|(?:tengo|tenia|tenemos) (?:(?:una?|algun[ao]?) )?(?:reservas?|reservaciones?|citas?|turnos?)|mi (?:reserva|reservacion|cita|turno))\b/.test(s))
+    return showBookings(db,job,'upcoming',now);
   if(!d&&!newSubject&&!changeByCode&&!book.test(s)&&!/\b(?:mis reservas|mis citas|mis turnos|reagendar|reprogramar|anular reserva)\b/.test(s))return null;
   if(!d&&!newSubject&&/\b(?:no quiero|sin reserva|no necesito|politicas?|anticipo|cuanto cuesta|precio|reembolso|cobran|cancelacion)\b/.test(s))return null;
   if(d&&/^(?:no|cancelar|salir|olvidalo|no gracias|ya no|dejalo|otro tema)$/.test(s))
@@ -219,15 +243,6 @@ function answerFor(db,job,now,history,example=null){
   }
   if(d)delete d.interrupted;
   const reservations=()=>active(db,job,now);
-  if(/\b(?:mis (?:citas|reservas|turnos)|ver (?:mi )?(?:cita|reserva)|tengo (?:una )?(?:reserva|cita)|mi reserva)\b/.test(s)&&!move.test(s)&&!cancel.test(s)&&!command){
-    const list=reservations();
-    if(d){
-      if(tid!==null)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=?",tid);
-      return {msg:(list.length?list.map(x=>line(db,x)).join('\n'):'No hay reservas futuras en este chat.')+
-        '\nEscribe RETOMAR para seguir con la solicitud pendiente.',preserve:true};
-    }
-    return end(list.length?list.map(x=>line(db,x)).join('\n')+'\nEscribe «Ver asunto», «Editar asunto», «Mover reserva» o «Cancelar reserva» y el código.':'No tienes reservas futuras en este chat.');
-  }
   if(!options.length)return end('Las reservas automáticas están en pausa. Si necesitas ayuda, escribe “asesor”.');
   const repeated=(b,r)=>end((b.status==='pending'?'Tu solicitud ya está pendiente de aprobación.':'Esta reserva ya está confirmada.')+'\n'+describe(b,r),b);
   function alternatives(r){
@@ -468,7 +483,7 @@ export function agendaTurn(db,job,now=clock(),history=[]){
     return prior.response;
   }
   let answer;
-  try{answer=answerFor(db,job,now,history);}
+  try{answer=lookupKinds.includes(job.lookup)?showBookings(db,job,job.lookup,now):answerFor(db,job,now,history);}
   catch(e){
     if(!(e instanceof Problem))throw e;
     answer={msg:e.message+' No realicé cambios. Escribe “reservar” para empezar de nuevo.'};

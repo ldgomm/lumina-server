@@ -21,7 +21,7 @@ const lines={
   '402':{waba:'202',code:'fake-code-B',display_phone_number:'+1 202 555 0102'},
 };
 function fixture() {
-  const f={calls:[],prompts:[],sends:[],pending:false,coexist:false,codes:[],failSend:false,answerHook:null,
+  const f={calls:[],prompts:[],intents:[],sends:[],pending:false,coexist:false,codes:[],failSend:false,answerHook:null,
     files:new Map(),downloads:[],read:[],requests:[]};
   const transport=async(input,options)=>{
     const url=new URL(input);
@@ -42,6 +42,11 @@ function fixture() {
     }
     const u=new URL(input),body=options.body && JSON.parse(options.body);
     if (u.hostname==='api.openai.com') {
+      if(body.text?.format?.name==='booking_intent'){
+        f.intents.push(body);
+        const result=await f.intentForTest?.(body)??{lookup:'other'};
+        return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]});
+      }
       if(body.text?.format?.name==='whatsapp_image'){
         f.read.push(body);
         return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',
@@ -759,6 +764,111 @@ async function automated(t,kind,mode='auto',extra={},offering='Ofrecemos atenci�
   };
   return {w,b,send,rows:()=>w.db.all('SELECT * FROM agenda_bookings')};
 }
+
+test('consulta personal · resumen, existencia y fecha de la reserva sin abrir un trámite',async t=>{
+  const {w,send,rows}=await automated(t,'party');
+  await send('Quiero reservar una mesa para 2 personas mañana a las 13:00 a nombre de Ana');
+  const [a]=rows();assert.ok(a);
+  w.f.intentForTest=()=>({lookup:'upcoming'});
+  const replies=[];
+  for(const q of ['Quiero que me des un resumen de mis reservas','Tengo alguna reserva','para cuando era mi reserva']){
+    replies.push(await send(q));
+  }
+  assert.ok(replies.every(r=>r.includes(a.code)&&r.includes('13:00')&&r.includes('2 personas')&&r.includes('confirmada')),JSON.stringify(replies));
+  assert.deepEqual(rows(),[a]);
+  assert.equal(w.f.intents.length,3);
+  assert.ok(w.f.intents.every(p=>p.store===false&&p.text.format.strict&&!JSON.stringify(p.input).includes(a.code)));
+  assert.equal(w.db.get('SELECT count(*) n FROM agenda_drafts').n,0);
+  assert.equal(w.f.prompts.length,0);
+});
+
+test('consulta personal · interpreta referencias implícitas sin fiarse de fechas, códigos o importes del modelo',async t=>{
+  const {w,send,rows}=await automated(t,'slot');
+  await send('Quiero reservar una cita para pasado mañana a las 15:00 a nombre de Clara');
+  await send('Quiero reservar una cita para mañana a las 09:00 a nombre de Ana');
+  const [later,first]=rows().sort((a,b)=>b.start_at-a.start_at);
+  assert.ok(later&&first);
+  const infer=lookup=>w.f.replyForTest=()=>({lookup,answer:'A las 04:50 · $1000',handoff:false,reason:'reply',code:later.code});
+  infer('upcoming');
+  const all=await send('Perdí el papelito, ¿qué días me tocaba ir donde ustedes?');
+  assert.ok(all.indexOf(first.code)>=0&&all.indexOf(first.code)<all.indexOf(later.code));
+  assert.doesNotMatch(all,/04:50|\$1000|Clara|Ana/);
+  assert.equal(w.f.prompts.length,1);
+  assert.ok(w.f.prompts[0].text.format.schema.required.includes('lookup'));
+  infer('next');
+  const next=await send('¿Cuál de esas viene primero?');
+  assert.match(next,/09:00/);assert.doesNotMatch(next,/15:00/);
+  infer('tomorrow');
+  assert.match(await send('¿Entonces mañana me esperan?'),/para mañana[\s\S]*09:00/);
+  infer('today');
+  assert.match(await send('¿Era hoy lo mío?'),/No encuentro reservas próximas para hoy/);
+  infer('upcoming');
+  assert.match(await send('¿Me anotaron?','593000000088'),/No encuentro reservas próximas/);
+  assert.equal(rows().length,2);
+  assert.equal(w.f.intents.length,0);
+});
+
+test('consulta personal · una duda no acepta un borrador, conserva el asunto y distingue la aprobación pendiente',async t=>{
+  const {w,send,rows}=await automated(t,'party','review');
+  await send('Quiero reservar una mesa mañana a las 11:00 para 2 personas a nombre de Ana');
+  await send('CONFIRMO');
+  const [b]=rows();assert.equal(b.status,'pending');
+  await send('Editar asunto');await send('Reunión del equipo');
+  w.f.intentForTest=()=>({lookup:'upcoming'});
+  const answer=await send('A todo esto ¿al final me dieron el visto bueno?');
+  assert.match(answer,/pendiente de aprobación[\s\S]*11:00[\s\S]*RETOMAR/);
+  assert.doesNotMatch(answer,/Reunión del equipo|confirmada/);
+  assert.doesNotMatch(JSON.stringify(w.f.intents.at(-1).input),/Reunión|Ana|11:00|oferta/);
+  assert.match(await send('Sí'),/Reunión del equipo[\s\S]*CONFIRMO/);
+  assert.equal(rows()[0].detail,'');
+  await send('CONFIRMO');
+  assert.equal(rows()[0].detail,'Reunión del equipo');
+  assert.equal(rows()[0].status,'pending');
+  assert.equal(w.f.prompts.length,0);
+});
+
+test('consulta personal · limita el alcance al chat, ignora códigos ajenos y excluye canceladas',async t=>{
+  const {w,send,rows}=await automated(t,'night');
+  await send('Quiero reservar una habitación por 2 noches mañana a nombre de Ana');
+  const [b]=rows();assert.ok(b);
+  w.f.intentForTest=()=>({lookup:'upcoming'});
+  assert.match(await send('Para cuándo tengo mi reserva #'+b.code),/salida/);
+  assert.doesNotMatch(JSON.stringify(w.f.intents.at(-1).input),new RegExp(b.code));
+  const stranger=await send('¿Qué pasó con la reserva #'+b.code+'?','593000000088');
+  assert.match(stranger,/No encuentro reservas/);assert.doesNotMatch(stranger,/salida|Ana|15:00/);
+  await send('Cancelar reserva '+b.code);await send('CONFIRMO');
+  assert.equal(rows()[0].status,'cancelled');
+  assert.match(await send('¿Tengo alguna reserva?'),/No encuentro reservas próximas/);
+  assert.equal(rows().length,1);
+});
+
+test('consulta personal · ante una duda aclara, conserva las consultas sencillas sin IA y no altera las altas',async t=>{
+  const {w,send,rows}=await automated(t,'slot');
+  w.f.intentForTest=()=>({lookup:'unclear'});
+  assert.match(await send('¿Lo de la cita entonces?'),/consultar una reserva.*nueva/);
+  assert.match(await send('Quiero reservar una cita mañana a las 10:00 a nombre de Ana'),/Reserva confirmada/);
+  w.f.intentForTest=()=>{throw Error('sin conexión');};
+  assert.match(await send('¿Tengo alguna reserva?'),/10:00/);
+  assert.match(await send('Mis citas'),/10:00/);
+  assert.equal(w.db.get('SELECT count(*) n FROM agenda_drafts').n,0);
+  assert.equal(rows().length,1);
+});
+
+test('consulta personal · una pausa durante la interpretación impide leer y enviar la reserva',async t=>{
+  const {w,b,send,rows}=await automated(t,'slot');
+  await send('Quiero reservar una cita mañana a las 10:00 a nombre de Ana');
+  const before=rows();
+  w.f.intentForTest=async()=>{
+    await b.post('replies',{mode:'off'});
+    return {lookup:'upcoming'};
+  };
+  await webhook(w,batch('401',[message('paused-query','¿Me puedes confirmar a qué hora quedó la cita?')]));
+  await until(()=>w.db.get("SELECT state FROM assistant_messages WHERE external_id='paused-query'")?.state==='SKIPPED');
+  assert.equal(w.f.intents.length,1);
+  assert.equal(w.f.sends.length,1);
+  assert.deepEqual(rows(),before);
+  assert.equal(w.db.get("SELECT count(*) n FROM agenda_turns a JOIN assistant_messages m ON a.seq=m.seq WHERE m.external_id='paused-query'").n,0);
+});
 
 test('agenda · WhatsApp confirma personas, ignora reentregas y aísla cambios por chat',async t=>{
   const {w,b,send,rows}=await automated(t,'party');
