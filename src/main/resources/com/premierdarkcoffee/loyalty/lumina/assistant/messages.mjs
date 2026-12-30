@@ -365,6 +365,10 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
     const files=[...group,media].filter(f=>f?.kind);
     const readable=files.filter(f=>f.outcome==='read');
     const photo=readable.some(f=>f.kind==='image');
+    if(photo){
+      // A reply to a picture cannot also accept the previous reservation.
+      db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=? AND expires>?",job.thread_id,seconds());
+    }
     const audio=readable.some(f=>f.kind==='audio');
     const unread=files.find(f=>f.outcome==='unclear'||(!f.outcome&&f.seq!==job.seq));
     const person=files.some(f=>f.outcome==='person')||group.some(m=>m.kind!=='image'&&manualRequest(m.body))||

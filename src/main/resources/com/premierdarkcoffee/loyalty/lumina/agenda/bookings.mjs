@@ -271,24 +271,28 @@ export function describe(b,r){
     r.kind==='night'?' · salida '+human(b.end_at):'')+' · #'+b.code;
 }
 
-// A WhatsApp addition is a request for the team, never a sale, a new
-// reservation or a change to capacity, approval, contact or reminders.
-export function appendRequest(db,c,thread,d,now){
-  need(thread&&operationState(db,c)==='ACTIVE','No se pudo actualizar la solicitud.',409);
+// Called from the authorized portal POST or the confirmed WhatsApp turn,
+// inside the caller's transaction. No sale or inventory change is implied.
+export function updateDetail(db,c,who,d,now=clock()){
+  need(operationState(db,c)==='ACTIVE','No se pudo actualizar la solicitud.',409);
   const old=byId(db,c,d.booking);
   assertRevision(old,d.revision);
-  need(old.thread_id===thread&&old.source==='whatsapp'&&old.start_at>now&&old.status!=='cancelled',
-    'La reserva ya no admite cambios en este chat.',409);
-  const r=resource(db,c,old.resource_id);
-  assertRevision(r,d.resourceRevision);
-  need(r.id===d.resource&&['auto','review'].includes(r.mode),'La atención automática está en pausa.',409);
-  const detail=text(d.detail,'motivo o detalle',1,240).replace(/\s+/g,' ');
-  need(!old.detail||detail.startsWith(old.detail+' · '),'El detalle anterior cambió. Vuelve a consultarlo.',409);
-  const share=Number(d.share_detail==='yes'&&(!old.detail||old.share_detail));
-  db.run('UPDATE agenda_bookings SET detail=?,share_detail=?,revision=revision+1,updated_at=? WHERE company_id=? AND thread_id=? AND id=?',
-    detail,share,now,c,thread,old.id);
+  need(old.source!=='block'&&old.end_at>now&&old.status!=='cancelled','La reserva ya no admite cambios.',409);
+  if(who.thread){
+    need(old.thread_id===who.thread&&old.source==='whatsapp'&&old.start_at>now,'No puedes modificar esta reserva.',403);
+    const r=resource(db,c,old.resource_id);
+    assertRevision(r,d.resourceRevision);
+    need(r.id===d.resource&&['auto','review'].includes(r.mode),'La atención automática está en pausa.',409);
+  }else need(who.actor,'Necesitas permiso para editar la Agenda.',403);
+  const clear=d.clear==='yes';
+  if(clear)need(old.detail&&d.confirm==='yes','Confirma que quieres quitar el asunto sin cancelar la reserva.');
+  const detail=clear?'':text(d.detail,'asunto de la reserva',1,240).replace(/\s+/g,' ');
+  const share=Number(!clear&&d.share_detail==='yes'&&(!who.thread||!old.detail||old.share_detail));
+  if(old.detail===detail&&old.share_detail===share)return old;
+  db.run('UPDATE agenda_bookings SET detail=?,share_detail=?,revision=revision+1,updated_at=? WHERE company_id=? AND id=?',
+    detail,share,now,c,old.id);
   const saved=byId(db,c,old.id);
-  record(db,saved,'detail','WhatsApp',now);
+  record(db,saved,'detail',who.actor||'WhatsApp',now);
   return saved;
 }
 

@@ -24,6 +24,7 @@ const num=(key,title,value,min,max)=>input(key,title,'number','required min="'+m
 const when=(name,title,value)=>input(name,title,'date','required',value);
 const time=(key,title,value='')=>input(key,title,'time','required',value);
 const dictionary={
+  detail:'Asunto actualizado. Se conservan el horario y los cupos.',cleared:'Asunto eliminado. La reserva sigue en la Agenda.',
   create:'Reserva registrada.',move:'Cambio de horario guardado.',block:'Horario bloqueado.',cancel:'Cancelación registrada.',
   approve:'Solicitud aprobada.',queued:'Cambio guardado. Aviso de WhatsApp en cola.',
   manual:'Cambio guardado. Avisa al cliente personalmente. No se envió un aviso automático.',
@@ -154,6 +155,21 @@ function returnFields(v){
 }
 function entryForm(action,actor,r,date,b=null,choice={},origin=choice){
   const ids=returnFields(origin)+(b?hidden('booking',b.id)+hidden('revision',b.revision):hidden('resource',r.id));
+  if(action==='detail'){
+    const shared=choice.share_detail===undefined?Boolean(b.share_detail):choice.share_detail==='yes';
+    const editor=form(base+'/detail',actor,ids+
+      textarea('detail','Asunto de la reserva','required maxlength="240" rows="3" placeholder="Escribe el motivo o una indicación"',choice.detail??b.detail)+
+      help('Puedes agregar o quitar indicaciones. Hasta 240 caracteres. Evita datos privados.')+
+      (b.thread_id?help('El cliente puede consultar este asunto desde el mismo chat de WhatsApp. Guardarlo aquí no envía un mensaje.'):'')+
+      check('share_detail','Incluir el asunto en Google Calendar',shared)+
+      help('Al desmarcar la casilla, Lúmina retira el asunto del evento en la próxima sincronización.')+
+      button('Guardar asunto'),'ag-form');
+    const remove=b.detail?'<details class="ag-remove-detail"><summary>Quitar todo el asunto</summary>'+
+      form(base+'/detail',actor,ids+hidden('clear','yes')+
+        check('confirm','Quitar el asunto de Lúmina y del evento de Google Calendar. Mantener la reserva.',false,true)+
+        button('Quitar asunto','secondary'),'ag-form')+'</details>':'';
+    return editor+remove;
+  }
   if(action==='cancel')return form(base+'/cancel',actor,ids+
     check('confirm','Confirmo que quiero liberar este horario',false,true)+
     button('Liberar horario','secondary'),'ag-form');
@@ -184,7 +200,7 @@ function entryForm(action,actor,r,date,b=null,choice={},origin=choice){
 // link and never lend a newer revision to a stale edit or confirmation.
 export function bookingIssue({actor,action,resource:r,booking:b,draft,issue,stale,origin}){
   const title={create:'No se registró la reserva',block:'No se aplicó el bloqueo',
-    move:'No se cambió el horario',cancel:'No se liberó el horario',approve:'No se aprobó la reserva'}[action];
+    detail:'No se actualizó el asunto',move:'No se cambió el horario',cancel:'No se liberó el horario',approve:'No se aprobó la reserva'}[action];
   const date=b?dateAt(b.start_at):draft.date||dateAt();
   const timeline=origin.tab!=='day';
   const back=localLink(path(origin.tab,date,origin.filter,origin.offset/25)+span(origin)+
@@ -328,6 +344,7 @@ function item(v,b){
   if(v.edit&&b.end_at>v.now&&b.status!=='cancelled'){
     const edit=action=>entryForm(action,v.actor,r,dateAt(b.start_at),b,{},v);
     if(b.status==='pending'&&b.start_at>v.now)actions+=edit('approve');
+    if(!block)actions+='<details class="ag-edit-detail"><summary>'+(b.detail?'Editar asunto':'Agregar asunto')+'</summary>'+edit('detail')+'</details>';
     if(!block)actions+='<details><summary>Cambiar horario</summary>'+edit('move')+'</details>';
     actions+='<details><summary>'+(block?'Retirar bloqueo':'Cancelar reserva')+'</summary>'+edit('cancel')+'</details>';
   }
@@ -337,7 +354,7 @@ function item(v,b){
   const result=v.tab==='day'&&Object.hasOwn(dictionary,v.saved)?
     '<p class="ag-target-note" role="status">'+esc(dictionary[v.saved])+'</p>':'';
   return '<article class="ag-item '+b.status+'" id="booking-'+esc(b.id)+'" tabindex="-1"'+(block?' data-block':'')+'>'+result+'<div class="ag-head"><strong>'+esc(text)+'</strong><span>'+mark+status+'</span></div>'+
-    '<h3>'+esc(b.name)+'</h3>'+help(r.name+' · #'+b.code+(r.kind==='party'?' · '+b.units+' personas':''))+
+    '<h3>'+esc(b.name)+'</h3>'+help(r.name+' · #'+b.code+(r.kind==='party'?' · '+b.units+(b.units===1?' persona':' personas'):''))+
     (b.detail?'<p class="ag-detail"><strong>Motivo o detalle</strong> · '+esc(b.detail)+'</p>':'')+
     (v.actor.kind==='OWNER'&&v.google.connected&&b.status!=='cancelled'?
       '<a class="ag-check-link" href="/bookings?tab=google&amp;reference='+esc(b.code)+'#calendar-check">'+

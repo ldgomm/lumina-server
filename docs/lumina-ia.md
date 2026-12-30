@@ -131,9 +131,12 @@ Durante una pausa con regreso automático, Lúmina conserva la referencia de Wha
 
 ## Consultas durante una reserva por WhatsApp
 
+- En **Agenda**, abre una reserva y elige **Agregar asunto** o **Editar asunto**. Puedes modificar el texto, añadir indicaciones o quitar una parte. Para borrar todo, despliega **Quitar todo el asunto** y confirma. Se conserva el horario, la capacidad y el estado de la reserva. La acción requiere permiso de edición.
+- Un asunto de una reserva de WhatsApp puede consultarse en el mismo chat. Evita información interna o privada. Al desmarcar **Incluir el asunto en Google Calendar** se retira el texto que publicó Lúmina en la siguiente sincronización. Al editar desde Agenda no se envía un mensaje automático.
 - Puedes pedir otros productos, ejemplos y precios sin perder la reserva en curso. Escribe «Retomar» para volver a la pregunta pendiente. Si el día no tiene cupos, revisa la fecha junto a cada alternativa antes de elegir.
 - Al revisar la reserva, escribe «Detalle» y envía tu indicación en el siguiente mensaje. Para cambiar solo la hora, escribe «Quiero cambiar la hora de #CÓDIGO a las 13:00» con la referencia de tu reserva. Se comprueba el horario antes de mostrar el cambio para confirmar.
-- Para una reserva futura del mismo chat, escribe «Quiero añadir servicios a #CÓDIGO». Explica qué necesitas y revisa el detalle completo. Escribe CONFIRMO para guardarlo o NO para salir. La nota mantiene la reserva, los cupos y el estado de aprobación. El equipo debe confirmar los extras y sus importes. Un detalle privado anterior permanece privado.
+- Para una reserva futura del mismo chat, escribe «Ver asunto», «Editar asunto», «Agregar dos sillas», «Quitar las sillas» o «Quitar asunto». Si hay varias reservas, indica el código. Puedes quitar una indicación por el número que aparece al consultar el asunto. Si hay dos coincidencias, Lúmina te pide elegir.
+- Revisa el cambio y escribe CONFIRMO para guardarlo o NO para salir. Cada mensaje que actualiza el borrador renueva el plazo de 30 minutos. El asunto confirmado queda en la reserva. El equipo debe confirmar los extras y sus importes. Un asunto que ya era privado en Lúmina no se envía a Google al editarlo por WhatsApp.
 
 ## Atención personal
 

@@ -227,6 +227,61 @@ test('agenda · campo de detalle opcional y privado, con inclusión expresa en e
   assert.throws(()=>run('create',row(r,{time:'15:00',detail:'a'.repeat(241)})),/detalle/);
   assert.equal(db.get('SELECT count(*) n FROM agenda_bookings').n,2);
 });
+test('asunto · la agenda permite agregar, editar, hacer privado y retirar en el mismo evento',async t=>{
+  const {a,r,run,db,sync,g}=await linked(t);
+  const b=run('create',row(r));
+  const post=(revision,data)=>a.client.post('/bookings/detail',{booking:b.id,revision,...data});
+  const current=()=>db.get('SELECT * FROM agenda_bookings WHERE id=?',b.id);
+  const event=()=>g.events.get('la'+b.id);
+  const sent=async rev=>{
+    for(let n=0;n<140&&db.get('SELECT synced FROM agenda_exports WHERE booking_id=?',b.id)?.synced!==rev;n++)await delay(12);
+    assert.equal(db.get('SELECT synced FROM agenda_exports WHERE booking_id=?',b.id).synced,rev);
+    assert.equal(g.events.size,1);
+  };
+  await sync();
+  const first=(await a.client.get('/bookings?tab=next')).body;
+  assert.match(first,/Agregar asunto/);
+  assert.match(first,/action="\/bookings\/detail"/);
+  const added=await post(1,{detail:'Reunión <equipo>',share_detail:'yes',date:'2028-05-08',time:'14:00',units:7});
+  assert.equal(added.status,303);assert.match(added.location,/saved=detail/);
+  await sent(2);assert.match(event().description,/Reunión &lt;equipo&gt;/);
+  const seen=(await a.client.get('/bookings?tab=next')).body;
+  assert.match(seen,/Editar asunto/);assert.match(seen,/Quitar asunto/);
+  assert.doesNotMatch(seen,/Reunión <equipo>/);
+  assert.equal((await post(1,{detail:'Cambio de otra sesión'})).status,409);
+  assert.equal((await post(2,{detail:'a'.repeat(241)})).status,400);
+  assert.equal((await post(2,{detail:''})).status,400);
+  assert.equal((await post(2,{detail:'Reunión de trabajo'})).status,303);
+  await sent(3);assert.equal(event().description,undefined);
+  assert.equal(current().share_detail,0);assert.equal(current().detail,'Reunión de trabajo');
+  assert.equal((await post(3,{detail:'Con proyector',share_detail:'yes'})).status,303);
+  await sent(4);assert.match(event().description,/Con proyector/);
+  assert.equal((await post(4,{clear:'yes'})).status,400);
+  assert.equal(current().detail,'Con proyector');
+  assert.equal((await post(4,{clear:'yes',confirm:'yes'})).status,303);
+  await sent(5);assert.equal(event().description,undefined);
+  assert.equal(current().detail,'');
+  for(const key of ['id','code','name','contact','units','start_at','end_at','status','reminder'])assert.equal(current()[key],b[key]);
+  assert.equal(g.calls.filter(x=>x.method==='POST'&&x.url.endsWith('/events')).length,1);
+  assert.equal(db.get('SELECT count(*) n FROM agenda_alerts').n,0);
+});
+
+test('asunto · respeta negocio, permiso de edición, estado de la reserva y bloqueos',async t=>{
+  const w=await sample(t),{a,run,r,db}=w;
+  const b=run('create',row(r,{detail:'Origen'}));
+  const other=await owner(w,'Agenda B',508);
+  const viewer=await colleague(w,a.client,{name:'Lectura',document:documentFor('agenda-subject'),'AI.VIEW':'yes'});
+  const data={booking:b.id,revision:1,detail:'Otro'};
+  assert.equal((await other.client.post('/bookings/detail',data)).status,404);
+  assert.equal((await viewer.session.post('/bookings/detail',data)).status,403);
+  assert.doesNotMatch((await viewer.session.get('/bookings?tab=next')).body,/Editar asunto|Quitar asunto/);
+  const block=run('block',row(r,{time:'14:00',until:tomorrow,end:'15:00'}));
+  assert.equal((await a.client.post('/bookings/detail',{...data,booking:block.id})).status,409);
+  run('cancel',{booking:b.id,revision:1});
+  assert.equal((await a.client.post('/bookings/detail',{...data,revision:2})).status,409);
+  assert.equal(db.get('SELECT detail FROM agenda_bookings WHERE id=?',b.id).detail,'Origen');
+});
+
 test('agenda · OAuth ligado a sesión, código de un uso, escritura repetible, actualización y baja',async t=>{
   const {a,run,g,sync,r,state}=await linked(t);
   assert.equal((await a.client.post('/bookings/google/finish',{state})).status,403);

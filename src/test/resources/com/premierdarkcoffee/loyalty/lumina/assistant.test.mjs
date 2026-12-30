@@ -2764,7 +2764,7 @@ test('agenda conversacional · añade solicitudes tras consultar opciones, sin p
   assert.equal(rows()[0].detail,'');
   assert.match(await send('CONFIRMO'),/Guardé tu solicitud/);
   const [saved]=rows();
-  assert.equal(saved.detail,extra);assert.equal(saved.revision,2);assert.equal(saved.start_at,old.start_at);
+  assert.equal(saved.detail,'Parrilladas y jugos · '+extra);assert.equal(saved.revision,2);assert.equal(saved.start_at,old.start_at);
   assert.equal(saved.units,old.units);assert.equal(saved.status,'confirmed');
   await until(()=>db.get('SELECT synced FROM agenda_exports').synced===2);
   assert.equal(g.events.size,1);assert.ok(g.events.get('la'+saved.id).description.includes(extra));
@@ -2788,6 +2788,110 @@ test('agenda conversacional · una indicación privada se conserva y una versió
   db.run('UPDATE agenda_bookings SET revision=revision+1');
   assert.match(await send('CONFIRMO'),/cambiaron/);
   assert.equal(rows()[0].detail,'Ventana · una silla');
+});
+
+test('asunto · el cliente agrega, edita, consulta y quita detalles de su reserva sin moverla',async t=>{
+  const {w,db,g,send,rows}=await bookingWithCalendar(t,'auto',grillMenu);
+  await send(explicitTable);
+  const [b]=rows();
+  const code=b.code;
+  const ev=()=>g.events.get('la'+b.id);
+  await until(()=>db.get('SELECT synced FROM agenda_exports').synced===1);
+  assert.match(await send('Editar el asunto de mi reserva #'+code),/nuevo asunto/);
+  assert.match(await send('Cena de equipo'),/Cena de equipo/);
+  assert.match(await send('Agregar 2 jugos'),/Cena de equipo · 2 jugos/);
+  assert.match(await send('Mis reservas'),/RETOMAR/);
+  assert.match(await send('Retomar'),/Cena de equipo · 2 jugos/);
+  assert.match(await send('Dame los precios'),/Parrillada/);
+  assert.match(await send('Sí'),/Cena de equipo · 2 jugos/);
+  assert.match(await send('Cambiar la hora de '+b.code+' para las 16:00'),/solicitud pendiente/);
+  assert.match(await send('Retomar'),/Cena de equipo · 2 jugos/);
+  assert.equal(rows()[0].detail,'');
+  assert.match(await send('Confirmo'),/Guardé tu solicitud/);
+  await until(()=>db.get('SELECT synced FROM agenda_exports').synced===2);
+  assert.match(ev().description,/Cena de equipo · 2 jugos/);
+  assert.match(await send('Ver el asunto de mi reserva'),/1\. Cena de equipo\n2\. 2 jugos/);
+  assert.match(await send('Quita los jugos'),/Detalle propuesto · Cena de equipo\n/);
+  assert.match(await send('Confirmo'),/Guardé/);
+  assert.equal(rows()[0].detail,'Cena de equipo');
+  assert.match(await send('Cambiar el asunto de la reserva #'+code+' por Aniversario'),/Detalle propuesto · Aniversario/);
+  await send('CONFIRMO');
+  assert.equal(rows()[0].detail,'Aniversario');
+  assert.match(await send('Quitar el asunto'),/Quitar todo el asunto/);
+  await send('NO');assert.equal(rows()[0].detail,'Aniversario');
+  assert.match(await send('Eliminar el asunto de mi reserva #'+code),/Quitar todo el asunto/);
+  assert.match(await send('CONFIRMO'),/Quité el asunto/);
+  await until(()=>db.get('SELECT synced FROM agenda_exports').synced===5);
+  assert.equal(ev().description,undefined);
+  assert.equal(g.events.size,1);assert.equal(rows().length,1);
+  assert.equal(rows()[0].detail,'');assert.equal(rows()[0].status,'confirmed');assert.equal(rows()[0].start_at,b.start_at);
+  assert.equal(w.f.prompts.length,0);
+});
+
+test('asunto · un chat con dos citas elige una y conserva el asunto al cambiar de hora',async t=>{
+  const {send,rows,w}=await automated(t,'slot');
+  await send('Quiero reservar una cita para mañana a las 10:00 a nombre de Ana');
+  await send('Quiero reservar una cita para mañana a las 14:00 a nombre de Juan');
+  const [a,b]=rows();assert.ok(a&&b);
+  assert.match(await send('Editar asunto'),/código de tu reserva/);
+  assert.match(await send(b.code),/nuevo asunto/);
+  await send('Prueba de color');await send('Confirmo');
+  assert.equal(rows().find(x=>x.id===a.id).detail,'');
+  assert.equal(rows().find(x=>x.id===b.id).detail,'Prueba de color');
+  assert.match(await send('Cambiar la hora de '+b.code+' para las 15:00'),/Nuevo horario/);
+  await send('CONFIRMO');
+  assert.equal(rows().find(x=>x.id===b.id).detail,'Prueba de color');
+  assert.doesNotMatch(await send('Ver asunto #'+b.code,'593000000088'),/Prueba de color/);
+  assert.equal(w.f.prompts.length,0);
+});
+
+test('asunto · varias modificaciones antes de confirmar respetan el horario y los clientes',async t=>{
+  const {send,rows}=await automated(t,'party');
+  await send('¿Podría reservar para 3 personas mañana a las 10:00 a nombre de Carmen?');
+  assert.match(await send('Asunto'),/Escribe el motivo/);
+  assert.match(await send('Reunión'),/Motivo o detalle · Reunión/);
+  assert.match(await send('Añadir 4 sillas a las 16:00'),/10:00 · 3 personas[\s\S]*Reunión · 4 sillas/);
+  assert.match(await send('Quitar las sillas'),/Motivo o detalle · Reunión\n/);
+  assert.match(await send('Cambiar el asunto por Cumpleaños'),/Motivo o detalle · Cumpleaños/);
+  await send('Confirmo');
+  assert.equal(rows()[0].detail,'Cumpleaños');assert.equal(rows()[0].units,3);
+});
+
+test('asunto · recupera la última petición desatendida del chat y nunca ejecuta una instrucción histórica',async t=>{
+  const {send,rows,w}=await automated(t,'slot');
+  await send('Quiero reservar una cita para mañana a las 11:00 a nombre de Sara');
+  const [b]=rows();
+  const prev=w.db.get('SELECT * FROM assistant_messages WHERE thread_id=?',b.thread_id);
+  for(const [id,body] of ['Quiero añadir una muestra y dos acabados','Ya te dije'].entries())
+    w.db.run("INSERT INTO assistant_messages(thread_id,external_id,source,body,received,state,response) VALUES(?,?,'CUSTOMER',?,?,'SENT',?)",
+      b.thread_id,'old-'+id,body,prev.received,'Aquí estoy. ¿Qué detalle te gustaría que revisemos?');
+  assert.match(await send('Revisa el hisotrial ya te lo estoy explicando'),/una muestra y dos acabados[\s\S]*CONFIRMO/);
+  assert.equal(rows()[0].detail,'');
+  await send('Confirmo');
+  assert.equal(rows()[0].detail,'una muestra y dos acabados');
+  assert.match(await send('Quita el asunto'),/Quitar todo/);
+  assert.match(await send('NO'),/sin cambios/);
+  assert.equal(rows()[0].detail,'una muestra y dos acabados');
+  assert.match(await send('Eliminar reserva '+b.code),/Cancelamos/);
+  await send('NO');assert.equal(rows()[0].status,'confirmed');
+});
+
+test('asunto · una foto intercalada no pierde el cambio ni permite confirmarlo por accidente',async t=>{
+  const {w,b,send,rows}=await automated(t,'slot');
+  await mediaSetup(b);
+  await send('Quiero reservar una cita para mañana a las 10:00 a nombre de Ada');
+  const [old]=rows();
+  assert.match(await send('Añadir dos muestras a mi cita #'+old.code),/dos muestras/);
+  w.f.replyForTest=()=>({answer:'¿Te interesa el acabado mate?',reason:'reply',handoff:false});
+  w.f.vision={category:'subject',description:'superficie de color blanco'};
+  assert.match(await sendFile(w,attachment(w,'996','image')),/acabado mate/);
+  assert.match(await send('Sí'),/dos muestras[\s\S]*CONFIRMO/);
+  assert.equal(rows()[0].detail,'');
+  assert.match(await send('CONFIRMO'),/Guardé tu solicitud/);
+  assert.equal(rows()[0].detail,'dos muestras');
+  assert.match(await send('Asunto'),/1\. dos muestras/);
+  assert.match(await send('Quitar 1'),/Quitar todo el asunto/);
+  await send('NO');assert.equal(rows()[0].detail,'dos muestras');
 });
 
 test('multimedia · datos privados quedan para el equipo, sin verificar pagos ni guardar la descripción',async t=>{

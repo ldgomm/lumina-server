@@ -6,7 +6,7 @@ import {assistantPlan} from '../memberships/assistant-plan.mjs';
 import {send,json} from '../presentation/pages/http.mjs';
 import {agendaPage,adminPage,consentPage,bookingIssue,bookingSearchPage} from '../presentation/pages/agenda-page.mjs';
 import {notify} from '../agenda/chat.mjs';
-import {clock,pendingReservations,resources,resource,byId,day,dateAt,midnight,plus,dow,saveResource,change,availabilityForDay,minutes,human} from '../agenda/bookings.mjs';
+import {clock,pendingReservations,resources,resource,byId,day,dateAt,midnight,plus,dow,saveResource,change,updateDetail,availabilityForDay,minutes,human} from '../agenda/bookings.mjs';
 import {authorize,callback,clientInfo,disconnect,finish,googleStatus,receive,saveClient,sessionFor} from '../agenda/google.mjs';
 
 export function googleReturn(db,key,query,res){
@@ -217,18 +217,22 @@ function bookingReturn(db,b,data,saved){
 // arbitrary POST fields, confirmation, scope or revision into a retry.
 function recoverBooking(db,actor,action,data,issue) {
   const company=actor.company_id;
-  const booking=['move','cancel','approve'].includes(action)?byId(db,company,data.booking):null;
+  const booking=['move','cancel','approve','detail'].includes(action)?byId(db,company,data.booking):null;
   const r=resource(db,company,booking?.resource_id||data.resource);
   const stale=Boolean(booking&&(String(booking.revision)!==data.revision ||
     booking.status==='cancelled'||booking.end_at<=clock()||
     action==='approve'&&(booking.status!=='pending'||booking.start_at<=clock())||
-    action==='move'&&booking.source==='block'));
+    ['move','detail'].includes(action)&&booking.source==='block'));
   const draft={};
   const clean=(name,max)=>typeof data[name]==='string'&&data[name].length<=max?data[name]:'';
   function safeDay(key){
     const value=clean(key,10);
     if(value<'2001-01-01'||value>'2098-12-31')return '';
     try{midnight(value);return value;}catch(error){if(!(error instanceof Problem))throw error;return '';}
+  }
+  if(!stale&&action==='detail'&&data.clear!=='yes'){
+    draft.detail=clean('detail',240);
+    draft.share_detail=data.share_detail==='yes'?'yes':'';
   }
   if(!stale&&['create','block','move'].includes(action)){
     draft.date=safeDay('date');
@@ -330,13 +334,17 @@ export async function agendaRoutes({db,key,res,actor,getActor,method,path,query,
   try{
     if(action==='cancel')need(data.confirm==='yes','Confirma la cancelación.');
     saved=db.transaction(()=>{
+      if(action==='detail'){
+        const b=updateDetail(db,c,{actor:actor.id},data);
+        return {alert:false,destination:bookingReturn(db,b,data,b.detail?'detail':'cleared')};
+      }
       const b=change(db,c,{actor:actor.id},action,data);
       const alert=notify(db,b,action);
       return {alert,destination:bookingReturn(db,b,data,alert?'queued':b.thread_id?'manual':action)};
     });
   }catch(error){
     if(!(error instanceof Problem)||![400,409].includes(error.status)||
-      !['create','block','approve','move','cancel'].includes(action))throw error;
+      !['create','block','approve','move','cancel','detail'].includes(action))throw error;
     return render(db.readSnapshot(()=>recoverBooking(db,actor,action,data,error.message)),error.status);
   }
   if(saved.alert)queue.wake();

@@ -2,7 +2,8 @@ import { wantsOverview } from '../assistant/overview.mjs';
 import { acceptsPrices, exploring, inquiry, isArithmetic, isGreeting, sensitive, words } from '../assistant/catalog.mjs';
 import { privateMedia } from '../assistant/media-provider.mjs';
 import { Problem } from '../shared/domain.mjs';
-import { appendRequest, availableResources, byId, change, checkSlot, clock, dateAt, day, days, describe, dow,
+import { subjectCommand, subjectTurn, dropPart, unansweredAddition } from './subject.mjs';
+import { updateDetail, availableResources, byId, change, checkSlot, clock, dateAt, day, days, describe, dow,
   human, humanDate, midnight, minute, minutes, nextSlots, pad, plus, resource, SlotConflict, timeAt } from './bookings.mjs';
 
 const fold=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').trim();
@@ -11,9 +12,7 @@ const months='enero febrero marzo abril mayo junio julio agosto septiembre octub
 const week=days.map(fold);
 const cancel=/\b(?:cancelar|anular|cancela|anula|eliminar)\b/;
 const move=/\b(?:cambiar|mover|reagendar|reprogramar|reagenda|reprograma|modificar|posponer)\b/;
-const addition=/\b(?:anadir|anade|agregar|agrega|sumar|suma|incluir|incluye|adjuntar|anotar|anota)\b/;
-const requestText=raw=>raw.replace(/^(?:quiero |quisiera |necesito )?(?:a[nñ]adir|a[nñ]ade|agregar|agrega|sumar|suma|incluir|incluye|anota|anotar)\s+/iu,'').trim().replace(/\s+/g,' ');
-const noteOnly=/^(?:(?:quiero )?(?:agregar|anadir|poner) (?:un )?)?(?:motivo|detalle|nota|motivo o detalle)$/;
+const noteOnly=/^(?:asunto|motivo|detalle|nota|motivo o detalle)$/;
 const remindMe=/\b(?:ya (?:te )?(?:lo )?(?:dije|explique|escribi)|(?:lee|revisa|mira) (?:el )?(?:chat|historial|hisotrial)|no mismo)\b/;
 const book=/\b(?:reserva(?:r|s|cion|ciones|me)?|agendar(?:me)?|agenda(?:me)?|citas?|turno|apartar|separar|reservame|habitacion(?:es)?|hospedaje|mesa para|quiero (?:una )?mesa|hay (?:mesa|cupo|lugar|horas?)|disponibilidad|horas? libres?)\b/;
 const positive=/^(?:si|si por favor|si confirmo|confirmo|confirmar|confirmar reserva|acepto|ok|de acuerdo)(?: con recordatorio)?$/;
@@ -141,8 +140,8 @@ const prompt='Responde CONFIRMO para continuar o NO para salir.';
 // A note is data, never a second booking command or another source of names,
 // dates and party sizes. Accept an explicit suffix or a separate occasion.
 function splitDetail(input){
-  const found=input.match(/(?:^|[\s,;.])(?:motivo(?: o detalle)?|detalle|ocasi[oó]n|nota)\s*(?:[:=-]\s*|es\s+)(.+)$/isu)||
-    input.match(/^(?:motivo|detalle)\s+(.+)$/isu)||
+  const found=input.match(/(?:^|[\s,;.])(?:asunto|motivo(?: o detalle)?|detalle|ocasi[oó]n|nota)\s*(?:[:=-]\s*|es\s+)(.+)$/isu)||
+    input.match(/^(?:asunto|motivo|detalle)\s+(.+)$/isu)||
     input.match(/(?:^|[\s,;.])(?:es para|por|para)\s+(?:una?\s+|el\s+|mi\s+)?((?:cumpleaños|aniversario|graduación|reunión familiar|reunión de trabajo|cena de empresa|bautizo|boda)\b[^,;\n]*)[.!]?$/iu);
   if(!found)return {raw:input};
   return {raw:input.slice(0,found.index).trim(),detail:found[1].trim().replace(/\s+/g,' ')};
@@ -164,10 +163,14 @@ function answerFor(db,job,now,history,example=null){
   let options=availableResources(db,c);
   const fresh=!d;
   const code=s.match(/\b[a-f0-9]{10}\b/)?.[0].toUpperCase();
-  const extra=addition.test(s)&&!/\b(?:personas?|comensales?|noches?|puestos?)\b/.test(s);
-  const add=extra&&Boolean(code||book.test(s));
-  const changeByCode=code&&(move.test(s)||cancel.test(s)||add);
-  const actionRequest=Boolean(changeByCode||book.test(s)&&(cancel.test(s)||move.test(s)||add));
+  const recalled=!d&&tid&&remindMe.test(s)?unansweredAddition(history):null;
+  let command=recalled||subjectCommand(job.body.trim());
+  const related=history.some(h=>h.role==='assistant'&&/#[A-F0-9]{10}\b/i.test(h.content));
+  if(!d&&related&&noteOnly.test(s))command={mode:'view',named:true};
+  const note=Boolean(command&&(code||command.reference||command.named||related||recalled));
+  const newSubject=note&&d?.action!=='create'&&!(d?.action==='note'&&(!code||code===d.code));
+  const changeByCode=code&&(move.test(s)||cancel.test(s));
+  const actionRequest=newSubject||!command&&(changeByCode||book.test(s)&&(cancel.test(s)||move.test(s)));
   const end=(msg,b=null)=>({msg,b});
   const ask=(msg,wait)=>({msg,draft:{...d,wait}});
   const unavailable=()=>{
@@ -175,17 +178,22 @@ function answerFor(db,job,now,history,example=null){
     return ask('Falta actualizar el calendario del negocio para comprobar el cupo. La reserva aún no está confirmada. Puedes escribir REINTENTAR durante los próximos 30 minutos para continuar con tus datos, o ASESOR para pedir ayuda.','calendar');
   };
   if(!d&&!options.length&&!db.get('SELECT 1 FROM agenda_resources WHERE company_id=?',c))return null;
-  if(!d&&!changeByCode&&!book.test(s)&&!/\b(?:mis reservas|mis citas|mis turnos|reagendar|reprogramar|anular reserva)\b/.test(s))return null;
-  if(!d&&/\b(?:no quiero|sin reserva|no necesito|politicas?|anticipo|cuanto cuesta|precio|reembolso|cobran|cancelacion)\b/.test(s))return null;
+  if(!d&&!newSubject&&!changeByCode&&!book.test(s)&&!/\b(?:mis reservas|mis citas|mis turnos|reagendar|reprogramar|anular reserva)\b/.test(s))return null;
+  if(!d&&!newSubject&&/\b(?:no quiero|sin reserva|no necesito|politicas?|anticipo|cuanto cuesta|precio|reembolso|cobran|cancelacion)\b/.test(s))return null;
   if(d&&/^(?:no|cancelar|salir|olvidalo|no gracias|ya no|dejalo|otro tema)$/.test(s))
     return end('Listo, dejé el trámite sin cambios. ¿En qué más te ayudo?');
+  if((d?.action==='create'&&command&&code)||(d?.action==='note'&&d.wait==='confirm'&&actionRequest)){
+    if(tid!==null)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=?",tid);
+    return {msg:'Hay una solicitud pendiente. Escribe NO para descartarla o RETOMAR para revisarla antes de continuar.',preserve:true};
+  }
   if(detail!==undefined&&(detail.length>240||/[\u0000-\u001f\u007f]/u.test(detail))){
     const issue='El motivo puede tener hasta 240 caracteres. Envíalo de nuevo sin datos privados.';
     return d?ask(issue+'\n'+d.last,d.wait):end(issue+' Vuelve a escribir tu solicitud.');
   }
   // A price or menu question is a detour. Do not mistake it for a name, a
   // choice or an approval. A later yes must not confirm an interrupted booking.
-  const sideQuestion=(!actionRequest&&exploring(raw))||wantsOverview(history,raw,job.quoted) || inquiry(history,raw) || (isArithmetic(raw)&&(!d||!/^\d{1,2}[-/]\d{1,2}(?:[-/]\d{2,4})?$/.test(s))) ||
+  const sideQuestion=(!actionRequest&&exploring(raw))||(!command&&d?.action==='note'&&/[?¿]/.test(raw)&&!positive.test(s))||
+    wantsOverview(history,raw,job.quoted) || inquiry(history,raw) || (isArithmetic(raw)&&(!d||!/^\d{1,2}[-/]\d{1,2}(?:[-/]\d{2,4})?$/.test(s))) ||
     (sensitive(raw)&&!/(?:^| )(?:cancelar|anular|confirmo|confirmar|reprogramar|agendar|reservame)\b/.test(s));
   if(d && !detail && (isGreeting(raw)||/^(?:como|retomar|continuar|volver a la reserva)$/.test(words(raw)))){
     delete d.interrupted;
@@ -211,9 +219,14 @@ function answerFor(db,job,now,history,example=null){
   }
   if(d)delete d.interrupted;
   const reservations=()=>active(db,job,now);
-  if(/\b(?:mis (?:citas|reservas|turnos)|ver (?:mi )?(?:cita|reserva)|tengo (?:una )?(?:reserva|cita)|mi reserva)\b/.test(s)&&!move.test(s)&&!cancel.test(s)&&!add){
+  if(/\b(?:mis (?:citas|reservas|turnos)|ver (?:mi )?(?:cita|reserva)|tengo (?:una )?(?:reserva|cita)|mi reserva)\b/.test(s)&&!move.test(s)&&!cancel.test(s)&&!command){
     const list=reservations();
-    return end(list.length?list.map(x=>line(db,x)).join('\n')+'\nPara cambiar o cancelar, escribe “mover reserva” o “cancelar reserva” y el código.':'No tienes reservas futuras en este chat.');
+    if(d){
+      if(tid!==null)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=?",tid);
+      return {msg:(list.length?list.map(x=>line(db,x)).join('\n'):'No hay reservas futuras en este chat.')+
+        '\nEscribe RETOMAR para seguir con la solicitud pendiente.',preserve:true};
+    }
+    return end(list.length?list.map(x=>line(db,x)).join('\n')+'\nEscribe «Ver asunto», «Editar asunto», «Mover reserva» o «Cancelar reserva» y el código.':'No tienes reservas futuras en este chat.');
   }
   if(!options.length)return end('Las reservas automáticas están en pausa. Si necesitas ayuda, escribe “asesor”.');
   const repeated=(b,r)=>end((b.status==='pending'?'Tu solicitud ya está pendiente de aprobación.':'Esta reserva ya está confirmada.')+'\n'+describe(b,r),b);
@@ -240,8 +253,10 @@ function answerFor(db,job,now,history,example=null){
         preview:{service:r.id,start:d.start,end:d.end,units:d.units,nights:d.nights||1,outcome:pending?'pending':'confirmed'}};
     }
     if(d.action==='note'){
-      const saved=appendRequest(db,c,tid,d,now);
-      return end('Guardé tu solicitud en la reserva #'+saved.code+'. El equipo debe revisar los extras antes de confirmarlos.\nMotivo o detalle · '+saved.detail,saved);
+      const saved=updateDetail(db,c,{thread:tid},{...d,confirm:'yes'},now);
+      if(!saved.detail)return end('Quité el asunto. La reserva sigue vigente.\n'+describe(saved,r),saved);
+      return end('Guardé tu solicitud en la reserva #'+saved.code+'.\nMotivo o detalle · '+saved.detail+
+        '\nLos extras requieren revisión del equipo. Para cambiar una indicación, escribe «Editar asunto» o «Quitar» seguido de lo que deseas retirar.',saved);
     }
     const b=change(db,c,{thread:tid},d.action,{...d,remind},now);
     const label=b.status==='cancelled'?'Cancelación registrada.':b.status==='pending'?'Solicitud registrada. El equipo debe confirmar la disponibilidad.':
@@ -267,8 +282,8 @@ function answerFor(db,job,now,history,example=null){
   if(d?.wait==='confirm'&&d.action==='cancel')return ask(prompt,'confirm');
   if(!d||d.wait==='chooseBooking'||actionRequest){
     const choosing=d?.wait==='chooseBooking'&&!actionRequest;
-    const action=choosing?d.action:cancel.test(s)?'cancel':add?'note':move.test(s)?'move':'create';
-    const intent=choosing?d.intent:raw;
+    const action=choosing?d.action:newSubject?'note':cancel.test(s)?'cancel':move.test(s)?'move':'create';
+    const intent=choosing?d.intent:recalled?'Agregar '+recalled.value:raw;
     d={action};
     if(action!=='create'){
       const list=reservations();
@@ -289,12 +304,10 @@ function answerFor(db,job,now,history,example=null){
       if(action==='note'){
         d.code=b.code;
         d.resourceRevision=resource(db,c,b.resource_id).revision;
-        const request=(intent||'').replace(/^.*?\b(?:añadir|añade|agregar|agrega|sumar|suma|incluir|incluye|adjuntar|anotar|anota)\s+/iu,'')
-          .replace(/\s+(?:(?:a|en|para|de) )?(?:(?:la|mi) )?(?:(?:reserva|cita|turno) *)?#?[a-f0-9]{10}\b[.!]?$/i,'')
-          .replace(/\s+(?:a|en|para) (?:la |mi )?(?:reserva|cita|turno)[.!]?$/i,'').trim();
-        if(!request||/^(?:mas |otros? |otras? )?(?:platos?|productos?|extras?|servicios?|opciones|detalles?|una nota|articulos?|complementos?)$/.test(words(request))||!intent)
-          return ask('¿Qué quieres añadir a tu reserva #'+b.code+'? Indica las opciones y cantidades. Puedes pedirme ejemplos o precios.','note');
-        raw=request;
+        if(choosing){
+          command=intent?subjectCommand(intent):{mode:'append',value:''};
+          raw=intent||'';
+        }
       }
       if(action==='cancel'){
         d.resourceRevision=resource(db,c,b.resource_id).revision;d.sentAt=now;
@@ -302,46 +315,27 @@ function answerFor(db,job,now,history,example=null){
       }
     }
   }
-  if(d.action==='note'){
-    const b=byId(db,c,d.booking);
-    if(b.thread_id!==tid||b.revision!==d.revision||b.status==='cancelled'||b.start_at<=now)
-      return end('La reserva cambió. Consulta «mis reservas» antes de añadir el detalle.');
-    if(noteOnly.test(s)||positive.test(s)||/^(?:sin detalle|quitar detalle)$/.test(s)){
-      delete d.detail;delete d.sentAt;
-      return ask('Escribe la solicitud que quieres agregar a la reserva #'+b.code+'. Si prefieres salir, escribe NO.','note');
-    }
-    if(s==='solo en lumina')d.localDetail=true;
-    else{
-      const value=requestText(detail||raw);
-      const room=240-(b.detail?b.detail.length+3:0);
-      if(room<1)return end('El detalle de esta reserva está completo. Escribe «asesor» para consultar al equipo.');
-      if(!value||value.length>room||privateMedia(value)||/[?¿]/.test(value)||sensitive(value))
-        return ask('Escribe únicamente lo que quieras solicitar, sin datos privados y en un máximo de '+room+' caracteres.','note');
-      if(b.detail&&fold(b.detail).split(' · ').includes(fold(value)))return end('Ese detalle ya consta en tu reserva #'+b.code+'.');
-      d.detail=[b.detail,value].filter(Boolean).join(' · ');
-    }
-    if(!d.detail)return ask('¿Qué detalle deseas añadir a la reserva #'+b.code+'?','note');
-    d.share_detail=!d.localDetail&&(!b.detail||b.share_detail)&&db.get('SELECT 1 FROM agenda_google WHERE company_id=? AND token IS NOT NULL',c)?'yes':'';
-    d.sentAt=now;
-    return ask('Reserva #'+b.code+' · '+human(b.start_at)+'\nDetalle propuesto · '+d.detail+
-      '\nEl equipo revisará la solicitud. Los extras y sus precios quedan por confirmar.'+
-      (d.share_detail?'\nSe incluirá en Google Calendar. Si prefieres omitirlo, escribe SOLO EN LÚMINA.':'\nEl nuevo detalle se guarda solo en Lúmina.')+
-      '\nEscribe CONFIRMO para guardar el detalle, envía una corrección o escribe NO para salir.','confirm');
-  }
+  if(d.action==='note')return subjectTurn(db,c,tid,d,detail||raw,command,now);
   const oldDetail=d.detail;
   if(d.action==='create'){
-    if(noteOnly.test(s)||d.wait==='note'&&positive.test(s)){
+    if(command?.mode==='view')return ask((d.detail?'Asunto · '+d.detail:'Aún no hay asunto.')+'\n'+d.last,d.wait);
+    if(command?.mode==='clear'||command?.mode==='remove'){
+      const rest=command.mode==='clear'?'':dropPart(d.detail||'',command.value||'');
+      if(rest===undefined)return ask('Indica qué quieres quitar del asunto actual. '+(d.detail||'Todavía está vacío.'),d.wait);
+      d.detail=rest;raw='';detail=undefined;
+    }else if(noteOnly.test(s)||d.wait==='note'&&positive.test(s)||command&&!command.value){
       if(d.wait!=='note')d.resume=d.wait;
-      return ask('Escribe el motivo o la indicación que quieres guardar. Para continuar sin añadir nada, escribe SIN DETALLE.','note');
-    }
-    if(d.wait==='note'||(!detail&&!actionRequest&&extra&&!/[?¿]/.test(raw))){
-      if(!detail&&s!=='sin detalle'){
-        const value=requestText(raw);
-        if(!value||value.length>240||privateMedia(value)||/[?¿]/.test(value))
+      d.addToDetail=command?.mode==='append';
+      return ask((d.detail?'Asunto actual · '+d.detail+'\n':'')+'Escribe el motivo o la indicación que quieres guardar. Para continuar sin añadir nada, escribe SIN DETALLE.','note');
+    }else if(d.wait==='note'||command){
+      if(s!=='sin detalle'){
+        const value=command?.value||detail||raw.trim().replace(/\s+/g,' ');
+        const combined=[command?.mode==='append'||d.addToDetail?d.detail:'',value].filter(Boolean).join(' · ');
+        if(!value||combined.length>240||privateMedia(value)||/[?¿]/.test(value))
           return ask('Escribe el detalle en hasta 240 caracteres, sin datos privados. También puedes escribir SIN DETALLE.','note');
-        detail=value;
+        detail=combined;
       }
-      raw='';
+      raw='';delete d.addToDetail;
       if(d.wait==='note'){d.wait=d.resume==='confirm'?undefined:d.resume;delete d.resume;}
     }
     if(detail)d.detail=detail;
@@ -378,7 +372,7 @@ function answerFor(db,job,now,history,example=null){
   const before=JSON.stringify([d.date,d.time,d.units,d.name,d.nights,oldDetail,d.share_detail]);
   // Resolve the exact local date and time we offered. Never select by
   // position in a newly queried list, which could book a different time.
-  const option=Array.isArray(d.timeOptions)&&['time','date'].includes(d.wait)?optionNumber(s):null;
+  const option=raw&&Array.isArray(d.timeOptions)&&['time','date'].includes(d.wait)?optionNumber(s):null;
   if(option!==null){
     const start=d.timeOptions[option-1];
     if(!Number.isSafeInteger(start)||job.received<d.optionsAt)return ask(d.last,d.wait);
@@ -480,7 +474,7 @@ export function agendaTurn(db,job,now=clock(),history=[]){
     answer={msg:e.message+' No realicé cambios. Escribe “reservar” para empezar de nuevo.'};
   }
   if(!answer)return null;
-  db.run('DELETE FROM agenda_drafts WHERE thread_id=?',job.thread_id);
+  if(!answer.preserve)db.run('DELETE FROM agenda_drafts WHERE thread_id=?',job.thread_id);
   if(answer.draft){
     answer.draft.last=answer.msg.slice(-2200);
     db.run('INSERT INTO agenda_drafts VALUES(?,?,?)',job.thread_id,now+1800,JSON.stringify(answer.draft));

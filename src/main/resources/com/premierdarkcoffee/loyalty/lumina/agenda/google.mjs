@@ -155,7 +155,7 @@ const exportsSql=`SELECT x.*,b.start_at,b.end_at,b.status,b.source,b.units,b.cod
   JOIN agenda_resources r ON b.resource_id=r.id AND r.company_id=b.company_id WHERE x.company_id=?`;
 function same(e,b){
   return e.summary===label(b)&&timestamp(e.start)===b.start_at&&timestamp(e.end)===b.end_at&&
-    (!detail(b)||e.description===detail(b));
+    (detail(b)?e.description===detail(b):!e.description?.startsWith('Motivo o detalle · '));
 }
 async function pull(db,c,go,path,now){
   const from=midnight(dateAt(now)),until=from+367*day;
