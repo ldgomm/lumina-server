@@ -105,7 +105,7 @@ export function helpPage(actor,catalog,provider) {
     guide('¿Qué chats de WhatsApp necesitan atención manual?',[
       'En «Equipo» elige «Con reloj» para revisar los plazos. Al vencer la espera, el chat vuelve a la IA aunque nadie escriba.',
       'En «Manual» quedan los chats que no vuelven a la IA por el paso del tiempo. Usa «Pausar indefinidamente» para mantener un chat con tu equipo.',
-      'La IA responde los textos pendientes. Si no hay ninguno, vuelve en silencio. Si hay un envío por verificar, comprueba en WhatsApp si llegó antes de responder.'
+      'La IA atiende los mensajes pendientes, incluidos los audios y fotos autorizados. Si no hay ninguno, vuelve en silencio. Si hay un envío por verificar, comprueba en WhatsApp si llegó antes de responder.'
     ],'whatsapp-team','assistant-return');
     if(owner)guide('¿Qué datos debo poner en mi ficha de IA?',[
       'Abre «¿Qué escribo en mi ficha?» y elige un ejemplo. Los ejemplos nunca se copian a tu borrador.',

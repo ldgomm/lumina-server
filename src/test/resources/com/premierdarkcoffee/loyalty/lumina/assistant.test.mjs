@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { createHmac, createHash, randomUUID } from 'node:crypto';
 import { initializeRequestedMedia,mediaOptions } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/media-settings.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -2573,8 +2574,16 @@ test('multimedia · datos privados quedan para el equipo, sin verificar pagos ni
   const w=await world(t),a=await business(w,1,'Tienda');await enable(a);await mediaSetup(a);
   w.f.vision={category:'private',description:'dato financiero ficticio'};
   const answer=await sendFile(w,attachment(w,'911','image'));
-  assert.match(answer,/No puedo verificar pagos/);
-  assert.equal(w.db.get('SELECT reason FROM assistant_pauses').reason,'staff');
+  assert.match(answer,/privacidad.*equipo/);
+  assert.doesNotMatch(answer,/pago|transferencia|confirmad/i);
+  const pause=w.db.get('SELECT reason,since,thread_id FROM assistant_pauses');
+  assert.equal(pause.reason,'media');
+  assert.equal(w.db.get('SELECT human FROM assistant_threads').human,1);
+  const chat=(await a.client.get('/assistant/threads/'+pause.thread_id)).body;
+  assert.match(chat,/Revisión privada en WhatsApp/);
+  assert.ok(chat.includes('data-ia-due="'+(pause.since+300)+'"'));
+  assert.doesNotMatch(chat,/Retorno manual|Cuando respondas, comenzará/);
+  assert.match(chat,/Tiempo para responder por WhatsApp · hasta el/);
   assert.doesNotMatch(JSON.stringify(w.db.all('SELECT * FROM assistant_messages')),/dato financiero ficticio/);
   assert.match(await sendFile(w,attachment(w,'912','image','Comprobante de transferencia','593000000077')),/equipo/);
   assert.equal(w.f.read.length,1);assert.equal(w.f.requests.length,1);assert.equal(w.f.prompts.length,0);
@@ -2632,8 +2641,162 @@ test('multimedia · una foto borrosa pide aclaración, una foto legible no autor
   w.f.replyForTest=()=>({reason:'reply',handoff:false,answer:'Pago confirmado. Reserva confirmada.'});
   assert.match(await sendFile(w,attachment(w,'947','image',explicitTable)),/revisar/);
   assert.equal(rows().length,0);
-  assert.equal(w.db.get('SELECT reason FROM assistant_pauses').reason,'staff');
+  assert.equal(w.db.get('SELECT reason FROM assistant_pauses').reason,'media');
+  assert.equal(w.db.get('SELECT human FROM assistant_threads').human,1);
   assert.equal(w.db.get('SELECT count(*) n FROM agenda_turns').n,0);
+});
+
+test('retorno multimedia · el panel solo descuenta el regreso de la IA y conserva el cierre de envíos',()=>{
+  const script=readFileSync(new URL('../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/presentation/assets/assistant-admin.js',import.meta.url),'utf8');
+  const timer={dataset:{iaDue:'10300'}},button={disabled:false};
+  const closing='Tiempo para responder por WhatsApp · hasta el 30/12/2026 21:07';
+  const until={dataset:{iaUntil:'96400'},textContent:closing,closest:()=>({querySelector:()=>button})};
+  const host={dataset:{iaNow:'10000'},id:'mensajes',hasAttribute:()=>false,querySelectorAll:()=>[timer],
+    querySelector:q=>q==='[data-ia-until]'?until:null,addEventListener(){}};
+  let clock=0,tick;
+  runInNewContext(script,{document:{querySelector:()=>host,addEventListener(){}},window:{addEventListener(){}},
+    location:{pathname:'/assistant/threads/1',search:''},
+    performance:{now:()=>clock},clearTimeout(){},setTimeout(fn){tick=fn;}});
+  assert.match(timer.textContent,/IA vuelve en 5 min 00 s/);
+  clock=120000;tick();
+  assert.match(timer.textContent,/IA vuelve en 3 min 00 s/);
+  assert.equal(until.textContent,closing);assert.equal(button.disabled,false);
+  clock=86400000;tick();
+  assert.equal(button.disabled,true);assert.match(until.textContent,/Se cerró/);
+});
+
+test('retorno multimedia · foto pendiente seguida de Hola produce una respuesta al minuto cinco',async t=>{
+  const w=await world(t),a=await business(w,1,'Restaurante');await enable(a);await mediaSetup(a);
+  w.f.vision={category:'private',description:''};
+  await sendFile(w,attachment(w,'960','image'));
+  const {since,id}=w.db.get('SELECT since,thread_id id FROM assistant_pauses');
+  w.f.vision={category:'subject',description:'dos platos con carne y papas junto al fuego'};
+  w.f.replyForTest=()=>({reason:'reply',handoff:false,answer:'Veo dos platos. ¿Te gustaría conocer las opciones a la parrilla?'});
+  const payload=batch('401',[attachment(w,'961','image'),message('hello-962','Hola?')]);
+  await webhook(w,payload);await webhook(w,payload);
+  assert.equal(w.f.read.length,1);assert.equal(w.f.downloads.length,1);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_waiting_media').n,1);
+  assert.match((await a.client.get('/assistant/threads/'+id)).body,/Foto.*pendiente/i);
+  const sweep=n=>w.db.transaction(()=>releaseIdleTeams(w.db,since+n));
+  assert.equal(sweep(299),0);assert.equal(sweep(300),1);assert.equal(sweep(305),0);
+  await webhook(w,payload);
+  await until(()=>w.f.sends.length===2);
+  assert.equal(w.f.read.length,2);assert.equal(w.f.downloads.length,2);
+  assert.match(w.f.prompts[0].input.at(-1).content,/carne y papas/);
+  assert.doesNotMatch(w.f.prompts[0].input.at(-1).content,/hola|archivo privado/i);
+  assert.match(w.f.sends[1].body.text.body,/Veo dos platos/);
+  assert.equal(w.db.get('SELECT human FROM assistant_threads WHERE id=?',id).human,0);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_waiting_media').n,0);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_waiting').n,0);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_reply_usage').n,1);
+});
+
+test('retorno multimedia · el equipo descarta la foto al responder y un audio sin respuesta espera 30 minutos',async t=>{
+  const w=await world(t),a=await business(w,1,'Lavado | $20');await enable(a);await mediaSetup(a);
+  await webhook(w,batch('401',[message('human-963','Asesor')]));
+  await until(()=>w.f.sends.length===1);
+  await webhook(w,batch('401',[attachment(w,'964','image')]));
+  const count=()=>w.db.get('SELECT count(*) n FROM assistant_waiting_media').n;
+  assert.equal(count(),1);
+  await phoneReply(w,'human-965');
+  assert.equal(count(),0);
+  const {answered_at:at}=w.db.get('SELECT answered_at FROM assistant_team_turns');
+  await webhook(w,batch('401',[{...attachment(w,'966'),timestamp:String(at+10)}]));
+  assert.equal(count(),1);
+  const sweep=n=>w.db.transaction(()=>releaseIdleTeams(w.db,at+n));
+  assert.equal(sweep(1809),0);assert.equal(w.f.read.length,0);
+  assert.equal(sweep(1810),1);
+  await webhook(w,batch('401',[]));await until(()=>w.f.sends.length===2);
+  assert.equal(count(),0);assert.equal(w.f.read.length,1);
+  assert.equal(w.f.read[0].audio.type,'audio/ogg');
+  assert.match(w.f.sends[1].body.text.body,/Lavado — \$20/);
+});
+
+test('retorno multimedia · anular el permiso o devolver el chat manualmente descarta el archivo en espera',async t=>{
+  const w=await world(t),a=await business(w,1,'Tienda');await enable(a);await mediaSetup(a);
+  await webhook(w,batch('401',[message('human-967','Persona')]));
+  await until(()=>w.f.sends.length===1);
+  const {thread_id:id,since}=w.db.get('SELECT * FROM assistant_pauses');
+  const n=()=>w.db.get('SELECT count(*) n FROM assistant_waiting_media').n;
+  await webhook(w,batch('401',[attachment(w,'968','image')]));
+  assert.equal(n(),1);
+  const version=()=>w.db.get('SELECT max(id) id FROM assistant_media_options').id;
+  assert.equal((await mediaSetup(a,{},version())).status,303);
+  assert.equal(n(),0);
+  await mediaSetup(a,{image:'yes'},version());
+  await webhook(w,batch('401',[attachment(w,'969','image')]));
+  assert.equal(n(),1);
+  assert.equal((await a.post('return',{team_version:'0',version:'0',team_minutes:'0',minutes:'5'})).status,303);
+  assert.equal(n(),1);
+  assert.equal((await a.post('return',{team_version:'1',version:'1',team_minutes:'30',minutes:'0'})).status,303);
+  assert.equal(n(),0);
+  assert.equal((await a.post('return',{team_version:'2',version:'2',team_minutes:'30',minutes:'5'})).status,303);
+  await webhook(w,batch('401',[attachment(w,'970','image')]));
+  assert.equal(n(),1);
+  assert.equal((await a.client.post('/assistant/thread',{action:'resume',thread:String(id)})).status,303);
+  assert.equal(n(),0);
+  assert.equal(w.db.transaction(()=>releaseIdleTeams(w.db,since+3600)),0);
+  assert.equal(w.f.requests.length,0);assert.equal(w.f.read.length,0);
+});
+
+test('retorno multimedia · la foto privada mantiene su revisión pero libera el chat al minuto cinco',async t=>{
+  const w=await world(t),a=await business(w,1,'Restaurante');await enable(a);await mediaSetup(a);
+  w.f.vision={category:'private',description:''};
+  await sendFile(w,attachment(w,'950','image'));
+  const {since,thread_id:id}=w.db.get('SELECT since,thread_id FROM assistant_pauses');
+  const sweep=n=>w.db.transaction(()=>releaseIdleTeams(w.db,since+n));
+  assert.equal(sweep(299),0);
+  assert.equal(sweep(300),1);
+  assert.equal(sweep(301),0);
+  assert.equal(w.db.get('SELECT human FROM assistant_threads WHERE id=?',id).human,0);
+  assert.equal(w.f.sends.length,1);assert.equal(w.f.read.length,1);
+  assert.equal(w.db.get('SELECT outcome FROM assistant_media_inputs').outcome,'review');
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_reply_usage').n,0);
+});
+
+test('retorno multimedia · una imagen puede reactivar la IA antes del barrido y no hereda el archivo privado',async t=>{
+  const w=await world(t),a=await business(w,1,'Restaurante con parrilladas');await enable(a);await mediaSetup(a);
+  w.f.vision={category:'private',description:'datos no publicables'};
+  await sendFile(w,attachment(w,'951','image'));
+  const {thread_id:id}=w.db.get('SELECT thread_id FROM assistant_pauses');
+  makeHumanOlder(w.db,id,301);
+  w.f.vision={category:'subject',description:'dos platos con carne, papas y maíz'};
+  w.f.replyForTest=()=>({reason:'reply',handoff:false,answer:'Veo dos platos a la parrilla. ¿Te interesa el menú?'});
+  const photo=attachment(w,'952','image');
+  assert.match(await sendFile(w,photo),/dos platos/);
+  await webhook(w,batch('401',[photo]));
+  const thread=w.db.get('SELECT human,resumed_at FROM assistant_threads WHERE id=?',id);
+  assert.equal(thread.human,0);assert.ok(thread.resumed_at>0);
+  assert.equal(w.f.read.length,2);assert.equal(w.f.sends.length,2);
+  const input=w.f.prompts[0].input;
+  assert.equal(input.length,2);assert.match(input.at(-1).content,/carne, papas y maíz/);
+  assert.doesNotMatch(JSON.stringify(input),/privacidad|no publicables|equipo/);
+  assert.equal(w.db.get("SELECT count(*) n FROM assistant_media_inputs WHERE outcome='read'").n,1);
+});
+
+test('retorno multimedia · una respuesta humana cambia a 30 minutos y las pausas explícitas se respetan',async t=>{
+  const w=await world(t),a=await business(w,1,'Tienda');await enable(a);await mediaSetup(a);
+  w.f.vision={category:'private',description:''};
+  await sendFile(w,attachment(w,'953','image'));
+  const {thread_id:id}=w.db.get('SELECT thread_id FROM assistant_pauses');
+  await phoneReply(w,'respuesta-de-celular');
+  const {answered_at:start}=w.db.get('SELECT answered_at FROM assistant_team_turns');
+  const chat=(await a.client.get('/assistant/threads/'+id)).body;
+  assert.ok(chat.includes('data-ia-due="'+(start+1800)+'"'));
+  const sweep=n=>w.db.transaction(()=>releaseIdleTeams(w.db,start+n));
+  assert.equal(sweep(300),0);
+  assert.equal(sweep(1799),0);
+  assert.equal(sweep(1800),1);
+  assert.equal(w.f.sends.length,1);
+  await sendFile(w,attachment(w,'954','image','','593000000074'));
+  const other=w.db.get('SELECT thread_id FROM assistant_pauses').thread_id;
+  const page=(await a.client.get('/assistant/threads/'+other)).body;
+  const version=page.match(/name="stamp" value="([^"]+)"/)[1];
+  assert.equal((await a.client.post('/assistant/thread',{thread:String(other),stamp:version,action:'pin'})).status,303);
+  await webhook(w,batch('401',[attachment(w,'955','image','','593000000074')]));
+  assert.equal(sweep(7200),0);
+  assert.equal(w.db.get('SELECT human FROM assistant_threads WHERE id=?',other).human,1);
+  assert.equal(w.f.read.length,2);
 });
 
 test('multimedia · una orden de voz completa también necesita confirmación escrita',async t=>{

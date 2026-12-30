@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { operatingSql } from '../businesses/operation-state.mjs';
 import { assistantPlan } from '../memberships/assistant-plan.mjs';
 import { requireThat } from '../shared/domain.mjs';
-import { defaults, defaultTeamMinutes, minuteOptions, pendingSql, resume, writeOptions, optionsFor } from './followup.mjs';
+import { defaults, defaultTeamMinutes, discardTimedFiles, minuteOptions, pendingSql, resume, writeOptions, optionsFor } from './followup.mjs';
 import { seconds } from './profile.mjs';
 
 export function teamSettings(db,company) {
@@ -23,8 +23,11 @@ function writeTimer(db,profile,data) {
   db.run(`INSERT INTO assistant_team_settings(company_id,minutes,version) VALUES(?,?,?)
     ON CONFLICT(company_id) DO UPDATE SET minutes=excluded.minutes,version=excluded.version`,
     c,Number(data.minutes),previous.version+1);
-  if(data.minutes==='0') db.run(`DELETE FROM assistant_team_turns WHERE thread_id IN
-    (SELECT id FROM assistant_threads WHERE company_id=?)`,c);
+  if(data.minutes==='0'){
+    discardTimedFiles(db,c,true);
+    db.run(`DELETE FROM assistant_team_turns WHERE thread_id IN
+      (SELECT id FROM assistant_threads WHERE company_id=?)`,c);
+  }
 }
 
 // The owner sees both timers together. Reject a stale version of either setting
@@ -110,6 +113,11 @@ const clockSql=`SELECT t.id,t.company_id,
     AND p.enabled_since IS NOT NULL AND deadline<=? AND ${operatingSql('t.company_id')}
     AND NOT EXISTS(SELECT 1 FROM assistant_messages m WHERE m.thread_id=t.id
       AND m.state IN ('PENDING','WORKING','SENDING'))`;
+
+export function timedWait(db,id){
+  // Same eligibility as the sweep, including profile, staff ticket and pin.
+  return Boolean(db.get(clockSql+' AND h.thread_id=?',Number.MAX_SAFE_INTEGER,id));
+}
 
 export function resumeOnTurn(db,thread,received) {
   const t=db.get(clockSql+' AND h.thread_id=?',Math.min(received,seconds()),thread.id);

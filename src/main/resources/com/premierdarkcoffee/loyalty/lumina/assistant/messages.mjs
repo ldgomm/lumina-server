@@ -8,7 +8,7 @@ import { isId, requireThat, text } from '../shared/domain.mjs';
 import { handoffReply, partnerRemoved, profileFor, seconds, tokenContext } from './profile.mjs';
 import { afterInference, localReply, waitingQuestion } from './conversation.mjs';
 import { groupWaiting, optionsFor, pause, recordDraft, resume, tableDraft } from './followup.mjs';
-import { busySending, checkInboxRow, releaseIdleTeams, resumeOnTurn, teamAnswered } from './team-return.mjs';
+import { busySending, checkInboxRow, releaseIdleTeams, resumeOnTurn, teamAnswered, timedWait } from './team-return.mjs';
 import { sensitive, words } from './catalog.mjs';
 import { isPointer, offersOverview, wantsOverview } from './overview.mjs';
 import { ProviderFailure } from './providers.mjs';
@@ -83,6 +83,9 @@ function enqueue(db, profile, message) {
   if (!body) return;
   const receipt = db.run('INSERT INTO assistant_receipts VALUES(?,?,?) ON CONFLICT DO NOTHING',profile.company_id,profile.phone_id,message.id);
   if (!receipt.changes) return;
+  const ref=!plain&&mediaReference(message);
+  const opt=ref&&mediaOptions(db,profile);
+  const authorized=opt&&opt[message.type]&&received>=opt.since;
   const prior=db.get('SELECT id,human,last_in,resumed_at FROM assistant_threads WHERE company_id=? AND phone_id=? AND peer=?',profile.company_id,profile.phone_id,peer);
   const late=prior && received<prior.resumed_at;
   let resumed=false;
@@ -90,7 +93,7 @@ function enqueue(db, profile, message) {
     if(plain && (sensitive(body)||disputedFee(body))){
       // A new dispute requires a person even during an active timed conversation.
       pause(db,prior.id,'staff',received);
-    }else if(plain&&!manualRequest(body))resumed=resumeOnTurn(db,prior,received);
+    }else if((plain&&!manualRequest(body))||authorized)resumed=resumeOnTurn(db,prior,received);
     // A repeated request, an attachment or a follow-up never restarts the first clock.
   }
   const thread = db.get(`INSERT INTO assistant_threads(company_id,phone_id,peer,last_in) VALUES(?,?,?,?)
@@ -99,13 +102,13 @@ function enqueue(db, profile, message) {
   const inserted=db.get(`INSERT INTO assistant_messages(thread_id,external_id,source,body,received,state) VALUES(?,?,?,?,?,?)
     ON CONFLICT(thread_id,external_id) DO NOTHING RETURNING seq`,thread.id,message.id,plain?'CUSTOMER':'MEDIA',body,received,thread.human||late?'HELD':'PENDING');
   if(inserted&&!late&&thread.human)waitForTeam(db,thread.id,inserted.seq,body,plain,received);
-  if(inserted&&!plain&&!late&&!thread.human){
-    const ref=mediaReference(message);
-    if(ref){
-      const opt=mediaOptions(db,profile);
-      if(opt[message.type]&&received>=opt.since)
-        db.run('INSERT INTO assistant_media_inputs(seq,decision,kind,payload) VALUES(?,?,?,?)',
-          inserted.seq,opt.id,message.type,JSON.stringify(ref));
+  if(inserted&&authorized&&!late){
+    const args=[inserted.seq,opt.id,message.type,JSON.stringify(ref)];
+    if(!thread.human)db.run('INSERT INTO assistant_media_inputs(seq,decision,kind,payload) VALUES(?,?,?,?)',...args);
+    else if(timedWait(db,thread.id)){
+      db.run(`INSERT INTO assistant_waiting_media(seq,decision,kind,payload)
+        SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM assistant_waiting WHERE seq=? AND thread_id=? AND reply_seq IS NULL)`,
+        ...args,inserted.seq,thread.id);
     }
   }
   if(inserted&&resumed)groupWaiting(db,thread.id,inserted.seq);
@@ -252,6 +255,8 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
       if(seconds()-lastCleanup>=300) {
         db.run('DELETE FROM assistant_table_drafts WHERE expires<=?',seconds());
         db.run('DELETE FROM agenda_drafts WHERE expires<=?',seconds());
+        db.run(`DELETE FROM assistant_waiting_media WHERE seq IN (
+          SELECT f.seq FROM assistant_waiting_media f JOIN assistant_messages m ON m.seq=f.seq WHERE m.received<=?)`,seconds()-day);
         lastCleanup=seconds();
       }
       // Sending is committed before the HTTP request. A lost acknowledgement belongs to the team.
@@ -344,17 +349,34 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
         });
       }
     }
-    const photo=media?.kind==='image'&&media.outcome==='read';
-    const audio=media?.kind==='audio'&&media.outcome==='read';
+    if(media&&db.get('SELECT 1 FROM assistant_waiting WHERE seq=? AND thread_id=? AND reply_seq IS NOT NULL',job.seq,job.thread_id)){
+      // The last message of the group owns the send and any booking action.
+      // A failed download is an unreadable part, never an instruction.
+      update(job,'HELD');
+      return;
+    }
     // One reply for the whole unanswered turn. Preserve each original message
     // in the transcript, and use the same group on provider retries.
-    const group=job.source==='CUSTOMER'?db.all(`SELECT m.seq,m.body FROM assistant_waiting w
+    const group=job.source!=='TEAM'?db.all(`SELECT m.seq,m.body,m.source,i.kind,i.outcome,i.decision FROM assistant_waiting w
       JOIN assistant_messages m ON m.seq=w.seq AND m.thread_id=w.thread_id
-      WHERE w.thread_id=? AND w.reply_seq=? AND m.received>=? AND m.received>?
+      LEFT JOIN assistant_media_inputs i ON i.seq=m.seq
+      WHERE w.thread_id=? AND w.reply_seq=? AND m.state='HELD' AND m.received>=? AND m.received>?
       ORDER BY m.seq DESC LIMIT 20`,job.thread_id,job.seq,p.enabled_since,seconds()-day).reverse():[];
+    const files=[...group,media].filter(f=>f?.kind);
+    const readable=files.filter(f=>f.outcome==='read');
+    const photo=readable.some(f=>f.kind==='image');
+    const audio=readable.some(f=>f.kind==='audio');
+    const unread=files.find(f=>f.outcome==='unclear'||(!f.outcome&&f.seq!==job.seq));
+    const person=files.some(f=>f.outcome==='person')||group.some(m=>m.kind!=='image'&&manualRequest(m.body))||
+      (photo&&media?.kind!=='image'&&job.source==='CUSTOMER'&&manualRequest(job.body));
+    const review=files.some(f=>f.outcome==='review');
+    if(readable.length&&readable.some(f=>f.decision!==mediaOptions(db,p).id)){
+      if(update(job,'HELD'))pause(db,job.thread_id,'media');
+      return;
+    }
     const returned=job.resumed_at>0;
     const history=job.source==='CUSTOMER'?historyFor(db,job,group[0]?.seq??job.seq,p.enabled_since,returnedTurns.get(job.thread_id)):[];
-    if(group.length)job.body=waitingQuestion([...group.map(m=>m.body),job.body]);
+    if(group.length)job.body=waitingQuestion([...group.filter(m=>m.source==='CUSTOMER').map(m=>m.body),job.body]);
     let answer = job.body, handoff = false, reason='failure', draft;
     const prefs=optionsFor(db,p.company_id);
     if (job.source !== 'TEAM') {
@@ -364,16 +386,18 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
           WHERE l.seq=? AND m.thread_id=? AND m.source='CUSTOMER' AND m.state='SENT'
             AND m.received>=max(t.resumed_at,?,?) AND t.company_id=? AND t.phone_id=?`,
           job.seq,job.thread_id,p.enabled_since,seconds()-day,p.company_id,p.phone_id));
-        const direct=job.source==='CUSTOMER'&&!photo&&!manualRequest(job.body)?db.transaction(()=>{
+        const direct=job.source==='CUSTOMER'&&!photo&&!person&&!review&&!unread&&!manualRequest(job.body)?db.transaction(()=>{
           if(!db.get("SELECT 1 FROM assistant_messages WHERE seq=? AND state='WORKING' AND claim=?",job.seq,job.claim)||!live(job))return null;
           return agendaTurn(db,{...job,quoted,audio},seconds(),history);
         }):null;
         if(direct&&db.get(`SELECT 1 FROM agenda_turns t JOIN agenda_exports e ON e.booking_id=t.booking_id
           WHERE t.seq=? AND e.company_id=? AND e.dirty=1`,job.seq,job.company_id))wakeCalendar();
-        const result=media?.outcome==='person'?{handoff:true,reason:'person',answer:handoffText('person',history,job.body)}:
-          media?.outcome==='review'?{handoff:true,reason:'staff',
-          answer:'Gracias por enviarlo. El equipo revisará el archivo en WhatsApp. No puedo verificar pagos ni documentos por este chat.'}:
-          media?.outcome==='unclear'?{handoff:false,answer:media.kind==='audio'?
+        const result=person?{handoff:true,reason:'person',answer:handoffText('person',history,job.body)}:
+          // A private file remains for review. It is not a staff reply and
+          // cannot start the second timer or block the next conversation.
+          review?{handoff:true,reason:'media',
+          answer:'Por privacidad, dejo este archivo para que el equipo lo revise en WhatsApp. Si tienes otra consulta, puedes escribir aquí.'}:
+          unread?{handoff:false,answer:unread.kind==='audio'?
             'No logré entender bien la nota de voz. ¿Me lo puedes escribir o enviar otro audio?':
             'No distingo bien la foto. ¿Me cuentas qué te gustaría consultar o me envías una imagen más clara?'}:
           direct?{answer:(returned||history.some(m=>m.role==='assistant')?'':'Soy el asistente virtual de '+p.name+'. ')+direct,handoff:false,draft:null}:
@@ -397,7 +421,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
     const sending = db.transaction(()=>{
       const fresh = live(job);
       if (!fresh) return false;
-      if(media?.outcome==='read'&&!stillAllowed(fresh)){
+      if(readable.length&&readable.some(f=>f.decision!==mediaOptions(db,fresh).id)){
         if(update(job,'HELD'))pause(db,job.thread_id,'media');
         return false;
       }

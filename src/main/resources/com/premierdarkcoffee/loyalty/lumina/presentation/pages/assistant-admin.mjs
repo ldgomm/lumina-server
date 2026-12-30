@@ -88,7 +88,7 @@ function details(model) {
     ${summary([['Conversaciones',p.chats],['Con el equipo',p.human],['Primera respuesta',delay(p.auto_minutes)],['Tras responder el equipo',delay(p.team_minutes)]])}
     <details><summary>Cómo funcionan los temporizadores</summary>
     <p>El primer plazo comienza al transferir el chat. Cada respuesta del equipo inicia el segundo. Si el cliente escribe, cuenta desde el primer mensaje pendiente.</p>
-    <p>Al vencer el plazo, la IA atiende los textos pendientes o vuelve sin enviar nada. El negocio configura los dos tiempos.</p></details></section>
+    <p>Al vencer el plazo, la IA atiende los mensajes y archivos autorizados pendientes o vuelve sin enviar nada. El negocio configura los dos tiempos.</p></details></section>
     ${p.readable?'<div class="ia-columns">'+threadList(model)+messages(model)+'</div>':message(p.operation!=='ACTIVE'?'La operación de este negocio está detenida.':'Los mensajes estarán disponibles cuando el negocio tenga una línea aprobada y conectada.') }`;
 }
 export function agencyAssistantPage(model) {

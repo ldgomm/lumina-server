@@ -109,17 +109,19 @@ Prueba desde el chat con «¿Qué precios tienen?», «Aquí mismo» y el nombre
 
 En **Mis servicios → Lúmina IA → Audios e imágenes de WhatsApp**, el dueño elige si autoriza transcribir audios, interpretar imágenes o ambas opciones. Pulsa **Guardar formatos**. Para desactivar un formato, desmárcalo y guarda. La preferencia se aplica a los archivos nuevos de esa conexión cuando la IA atiende el chat. Las demás líneas permanecen sin cambios. No se inicia una prueba ni se activa ningún cobro.
 
-Lúmina solicita el archivo a Meta con el número receptor verificado. Comprueba el tamaño y el contenido antes de enviarlo a OpenAI. El portal procesa el archivo en memoria y guarda en la conversación la transcripción o la descripción con el mensaje adjunto. No guarda el archivo original. La respuesta se envía por escrito. No se procesan archivos anteriores ni los recibidos mientras el equipo atiende la conversación.
+Lúmina solicita el archivo a Meta con el número receptor verificado. Comprueba el tamaño y el contenido antes de enviarlo a OpenAI. El portal procesa el archivo en memoria y guarda en la conversación la transcripción o la descripción con el mensaje adjunto. No guarda el archivo original. La respuesta se envía por escrito.
+
+Durante una pausa con regreso automático, Lúmina conserva la referencia de WhatsApp de cada archivo nuevo autorizado. Solo lo descarga cuando vuelve la IA si sigue pendiente. Si el equipo responde, devuelve el chat manualmente, elige una pausa indefinida o retira el permiso, se descarta la referencia. Los archivos recibidos antes de activar la opción o durante una pausa manual no se procesan.
 
 - Se admiten notas de voz OGG/Opus, MP3 y audio MP4/M4A de hasta 16 MB. Lúmina usa `gpt-transcribe`. Agenda puede recoger datos de voz y pide una confirmación escrita antes de crear, mover o cancelar una reserva.
 - Las fotos JPEG y PNG de hasta 5 MB se interpretan con el modelo configurado para el portal. Debe admitir imágenes y respuestas estructuradas. Una imagen por sí sola no ejecuta acciones en Agenda.
-- Si no se distingue el contenido, la IA pide una aclaración. Los comprobantes y documentos privados detectados quedan para revisión del equipo. Otros formatos, errores de descarga y archivos sin autorización conservan la atención por el equipo.
+- Si no se distingue el contenido, la IA pide una aclaración. Los comprobantes y documentos privados quedan para revisión del equipo en WhatsApp. La IA puede volver para atender otras consultas al terminar la espera. Nunca valida un pago a partir de una imagen. Otros formatos, errores de descarga y archivos sin autorización quedan para el equipo.
 
 ## Atención personal
 
 En **WhatsApp**, puedes escribir el siguiente mensaje mientras se envía el anterior. El botón vuelve a estar disponible cuando se actualiza el estado del envío. Si llega un mensaje nuevo antes de que envíes tu respuesta, revisa el chat. Tu borrador sigue en pantalla.
 
-**Esperando al negocio** y **Atención humana activa** indican quién atiende y cuánto falta para que vuelva la IA. **Tiempo para responder por WhatsApp** muestra cuánto queda de la ventana de 24 horas desde el último mensaje del cliente. Ese límite se aplica a los envíos desde el panel y es independiente de la pausa de la IA.
+**Esperando al negocio** y **Atención humana activa** indican quién atiende y cuánto falta para que vuelva la IA. **Tiempo para responder por WhatsApp** muestra la fecha y hora de cierre de la ventana de 24 horas desde el último mensaje del cliente. Ese límite se aplica a los envíos desde el panel y es independiente de la pausa de la IA.
 
 Para que cuenten las respuestas desde WhatsApp Business, la app de Meta debe estar suscrita a `smb_message_echoes`. Lúmina comprueba la cuenta, la línea, el identificador y la hora del aviso. El texto del celular no se añade al historial de Lúmina. Una respuesta anterior a la suscripción puede no haberse registrado.
 
@@ -130,7 +132,7 @@ El dueño configura [cuándo vuelve la IA](https://lumina.premierdarkcoffee.com/
 - **Esperando al negocio** dura 5 minutos por defecto desde la transferencia. También se aplica si el cliente pide una persona o envía un archivo que la IA no procesa. Los mensajes siguientes del cliente no prolongan este plazo.
 - **Atención humana activa** dura 30 minutos por defecto. Cada respuesta aceptada por WhatsApp o registrada desde el celular reinicia este tiempo. Si el cliente escribe después, la espera se cuenta desde el primer mensaje pendiente. Los mensajes consecutivos no reinician el reloj.
 
-Al vencer el plazo, la IA responde en un solo turno los textos que siguen pendientes dentro de la ventana de WhatsApp. Si no hay textos pendientes, vuelve sin enviar nada. No reenvía archivos, avisos de transferencia ni mensajes anteriores a la actualización. Funciona con el panel cerrado.
+Al vencer el plazo, la IA reúne los textos, fotos y audios autorizados que sigan pendientes dentro de la ventana de WhatsApp y responde una sola vez. Si no queda nada pendiente, vuelve en silencio. No repite avisos de transferencia ni recupera archivos anteriores a la actualización. Funciona con el panel cerrado.
 
 Al volver a la IA, la solicitud anterior de hablar con una persona queda atendida. El cliente puede escribir «asesor» de nuevo cuando quiera. Un «¿aló?» al final de varios mensajes mantiene el tema pendiente. Si el cliente escribe solo «sí» y falta una pregunta de referencia, la IA pide una aclaración. Las reservas que requieren revisión, los reclamos, los archivos y los envíos por verificar conservan sus controles.
 

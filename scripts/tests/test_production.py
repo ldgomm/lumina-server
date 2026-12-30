@@ -80,6 +80,11 @@ class ProductionTests(unittest.TestCase):
                 self.assertEqual(db.execute("SELECT checksum FROM lumina_extensions WHERE name='assistant-media'").fetchone(),(p.file_digest(p.SQL_ROOT/media),))
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM assistant_media_options').fetchone(),(0,))
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM assistant_media_inputs').fetchone(),(0,))
+                waiting='lumina/infrastructure/extensions/assistant-waiting-media.sql'
+                self.assertIn(waiting,p.MEMBERSHIP_SQL)
+                self.assertNotIn('assistant-waiting-media',p.PG_EXTENSIONS)
+                self.assertEqual(db.execute("SELECT checksum FROM lumina_extensions WHERE name='assistant-waiting-media'").fetchone(),(p.file_digest(p.SQL_ROOT/waiting),))
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM assistant_waiting_media').fetchone(),(0,))
                 usage='lumina/infrastructure/extensions/assistant-usage.sql'
                 self.assertIn(usage,p.MEMBERSHIP_SQL)
                 self.assertNotIn('assistant-usage',p.PG_EXTENSIONS)

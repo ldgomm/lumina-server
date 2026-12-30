@@ -25,7 +25,7 @@ function mediaPanel(actor,profile,media,saved){
   return '<section class="card" id="whatsapp-media" tabindex="-1"><h2>Audios e imágenes de WhatsApp</h2>'+
     badge(state,media.audio||media.image?'success':'')+
     (saved?'<p role="status">Preferencias de archivos guardadas para esta línea.</p>':'')+
-    '<p>Elige qué puede interpretar la IA cuando atiende el chat. Responderá por escrito.</p>'+
+    '<p>La IA responde por escrito. Si el chat tiene un temporizador, solo procesará los archivos pendientes cuando vuelva. Una respuesta del equipo cancela esa espera.</p>'+
     form('/assistant/media',actor,rev(profile)+hidden('media_version',media.id)+
       check('audio','Transcribir notas de voz y audios compatibles',Boolean(media.audio))+
       check('image','Interpretar fotos junto con el mensaje',Boolean(media.image))+
@@ -67,7 +67,7 @@ function returnPreferences({actor,profile,prefs,hasAgenda,teamTimer,ready,pageNo
   return '<section class="card ai-returns" id="whatsapp-return" tabindex="-1">'+
     '<h2>¿Cuándo vuelve la IA a WhatsApp?</h2>'+feedback+
     (!ready?'<p class="ai-return-off">Las respuestas están inactivas. Guardar los tiempos no activa la línea. '+localLink('#whatsapp-line','Revisar conexión')+'</p>':'')+
-    '<p>Configura los dos tiempos de tu negocio. Al volver, la IA responde los textos pendientes. Si no hay ninguno, espera en silencio.</p>'+
+    '<p>Configura los dos tiempos de tu negocio. Al volver, la IA atiende los mensajes y archivos autorizados pendientes. Si no hay ninguno, espera en silencio.</p>'+
     '<p>La ventana de 24 h para responder por WhatsApp es independiente de estos tiempos.</p>'+
     '<p class="ai-example-title">Ejemplo · Última actividad a las <time>10:00</time></p>'+
     form('/assistant/return?page='+pageNo+'#whatsapp-return',actor,settings,'ai-return-settings')+details+'</section>';

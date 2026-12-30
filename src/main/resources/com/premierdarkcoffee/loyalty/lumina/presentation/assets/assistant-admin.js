@@ -24,11 +24,9 @@
       button.disabled=true;
       return 0;
     }
-    const h=Math.floor(left/3600),m=Math.floor(left%3600/60);
-    const label=h?h+' h'+(m?' '+m+' min':''):m?m+' min':'menos de 1 min';
-    const copy='Tiempo para responder por WhatsApp · '+label;
-    if(until.textContent!==copy)until.textContent=copy;
-    return Math.min(60,left);
+    // Only the AI return counts down. The send window is an absolute
+    // deadline rendered in the business time zone by the server.
+    return left>900?left-900:left;
   }
   // Refresh only the inbox. The preference form and any open profile draft stay put.
   async function checkInbox(){
@@ -67,7 +65,7 @@
       const left=Number(timer.dataset.iaDue)-now;
       if(left>0){
         pending=true;
-        timer.textContent='Faltan '+Math.floor(left/60)+' min '+String(left%60).padStart(2,'0')+' s';
+        timer.textContent='La IA vuelve en '+Math.floor(left/60)+' min '+String(left%60).padStart(2,'0')+' s';
       }else{
         expired=true;
         timer.textContent=home||watched?'Plazo cumplido · Comprobando el regreso de la IA…':'Plazo cumplido · Actualiza para verificar';

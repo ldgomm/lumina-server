@@ -201,7 +201,7 @@ function polished(answer,p,menu) {
 export function afterInference(result,question,p,draft,history=[],overview=false) {
   const key=words(question);
   if(p.photo&&/\b(?:confirmad[oa]|verificad[oa]|recibimos tu pago|pago recibido|te reserve|se reservo|he registrado|he reservado|pago exitoso|pago valido)\b/.test(words(result.answer)))
-    return {handoff:true,reason:'staff',answer:'Necesitamos revisar esa información. El equipo puede ver tu foto en WhatsApp.'};
+    return {handoff:true,reason:'media',answer:'Necesitamos revisar esa información. El equipo puede ver tu foto en WhatsApp.'};
   // The router already handled a fresh request for a person. A model
   // prediction alone must not reopen a conversation the team just returned.
   // Agenda handles its own records first. Checking the customer's existing
