@@ -413,6 +413,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
         }
         const direct=eligible?agenda(scope):null;
         if(direct===undefined)return;
+        const interrupted=eligible&&!direct&&db.get("SELECT json_extract(details,'$.wait') wait FROM agenda_drafts WHERE thread_id=? AND expires>? AND json_extract(details,'$.interrupted')=1",job.thread_id,seconds());
         if(direct&&db.get(`SELECT 1 FROM agenda_turns t JOIN agenda_exports e ON e.booking_id=t.booking_id
           WHERE t.seq=? AND e.company_id=? AND e.dirty=1`,job.seq,job.company_id))wakeCalendar();
         const localAnswer=text=>({answer:(returned||history.some(m=>m.role==='assistant')?'':'Soy el asistente virtual de '+p.name+'. ')+text,handoff:false,draft:null});
@@ -425,7 +426,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
             'No logré entender bien la nota de voz. ¿Me lo puedes escribir o enviar otro audio?':
             'No distingo bien la foto. ¿Me cuentas qué te gustaría consultar o me envías una imagen más clara?'}:
           direct?localAnswer(direct):
-          await proposeReply(platform,{...p,...prefs,returned,photo},history,job.body,job.source==='MEDIA',
+          await proposeReply(platform,{...p,...prefs,returned,photo,...(interrupted?{tables_mode:'off',interrupted:true}:{})},history,job.body,job.source==='MEDIA',
           tableDraft(db,job.thread_id),job.received,quoted,Boolean(context?.ordinary));
         if(result.lookup){
           const text=agenda(result.lookup);
@@ -436,6 +437,13 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
         draft=result.draft;
         handoff = result.handoff;
         answer = result.answer;
+        if(interrupted&&['note','confirm'].includes(interrupted.wait)&&!handoff&&answer.length<3200&&
+          !answer.endsWith('¿Quieres ver los precios?')&&!answer.includes('Escribe MÁS')&&
+          !history.at(-1)?.content.includes('Tu reserva sigue en curso.')){
+          answer+='\n\nTu reserva sigue en curso. '+(interrupted.wait==='note'?
+            'Puedes decirme qué quieres añadir o escribir RETOMAR para volver a la solicitud.':
+            'Escribe RETOMAR para revisar la solicitud.');
+        }
       } catch (error) {
         if (error.retry && job.attempts < 3) {
           update(job,'PENDING',seconds()+sleepBackoff(job.attempts));

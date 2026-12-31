@@ -237,6 +237,34 @@ def release_manifest(release):
         need(p.is_file() and digest(p.read_bytes())==expected,'RELEASE_FILE_CHANGED')
     return m
 
+def publication(c,commit,files):
+    """Only a promoted release advances the version, including after a retry."""
+    base=re.search(r"export const releaseBase = '(\d+\.\d+\.\d+)';",(SQL_ROOT/'lumina/shared/domain.mjs').read_text())
+    need(base,'RELEASE_BASE_REQUIRED')
+    version=base[1]
+    state=Path(c['runtime_dir'])/'active.json'
+    previous={}
+    if state.exists() or state.is_symlink():
+        active=json.loads(private(state).read_text())
+        directory=Path(active['release'])
+        need(directory.parent==Path(c['release_root']) and directory.resolve(strict=True)==directory,'RELEASE_PATH_INVALID')
+        before=release_manifest(directory)
+        need(before['sha']==active['sha'],'ACTIVE_RELEASE_MISMATCH')
+        previous=before['files']
+        if 'publication.json' in previous:
+            old=json.loads((directory/'publication.json').read_text())
+            if before['commit']==commit:return old
+            major,minor,patch=map(int,old['version'].split('.'))
+            if (major,minor,patch)>=tuple(map(int,version.split('.'))):
+                version=f'{major}.{minor}.{patch+1}'
+    paths=[p.lower() for p in set(previous)|set(files) if previous.get(p)!=files.get(p) and p.startswith('portal/')]
+    groups={'assistant':('assistant','whatsapp','conversation','catalog','price-lines'),
+            'bookings':('agenda','booking'),'wallet':('wallet','loyalty','cashier','pocket'),
+            'requests':('request','inbox'),'content':('content','studio','social'),
+            'services':('service','billing','plan','membership'),'workspace':('workspace','components','help','appearance')}
+    areas=[key for key,keywords in groups.items() if any(word in p for word in keywords for p in paths)]
+    return {'version':version,'areas':areas or ['platform']}
+
 def package(c,receipt):
     import checkpoint
     report=json.loads(Path(receipt).read_text())
@@ -273,6 +301,8 @@ def package(c,receipt):
             dest=target/'src/main/resources/com/premierdarkcoffee/loyalty'/p.relative_to(SQL_ROOT)
             dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(p,dest)
         files={p.relative_to(target).as_posix():digest(p.read_bytes()) for p in target.rglob('*') if p.is_file()}
+        save_json(target/'publication.json',publication(c,commit,files),True)
+        files['publication.json']=digest((target/'publication.json').read_bytes())
         m={'format':1,'commit':commit,'files':files,'sha':digest(json.dumps(files,sort_keys=True,separators=(',',':')))}
         save_json(target/'release.json',m,True)
         return {'release':str(target),'sha':m['sha']}
@@ -289,6 +319,9 @@ def serve(c,release,slot,component):
     else:
         env=safe_environment({**c['portal'],'LUMINA_PROFILE':'production','PRODUCTION_IDENTITY_PATH':seal_path,'SOURCE_SHA':m['sha'],'LUMINA_PORT':str(portal_port),'LUMINA_LOYALTY_URL':'http://127.0.0.1:'+str(native_port)})
         argv=['node',str(release/'portal/application/server.mjs')]
+    if 'publication.json' in m['files']:
+        info=json.loads((release/'publication.json').read_text())
+        env.update(LUMINA_PUBLIC_VERSION=info['version'],LUMINA_UPDATED_AREAS=','.join(info['areas']))
     os.execvpe(argv[0],argv,env)
 
 def http_json(port,path,host=None):

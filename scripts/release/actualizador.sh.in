@@ -185,8 +185,22 @@ def get_json(host, path):
     finally:
         conn.close()
 
-def verify_homepage():
+def verify_homepage(sha):
     host = 'lumina.premierdarkcoffee.com'
+    active = json.loads((RUNTIME / 'active.json').read_text())
+    directory = Path(active['release'])
+    fail_unless(active_release()==(COMMIT,sha) and directory.parent==RELEASES and directory.resolve(strict=True)==directory,
+                'Cambió la versión activa al verificar la publicación.')
+    manifest = json.loads((directory/'release.json').read_text())
+    info = directory/'publication.json'
+    fail_unless(not info.is_symlink() and manifest['sha']==sha and manifest['files'].get('publication.json')==hashlib.sha256(info.read_bytes()).hexdigest(),
+                'La información de versión requiere revisión.')
+    version = json.loads(info.read_text())['version']
+    fail_unless(re.fullmatch(r'\d+\.\d+\.\d+',version),'Número de versión no válido.')
+    marker = ('content="Lúmina '+version+'"').encode()
+    def template(data,count):
+        fail_unless(data.count(version.encode())==count,'La versión servida no coincide con la publicación.')
+        return data.replace(version.encode(),b'@VERSION@')
     def read_public(path, types, limit, origin=host):
         conn = http.client.HTTPSConnection(origin, timeout=12)
         try:
@@ -200,7 +214,7 @@ def verify_homepage():
         finally:
             conn.close()
     html = read_public('/', ('text/html',), 1024*1024)
-    markers = ('content="Lúmina @VERSION@"'.encode(), b'data-dark-palette', b'aria-label="Apariencia"',
+    markers = (marker, b'data-dark-palette', b'aria-label="Apariencia"',
                b'/assets/appearance.css', b'/assets/appearance-dark.css', b'/assets/appearance.js', b'/assets/liquid-glass.css', b'/assets/workspace-surfaces.css',
                b'href="/privacy"', b'href="/terms"', b'href="/deletion"')
     fail_unless(all(m in html for m in markers), 'La portada pública aún no confirma Lúmina @VERSION@.')
@@ -209,10 +223,10 @@ def verify_homepage():
         page = read_public(path, ('text/html',), 512*1024)
         markers = (('data-legal-document="'+document+'"').encode(),
                    ('rel="canonical" href="https://'+host+path+'"').encode(),
-                   'content="Lúmina @VERSION@"'.encode())
+                   marker)
         fail_unless(all(marker in page for marker in markers), 'La página pública '+path+' aún no confirma esta versión.')
     install = read_public('/install', ('text/html',), 512*1024)
-    fail_unless(all(marker in install for marker in ('content="Lúmina @VERSION@"'.encode(), b'/manifest.webmanifest', b'data-install', b'https://wallet.premierdarkcoffee.com/app/install')),
+    fail_unless(all(item in install for item in (marker, b'/manifest.webmanifest', b'data-install', b'https://wallet.premierdarkcoffee.com/app/install')),
                 'La página de instalación aún no confirma Lúmina @VERSION@.')
     routes = {'manifest.webmanifest':'/manifest.webmanifest','sw.js':'/sw.js','offline.html':'/offline'}
     for path, digest in @ASSETS@.items():
@@ -220,6 +234,7 @@ def verify_homepage():
                  'css':('text/css',),'png':('image/png',),'webp':('image/webp',),
                  'webmanifest':('application/manifest+json',),'html':('text/html',)}[path.rsplit('.',1)[-1]]
         data = read_public(routes.get(path,'/assets/'+path), types, 512*1024)
+        if path=='sw.js':data=template(data,1)
         fail_unless(hashlib.sha256(data).hexdigest() == digest, 'La versión pública de '+path+' todavía no coincide.')
         if path in {'appearance.css','appearance-dark.css','appearance.js','workspace-surfaces.css','browser-alerts.css','browser-alerts.js'}:
             native = read_public('/assets/'+path, types, 512*1024, 'wallet.premierdarkcoffee.com')
@@ -228,6 +243,8 @@ def verify_homepage():
         types = {'js':('text/javascript','application/javascript'),'css':('text/css',),'png':('image/png',),
                  'webmanifest':('application/manifest+json',),'html':('text/html',)}[suffix]
         data = read_public(path, types, 512*1024, 'wallet.premierdarkcoffee.com')
+        if path in ('/app','/app/install','/app/add'):data=template(data,2)
+        if path=='/wallet-sw.js':data=template(data,1)
         fail_unless(hashlib.sha256(data).hexdigest() == digest, 'Lúmina Wallet todavía no confirma '+path+'.')
 
 
@@ -238,7 +255,7 @@ def verify_https(sha):
     fail_unless(portal.get('status') == 'UP' and portal.get('release') == sha,
                 'El portal todavía no confirma esta versión.')
     fail_unless(wallet.get('probe') == sha[:32], 'Wallet todavía no confirma esta versión.')
-    verify_homepage()
+    verify_homepage(sha)
     fail_unless(active_release() == (COMMIT, sha), 'La versión activa cambió durante la consulta.')
 
 def unit_active():

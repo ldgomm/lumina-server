@@ -206,6 +206,17 @@ test('quick search uses fresh account permissions, isolated pins and same-sessio
   assert.ok(!available().includes('bookings'));
 });
 
+test('novedades · la versión del portal, el menú y la ayuda explican los cambios',async t=>{
+  const w=await portal(t),admin=await agency(w);
+  const home=await admin.get('/help');
+  assert.equal(home.status,200);
+  assert.match(home.body,/href="\/help#updates"/);
+  assert.match(home.body,/id="updates"[\s\S]*Novedades[\s\S]*Versión 12\.1\.0/);
+  assert.match(home.body,/Lúmina IA · Catálogo/);
+  assert.match(home.body,/Agenda · Reservas/);
+  assert.match((await admin.get('/sw.js')).body,/12\.1\.0-1/);
+});
+
 test('guías y atajos de atención solo llevan a acciones disponibles en la cuenta actual',async t=>{
   const w=await portal(t),admin=await agency(w),b=await owner(w,'Guías','guide'),other=await owner(w,'Otro','others');
   const guides=async client=>{

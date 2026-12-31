@@ -1,5 +1,24 @@
 import {card,esc} from './components.mjs';
 import {icon} from './icons.mjs';
+import {portalVersion} from '../../shared/domain.mjs';
+
+const areaNames={assistant:'Lúmina IA',bookings:'Agenda',wallet:'Wallet',requests:'Solicitudes',content:'Contenido',
+  services:'Mis servicios',workspace:'Navegación y ayuda',platform:'Plataforma'};
+const notes={
+  '12.1.0':[
+    ['Lúmina IA · Catálogo','Al pedir una recomendación por WhatsApp o en la web, verás opciones con sus precios publicados.'],
+    ['Agenda · Reservas','Puedes preguntar por opciones mientras completas el motivo de una reserva. Escribe «Retomar» para volver al paso pendiente.'],
+    ['Ayuda · Novedades','El número de versión cambia con cada actualización. Puedes volver aquí desde el menú lateral.']
+  ]
+};
+function updates(){
+  const changes=notes[portalVersion];
+  const areas=(process.env.LUMINA_UPDATED_AREAS||'platform').split(',').filter(key=>Object.hasOwn(areaNames,key));
+  const detail=changes?'<ul>'+changes.map(([title,description])=>'<li><strong>'+esc(title)+'</strong>'+esc(description)+'</li>').join('')+'</ul>':
+    '<p>Áreas actualizadas</p><ul>'+areas.map(key=>'<li>'+esc(areaNames[key])+'</li>').join('')+'</ul>';
+  return '<section class="release-notes" id="updates" aria-labelledby="release-title" tabindex="-1">'+
+    '<header><h2 id="release-title">Novedades</h2><span>Versión '+esc(portalVersion)+'</span></header>'+detail+'</section>';
+}
 
 // Reuse the current task catalogue, including its role and lifecycle checks.
 // This screen never requests a Wallet operation or a provider refresh.
@@ -148,5 +167,5 @@ export function helpPage(actor,catalog,provider) {
     '<p class="muted">No compartas contraseñas ni datos completos de clientes.</p>');
   return {title:'Ayuda de Lúmina',omitCourtesy:true,sectionAssets:'<link rel="stylesheet" href="/assets/help.css"><script type="module" src="/assets/help-search.mjs"></script>',
     body:'<div class="help-hub"><section class="help-guide" aria-labelledby="help-title"><header><h2 id="help-title">¿Qué quieres resolver?</h2>'+
-      tools+'</header>'+filter+'<div id="help-results">'+rows.join('')+'</div></section><div id="support" tabindex="-1">'+support+'</div></div>'};
+      tools+'</header>'+filter+'<div id="help-results">'+rows.join('')+'</div></section><div class="help-aside">'+updates()+'<div id="support" tabindex="-1">'+support+'</div></div></div>'};
 }

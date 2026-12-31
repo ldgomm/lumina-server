@@ -2,6 +2,7 @@ import { localClock } from './conversation.mjs';
 import { mediaReader } from './media-provider.mjs';
 import { comparisonSchema, photoInstructions, photoOptions, selectionInstructions } from './photo-catalog.mjs';
 import { lookupInstructions, lookupKinds, lookupSchema } from '../agenda/lookup.mjs';
+import { suggestionsFor } from './catalog.mjs';
 import { createHmac } from 'node:crypto';
 import { Problem, requireThat } from '../shared/domain.mjs';
 
@@ -127,36 +128,45 @@ export function assistantProviders(env = process.env, transport = fetch) {
     // prose as a field, ask for a read intent only, without any booking data.
     async bookingIntent(input) {
       if(!aiReady)return null;
+      const kinds=[...lookupSchema.enum,'information'];
       const format={type:'json_schema',name:'booking_intent',strict:true,schema:{type:'object',
-        properties:{lookup:lookupSchema},required:['lookup'],additionalProperties:false}};
+        properties:{lookup:{type:'string',enum:kinds}},required:['lookup'],additionalProperties:false}};
       try{
         const data=await requestJson(transport,'https://api.openai.com/v1/responses',{
           method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
-          body:JSON.stringify({model,instructions:lookupInstructions,store:false,max_output_tokens:256,
+          body:JSON.stringify({model,instructions:lookupInstructions+'\nDurante una reserva distingue aportar datos de pedir información. Usa information si busca opciones, recomendaciones, explicaciones o ayuda para decidir, incluso sin signos de pregunta, con una corrección o con frustración. Preguntar qué se puede agregar nunca es pedir agregarlo. Para indicar un nombre, una cantidad, una elección concreta, un motivo, un horario o una corrección que sí quiere guardar usa other. Si dudas entre guardar texto o contestar una consulta, elige information.',
+            store:false,max_output_tokens:256,
             input:[{role:'user',content:JSON.stringify(input)}],text:{format}}),
         },'OpenAI',8000);
         if(data.status!=='completed')return null;
         const output=data.output.flatMap(item=>item.type==='message'?item.content:[]).find(item=>item.type==='output_text');
         const {lookup}=JSON.parse(output.text);
-        return lookupSchema.enum.includes(lookup)?lookup:null;
+        return kinds.includes(lookup)?lookup:null;
       }catch{return null;}
     },
     async answer(profile, history, question, unix=Math.floor(Date.now()/1000),{overview=false,lookup=false}={}) {
       requireThat(aiReady,'Lúmina debe configurar el proveedor de IA para probar las respuestas.',503);
-      const options=photoOptions(profile);
+      const suggestions=!profile.photo&&!overview?suggestionsFor(profile):[];
+      const options=profile.photo?photoOptions(profile):suggestions;
       const catalogo=options.length?options.map((row,i)=>[i+1,row.label]):undefined;
       const input = [{role:'user',content:JSON.stringify({negocio:profile.name,oferta:profile.offering,informacion:profile.details,tono:profile.voice,derivacion:profile.escalation,horaEcuadorContinental:localClock(unix),catalogo})},...history,{role:'user',content:question}];
       const format = {type:'json_schema',name:'business_reply',strict:true,schema:{type:'object',properties:{answer:{type:'string'},handoff:{type:'boolean'},reason:{type:'string',enum:['reply','clarify','team','person','policy']}},required:['answer','handoff','reason'],additionalProperties:false}};
-      if(catalogo){
+      if(catalogo&&profile.photo){
         format.schema.properties.comparison=comparisonSchema;
         format.schema.required.push('comparison');
+      }
+      if(suggestions.length){
+        format.schema.properties.suggestions={type:'array',items:{type:'integer'}};
+        format.schema.required.push('suggestions');
       }
       const canRead=lookup&&profile.channel!=='web'&&!profile.photo&&!overview;
       if(canRead){
         format.schema.properties.lookup=lookupSchema;
         format.schema.required.push('lookup');
       }
-      const instructions=instructionsFor(profile.channel,overview,profile.returned,profile.photo,Boolean(catalogo))+
+      const instructions=instructionsFor(profile.channel,overview,profile.returned,profile.photo,Boolean(catalogo&&profile.photo))+
+        (suggestions.length?'\nSi pide una recomendación o quiere explorar qué puede elegir o añadir, elige de una a tres opciones pertinentes de catalogo en suggestions usando solo sus números. Da en answer una razón breve y concreta según la ficha, sin precios, listas ni identificadores. Lúmina pondrá los nombres y precios de esas opciones. Considera sus preferencias y el tema reciente. Ante una corrección o un comentario de frustración retoma la pregunta pendiente sin repetir avisos de precios. Nunca presentes una consulta como una indicación guardada. Si pregunta por otro tema, una opción sin tarifa o no hay coincidencia, suggestions debe ser un arreglo vacío.':'')+
+        (profile.interrupted?'\nLa persona pausó una solicitud para hacer una consulta. Responde la pregunta actual. No repitas el formulario ni solicites confirmación, Lúmina le indicará cómo continuar.':'')+
         (canRead?'\n'+lookupInstructions+'\nSi lookup es distinto de other, devuelve answer vacío, handoff=false y reason=reply. Lúmina consultará la Agenda directamente.':'');
       const data = await requestJson(transport,'https://api.openai.com/v1/responses',{
         method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
@@ -169,7 +179,7 @@ export function assistantProviders(env = process.env, transport = fetch) {
         if(canRead&&lookupKinds.includes(result.lookup)&&result.handoff===false)return {lookup:result.lookup};
         if (typeof result.handoff !== 'boolean' || typeof result.answer !== 'string' || (!result.handoff && !result.answer.trim() && result.reason!=='clarify')) throw Error();
         return {handoff:result.handoff,answer:result.answer.trim().slice(0,3400),reason:result.reason,
-          ...(catalogo?{comparison:result.comparison}:{})};
+          ...(catalogo&&profile.photo?{comparison:result.comparison}:{}),...(suggestions.length?{suggestions:result.suggestions}:{})};
       } catch { throw new ProviderFailure('La IA no pudo preparar una respuesta verificable.'); }
     },
     async send({waba,phone,token,peer,body,reference}) {

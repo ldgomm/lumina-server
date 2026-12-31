@@ -409,6 +409,24 @@ class ProductionTests(unittest.TestCase):
         report=self.root/'receipt.json';p.save_json(report,{'core_status':'FAIL'})
         with self.assertRaises(p.Blocked):p.package(self.c,report)
 
+    def test_publication_advances_from_verified_active_only_and_keeps_the_number_on_retry(self):
+        old='a'*40;new='b'*40
+        first=p.publication(self.c,old,{})
+        d,m=self.candidate()
+        m['commit']=old
+        p.save_json(d/'publication.json',first)
+        m['files']['publication.json']=p.digest((d/'publication.json').read_bytes())
+        m['sha']=p.digest(json.dumps(m['files'],sort_keys=True,separators=(',',':')))
+        p.save_json(d/'release.json',m)
+        p.save_json(self.root/'runtime'/'active.json',{'release':str(d),'sha':m['sha']})
+        files={'portal/assistant/catalog.mjs':'abc','portal/agenda/chat.mjs':'def'}
+        self.assertEqual(p.publication(self.c,old,files),first)
+        expected={'version':'12.1.1','areas':['assistant','bookings']}
+        self.assertEqual(p.publication(self.c,new,files),expected)
+        self.assertEqual(p.publication(self.c,'c'*40,files),expected)
+        p.save_json(d/'publication.json',{'version':'999.0.0'})
+        with self.assertRaises(p.Blocked):p.publication(self.c,new,files)
+
     def test_packaged_portal_loads_shared_business_categories_without_source_checkout(self):
         import checkpoint
         import shutil

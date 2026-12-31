@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { portalVersion,releaseBase } from '../shared/domain.mjs';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 
 // Precompress static files once, keeping the faster setting for Wallet
@@ -26,6 +27,7 @@ export function loadAssets(files) {
     const [file,type]=files[path];
     let body=Array.isArray(file)?Buffer.from(file.map(name=>read(name).toString('utf8')).join('\n')):read(file);
     if(!path.startsWith('/assets/')){
+      if(path==='/sw.js')body=Buffer.from(body.toString('utf8').replace(releaseBase,portalVersion));
       loading.delete(path);
       return loaded[path]={body,type};
     }

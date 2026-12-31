@@ -131,6 +131,10 @@ Durante una pausa con regreso automático, Lúmina conserva la referencia de Wha
 
 ## Consultas durante una reserva por WhatsApp
 
+Puedes pedir una recomendación o preguntar qué incluye una opción mientras completas el detalle. Lúmina conserva el borrador. Revisa el resumen antes de confirmar. Las sugerencias se basan en las presentaciones de la ficha aprobada y no garantizan existencias.
+
+En la ficha, las comillas en «precios» solo señalan un ejemplo. No hace falta escribir comandos. Para publicar un importe, escribe una línea por presentación con la moneda, por ejemplo, «Sesión de 60 minutos | $20.00». Comprueba el resultado en **Precios detectados**.
+
 - El cliente puede preguntar con sus palabras si tiene una reserva, cuándo debe ir o qué quedó pendiente. La IA interpreta la consulta, incluso si se refiere al tema anterior. Lúmina busca los datos al responder y distingue las reservas confirmadas de las solicitudes pendientes de aprobación.
 - Solo se muestran las próximas reservas de ese chat de WhatsApp en el negocio, hasta 12 en orden de fecha. También puedes preguntar por la siguiente, por hoy o por mañana. La consulta no cambia reservas ni confirma un borrador. Si estabas editando una solicitud, escribe «Retomar» para continuar.
 - En **Agenda**, abre una reserva y elige **Agregar asunto** o **Editar asunto**. Puedes modificar el texto, añadir indicaciones o quitar una parte. Para borrar todo, despliega **Quitar todo el asunto** y confirma. Se conserva el horario, la capacidad y el estado de la reserva. La acción requiere permiso de edición.

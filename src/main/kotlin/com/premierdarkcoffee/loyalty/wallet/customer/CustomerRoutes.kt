@@ -58,10 +58,15 @@ internal fun Route.customerWalletRoutes(service: LoyaltyService, publicUrl: Stri
     }
 
     // Every static route is explicit, including on the isolated public gateway.
-    for (path in listOf("/app", "/app/install", "/app/add")) {
-        get(path) { call.respondText(resource("app.html").readText(), ContentType.Text.Html) }
+    val published = System.getenv("LUMINA_PUBLIC_VERSION")?.takeIf { it.matches(Regex("""\d+\.\d+\.\d+""")) }
+    fun versioned(file: String): String {
+        val template = resource(file).readText()
+        return if (published == null) template else template.replace("12.1.0", published)
     }
-    get("/wallet-sw.js") { call.respondText(resource("wallet-sw.js").readText(), ContentType.Application.JavaScript) }
+    for (path in listOf("/app", "/app/install", "/app/add")) {
+        get(path) { call.respondText(versioned("app.html"), ContentType.Text.Html) }
+    }
+    get("/wallet-sw.js") { call.respondText(versioned("wallet-sw.js"), ContentType.Application.JavaScript) }
     get("/app/manifest.webmanifest") {
         call.respondText(resource("manifest.webmanifest").readText(), ContentType("application","manifest+json"))
     }

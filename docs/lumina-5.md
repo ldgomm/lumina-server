@@ -1,4 +1,4 @@
-# Lúmina Digital 12.0.0
+# Lúmina Digital 12.1.0
 
 En la [guía de Lúmina 12](lumina-12.md) encontrarás cómo comprobar un horario, ver las reservas de un chat, comparar un combo y simular un canje.
 

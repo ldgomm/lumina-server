@@ -964,7 +964,7 @@ test('agenda · el último cupo se vuelve a comprobar al confirmar en dos hilos'
   assert.ok(current.every(b=>b.units===3&&b.name==='Eva'&&b.reminder===0&&b.status==='confirmed'));
 });
 
-import { catalog, catalogAnswer, catalogView, needsPriceTeam } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/catalog.mjs';
+import { catalog, catalogAnswer, catalogView, needsPriceTeam, unsupportedAmount, suggestedAnswer } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/catalog.mjs';
 
 test('atención · secuencia del chat, menú breve, interrupción, precios con errata y saludo final',async t=>{
   const w=await world(t),a=await business(w,1,'Café | $1.20\nTé | $2.00\nPan | $0.45\nGalletas | $1');
@@ -2898,6 +2898,76 @@ test('agenda conversacional · una indicación privada se conserva y una versió
   db.run('UPDATE agenda_bookings SET revision=revision+1');
   assert.match(await send('CONFIRMO'),/cambiaron/);
   assert.equal(rows()[0].detail,'Ventana · una silla');
+});
+
+test('pregunta intercalada · la carta y una corrección nunca terminan como detalle de Calendar',async t=>{
+  const {w,db,send,rows,g}=await bookingWithCalendar(t,'auto',grillMenu);
+  await send('¿Puedo reservar mañana a las 13:00 para 3 personas a nombre de Ana?');
+  await send('Detalle');
+  const draft=()=>JSON.parse(db.get('SELECT details FROM agenda_drafts').details);
+  const before=draft();
+  assert.equal(before.wait,'note');
+  w.f.replyForTest=()=>({reason:'reply',handoff:false,answer:'Para acompañar con papas fritas, te recomiendo la Brasa.',suggestions:[2]});
+  w.f.intentForTest=()=>({lookup:'information'});
+  for(const q of ['Dime que platos tienes','No, quiero saber qué platos puedo agregar','Me inclino por algo del carbón, ayúdame a decidir']){
+    const answer=await send(q);
+    assert.match(answer,/Parrillada Brasa individual — \$9\.00/);
+    assert.doesNotMatch(answer,/Motivo o detalle|Solicitud ·|CONFIRMO/);
+    assert.equal(draft().wait,'note');assert.equal(draft().detail,undefined);
+    assert.equal(draft().start,before.start);assert.equal(draft().name,'Ana');
+    assert.equal(rows().length,0);
+  }
+  assert.ok(w.f.intents.at(-1).text.format.schema.properties.lookup.enum.includes('information'));
+  assert.match(await send('CONFIRMO CON RECORDATORIO'),/Escribe el motivo/);
+  assert.equal(rows().length,0);
+  w.f.intentForTest=()=>({lookup:'other'});
+  assert.match(await send('Dos parrilladas individuales'),/Dos parrilladas individuales/);
+  await send('CONFIRMO CON RECORDATORIO');
+  const [saved]=rows();
+  assert.equal(saved.detail,'Dos parrilladas individuales');assert.equal(saved.reminder,1);
+  await until(()=>g.events.size===1);
+  assert.match(g.events.get('la'+saved.id).description,/Dos parrilladas individuales/);
+  assert.doesNotMatch(g.events.get('la'+saved.id).description,/platos|ayúdame/);
+});
+
+test('pregunta intercalada · el negocio de servicios conserva la cita y su asunto cuando falla el clasificador',async t=>{
+  const {w,send,rows}=await automated(t,'slot','auto',{},'Pulido | $15.00\nLavado | $4.50');
+  await send('Quiero reservar una cita para mañana a las 11:00 a nombre de Eva');
+  await send('Editar asunto');
+  w.f.intentForTest=()=>{throw Error('sin clasificación');};
+  w.f.replyForTest=()=>({reason:'reply',handoff:false,answer:'Para recuperar el brillo te sugiero el pulido.',suggestions:[1]});
+  assert.match(await send('Qué servicios puedo incluir'),/Pulido — \$15\.00/);
+  assert.equal(rows()[0].detail,'');
+  await send('Retomar');
+  assert.match(await send('Pulido de las dos piezas'),/Detalle propuesto · Pulido de las dos piezas/);
+  assert.match(await send('Recomiéndame'),/Pulido — \$15\.00/);
+  assert.match(await send('Retomar'),/Pulido de las dos piezas/);
+  await send('CONFIRMO');
+  assert.equal(rows()[0].detail,'Pulido de las dos piezas');
+});
+
+test('sugerencias · reconoce centavos equivalentes y valida importes, monedas y presentaciones',()=>{
+  const p={offering:'Taller | $10.00\nGuía | $1,50\nRuta | USD 8.05'};
+  for(const text of ['$10','$10.0','$1.5','$1.50','USD 8,05'])assert.equal(unsupportedAmount(p,text),false,text);
+  for(const text of ['$10.01','$100','$1.05','€10','USD 8.50','USD 8'])assert.equal(unsupportedAmount(p,text),true,text);
+  const result={answer:'Te recomiendo el taller a $999.',suggestions:[1],reason:'reply',handoff:false};
+  const text=suggestedAnswer(p,result);
+  assert.match(text,/Taller — \$10.00/);assert.doesNotMatch(text,/999/);
+  assert.equal(suggestedAnswer({...p,details:'No mostrar precios'},result),undefined);
+  assert.equal(suggestedAnswer(p,{...result,suggestions:[0,50]}),undefined);
+  assert.equal(suggestedAnswer({...p,escalation:'Derivar consultas de precios.'},result),undefined);
+});
+
+test('sugerencias · en WhatsApp y web la IA recomienda con la ficha vigente y se recupera tras una respuesta fallida',async()=>{
+  for(const channel of ['whatsapp','web']){
+    const {platform,state}=fixture();
+    state.replyForTest=()=>({answer:'Te sugiero el servicio de restauración para recuperar el brillo.',suggestions:[1],handoff:false,reason:'reply'});
+    const history=[{role:'assistant',content:'No tengo ese valor confirmado. Escribe «precios».'}];
+    const response=await proposeReply(platform,{channel,name:'Taller',offering:'Restauración | $9.00'},history,'Mejor recomiéndame algo');
+    assert.match(response.answer,/Restauración — \$9.00/);
+    assert.doesNotMatch(response.answer,/valor confirmado/);
+    assert.ok(state.prompts[0].text.format.schema.required.includes('suggestions'));
+  }
 });
 
 test('asunto · el cliente agrega, edita, consulta y quita detalles de su reserva sin moverla',async t=>{

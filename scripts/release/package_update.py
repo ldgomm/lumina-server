@@ -74,7 +74,7 @@ def build(destination,ssh_target):
     postgres_total=sum(suites['postgresTest'].values())
     assets={name:hashlib.sha256((ASSETS/name).read_bytes()).hexdigest() for name in FILES}
     customer={path:(file.suffix[1:],hashlib.sha256(file.read_bytes()).hexdigest()) for path,file in CUSTOMER_FILES.items()}
-    version=re.search(r"export const portalVersion = '(\d+\.\d+\.\d+)';",(ASSETS.parents[1]/'shared/domain.mjs').read_text())[1]
+    version=re.search(r"export const releaseBase = '(\d+\.\d+\.\d+)';",(ASSETS.parents[1]/'shared/domain.mjs').read_text())[1]
     with tempfile.TemporaryDirectory() as tmp:
         b=Path(tmp)/'lumina.bundle'
         git('bundle','create',str(b),'refs/heads/'+branch,'^'+base)

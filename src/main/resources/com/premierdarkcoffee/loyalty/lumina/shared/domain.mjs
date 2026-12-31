@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
 export const uuid = randomUUID;
-export const portalVersion = '12.0.0';
+export const releaseBase = '12.1.0';
+export const portalVersion = /^\d+\.\d+\.\d+$/.test(process.env.LUMINA_PUBLIC_VERSION||'')?
+  process.env.LUMINA_PUBLIC_VERSION:releaseBase;
 export const customerWalletUrl = 'https://wallet.premierdarkcoffee.com/app';
 export const searchText = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 export const now = () => new Date().toISOString();

@@ -1,5 +1,5 @@
 import { wantsOverview } from '../assistant/overview.mjs';
-import { acceptsPrices, exploring, inquiry, isArithmetic, isGreeting, sensitive, words } from '../assistant/catalog.mjs';
+import { acceptsPrices, exploring, informationRequest, inquiry, isArithmetic, isGreeting, sensitive, words } from '../assistant/catalog.mjs';
 import { privateMedia } from '../assistant/media-provider.mjs';
 import { Problem } from '../shared/domain.mjs';
 import { subjectCommand, subjectTurn, dropPart, unansweredAddition } from './subject.mjs';
@@ -145,15 +145,17 @@ export function lookupContext(db,job,history,now){
   if(!job.thread_id||!s||positive.test(s)||isGreeting(raw)||sensitive(s.replace(/\bconfirmar\b/g,''))||privateMedia(raw)||
     subjectCommand(raw)||noteOnly.test(s)||remindMe.test(s)||/^(?:no|salir|retomar|continuar|volver a la reserva|olvidalo|ya no|otro tema|solo en lumina|sin detalle|reintentar|mis reservas|mis citas|mis turnos)$/.test(s)||
     !db.get('SELECT 1 FROM agenda_resources WHERE company_id=?',job.company_id))return;
-  const draft=db.get('SELECT 1 FROM agenda_drafts WHERE thread_id=? AND expires>?',job.thread_id,now);
+  const draft=db.get("SELECT json_extract(details,'$.wait') wait FROM agenda_drafts WHERE thread_id=? AND expires>?",job.thread_id,now);
   if(!draft&&!book.test(s))return {ordinary:true};
   if(move.test(s)||cancel.test(s)||/\b(?:quiero|necesito|quisiera|deseo|puedo|podria) (?:hacer (?:una )?reserva|reservar|agendar|apartar|separar|una (?:cita|mesa|habitacion))\b/.test(s)||
      /^(?:reservar|agendar|reservame|agendame|apartar|separar|reserva para|mesa para|cita para)\b/.test(s)||
      /\b(?:a nombre de|me llamo|mi nombre es)\b/.test(s)||exploring(raw)||inquiry(history,raw))return;
-  // A name, a note, a numbered option, or a time alone is local form data.
-  if(draft&&!book.test(s)&&!/[?¿]/.test(raw)&&!/\b(?:cuando|cual|cuantos|que (?:dia|hora|fecha)|olvid\w*|recuerd\w*|anotad\w*|agendad\w*|qued\w*|tengo|tenia|tocaba|resum\w*|const\w*)\b/.test(s))return;
+  // Before adopting prose as a note, distinguish a choice from a question.
+  // Never interpret a new intent as permission to change a booking.
+  const prose=['note','confirm'].includes(draft?.wait)&&/\p{L}/u.test(raw)&&!/\b[a-f0-9]{10}\b/i.test(raw);
+  if(draft&&!prose&&!book.test(s)&&!informationRequest(raw)&&!/\b(?:cuando|cual|cuantos|que (?:dia|hora|fecha)|olvid\w*|recuerd\w*|anotad\w*|agendad\w*|qued\w*|tengo|tenia|tocaba|resum\w*|const\w*)\b/.test(s))return;
   const question=raw.replace(/#?\b[a-f0-9]{10}\b/gi,'[referencia]').replace(/\S+@\S+|\+?\d[\d .()-]{6,}\d/g,'[dato]').slice(0,900);
-  return {check:{mensaje:question,solicitudEnCurso:Boolean(draft),
+  return {check:{mensaje:question,solicitudEnCurso:Boolean(draft),esperandoDetalle:draft?.wait==='note',
     conversacionRecienteSobreReservas:history.slice(-6).some(m=>m.role==='assistant'&&/#[a-f0-9]{10}\b/i.test(m.content))}};
 }
 // A note is data, never a second booking command or another source of names,
@@ -197,9 +199,13 @@ function answerFor(db,job,now,history,example=null){
     return ask('Falta actualizar el calendario del negocio para comprobar el cupo. La reserva aún no está confirmada. Puedes escribir REINTENTAR durante los próximos 30 minutos para continuar con tus datos, o ASESOR para pedir ayuda.','calendar');
   };
   if(!d&&!options.length&&!db.get('SELECT 1 FROM agenda_resources WHERE company_id=?',c))return null;
+  if(d&&detail&&informationRequest(detail)){
+    if(tid!==null)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=?",tid);
+    return null;
+  }
   // Keep common personal queries available when inference is offline, ahead
   // of topic changes or the wizard consuming the question as a new request.
-  if(!command&&!move.test(s)&&!cancel.test(s)&&!sensitive(raw)&&!inquiry(history,raw)&&
+  if(job.lookup!=='information'&&!command&&!move.test(s)&&!cancel.test(s)&&!sensitive(raw)&&!inquiry(history,raw)&&
     /\b(?:mis (?:reservas|reservaciones|citas|turnos)|ver (?:mi )?(?:cita|reserva)|(?:tengo|tenia|tenemos) (?:(?:una?|algun[ao]?) )?(?:reservas?|reservaciones?|citas?|turnos?)|mi (?:reserva|reservacion|cita|turno))\b/.test(s))
     return showBookings(db,job,'upcoming',now);
   if(!d&&!newSubject&&!changeByCode&&!book.test(s)&&!/\b(?:mis reservas|mis citas|mis turnos|reagendar|reprogramar|anular reserva)\b/.test(s))return null;
@@ -216,7 +222,9 @@ function answerFor(db,job,now,history,example=null){
   }
   // A price or menu question is a detour. Do not mistake it for a name, a
   // choice or an approval. A later yes must not confirm an interrupted booking.
-  const sideQuestion=(!actionRequest&&exploring(raw))||(!command&&d?.action==='note'&&/[?¿]/.test(raw)&&!positive.test(s))||
+  const consult=d&&!actionRequest&&!command&&!positive.test(s)&&(job.lookup==='information'||
+    (['note','confirm'].includes(d.wait)&&informationRequest(raw)));
+  const sideQuestion=consult||(!actionRequest&&exploring(raw))||(!command&&d?.action==='note'&&/[?¿]/.test(raw)&&!positive.test(s))||
     wantsOverview(history,raw,job.quoted) || inquiry(history,raw) || (isArithmetic(raw)&&(!d||!/^\d{1,2}[-/]\d{1,2}(?:[-/]\d{2,4})?$/.test(s))) ||
     (sensitive(raw)&&!/(?:^| )(?:cancelar|anular|confirmo|confirmar|reprogramar|agendar|reservame)\b/.test(s));
   if(d && !detail && (isGreeting(raw)||/^(?:como|retomar|continuar|volver a la reserva)$/.test(words(raw)))){
@@ -227,7 +235,7 @@ function answerFor(db,job,now,history,example=null){
     delete d.interrupted;
     return ask(d.last,d.wait);
   }
-  if(d&&remindMe.test(s)&&!actionRequest){
+  if(d&&remindMe.test(s)&&!actionRequest&&!consult){
     if(d.action==='note'&&d.wait==='confirm'){
       const reminder=s==='no mismo'?'El cambio sigue pendiente. Para salir sin guardarlo escribe NO.':
         'Tengo tu solicitud pendiente. Escribe CONFIRMO para guardarla o envía una corrección.';

@@ -167,3 +167,10 @@
 @media (forced-colors:active) {
   .lw-name > span {background:Canvas;color:CanvasText;border-color:CanvasText}
 }
+
+.signed-in .site-header .nav-foot .release-link {
+  display:grid;gap:.2rem;min-height:44px;align-content:center;color:var(--ui-link);
+  font-size:.85rem;font-weight:650;text-decoration:none;line-height:1.4
+}
+.signed-in .site-header .nav-foot .release-link:hover {text-decoration:underline}
+.signed-in .site-header .nav-foot .release-link:focus-visible {outline:2px solid var(--ui-focus);outline-offset:4px}

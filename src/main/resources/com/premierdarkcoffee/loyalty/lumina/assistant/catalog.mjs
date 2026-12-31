@@ -81,11 +81,34 @@ export function needsPriceTeam(p){
 // Never use the customer's suggested amount or an earlier chat as a price source.
 export function unsupportedAmount(p,answer){
   const amounts=value=>Array.from(String(value).matchAll(new RegExp(amount,'giu')),
-    m=>m[0].toLowerCase().replace(/\s+/g,'').replace(',','.'));
+    m=>m[0].toLowerCase().replace(/\s+/g,'').replace(',','.').replace(/\.([0-9])0(?!\d)/,'.$1').replace(/\.0(?!\d)/,''));
   const found=amounts(answer);
   if(!found.length)return false;
   const known=new Set(amounts([p.offering,p.details].join('\n')));
   return found.some(m=>!known.has(m));
+}
+
+// A model can select rows, never write their prices. Use the current approved
+// presentation, including conditions such as "desde" and "por sesión".
+export const suggestionsFor=p=>p.photo||pricesHidden(p)||needsPriceTeam(p)?[]:recommendable(p).slice(0,80);
+export function suggestedAnswer(p,result){
+  const ids=result.suggestions;
+  if(!Array.isArray(ids)||!ids.length||ids.length>3||result.handoff||result.reason!=='reply')return;
+  const options=suggestionsFor(p);
+  if(ids.some(i=>!Number.isInteger(i)||i<1||i>options.length))return;
+  const picks=[...new Set(ids)].map(i=>options[i-1]);
+  const lines=picks.map(x=>x.label+' — '+x.price);
+  const intro=result.answer.trim();
+  const unsafe=new RegExp(amount,'iu').test(intro)||/[$€£]|\b\d+[.,]\d\d\b/.test(intro)||
+    /\b(?:confirmad[ao]|anotad[ao]|agregad[ao]|reservad[ao]|disponibilidad garantizada|he (?:anadido|incluido|guardado))\b/.test(words(intro));
+  return [!unsafe&&intro?intro:picks.length===1?'Te recomiendo esta opción.':'Te recomiendo estas opciones.',...lines].join('\n');
+}
+
+// A question can arrive without punctuation, even after selecting “Detalle”.
+// This is the offline safety net for the semantic classifier in the wizard.
+export function informationRequest(raw){
+  const s=words(raw);
+  return /[¿?]/.test(raw)||/\b(?:recomiendame|recomiendanos|aconsejame|sugiereme|que (?:me |nos )?(?:sugiere[ns]?|recomienda[ns]?|ofrece[ns]?|tiene[ns]?|puedo|podria)|(?:que|cuales|cuantos) (?:\w+ ){1,4}(?:hay|ofrece[ns]?|tiene[ns]?|puedo|podria|manejan|incluyen?|cuestan?|venden)|(?:me |nos )?(?:puedes|podrias) (?:decir|mostrar|pasar|enviar|recomendar)\w*|quiero saber|dime (?:que|si|cual|como|cuanto)|muestrame|cuentame|cuanto (?:cuesta|sale|vale))\b/.test(s);
 }
 
 const pageSize=8;

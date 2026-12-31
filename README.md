@@ -1,4 +1,6 @@
-# Lúmina 12.0.0
+# Lúmina 12.1.0
+
+Cada revisión que el VPS activa recibe la siguiente versión en el manifiesto verificado. Un reintento conserva el número. En **Ayuda → Novedades** se muestran las áreas actualizadas. Para una versión mayor, sube la base en el portal y en los recursos de instalación de ambas aplicaciones y añade las notas de la versión.
 
 Revisa la [guía de Lúmina 12](docs/lumina-12.md) para gestionar una baja, dar acceso al equipo, buscar una reserva, preparar la ficha de IA y comparar premios de Wallet.
 

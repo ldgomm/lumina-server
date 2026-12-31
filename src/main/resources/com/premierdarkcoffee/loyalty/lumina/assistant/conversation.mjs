@@ -1,4 +1,4 @@
-import { words, isGreeting, isSocial, isArithmetic, catalog, catalogAnswer, inquiry, sensitive, unsupportedAmount } from './catalog.mjs';
+import { words, isGreeting, isSocial, isArithmetic, catalog, catalogAnswer, inquiry, sensitive, suggestedAnswer, unsupportedAmount } from './catalog.mjs';
 import { overviewReply } from './overview.mjs';
 import { photoAnswer } from './photo-catalog.mjs';
 const fold=s=>String(s||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -222,9 +222,12 @@ export function afterInference(result,question,p,draft,history=[],overview=false
   if(result.reason==='policy') return {handoff:true,reason:'staff'};
   if(overview&&!result.handoff&&result.reason!=='team')return say(plainWhatsApp(overviewReply(p,history,result.answer,question),p.display_phone));
   const menu=inquiry(history,question)==='menu';
-  const answer=polished(p.photo&&!result.handoff?photoAnswer(p,result,question):result.answer,p,menu);
+  const choice=!p.photo&&!sensitive(question)&&!overview?suggestedAnswer(p,result):null;
+  const answer=polished(p.photo&&!result.handoff?photoAnswer(p,result,question):choice||result.answer,p,menu);
   if(!result.handoff && !sensitive(question) && unsupportedAmount(p,answer))
-    return say('No tengo ese valor confirmado. Escribe «precios» para consultar lo que tengo disponible o «asesor» para hablar con el equipo.');
+    return say(/recomiend|recomend|sugier|aconsej/.test(key)||history.at(-1)?.content.includes('No tengo ese valor confirmado')?
+      '¿Qué prefieres? Con una pista sobre lo que buscas puedo recomendarte una opción del catálogo.':
+      'No tengo ese valor confirmado. Escribe «precios» para consultar lo que tengo disponible o «asesor» para hablar con el equipo.');
   if(result.reason==='clarify'){
     if(answer && !result.handoff && !escalationText.test(words(answer)) && !appPitch.test(words(answer)))
       return say(answer);

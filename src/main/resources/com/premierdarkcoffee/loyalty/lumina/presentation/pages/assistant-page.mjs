@@ -117,7 +117,7 @@ function linePanel(actor,p,platform,prefs,plan,teamTimer) {
 function priceInfo(sheet,editing=false) {
   const {entries,conflicts,team}=catalogView(sheet);
   const help=editing?'<button type="button" class="secondary" data-price-add hidden>+ Añadir precio</button>'+
-    '<small>Escribe una opción por línea con el precio y la moneda. Por ejemplo, <code>Servicio básico | $12.50</code>.</small>':'';
+    '<small>Escribe una opción por línea con el precio y la moneda. Por ejemplo, <code>Servicio básico | $12.50</code>. Usa una línea para cada presentación. Puedes explicar tus recomendaciones con tus propias palabras, sin comandos ni etiquetas.</small>':'';
   return '<div class="ai-price-info">'+help+
     '<div data-price-conflicts role="status"'+(conflicts.length?'':' hidden')+'><strong>Revisa los precios duplicados</strong>'+
     '<p>Hay valores distintos para el mismo nombre. La IA omite estas opciones hasta que aclares la presentación o el importe.</p>'+
