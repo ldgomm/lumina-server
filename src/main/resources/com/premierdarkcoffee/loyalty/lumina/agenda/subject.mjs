@@ -15,7 +15,7 @@ const current=s=>s?'Asunto actual\n'+items(s):'La reserva todavía no tiene asun
 const choicePrompt='Escribe CONFIRMO para guardar el detalle, envía una corrección o escribe NO para salir.';
 
 export function subjectCommand(raw){
-  const key=words(raw);
+  const key=words(raw).replace(/\b(?:agrgar|agregra|agergar|agreguar)\b/,'agregar');
   const named=subject.test(key);
   if(named&&/^(?:ver|mostrar|consultar|dime|recuerdame|cual es|que dice|que tengo|como quedo)\b/.test(key))
     return {mode:'view',named};

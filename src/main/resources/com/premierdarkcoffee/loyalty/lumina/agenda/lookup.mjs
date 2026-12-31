@@ -13,7 +13,7 @@ export const lookupInstructions=[
 ].join('\n');
 
 export function showBookings(db,job,scope,now){
-  if(!job.thread_id)return {msg:'En esta prueba no hay un chat de cliente. En WhatsApp cada persona puede consultar sus próximas reservas.'};
+  if(!job.thread_id)return {msg:'En esta prueba no hay un chat de cliente. En WhatsApp cada persona puede consultar sus próximas reservas.',preserve:true};
   const ongoing=db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=? AND expires>?",job.thread_id,now).changes;
   const reply=body=>({msg:body+(ongoing?'\nEscribe RETOMAR para seguir con la solicitud pendiente.':''),preserve:true});
   if(scope==='unclear')return reply('¿Quieres consultar una reserva que ya hiciste o hacer una nueva?');

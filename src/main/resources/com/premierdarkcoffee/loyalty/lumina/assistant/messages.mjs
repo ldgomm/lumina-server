@@ -24,7 +24,7 @@ const person='(?:persona|human[oa]|asesora?|encargad[oa]|agente|atencion humana)
 const directPerson=new RegExp('^(?:una? )?'+person+'(?: por favor| porfa| otra vez| de nuevo)?$');
 const requestPerson=new RegExp('\\b(?:quiero|necesito|prefiero|quisiera|atencion de) (?:un |una |el |la )?'+person+'\\b');
 const contactPerson=new RegExp('\\b(?:pasame|comunicame|conectame|transfiereme|pasar|comunicar|conectar|transferir|hablar?|comunicarme|contactar|conversar) (?:con |a )?(?:un |una |el |la |al )?(?:'+person+'|equipo|alguien)\\b');
-function manualRequest(body){
+export function manualRequest(body){
   const s=words(body).split(/\b(?:pero|ahora si)\b/).at(-1).trim().replace(/^(?:(?:hola|por favor|porfa|otra vez) )+/,'');
   if(/\b(?:no (?:quiero|necesito|deseo|hace falta)|sin|evita) que (?:me |nos )?(?:atienda|responda|ayude|escriba|llame)\b/.test(s))return false;
   if(/\b(?:no (?:me |quiero |necesito |hace falta |deseo |prefiero |volver a )*(?:pases|derives|transfieras|hablar|conversar|comunicarme|contactar|(?:una? )?(?:persona|asesora?|agente|humano))|ya (?:hable|me atendio|pedi|solicite)|antes (?:pedi|solicite))\b/.test(s))return false;
@@ -35,7 +35,7 @@ function manualRequest(body){
 const rows = value => Array.isArray(value) ? value : [];
 const sleepBackoff = n => Math.min(900,5*2**Math.min(n,7));
 
-function disputedFee(question){
+export function disputedFee(question){
   const s=words(question);
   return /\b(?:recargos?|(?:valor|cargo|importe|cobro|costo|precio) (?:extras?|adicional(?:es)?|de servicio|por servicio)|cobran (?:de mas|extra))\b/.test(s)
     && /\b(?:por ?que|no (?:me |nos |lo )?(?:dijeron|dijo|avisaron|aviso|informaron|mencion\w*|explicaron|entiendo|estoy de acuerdo)|en ningun momento|nunca|reclamo|de donde|ahora|al inicio)\b/.test(s);
@@ -49,6 +49,14 @@ function handoffText(reason,history,question){
   if(history.at(-1)?.role==='assistant'&&history.at(-1).content.endsWith(handoffReply))
     return 'Gracias por la aclaración. El equipo puede ver los nuevos detalles en este chat.';
   return handoffReply;
+}
+
+export function reservationReminder(interrupted,{answer,handoff},history){
+  if(!['note','confirm'].includes(interrupted?.wait)||handoff||answer.length>=3200||
+    offeredQuestion(answer)||history.at(-1)?.content.includes('Tu reserva sigue en curso.'))return answer;
+  return answer+'\n\nTu reserva sigue en curso. '+(interrupted.wait==='note'?
+    'Dime qué quieres añadir o vuelve al resumen de la solicitud.':
+    'Puedes pedirme un cambio o volver a ver el resumen.');
 }
 
 export async function proposeReply(platform,profile,history,question,media=false,draft=null,unix=seconds(),quoted=false,lookup=false) {
@@ -409,6 +417,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
           job.seq,job.thread_id,p.enabled_since,seconds()-day,p.company_id,p.phone_id));
         const eligible=job.source==='CUSTOMER'&&!photo&&!person&&!review&&!unread&&!manualRequest(job.body);
         const context=eligible&&!disputedFee(job.body)?lookupContext(db,job,history,seconds()):null;
+        if(context?.skip){update(job,'SKIPPED');return;}
         const scope=context?.check?await platform.bookingIntent?.(context.check):null;
         function agenda(lookup){
           return db.transaction(()=>{
@@ -418,7 +427,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
             if(current.revision!==p.revision||optionsFor(db,p.company_id).version!==prefs.version){
               update(job,'PENDING');return;
             }
-            return agendaTurn(db,{...job,quoted,audio,lookup},seconds(),history);
+            return agendaTurn(db,{...job,quoted,audio,lookup,fragment:context?.fragment},seconds(),history);
           });
         }
         const direct=eligible?agenda(scope):null;
@@ -446,14 +455,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
         reason=result.reason;
         draft=result.draft;
         handoff = result.handoff;
-        answer = result.answer;
-        if(interrupted&&['note','confirm'].includes(interrupted.wait)&&!handoff&&answer.length<3200&&
-          !offeredQuestion(answer)&&
-          !history.at(-1)?.content.includes('Tu reserva sigue en curso.')){
-          answer+='\n\nTu reserva sigue en curso. '+(interrupted.wait==='note'?
-            'Puedes decirme qué quieres añadir o escribir RETOMAR para volver a la solicitud.':
-            'Escribe RETOMAR para revisar la solicitud.');
-        }
+        answer = reservationReminder(interrupted,result,history);
       } catch (error) {
         if (error.retry && job.attempts < 3) {
           update(job,'PENDING',seconds()+sleepBackoff(job.attempts));

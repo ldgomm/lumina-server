@@ -1,0 +1,69 @@
+import {randomUUID} from 'node:crypto';
+import {lookupContext,previewBooking} from '../agenda/chat.mjs';
+import {requireThat} from '../shared/domain.mjs';
+import {manualRequest,disputedFee,proposeReply,reservationReminder} from './messages.mjs';
+import {seconds} from './profile.mjs';
+
+// The browser only carries an opaque continuation. Never accept a transcript,
+// an assistant role, a booking or a customer/thread identifier from a form.
+const sessions=new WeakMap();
+const lifetime=1800;
+function forget(entries,id){
+  clearTimeout(entries.get(id)?.timer);
+  entries.delete(id);
+}
+
+export async function previewTurn(db,platform,actor,profile,source,question,token,validate){
+  const {company_id,channel}=profile;
+  const scope=JSON.stringify([actor.id,actor.session_id,company_id,channel,source,profile.revision,
+    source==='draft'?profile.sheet_revision:null,profile.version]);
+  if(!sessions.has(db))sessions.set(db,new Map());
+  const entries=sessions.get(db),old=token?entries.get(token):null;
+  function fresh(){
+    requireThat(!token||old&&old.scope===scope&&old.expires>seconds()&&entries.get(token)===old,
+      'Esta prueba venció o cambió. Pulsa «Nueva conversación» para empezar de nuevo.',409);
+  }
+  fresh();
+  const turns=old?.turns||[];
+  const history=turns.slice(channel==='web'?-6:-8).flatMap(t=>[
+    {role:'user',content:t.question},{role:'assistant',content:t.answer}
+  ]);
+  let draft=structuredClone(old?.draft||null),agenda=structuredClone(old?.agenda||null);
+  let result,lookup=false;
+  const job={company_id,thread_id:null,body:question,received:seconds()};
+  function simulate(){
+    const direct=db.readSnapshot(()=>previewBooking(db,job,history,agenda));
+    if(!direct)return;
+    agenda=direct.draft;
+    const intro=history.length?'':'Soy el asistente virtual de '+profile.name+'. ';
+    return {answer:intro+direct.msg,simulation:true,draft:null};
+  }
+  if(channel==='whatsapp'&&!manualRequest(question)&&!disputedFee(question)){
+    const context=db.readSnapshot(()=>lookupContext(db,job,history,job.received,agenda));
+    lookup=!!context?.ordinary;
+    if(context?.check){
+      job.lookup=await platform.bookingIntent?.(context.check);
+      validate();fresh();
+    }
+    result=simulate();
+  }
+  if(!result){
+    if(agenda)agenda.interrupted=1;
+    result=await proposeReply(platform,agenda?{...profile,tables_mode:'off',interrupted:true}:profile,
+      history,question,false,draft,job.received,false,lookup);
+    if(lookup&&result.lookup){
+      job.lookup=result.lookup;
+      result=simulate();
+    }else result={...result,answer:reservationReminder(agenda,result,history)};
+  }
+  validate();fresh();
+  draft=result.handoff?null:result.draft===undefined?draft:result.draft;
+  const turn={question,answer:result.answer,handoff:!!result.handoff,simulation:!!result.simulation};
+  const updated=[...turns.slice(-19),turn];
+  const conversation=randomUUID();
+  if(token)forget(entries,token);
+  if(entries.size>=256)forget(entries,entries.keys().next().value);
+  const timer=setTimeout(()=>entries.delete(conversation),lifetime*1000).unref();
+  entries.set(conversation,{scope,expires:seconds()+lifetime,turns:updated,draft,agenda,timer});
+  return {channel,source,conversation,turns:updated,...turn};
+}

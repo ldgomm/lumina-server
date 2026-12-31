@@ -5,7 +5,7 @@ import { attentionToday } from '../assistant/attention.mjs';
 import { activityVersion } from '../assistant/activity.mjs';
 import { threadHistory } from '../assistant/whatsapp-history.mjs';
 import { whatsappPage, whatsappPanels, threadUrl } from '../presentation/pages/whatsapp-history.mjs';
-import {previewBooking} from '../agenda/chat.mjs';
+import {previewTurn} from '../assistant/preview.mjs';
 import {reservationTest} from '../agenda/reservation-test.mjs';
 import {bookingTestPage} from '../presentation/pages/booking-test.mjs';
 import {resources} from '../agenda/bookings.mjs';
@@ -20,7 +20,7 @@ import { equal } from '../access/security.mjs';
 import { busySending, inboxStamp, personalInbox, setReturnPolicy, setTeamTimer, teamSettings } from '../assistant/team-return.mjs';
 import { optionsFor, saveOptions } from '../assistant/followup.mjs';
 import { mediaOptions, saveMediaOptions } from '../assistant/media-settings.mjs';
-import { ingest, inWindow, proposeReply, teamAction } from '../assistant/messages.mjs';
+import { ingest, inWindow, teamAction } from '../assistant/messages.mjs';
 import { checkRevision, completeConnection, disconnectPhone, linkPhone, ownerCheck, profileFor, setReplies, seconds } from '../assistant/profile.mjs';
 import { caseFolder, casePath } from '../production/inbox.mjs';
 import { decideReview, editableProfile, editorSheet, requireApproved, saveAssistantSheet, submittedSheet } from '../assistant/review.mjs';
@@ -249,13 +249,18 @@ export async function assistantRoutes({db,key,platform,queue,compactPreview=fals
       const question=text(data.question,'pregunta',1,1000);
       limit(db,'assistant-preview:'+actor.id,25);
       const channel=choice(data.channel||'whatsapp',['whatsapp','web'],'el canal de prueba');
-      const simulated=channel==='whatsapp'&&db.readSnapshot(()=>previewBooking(db,p.company_id,question));
-      const result=simulated||await proposeReply(platform,{...p,...sheet,...optionsFor(db,p.company_id),channel,...(channel==='web'?{display_phone:undefined}:{})},[],question);
-      current();const latest=profileFor(db,actor.company_id);checkRevision(latest,data.revision);
-      if (useDraft) requireThat(latest.sheet_revision===p.sheet_revision,'La ficha cambió. Vuelve a probar tu consulta.',409);
-      if(compactPreview)return json(res,200,{channel,source:useDraft?'draft':'approved',answer:result.answer,
-        handoff:!!result.handoff,simulation:!!result.simulation});
-      return view({question,channel,...result},{edit:useDraft&&p.review_state==='APPROVED'});
+      const prefs=optionsFor(db,p.company_id);
+      const validate=()=>{
+        current();
+        const latest=profileFor(db,actor.company_id);
+        checkRevision(latest,data.revision);
+        requireThat((!useDraft||latest.sheet_revision===p.sheet_revision)&&latest.review_state===p.review_state&&
+          optionsFor(db,p.company_id).version===prefs.version,'La ficha cambió. Vuelve a probar tu consulta.',409);
+      };
+      const profile={...p,...sheet,...prefs,channel,...(channel==='web'?{display_phone:undefined}:{})};
+      const result=await previewTurn(db,platform,actor,profile,useDraft?'draft':'approved',question,data.conversation,validate);
+      if(compactPreview)return json(res,200,result);
+      return view(result,{edit:useDraft&&p.review_state==='APPROVED'});
     }
     default: throw new Problem('Acción de Lúmina IA no encontrada.',404);
   }

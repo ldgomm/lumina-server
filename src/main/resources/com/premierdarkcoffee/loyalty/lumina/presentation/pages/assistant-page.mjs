@@ -173,25 +173,31 @@ function reviewPanel(p) {
 }
 
 function previewPanel(actor,p,platform,preview,useDraft) {
-  if (!platform.aiReady) return card('Probar una consulta','<p>Lúmina debe conectar el proveedor de IA para habilitar las pruebas.</p>');
+  if (!platform.aiReady) return card('Probar conversación','<p>Lúmina debe conectar el proveedor de IA para habilitar las pruebas.</p>');
   const sheet=useDraft?editorSheet(p):p;
   const ready=!!sheet.offering.trim();
-  const title=preview?.simulation?'Simulación de Agenda · Sin guardar':preview?.handoff?'La atendería tu equipo':'Respuesta de prueba';
+  const log=(preview?.turns||[]).map(turn=>
+    '<div class="ai-trial-user"><strong>Cliente</strong><p>'+esc(turn.question)+'</p></div>'+
+    '<div class="ai-trial-reply"><strong>'+(turn.simulation?'Agenda · Simulación':turn.handoff?'La atendería tu equipo':'Lúmina IA')+
+    '</strong><p>'+esc(turn.answer)+'</p></div>').join('');
   const controls=form('/assistant/preview#consulta',actor,rev(p)+hidden('source',useDraft?'draft':'approved')+
+    hidden('conversation',preview?.conversation||'')+
     (useDraft?hidden('sheet_revision',p.sheet_revision):'')+
-    select('channel','Canal de prueba',[['whatsapp','WhatsApp'],['web','Chat web']],preview?.channel||'whatsapp')+
+    '<div class="ai-trial-tools">'+select('channel','Canal de prueba',[['whatsapp','WhatsApp'],['web','Chat web']],preview?.channel||'whatsapp')+
+      '<button type="button" class="secondary" data-new-trial hidden>Nueva conversación</button></div>'+
+    (preview?'<noscript>'+localLink('/assistant'+(useDraft?'?edit=1':'')+'#consulta','Nueva conversación')+'</noscript>':'')+
+    '<div class="ai-preview" role="log" aria-label="Conversación de prueba" tabindex="0"'+(log?' data-state="success"':' hidden')+'>'+log+'</div>'+
+    '<p data-trial-status role="status" aria-live="polite" hidden></p>'+
     '<div class="ai-samples" role="group" aria-label="Usar una pregunta de ejemplo" hidden>'+
       [['Precios','¿Cuáles son los precios?'],['Horarios','¿En qué horarios atienden?'],['Atención personal','Quiero hablar con un asesor.']].map(([label,question])=>
         '<button type="button" data-example="'+esc(question)+'">'+label+'</button>').join('')+'</div>'+
-    textarea('question','Pregunta de un cliente','required rows="2" maxlength="1000" autocomplete="off"',preview?.question)+
-    button('Probar respuesta','secondary'),'','assistant-preview');
-  return card('Probar una consulta',
+    textarea('question','Mensaje del cliente','required rows="2" maxlength="1000" autocomplete="off" placeholder="Escribe como lo haría un cliente…"')+
+    button('Enviar prueba','secondary'),'','assistant-preview');
+  return card('Probar conversación',
     '<p data-preview-empty'+(ready?' hidden':'')+'>Guarda la información del negocio para probar una respuesta.</p>'+
-    '<div data-preview-ready'+(ready?'':' hidden')+'>'+controls+
-    '<div class="ai-preview" role="status" aria-atomic="true"'+(preview?'':' hidden')+'><strong>'+(preview?title:'')+'</strong>'+
-    '<p>'+esc(preview?.answer)+'</p></div></div>',
-    (useDraft?'Prueba los últimos datos guardados en el formulario.':'Prueba los datos de la ficha aprobada.')+
-    ' La prueba no envía mensajes ni crea reservas.');
+    '<div data-preview-ready'+(ready?'':' hidden')+'>'+controls+'</div>',
+    (useDraft?'Prueba tu borrador guardado. Al editar la ficha se reinician las pruebas. ':'Prueba la ficha aprobada. ')+
+    'Cada canal conserva su conversación en esta página durante 30 minutos de inactividad. La prueba no envía mensajes ni crea reservas.');
 }
 
 function teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,teamError,prefs,platform}) {

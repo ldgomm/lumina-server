@@ -14,6 +14,8 @@ export function pendingOffer(history){
 }
 
 export function offeredQuestion(body){
+  // Also recognize an explicit offer to ask the team in the model's own words.
+  if(/¿(?:quieres|deseas|prefieres|te gustar[ií]a) que (?:lo |se lo )?(?:consulte|pregunte|confirme|revise) (?:al|con el) equipo\?\s*$/iu.test(body))return 'team';
   return Object.keys(offers).find(key=>body.trimEnd().endsWith(offers[key]));
 }
 

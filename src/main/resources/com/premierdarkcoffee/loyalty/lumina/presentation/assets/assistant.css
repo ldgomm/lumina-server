@@ -158,16 +158,26 @@ html:root body dialog.gp-panel button.gp-price-submit {background:var(--ui-actio
 #content #assistant-preview .ai-samples button:hover {background:var(--field-accent);border-color:var(--ui-focus)}
 #content #assistant-preview button[type=submit] {min-height:46px;color:var(--ui-action-text);background:var(--ui-action);border-radius:1.5rem}
 #content #assistant-preview button[type=submit]:disabled {cursor:progress;opacity:.78}
+#assistant-preview .ai-trial-tools {display:flex;gap:.6rem;align-items:end;flex-wrap:wrap}
+#assistant-preview .ai-trial-tools label {flex:1 1 13rem;min-width:0;margin:0}
+#content #assistant-preview [data-new-trial] {min-height:44px;border-radius:1.5rem;color:var(--ui-link);
+  background:var(--field-lustre),var(--field-face);border:1px solid var(--ui-glass-edge);box-shadow:var(--field-edge)}
 #consulta .ai-preview {
-  border:1px solid var(--ui-glass-edge);border-radius:.4rem 1.25rem 1.25rem;
-  padding:.9rem 1rem;background:var(--field-accent);scroll-margin-block:6.6rem;
-  min-width:0;overflow-wrap:anywhere
+  display:flex;flex-direction:column;gap:.62rem;max-height:min(45dvh,30rem);overflow:auto;
+  padding:.6rem .45rem;scroll-margin-block:6.6rem;min-width:0;overflow-wrap:anywhere;
+  border-block:1px solid var(--ui-glass-edge)
 }
+#consulta .ai-preview:focus-visible {outline:2px solid var(--ui-focus);outline-offset:2px}
+#consulta .ai-preview>div {flex:none;max-width:92%;border-radius:.4rem 1.2rem 1.2rem;
+  padding:.74rem .94rem;align-self:flex-start;box-shadow:var(--field-edge);
+  background:var(--field-lustre),var(--field-face);border:1px solid var(--ui-glass-edge)}
+#consulta .ai-preview .ai-trial-user {align-self:flex-end;border-radius:1.2rem .4rem 1.2rem 1.2rem;background:var(--field-accent)}
 #consulta .ai-preview strong {font-size:.88rem;color:var(--ui-link)}
-#consulta .ai-preview[data-state=error] strong {color:var(--ui-bad)}
-#consulta .ai-preview p {line-height:1.45;margin:.42rem 0 0}
+#consulta [data-trial-status] {margin:0;line-height:1.4;color:var(--ui-link)}
+#consulta .ai-trial-error[data-trial-status] {color:var(--ui-bad)}
+#consulta .ai-preview p {line-height:1.45;margin:.3rem 0 0;white-space:pre-wrap}
 @media(max-width:600px) {
-  #assistant-preview button[type=submit] {width:100%}
+  #assistant-preview button[type=submit],#assistant-preview [data-new-trial] {width:100%}
 }
 
 #content .ai-workspace .ai-line-status {display:flex;align-items:center;gap:.4rem .9rem;flex-wrap:wrap;margin:.55rem 0}

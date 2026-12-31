@@ -136,19 +136,32 @@ export function assistantProviders(env = process.env, transport = fetch) {
     // prose as a field, ask for a read intent only, without any booking data.
     async bookingIntent(input) {
       if(!aiReady)return null;
-      const kinds=[...lookupSchema.enum,'information'];
+      const editing=input.revisandoSolicitud;
+      const kinds=[...lookupSchema.enum,'information',...(editing?['choose_extra','addition','review','schedule']:[])];
+      const fields={lookup:{type:'string',enum:kinds}};
+      if(editing)fields.fragment={type:'string'};
       const format={type:'json_schema',name:'booking_intent',strict:true,schema:{type:'object',
-        properties:{lookup:{type:'string',enum:kinds}},required:['lookup'],additionalProperties:false}};
+        properties:fields,required:Object.keys(fields),additionalProperties:false}};
+      const review=editing?[
+        'Están revisando una solicitud aún sin confirmar. Para volver al resumen de este borrador usa review. Para corregir nombre, fecha, hora, noches o asistentes usa schedule.',
+        'Si quiere añadir algo sin concretar la elección (solo una categoría, aun con erratas), usa choose_extra. Si ya eligió qué sumar como indicación, usa addition y copia en fragment el texto literal exacto del artículo o indicación y su cantidad, sin el verbo. No inventes ni reformules.',
+        'Para cualquier otro caso devuelve fragment vacío. Una pregunta por opciones, una queja, una duda o una negación nunca son una elección. Usa information para responderlas. No conviertas preguntas en detalles, ni cantidades de artículos en asistentes.',
+      ].join('\n'):'';
       try{
         const data=await requestJson(transport,'https://api.openai.com/v1/responses',{
           method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
-          body:JSON.stringify({model,instructions:lookupInstructions+'\nDurante una reserva distingue aportar datos de pedir información. Usa information si responde a propuestaPendiente, busca opciones, recomendaciones, explicaciones o ayuda para decidir, incluso sin signos de pregunta, con una corrección o con frustración. Preguntar qué se puede agregar nunca es pedir agregarlo. Para indicar un nombre, una cantidad, una elección concreta, un motivo, un horario o una corrección que sí quiere guardar usa other. Si dudas entre guardar texto o contestar una consulta, elige information.',
+          body:JSON.stringify({model,instructions:lookupInstructions+'\nDurante una reserva distingue aportar datos de pedir información. Usa information si responde a propuestaPendiente, busca opciones, recomendaciones, explicaciones o ayuda para decidir, incluso sin signos de pregunta, con una corrección o con frustración. Preguntar qué se puede agregar nunca es pedir agregarlo. Para datos que no tengan una categoría específica usa other. Si dudas entre guardar texto o contestar una consulta, elige information.\n'+review,
             store:false,max_output_tokens:256,
             input:[{role:'user',content:JSON.stringify(input)}],text:{format}}),
         },'OpenAI',8000);
         if(data.status!=='completed')return null;
         const output=data.output.flatMap(item=>item.type==='message'?item.content:[]).find(item=>item.type==='output_text');
-        const {lookup}=JSON.parse(output.text);
+        const {lookup,fragment}=JSON.parse(output.text);
+        if(editing&&lookup==='addition'){
+          const part=typeof fragment==='string'&&fragment.trim();
+          return part&&part.length<=240&&input.mensaje.includes(part)&&!/\[(dato|referencia)\]/.test(part)?
+            {addition:part}:'choose_extra';
+        }
         return kinds.includes(lookup)?lookup:null;
       }catch{return null;}
     },

@@ -4,7 +4,17 @@ El dueño abre **Mis servicios → Preparar Lúmina IA** y escribe sus productos
 
 En **Mi jornada** y **Mis servicios**, el aviso de Lúmina IA aparece antes de Wallet y de las promociones. Si Admin pide cambios, **Corregir ficha** abre los datos guardados y la observación. Tras la aprobación, el aviso indica si le toca actuar a Lúmina o al negocio.
 
-Admin abre **Solicitudes**, elige la pestaña **IA** y pulsa **Revisar ficha** para aprobarla o pedir cambios. Si el dueño está editando un borrador, Admin sigue viendo el último envío. La aprobación habilita la conexión de WhatsApp. El dueño también puede probar una pregunta en el panel cuando Lúmina haya configurado el proveedor de IA.
+Admin abre **Solicitudes**, elige la pestaña **IA** y pulsa **Revisar ficha** para aprobarla o pedir cambios. Si el dueño está editando un borrador, Admin sigue viendo el último envío. La aprobación habilita la conexión de WhatsApp.
+
+### Probar una conversación
+
+En **Editar ficha → Probar conversación**, el dueño prueba el borrador guardado. Desde el panel principal prueba la ficha aprobada. Selecciona WhatsApp o Chat web y escribe como un cliente. Puedes continuar con otra pregunta, cambiar de canal y volver al hilo anterior. **Nueva conversación** empieza de cero en el canal elegido. Editar la ficha reinicia los dos hilos.
+
+Usa datos ficticios. La prueba usa el proveedor de IA y mantiene hasta 20 intercambios en memoria. Como en los canales reales, la IA recibe el contexto reciente. Si recargas la página, cambia la versión de la ficha o pasan 30 minutos sin actividad, empieza otra prueba. Las simulaciones no se envían a clientes, no generan consumo facturable y no crean reservas ni eventos.
+
+En WhatsApp, prueba a pedir una reserva, indicar la fecha, hora y nombre, preguntar por opciones y añadir una indicación antes de confirmar. La simulación consulta los horarios del negocio y muestra qué ocurriría al confirmar. Los extras son indicaciones para que el negocio las revise. El chat web mantiene su propia conversación y las funciones disponibles en ese canal.
+
+Si ves **Entrega sin confirmar**, revisa en WhatsApp si llegó el mensaje antes de decidir si hace falta responder. Esta pausa evita envíos duplicados. Al pulsar **Devolver a la IA ahora**, el asistente espera el siguiente mensaje nuevo.
 
 Al abrir el título de una solicitud, el negocio y Lúmina pueden responder en la misma conversación. Si un mensaje requiere respuesta, la bandeja muestra a quién le toca responder. A las 24 horas aparece el aviso **Sin respuesta**. Cada parte puede archivar la conversación, moverla a su papelera o restaurarla. Una respuesta nueva devuelve las conversaciones archivadas a la bandeja.
 

@@ -43,7 +43,8 @@ export function threadUrl({status,q,page},thread,before,path=base) {
   return path+(thread?'/'+thread:'')+(query.size?'?'+query:'');
 }
 
-const handler=(t,p,verbose=false)=>t.human?badge(verbose?'Con el equipo':'Equipo'):
+const handler=(t,p,verbose=false)=>t.human&&t.reason==='review'?badge(verbose?'IA pausada por un envío':'IA pausada'):
+  t.human?badge(verbose?'Con el equipo':'Equipo'):
   p.active?badge(verbose?'Atiende la IA':'IA','success'):badge('IA en pausa');
 function returnHint(t,p){
   if(!p.active)return 'Las respuestas están inactivas. Cumplir el plazo de este chat no activa la línea.';
@@ -54,7 +55,7 @@ function returnHint(t,p){
   if(t.mode==='next'&&t.reason==='staff')return 'El plazo cuenta desde el primer mensaje pendiente. Si el equipo no responde, la IA atenderá los mensajes y archivos autorizados.';
   if(t.due)return (t.reason==='media'?'Revisa el archivo en WhatsApp. ':'')+
     'El equipo dispone de '+p.auto_minutes+' min desde la transferencia. Los mensajes del cliente no amplían el plazo. Al vencer, la IA atenderá los mensajes y archivos autorizados pendientes.';
-  if(t.reason==='review')return 'Comprueba en WhatsApp si llegó el envío antes de contestar de nuevo.';
+  if(t.reason==='review')return 'Lúmina no pudo confirmar la entrega de un mensaje. La IA se pausó para evitar duplicados. Comprueba en WhatsApp si llegó el envío y pulsa «Devolver a la IA ahora» para que atienda el próximo mensaje nuevo. Esta pausa no tiene temporizador.';
   if(t.reason==='media')return 'Revisa el archivo en WhatsApp. La IA espera a que tu equipo le devuelva el chat.';
   if(t.reason==='table')return 'Confirma la mesa con el cliente antes de devolver el chat a la IA.';
   if(t.reason==='person')return 'El cliente pidió una persona. El paso del tiempo no cambia quién atiende este chat.';
@@ -155,7 +156,7 @@ function conversation(model){
     </div>
     ${t.human&&model.busy?'<p class="ia-return-explain" role="status">Enviando por WhatsApp. Ya puedes escribir el siguiente mensaje.</p>':
       t.human?'<div class="ia-return-explain"><strong>'+
-      (t.pinned?'Pausa indefinida':t.due?(t.reason==='staff'?'Atención humana activa':'Esperando al negocio'):'Vuelta de la IA')+'</strong> '+
+      (t.pinned?'Pausa indefinida':t.reason==='review'?'Entrega sin confirmar':t.due?(t.reason==='staff'?'Atención humana activa':'Esperando al negocio'):'Vuelta de la IA')+'</strong> '+
       (t.due?timer(t,profile):'')+'<p>'+esc(returnHint(t,profile))+'</p></div>':''}
     ${reservations(model)}
     ${composer(model)}</section>`;

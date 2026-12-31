@@ -3,34 +3,53 @@
   if(!form||!window.fetch||!window.AbortController)return;
   const card=form.closest('.card'),samples=form.querySelector('.ai-samples');
   const ready=card.querySelector('[data-preview-ready]'),empty=card.querySelector('[data-preview-empty]');
-  const output=card.querySelector('.ai-preview'),button=form.querySelector('button[type=submit]');
-  const {channel,source,question}=form.elements;
+  const log=form.querySelector('.ai-preview'),button=form.querySelector('button[type=submit]');
+  const status=form.querySelector('[data-trial-status]'),reset=form.querySelector('[data-new-trial]');
+  const {channel,source,question,conversation}=form.elements;
   const editor=source.value==='draft'?document.getElementById('assistant-profile'):null;
-  let controller,revision=0;
-  function display(title,answer,state) {
-    output.querySelector('strong').textContent=title;
-    output.querySelector('p').textContent=answer;
-    output.dataset.state=state;
-    output.hidden=false;
+  const chats=new Map();
+  let active;
+  function chat(){
+    if(!chats.has(channel.value))chats.set(channel.value,{id:'',messages:[],text:'',error:''});
+    return chats.get(channel.value);
   }
-  function enable() {
-    button.disabled=false;
-    button.textContent='Probar respuesta';
-    form.removeAttribute('aria-busy');
+  function bubble(own,label,text){
+    const box=document.createElement('div'),name=document.createElement('strong'),p=document.createElement('p');
+    box.className=own?'ai-trial-user':'ai-trial-reply';
+    name.textContent=label;
+    p.textContent=text;
+    box.append(name,p);
+    return box;
   }
-  function available() {
-    if(!editor)return;
-    ready.hidden=!editor.elements.offering.value.trim();
-    empty.hidden=!ready.hidden;
+  function controls(){
+    button.disabled=!!active.request;
+    button.textContent=active.request?'Respondiendo…':'Enviar prueba';
+    log.setAttribute('aria-busy',String(!!active.request));
+    status.hidden=!active.error&&!active.request;
+    status.textContent=active.error||(active.request?'Lúmina IA está respondiendo…':'');
+    status.classList.toggle('ai-trial-error',!!active.error);
+    reset.hidden=!active.id&&!active.request&&!active.error;
+    question.setCustomValidity(question.value&&!question.value.trim()?'Escribe un mensaje.':'');
   }
-  function change() {
-    revision++;
-    controller?.abort();
-    controller=null;
-    output.hidden=true;
-    enable();
-    available();
-    question.setCustomValidity(question.value&&!question.value.trim()?'Escribe tu pregunta.':'');
+  function display(){
+    active=chat();
+    conversation.value=active.id;
+    log.replaceChildren(...active.messages);
+    log.hidden=!active.messages.length;
+    log.dataset.state=active.request?'loading':'success';
+    log.scrollTop=log.scrollHeight;
+    question.value=active.text;
+    question.dispatchEvent(new Event('input',{bubbles:true}));
+    controls();
+  }
+  function clear(){
+    for(const state of chats.values())state.request?.abort();
+    chats.clear();
+    if(editor){
+      ready.hidden=!editor.elements.offering.value.trim();
+      empty.hidden=!ready.hidden;
+    }
+    display();
   }
   samples.hidden=false;
   samples.addEventListener('click',event=>{
@@ -40,53 +59,74 @@
     question.dispatchEvent(new Event('input',{bubbles:true}));
     question.focus();
   });
-  editor?.addEventListener('input',change);
-  channel.addEventListener('change',change);
-  question.addEventListener('input',change);
-  available();
+  editor?.addEventListener('input',clear);
+  channel.addEventListener('change',display);
+  reset.addEventListener('click',()=>{
+    active.request?.abort();
+    chats.delete(channel.value);
+    display();
+    question.focus();
+  });
+  question.addEventListener('input',()=>{
+    active.text=question.value;
+    controls();
+  });
+  question.addEventListener('keydown',event=>{
+    if(event.key!=='Enter'||event.shiftKey||event.isComposing)return;
+    event.preventDefault();
+    if(!active.request)form.requestSubmit();
+  });
   form.addEventListener('submit',async event=>{
     event.preventDefault();
-    if(controller||ready.hidden)return;
-    const token=revision,abort=new AbortController();
-    controller=abort;
-    form.setAttribute('aria-busy','true');
-    button.disabled=true;
-    button.textContent='Probando…';
-    output.hidden=true;
+    if(active.request||ready.hidden)return;
+    const state=active,abort=new AbortController(),sent=question.value;
+    const key=channel.value,label=channel.selectedOptions[0].textContent;
+    const body=new URLSearchParams(new FormData(form));
+    state.request=abort;
+    state.error='';
+    log.dataset.state='loading';
+    controls();
     let timer;
     try {
       if(editor){
         const detail={};
         editor.dispatchEvent(new CustomEvent('lumina-prepare-preview',{detail}));
         const saved=await detail.saving;
-        if(token!==revision)return;
+        if(abort.signal.aborted)return;
         if(!saved){
-          display('Revisa el borrador','Guarda los cambios antes de volver a probar.','error');
+          state.error='Guarda los cambios del borrador antes de volver a probar.';
           return;
         }
-        form.elements.sheet_revision.value=editor.elements.sheet_revision.value;
+        body.set('sheet_revision',editor.elements.sheet_revision.value);
       }
-      timer=setTimeout(()=>abort.abort(),30000);
+      timer=setTimeout(()=>abort.abort(),35000);
       const response=await fetch(form.action,{
         method:'POST',credentials:'same-origin',signal:abort.signal,redirect:'error',
-        headers:{Accept:'application/json'},body:new URLSearchParams(new FormData(form))
+        headers:{Accept:'application/json'},body
       });
       const result=await response.json();
-      if(token!==revision)return;
-      if(!response.ok) {
-        display('No se completó la prueba',result.message||'Revisa la conexión y vuelve a probar.','error');
+      if(!response.ok){
+        state.error=result.message||'Revisa la conexión y vuelve a probar.';
         return;
       }
-      if(typeof result.answer!=='string'||result.channel!==channel.value||result.source!==source.value)throw new Error();
-      const heading=result.simulation?'Simulación de Agenda · Sin guardar':result.handoff?'La atendería tu equipo':'Respuesta de prueba';
-      display(heading+' · '+channel.selectedOptions[0].textContent,result.answer,'success');
-      if(output.getBoundingClientRect().bottom>innerHeight-80)output.scrollIntoView({block:'nearest'});
+      if(typeof result.answer!=='string'||!result.conversation||result.channel!==key||result.source!==source.value)throw new Error();
+      const heading=result.simulation?'Agenda · Simulación':result.handoff?'La atendería tu equipo':'Lúmina IA';
+      state.id=result.conversation;
+      state.messages.push(bubble(true,'Cliente',sent),bubble(false,heading+' · '+label,result.answer));
+      if(state.messages.length>40)state.messages.splice(0,2);
+      if(state.text===sent)state.text='';
     } catch {
-      if(token===revision)display('No se completó la prueba','Tu pregunta sigue aquí. Revisa la conexión y vuelve a probar.','error');
+      state.error='No se completó la prueba. Revisa la conexión y vuelve a intentarlo.';
     } finally {
       clearTimeout(timer);
-      if(controller===abort){controller=null;enable();}
+      state.request=null;
+      if(state===active){
+        display();
+        if(!state.error&&document.activeElement===button)question.focus({preventScroll:true});
+      }
     }
   });
-  window.addEventListener('pagehide',change);
+  Object.assign(chat(),{id:conversation.value,messages:[...log.children],text:question.value});
+  display();
+  window.addEventListener('pagehide',clear);
 })();

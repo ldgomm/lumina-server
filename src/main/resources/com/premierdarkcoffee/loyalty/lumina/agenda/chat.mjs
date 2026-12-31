@@ -125,7 +125,7 @@ function directRequest(job,d,r,now){
 // Re-sending a request with another WhatsApp ID must not consume capacity
 // twice. Search only the current customer's active bookings on this line.
 function previousBooking(db,job,d,r,now){
-  if(d.action!=='create'||!d.name||!d.date)return;
+  if(!job.thread_id||d.action!=='create'||!d.name||!d.date)return;
   const at=midnight(d.date)+60*(r.kind==='night'?JSON.parse(r.hours).arrival:minutes(d.time));
   if(at<=now)return;
   return db.all(`SELECT * FROM agenda_bookings WHERE company_id=? AND thread_id=? AND resource_id=?
@@ -134,19 +134,45 @@ function previousBooking(db,job,d,r,now){
 }
 
 function active(db,job,now){
+  if(!job.thread_id)return [];
   return db.all(`SELECT * FROM agenda_bookings WHERE company_id=? AND thread_id=? AND status!='cancelled'
     AND start_at>? ORDER BY start_at LIMIT 12`,job.company_id,job.thread_id,now);
 }
 const line=(db,b)=>describe(b,resource(db,b.company_id,b.resource_id))+(b.status==='pending'?' · pendiente':' · confirmada');
 const prompt='Responde CONFIRMO para continuar o NO para salir.';
+const clarify='No alcancé a entender ese mensaje. Conservo los datos de tu reserva. ¿Qué te gustaría cambiar o consultar?';
+// Short fragments in a burst are not booking fields. Never filter names,
+// numbers, confirmations, or an answer to a question about a product.
+const fragment=s=>/^(?:[bcdfghjklmnpqrstvwxyz]{1,7}|([a-z])\1{2,7})$/.test(s);
+const category=/^(?:(?:las?|los?|unos?|unas?|mas|otras?|otros?) )?(?:bebidas?|postres?|acompanamientos?|accesorios?|opciones?|extras?|complementos?|algo(?: mas)?)$/;
+const editField=[
+  [/\b(?:el )?nombre$/, 'name','¿A nombre de quién la dejamos?'],
+  [/\b(?:la hora|otra hora|el horario|otro horario)$/, 'time','¿Qué hora prefieres?'],
+  [/\b(?:la fecha|otra fecha|el dia|otro dia)$/, 'date','¿Para qué fecha la quieres?'],
+  [/\b(?:numero de|cantidad de|las|los) (?:personas|asistentes|comensales)$/, 'units','¿Cuántas personas serán en total?'],
+  [/\b(?:numero de|cantidad de|las) noches$/, 'nights','¿Cuántas noches serían en total?']
+];
 // Free conversation has a read-only intent in the usual AI response. Only
 // prose that the local wizard might otherwise consume needs a separate check.
-export function lookupContext(db,job,history,now){
+export function lookupContext(db,job,history,now,example){
   const raw=job.body.trim(),s=words(raw);
-  if(!job.thread_id||!s||positive.test(s)||offerChoice(history,raw)||isGreeting(raw)||sensitive(s.replace(/\bconfirmar\b/g,''))||privateMedia(raw)||
-    subjectCommand(raw)||noteOnly.test(s)||remindMe.test(s)||/^(?:no|salir|retomar|continuar|volver a la reserva|olvidalo|ya no|otro tema|solo en lumina|sin detalle|reintentar|mis reservas|mis citas|mis turnos)$/.test(s)||
+  if((!job.thread_id&&example===undefined)||!s||positive.test(s)||offerChoice(history,raw)||isGreeting(raw)||sensitive(s.replace(/\bconfirmar\b/g,''))||privateMedia(raw)||
+    noteOnly.test(s)||remindMe.test(s)||/^(?:no|salir|retomar|continuar|volver a la reserva|olvidalo|ya no|otro tema|solo en lumina|sin detalle|reintentar|mis reservas|mis citas|mis turnos)$/.test(s)||
     !db.get('SELECT 1 FROM agenda_resources WHERE company_id=?',job.company_id))return;
-  const draft=db.get("SELECT json_extract(details,'$.wait') wait FROM agenda_drafts WHERE thread_id=? AND expires>?",job.thread_id,now);
+  const draft=job.thread_id?db.get("SELECT json_extract(details,'$.wait') wait,json_extract(details,'$.action') action FROM agenda_drafts WHERE thread_id=? AND expires>?",job.thread_id,now):example;
+  const cmd=subjectCommand(raw);
+  if(cmd&&(draft?.action!=='create'||cmd.mode!=='append'||!cmd.value||cmd.named||cmd.reference||
+    category.test(words(cmd.value))||/\d/.test(cmd.value)))return;
+  if(draft?.action==='create'&&draft.wait==='confirm'&&/^[a-z]{1,7}$/.test(s)&&!/[¿?]/.test(raw)){
+    const burst=s.length<=4&&job.seq&&!/^(hoy|ayer|mas|menu|hora|dia|otra|otro|para|hola|como)$/.test(s)&&
+      db.get("SELECT 1 FROM assistant_messages WHERE thread_id=? AND seq<? AND received BETWEEN ? AND ? AND source='CUSTOMER' AND length(body)<=4 ORDER BY seq DESC LIMIT 1 OFFSET 2",
+        job.thread_id,job.seq,job.received-6,job.received);
+    if(fragment(s)||burst){
+      const repeat=history.at(-1)?.content.endsWith(clarify)&&job.thread_id&&
+        db.get("SELECT 1 FROM assistant_messages WHERE thread_id=? AND state='SENT' AND received>=? AND response=?",job.thread_id,now-90,clarify);
+      return {skip:!!repeat,fragment:true};
+    }
+  }
   if(!draft&&!book.test(s))return {ordinary:true};
   if(move.test(s)||cancel.test(s)||/\b(?:quiero|necesito|quisiera|deseo|puedo|podria) (?:hacer (?:una )?reserva|reservar|agendar|apartar|separar|una (?:cita|mesa|habitacion))\b/.test(s)||
      /^(?:reservar|agendar|reservame|agendame|apartar|separar|reserva para|mesa para|cita para)\b/.test(s)||
@@ -157,6 +183,7 @@ export function lookupContext(db,job,history,now){
   if(draft&&!prose&&!book.test(s)&&!informationRequest(raw)&&!/\b(?:cuando|cual|cuantos|que (?:dia|hora|fecha)|olvid\w*|recuerd\w*|anotad\w*|agendad\w*|qued\w*|tengo|tenia|tocaba|resum\w*|const\w*)\b/.test(s))return;
   const question=raw.replace(/#?\b[a-f0-9]{10}\b/gi,'[referencia]').replace(/\S+@\S+|\+?\d[\d .()-]{6,}\d/g,'[dato]').slice(0,900);
   return {check:{mensaje:question,solicitudEnCurso:Boolean(draft),esperandoDetalle:draft?.wait==='note',
+    ...(draft?.action==='create'&&prose?{revisandoSolicitud:true}:{}),
     ...(pendingOffer(history)?{propuestaPendiente:offers[pendingOffer(history)]}:{}),
     conversacionRecienteSobreReservas:history.slice(-6).some(m=>m.role==='assistant'&&/#[a-f0-9]{10}\b/i.test(m.content))}};
 }
@@ -187,15 +214,27 @@ function answerFor(db,job,now,history,example=null){
   const fresh=!d;
   const code=s.match(/\b[a-f0-9]{10}\b/)?.[0].toUpperCase();
   const recalled=!d&&tid&&remindMe.test(s)?unansweredAddition(history):null;
+  const reviewing=d?.action==='create'&&(d.wait==='confirm'||d.wait==='note');
   let command=recalled||subjectCommand(job.body.trim());
+  // Only the customer's own words can be proposed, never generated details.
+  if(reviewing&&(!command||command.mode==='append')&&!detail&&!informationRequest(raw)&&!privateMedia(raw)&&!sensitive(raw)&&
+    !/\b(?:no|nunca|tampoco|quizas|personas?|noches?|comensales?)\b/.test(s)){
+    const part=job.lookup?.addition;
+    if(part&&!command&&raw.includes(part))command={mode:'append',value:part};
+    else if(job.lookup==='choose_extra')command={mode:'append',value:''};
+  }
   const related=history.some(h=>h.role==='assistant'&&/#[A-F0-9]{10}\b/i.test(h.content));
   if(!d&&related&&noteOnly.test(s))command={mode:'view',named:true};
   const note=Boolean(command&&(code||command.reference||command.named||related||recalled));
   const newSubject=note&&d?.action!=='create'&&!(d?.action==='note'&&(!code||code===d.code));
   const changeByCode=code&&(move.test(s)||cancel.test(s));
-  const actionRequest=newSubject||!command&&(changeByCode||book.test(s)&&(cancel.test(s)||move.test(s)));
+  const actionRequest=newSubject||!command&&(changeByCode||book.test(s)&&(cancel.test(s)||!reviewing&&move.test(s)));
   const end=(msg,b=null)=>({msg,b});
   const ask=(msg,wait)=>({msg,draft:{...d,wait}});
+  const interrupt=()=>{
+    if(d&&tid!==null)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=?",tid);
+    return null;
+  };
   const unavailable=()=>{
     delete d.sentAt;delete d.start;delete d.end;
     return ask('Falta actualizar el calendario del negocio para comprobar el cupo. La reserva aún no está confirmada. Puedes escribir REINTENTAR durante los próximos 30 minutos para continuar con tus datos. '+offers.team,'calendar');
@@ -203,17 +242,20 @@ function answerFor(db,job,now,history,example=null){
   if(!d&&!options.length&&!db.get('SELECT 1 FROM agenda_resources WHERE company_id=?',c))return null;
   // A yes or no belongs to the latest question. It cannot confirm, cancel
   // or edit an interrupted booking, including a calendar retry.
-  if(d&&offerChoice(history,job.body)){
-    if(tid!==null)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=?",tid);
-    return null;
+  if(d&&(offerChoice(history,job.body)||detail&&informationRequest(detail)))return interrupt();
+  const incomplete=d?.wait==='confirm'&&(job.fragment||fragment(words(raw)));
+  if(reviewing&&!command&&!detail&&(incomplete||
+    /\b(?:pierde[sn]? (?:el )?contexto|perdiste (?:el )?contexto|no (?:me )?entiende[sn]?|repites? (?:siempre )?lo mismo|sigue[s]? repitiendo)\b/.test(s))){
+    d.interrupted=1;
+    return {msg:incomplete?clarify:'Perdón por la confusión. Sigo con tu solicitud'+
+      (d.start?' para '+human(d.start):'')+(d.units&&d.units>1?' · '+d.units+' personas':'')+'. '+
+      (d.addToDetail?'¿Qué quieres añadir y en qué cantidad?':'¿Qué dato quieres cambiar o qué te gustaría consultar?'),draft:d,preservePrompt:true};
   }
-  if(d&&detail&&informationRequest(detail)){
-    if(tid!==null)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=?",tid);
-    return null;
-  }
+  const summary=reviewing&&!command&&!detail&&(job.lookup==='review'||
+    /^(?:(?:quiero |puedo )?(?:ver |volver al |ver el |revisar |revisar el )?|muestrame (?:el )?)resumen(?: de (?:mi |la )?(?:reserva|solicitud))?$/.test(s));
   // Keep common personal queries available when inference is offline, ahead
   // of topic changes or the wizard consuming the question as a new request.
-  if(job.lookup!=='information'&&!command&&!move.test(s)&&!cancel.test(s)&&!sensitive(raw)&&!inquiry(history,raw)&&
+  if(!summary&&job.lookup!=='information'&&!command&&!move.test(s)&&!cancel.test(s)&&!sensitive(raw)&&!inquiry(history,raw)&&
     /\b(?:mis (?:reservas|reservaciones|citas|turnos)|ver (?:mi )?(?:cita|reserva)|(?:tengo|tenia|tenemos) (?:(?:una?|algun[ao]?) )?(?:reservas?|reservaciones?|citas?|turnos?)|mi (?:reserva|reservacion|cita|turno))\b/.test(s))
     return showBookings(db,job,'upcoming',now);
   if(!d&&!newSubject&&!changeByCode&&!book.test(s)&&!/\b(?:mis reservas|mis citas|mis turnos|reagendar|reprogramar|anular reserva)\b/.test(s))return null;
@@ -230,7 +272,7 @@ function answerFor(db,job,now,history,example=null){
   }
   // A price or menu question is a detour. Do not mistake it for a name, a
   // choice or an approval. A later yes must not confirm an interrupted booking.
-  const consult=d&&!actionRequest&&!command&&!positive.test(s)&&(job.lookup==='information'||
+  const consult=d&&!actionRequest&&!positive.test(s)&&(!command||reviewing&&command.mode==='append')&&(job.lookup==='information'||
     (['note','confirm'].includes(d.wait)&&informationRequest(raw)));
   const sideQuestion=consult||(!actionRequest&&exploring(raw))||(!command&&d?.action==='note'&&/[?¿]/.test(raw)&&!positive.test(s))||
     wantsOverview(history,raw,job.quoted) || inquiry(history,raw) || (isArithmetic(raw)&&(!d||!/^\d{1,2}[-/]\d{1,2}(?:[-/]\d{2,4})?$/.test(s))) ||
@@ -252,11 +294,8 @@ function answerFor(db,job,now,history,example=null){
     }
     return ask(d.last,d.wait);
   }
-  if((raw&&sideQuestion) || d&&(/\b(?:donde|ubicacion|que venden|horarios? de atencion|que ofrecen|un resumen|asi no)\b/.test(words(raw))||
-    /^(?:bueno|listo|vale|gracias|muchas gracias)$/.test(words(raw)))){
-    if(d&&tid!==null)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=?",tid);
-    return null;
-  }
+  if(!summary&&((raw&&sideQuestion) || d&&(/\b(?:donde|ubicacion|que venden|horarios? de atencion|que ofrecen|un resumen|asi no)\b/.test(words(raw))||
+    /^(?:bueno|listo|vale|gracias|muchas gracias)$/.test(words(raw)))))return interrupt();
   if(d)delete d.interrupted;
   const reservations=()=>active(db,job,now);
   if(!options.length)return end('Las reservas automáticas están en pausa. '+offers.team);
@@ -277,6 +316,8 @@ function answerFor(db,job,now,history,example=null){
   }
   function save(r,remind){
     if(tid===null){
+      if(d.resourceRevision!==r.revision)return end('Cambió el servicio. Inicia otra prueba con el horario actual.');
+      checkSlot(db,r,d,d.booking,now);
       const pending=r.mode==='review';
       const outcome=pending?'La solicitud quedaría pendiente de tu aprobación para ':'Con este cupo, Lúmina confirmaría la reserva para ';
       const detail=r.kind==='party'?' · '+d.units+(d.units===1?' persona':' personas'):r.kind==='night'?' · Salida '+human(d.end):'';
@@ -348,7 +389,23 @@ function answerFor(db,job,now,history,example=null){
   }
   if(d.action==='note')return subjectTurn(db,c,tid,d,detail||raw,command,now);
   const oldDetail=d.detail;
+  const edit=reviewing&&!command&&!detail&&!summary&&/\b(?:cambia\w*|modifica\w*|corr[ei]g\w*|otra|otro)\b/.test(s)
+    ?editField.find(([pattern])=>pattern.test(words(raw))):null;
   if(d.action==='create'){
+    const skipAddition=d.wait==='note'&&d.addToDetail&&/^(?:sin detalle|sin agregar nada|dejalo asi|mejor no)$/.test(s);
+    const correction=d.wait==='note'&&d.resume==='confirm'&&!command&&!detail&&
+      (job.lookup==='schedule'||/^(?:(?:mejor|en realidad|ahora|al final) )?(?:somos|seremos|a nombre de|me llamo|cambia (?:la fecha|la hora|el nombre)|a las? |para (?:el |manana|pasado ))/.test(s));
+    if(summary||skipAddition||correction||edit){
+      if(!correction&&!edit)raw='';
+      d.wait=d.resume==='confirm'||d.wait==='confirm'?undefined:d.resume;
+      delete d.resume;delete d.addToDetail;
+    }
+    if(reviewing&&command?.mode==='append'&&(!command.value||category.test(words(command.value)))){
+      if(d.wait!=='note')d.resume=d.wait;
+      d.addToDetail=true;
+      return ask((/\bbebidas?\b/.test(s)?'¿Qué bebidas quieres añadir y cuántas?':'¿Qué quieres añadir y en qué cantidad?')+
+        ' Puedo mostrarte las opciones o volver al resumen sin cambiar nada.','note');
+    }
     if(command?.mode==='view')return ask((d.detail?'Asunto · '+d.detail:'Aún no hay asunto.')+'\n'+d.last,d.wait);
     if(command?.mode==='clear'||command?.mode==='remove'){
       const rest=command.mode==='clear'?'':dropPart(d.detail||'',command.value||'');
@@ -356,12 +413,12 @@ function answerFor(db,job,now,history,example=null){
       d.detail=rest;raw='';detail=undefined;
     }else if(noteOnly.test(s)||d.wait==='note'&&positive.test(s)||command&&!command.value){
       if(d.wait!=='note')d.resume=d.wait;
-      d.addToDetail=command?.mode==='append';
+      if(command||noteOnly.test(s))d.addToDetail=command?.mode==='append';
       return ask((d.detail?'Asunto actual · '+d.detail+'\n':'')+'Escribe el motivo o la indicación que quieres guardar. Para continuar sin añadir nada, escribe SIN DETALLE.','note');
     }else if(d.wait==='note'||command){
       if(s!=='sin detalle'){
         const value=command?.value||detail||raw.trim().replace(/\s+/g,' ');
-        const combined=[command?.mode==='append'||d.addToDetail?d.detail:'',value].filter(Boolean).join(' · ');
+        const combined=[(command?command.mode==='append':d.addToDetail)?d.detail:'',value].filter(Boolean).join(' · ');
         if(!value||combined.length>240||privateMedia(value)||/[?¿]/.test(value))
           return ask('Escribe el detalle en hasta 240 caracteres, sin datos privados. También puedes escribir SIN DETALLE.','note');
         detail=combined;
@@ -370,7 +427,7 @@ function answerFor(db,job,now,history,example=null){
       if(d.wait==='note'){d.wait=d.resume==='confirm'?undefined:d.resume;delete d.resume;}
     }
     if(detail)d.detail=detail;
-    else if(/^(?:sin motivo|sin detalle|quitar detalle|quitar motivo)$/.test(s))delete d.detail;
+    else if(!skipAddition&&/^(?:sin motivo|sin detalle|quitar detalle|quitar motivo)$/.test(s))delete d.detail;
     if(s==='solo en lumina')d.localDetail=true;
   }
   if(!d.resource&&d.action==='create'){
@@ -396,6 +453,12 @@ function answerFor(db,job,now,history,example=null){
   }
   if(!r||d.resourceRevision&&d.resourceRevision!==r.revision)
     return end('El horario o el servicio cambió. Puedes solicitar otra reserva. '+offers.team);
+  if(edit){
+    const [,field,question]=edit;
+    if(field==='units'&&r.kind!=='party'||field==='time'&&r.kind==='night'||field==='nights'&&r.kind!=='night')
+      return interrupt();
+    return ask(question,field);
+  }
   d.resource=r.id;d.resourceRevision=r.revision;
   if(d.timeOptions&&positive.test(s))return ask(d.last,d.wait);
   const confirming=d.wait==='confirm';
@@ -413,7 +476,10 @@ function answerFor(db,job,now,history,example=null){
   delete d.timeOptions;delete d.optionsAt;
 
   d.share_detail=d.detail&&!d.localDetail&&db.get('SELECT 1 FROM agenda_google WHERE company_id=? AND token IS NOT NULL',c)?'yes':'';
-  if(confirming&&before===JSON.stringify([d.date,d.time,d.units,d.name,d.nights,d.detail,d.share_detail]))return ask(d.last,'confirm');
+  if(confirming&&before===JSON.stringify([d.date,d.time,d.units,d.name,d.nights,d.detail,d.share_detail])){
+    if(d.action==='create'&&raw&&!detail&&!command&&s!=='solo en lumina')return interrupt();
+    return ask(d.last,'confirm');
+  }
   if(r.kind==='party'&&(!d.units||d.units>r.capacity)){
     const tooMany=d.units>r.capacity;delete d.units;
     return ask((tooMany?'El máximo es '+r.capacity+'. ':'')+'¿Para cuántas personas sería?','units');
@@ -440,7 +506,7 @@ function answerFor(db,job,now,history,example=null){
   if(fresh&&!job.audio&&!d.detail&&directRequest(job,d,r,now))return save(r,false);
   const occasion=d.action!=='create'?'':d.detail?'\nMotivo o detalle · '+d.detail+
     (d.share_detail?'\nSi confirmas, el detalle se incluirá en Google Calendar del negocio. Para omitirlo del evento escribe SOLO EN LÚMINA.':'\nEste detalle se guarda solo en Lúmina.'):
-    '\nSi quieres añadir un motivo, escribe «Detalle» seguido de tu indicación antes de confirmar.';
+    '\nPuedes cambiar los datos, añadir un detalle o preguntarme por las opciones antes de confirmar.';
   const msg=(d.action==='move'?'Nuevo horario':'Solicitud')+' · '+r.name+'\n'+d.name+' · '+human(d.start)+
     (r.kind==='party'?' · '+slot.units+(slot.units===1?' persona':' personas'):r.kind==='night'?'\nSalida '+human(d.end):'')+
     occasion+(r.mode==='review'?'\nRequiere aprobación del equipo.':'')+'\n'+prompt+
@@ -449,9 +515,16 @@ function answerFor(db,job,now,history,example=null){
 }
 
 // Owner preview has no WhatsApp thread, customer history or write capability.
-export function previewBooking(db,company_id,body,now=clock()){
-  const result=answerFor(db,{company_id,thread_id:null,body,received:now},now,[]);
-  return result?{answer:result.msg,handoff:false,simulation:true}:null;
+export function previewBooking(db,job,history,draft){
+  const read={get:(...args)=>db.get(...args),all:(...args)=>db.all(...args)};
+  const turn={...job,thread_id:null};
+  const now=clock();
+  const result=lookupKinds.includes(job.lookup)?showBookings(read,turn,job.lookup,now):
+    answerFor(read,turn,now,history,structuredClone(draft));
+  if(!result)return null;
+  if(result.draft&&!result.preservePrompt)result.draft.last=result.msg.slice(-2200);
+  else if(draft&&result.preserve)result.draft={...draft,interrupted:1};
+  return result;
 }
 
 // A guided example replays only generated customer turns in this read
@@ -507,7 +580,7 @@ export function agendaTurn(db,job,now=clock(),history=[]){
   if(!answer)return null;
   if(!answer.preserve)db.run('DELETE FROM agenda_drafts WHERE thread_id=?',job.thread_id);
   if(answer.draft){
-    answer.draft.last=answer.msg.slice(-2200);
+    if(!answer.preservePrompt)answer.draft.last=answer.msg.slice(-2200);
     db.run('INSERT INTO agenda_drafts VALUES(?,?,?)',job.thread_id,now+1800,JSON.stringify(answer.draft));
   }
   db.run('INSERT INTO agenda_turns VALUES(?,?,?,?)',job.seq,answer.msg,answer.b?.id||null,answer.b?.revision||null);
