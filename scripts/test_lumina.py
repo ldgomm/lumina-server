@@ -11,7 +11,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 SUITE_PATH = Path('src/test/resources/com/premierdarkcoffee/loyalty/lumina')
 EXPECTED_SUITES = 52
-EXPECTED_TESTS = 925
+EXPECTED_TESTS = 931
 # The VPS reached 800 of 864 cases in 1050 s. Keep one worker and a finite
 # deadline for all 52 suites, with room for host load and 60 s for outer cleanup.
 TEST_TIMEOUT_SECONDS = 1320

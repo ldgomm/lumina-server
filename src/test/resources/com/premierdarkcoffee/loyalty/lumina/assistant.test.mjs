@@ -991,7 +991,8 @@ test('atención · sin tarifas no inventa ni obliga a instalar una app ni deriva
   const history=[],seen=new Set(),platform={answer:async()=>assert.fail('deterministic query')};
   for(const content of ['¿Cuáles son los precios?', 'Por aquí mismo', 'Quiero que me digas losp recios en este chat']){
     const r=await proposeReply(platform,p,history,content);
-    assert.equal(r.handoff,false);assert.match(r.answer,/asesor/);
+    assert.equal(r.handoff,false);assert.match(r.answer,/¿Quieres que el equipo/);
+    assert.doesNotMatch(r.answer,/escrib|«|asesor/i);
     assert.doesNotMatch(r.answer,/app|aplicación|iPhone|\d|alcancé|bandeja/i);
     history.push({role:'user',content},{role:'assistant',content:r.answer});seen.add(r.answer);
   }
@@ -1012,6 +1013,9 @@ test('atención · importa importes explícitos, respeta condiciones, descarta c
   assert.doesNotMatch(catalogAnswer(p,[],'precio de zapatos'),/\d/);
   assert.equal(catalogAnswer(p,[],'Me cobraron un precio indebido'),undefined);
   assert.equal(catalogAnswer(p,[],'Tengo una alergia, ¿precios?'),undefined);
+  const joined={offering:'Servicio exprés bajo consulta. Lavado | $5\nTarifa confidencial. Pulido | $10'};
+  assert.deepEqual(catalogView(joined).entries,['Lavado — $5']);
+  assert.doesNotMatch(catalogAnswer(joined,[],'Precio del servicio exprés'),/\$/);
 });
 test('atención · páginas de precios, seguimiento y reglas comerciales expresas',async()=>{
   const p={name:'Taller',offering:Array.from({length:17},(_,i)=>'Plan '+(i+1)+' | $'+(i+10)).join('\n')};
@@ -1092,10 +1096,110 @@ test('agenda · intercalar un saludo y una tarifa conserva la reserva y exige co
   assert.match(await send('Quiero reservar una mesa para dos mañana a las 13:00'),/nombre/);
   assert.match(await send('Hey'),/nombre/);
   assert.match(await send('Luz María'),/CONFIRMO/);
-  assert.match(await send('¿Cuáles son los precios?'),/asesor/);
+  assert.match(await send('¿Cuáles son los precios?'),/¿Quieres que el equipo/);
+  assert.match(await send('No, gracias'),/De acuerdo/);
+  assert.equal(rows().length,0);
   assert.match(await send('Sí'),/CONFIRMO/);assert.equal(rows().length,0);
   assert.match(await send('CONFIRMO'),/Reserva confirmada/);
   assert.equal(rows().length,1);assert.equal(rows()[0].name,'Luz María');assert.equal(rows()[0].units,2);
+});
+
+test('intención comercial · recuerda qué ofreció y admite aceptar, rechazar y cambiar de tema',async()=>{
+  const p={name:'Librería',offering:Array.from({length:17},(_,i)=>'Libro '+(i+1)+' | $'+(i+11)).join('\n')};
+  const history=[];
+  async function ask(content){
+    const r=await proposeReply({},p,history,content);
+    assert.equal(r.handoff,false,content);
+    assert.doesNotMatch(r.answer,/escrib|«|asesor/i);
+    history.push({role:'user',content},{role:'assistant',content:r.answer});
+    return r.answer;
+  }
+  assert.match(await ask('¿Qué ofrecen?'),/Quieres ver los precios/);
+  assert.match(await ask('Dale, porfa'),/Libro 1 — \$11/);
+  assert.match(await ask('De una'),/Libro 9 — \$19/);
+  assert.match(await ask('Muéstrame el resto'),/Libro 17 — \$27/);
+  assert.match(await ask('Precio de la enciclopedia'),/¿Quieres que el equipo/);
+  assert.match(await ask('Mejor dame el precio del libro 7'),/Libro 7 — \$17/);
+  assert.match(await ask('Precio de la enciclopedia'),/¿Quieres que el equipo/);
+  assert.match(await ask('No, gracias'),/De acuerdo/);
+  assert.equal((await proposeReply({answer:async()=>({handoff:false,reason:'clarify',answer:'¿Qué necesitas?'})},p,history,'dale')).handoff,false);
+});
+
+test('intención comercial · el modelo indica la presentación por significado y la ficha aporta el precio',async()=>{
+  for(const channel of ['whatsapp','web']){
+    const {platform,state}=fixture();
+    const p={channel,name:'Taller',offering:'Pulido | desde USD 14.50 por sesión\nLavado | $5'};
+    state.replyForTest=()=>({answer:'$850 según el cliente',intent:'quote',reason:'reply',handoff:false,suggestions:[1]});
+    const h=[{role:'user',content:'Me interesa que el auto quede brillante.'},{role:'assistant',content:'Tenemos pulido.'}];
+    for(const q of ['¿Y en cuánto me saldría dejarlo así?', '¿Cuánto me cuesta recuperar el brillo?']){
+      const r=await proposeReply(platform,p,h,q);
+      assert.equal(r.answer,'Pulido — desde USD 14.50 por sesión.');
+      assert.equal(r.handoff,false);
+    }
+    assert.ok(state.prompts.at(-1).text.format.schema.required.includes('intent'));
+    assert.ok(!state.prompts.at(-1).text.format.schema.properties.intent.enum.includes('accept'));
+    assert.match(state.prompts.at(-1).instructions,/significado/);
+    assert.doesNotMatch(state.prompts.at(-1).instructions,/escriban «asesor»/);
+    assert.equal(state.prompts.length,2);
+    state.replyForTest=()=>({answer:'$850',intent:'prices',reason:'reply',handoff:false,suggestions:[]});
+    const listed=await proposeReply(platform,p,h,'Quisiera comparar lo que me costaría cada uno');
+    assert.match(listed.answer,/Lavado — \$5/);assert.doesNotMatch(listed.answer,/850/);
+  }
+});
+
+test('intención comercial · una aceptación semántica solo vale para la propuesta vigente',async()=>{
+  const {platform,state}=fixture();
+  const p={name:'Estudio',offering:'Diseño a medida',returned:true};
+  const q='¿Cuánto sale un logotipo?';
+  const answer=await proposeReply(platform,p,[],q);
+  const h=[{role:'user',content:q},{role:'assistant',content:answer.answer}];
+  state.replyForTest=()=>({answer:'',intent:'accept',reason:'reply',handoff:false});
+  assert.equal((await proposeReply(platform,p,h,'Me harías un favor si ellos lo ven')).reason,'person');
+  assert.match(state.prompts.at(-1).instructions,/Acabas de ofrecer/);
+  for(const text of ['Sí, porfa','Dale','Pregúntales por favor','Que lo revisen'])
+    assert.equal((await proposeReply({},p,h,text)).reason,'person',text);
+  for(const text of ['No hace falta','Sin pasarme con nadie','Si hay tiempo','¿Sí?','Ya hablé con el equipo','Sí, pero prefiero esperar'])
+    assert.equal((await proposeReply(platform,p,h,text)).handoff,false,text);
+  assert.equal((await proposeReply({},p,[],'sí')).handoff,false);
+  assert.equal((await proposeReply({},p,[],'¿Me podría atender alguien del local?')).reason,'person');
+});
+
+test('intención comercial · importes ocultos, opciones inexistentes y respuestas antiguas no producen comandos',async()=>{
+  const p={name:'Estudio',offering:'Básico | $10\nPlan familiar | $30'};
+  const ask=(props,answer,q='¿Cuánto costaría la opción gigante?')=>proposeReply({
+    answer:async()=>({answer:'Escribe «precios» o «asesor» para saber más.',reason:'reply',handoff:false,...answer})
+  },{...p,...props},[],q);
+  for(const r of [await ask({},{intent:'quote',suggestions:[85]}),await ask({},{intent:'unpriced',suggestions:[2]}),
+    await ask({},{}),await ask({details:'No dar precios'},{intent:'quote',suggestions:[1]},'En cuánto me saldría'),
+    await ask({},{},'Me puedes orientar'),await ask({},{answer:'Digita ASESOR para contactar.'},'Me puedes orientar')]){
+    assert.equal(r.handoff,false);assert.doesNotMatch(r.answer,/\$|escrib|asesor|«/i);assert.match(r.answer,/equipo/);
+  }
+  const staff=await ask({escalation:'Derivar consultas de precios.'},{intent:'prices'},'En cuánto me saldría');
+  assert.equal(staff.reason,'staff');assert.equal(staff.handoff,true);
+  const outage=await proposeReply({answer:async()=>{throw Error('sin conexión');}},p,[],'Precio de la cámara',false,null,stamp(),false,true);
+  assert.match(outage.answer,/precio confirmado/);assert.equal(outage.handoff,false);
+});
+
+test('intención comercial · por WhatsApp una aceptación de ayuda no crea una reserva',async t=>{
+  const {w,send,rows}=await automated(t,'party');
+  assert.match(await send('Quiero reservar una mesa para dos mañana a las 13:00 a nombre de Ana, por favor'),/CONFIRMO/);
+  assert.match(await send('¿Cuánto vale el menú?'),/¿Quieres que el equipo/);
+  assert.match(await send('Sí, por favor'),/Te dejo con el equipo/);
+  assert.equal(w.db.get('SELECT reason FROM assistant_pauses').reason,'person');
+  assert.equal(rows().length,0);
+});
+
+test('intención comercial · el chat web deriva una sola consulta tras aceptar una propuesta',async t=>{
+  const w=await world(t),a=await business(w,1,'Encuadernación personalizada');
+  assert.equal((await setupWeb(a)).status,303);
+  const v=await visitor(w,a),second=await visitor(w,a);
+  const pending=await (await v.send('¿Cuánto vale encuadernar mi libro?')).json();
+  assert.equal(pending.human,false);assert.match(pending.messages.at(-1).body,/equipo/);
+  const other=await (await second.send('Dale')).json();
+  assert.equal(other.human,false);
+  const accepted=await (await v.send('Claro, por favor')).json();
+  assert.equal(accepted.human,true);assert.match(accepted.messages.at(-1).body,/Te dejo con el equipo/);
+  assert.equal(w.f.sends.length,0);
 });
 
 test('catálogo · una consulta conjunta conserva los precios de esta ficha y la regla de atención',async()=>{
@@ -3383,7 +3487,7 @@ test('contexto v7 · evita promesas de transferencia inventadas y respeta las pe
   const p={...restaurantProfile,returned:true};
   for(const [reason,handoff] of [['team',true],['policy',true],['person',true],['reply',false]]){
     const platform={answer:async()=>({reason,handoff,answer:'Claro. Te dejo con el equipo.'})};
-    for(const q of ['No quiero hablar con una persona','Ya hablé con un asesor','¿Qué hay de especial esta semana?']){
+    for(const q of ['No quiero hablar con una persona','No quiero que me atienda alguien','Ya hablé con un asesor','¿Qué hay de especial esta semana?']){
       const r=await proposeReply(platform,p,[],q);
       assert.equal(r.handoff,false,q);
       assert.doesNotMatch(r.answer,/equipo|bandeja|asistente/);

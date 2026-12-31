@@ -1,5 +1,6 @@
 // Customer turns can filter the owner's published information, never supply an amount.
 import { amount, priceLines, words } from '../presentation/assets/price-lines.mjs';
+import { offers, offerChoice, pendingOffer } from './offers.mjs';
 export { words };
 const normalize = text => words(text)
   .replace(/\b(los|el|un|sus|mis|y)?p\s*re\s*(?:ci|si)\s*os?\b/g,'$1 precios')
@@ -21,7 +22,7 @@ const insist=s=>/\b(?:aqui|aca|chat|whatsapp|dimelos|damelos|escribelos|envialos
 const issue=/\b(?:quejas?|reclamos?|reclamar|denuncia|fraude|emergencia|urgente|reembolso|devolver|devolucion|cobraron|cobro (?:doble|indebido)|pague|cancelar|anular|confirmo|confirmar|reprogramar|agendar|reservame|demandar|factura|accidente|alergia|intoxicacion)\b/;
 export const asksPrice=q=>prices.test(normalize(q));
 export const sensitive=q=>issue.test(words(q));
-const listNext=/^(?:mas|mas precios|otros precios|siguiente|siguiente pagina|ver mas|los demas|continua|el resto)$/;
+const listNext=/^(?:(?:dame|muestrame|ensename|pasame|quiero ver|y) )?(?:mas|mas precios|otros precios|siguiente|siguiente pagina|ver mas|los demas|continua|el resto|las demas|los que faltan|lo que sigue|los siguientes)(?: por favor| porfa)?$/;
 const stop=new Set((
   'a aca ahi al algo algun alguna algunos app aplicacion aqui asi buenas catalogo carta chat como con costo costos cual cuales cuanto cuantas cuantos cuesta cuestan '+
   'da dame dar darme de decime decir decirme del den detalles dice dices digame digan digas dime dimelos e el en envia enviar enviame enviarme es esa ese esos esta este esto estan estoy '+
@@ -55,7 +56,6 @@ function previous(history){
   }
   return null;
 }
-export const acceptsPrices=(history,q)=>/^si(?: por favor)?$/.test(normalize(q))&&history.at(-1)?.role==='assistant'&&history.at(-1).content.endsWith('¿Quieres ver los precios?');
 export function inquiry(history,question){
   const s=normalize(question);
   if(!s||issue.test(s))return null;
@@ -63,7 +63,7 @@ export function inquiry(history,question){
   if(listNext.test(s)&&/^Precios \(\d+\/\d+\)/m.test(history.at(-1)?.content||''))return 'price';
   const otherTopic=/\b(?:ubicacion|direccion|horarios?|atienden|abren|cierran|local|telefono|parqueadero|contacto|formas? de pago|pedido|reservas?|citas?|envios?|domicilio)\b/.test(s);
   const continuation=prev && !otherTopic && (insist(s)||brief.test(s)||listNext.test(s)||/^(?:y (?:el|la|los|las|cuanto)|cuanto|cuanto es|que valor|y ese|y esa)\b/.test(s));
-  if(prices.test(s)||acceptsPrices(history,question)||prev&&/^(?:y )?(?:cuanto|que valor)(?: es| tiene)?$/.test(s))return 'price';
+  if(prices.test(s)||['prices','more'].includes(offerChoice(history,question))||prev&&/^(?:y )?(?:cuanto|que valor)(?: es| tiene)?$/.test(s))return 'price';
   if(menu.test(s)||generalOffer(s))return 'menu';
   return continuation?prev.kind:null;
 }
@@ -91,12 +91,16 @@ export function unsupportedAmount(p,answer){
 // A model can select rows, never write their prices. Use the current approved
 // presentation, including conditions such as "desde" and "por sesión".
 export const suggestionsFor=p=>p.photo||pricesHidden(p)||needsPriceTeam(p)?[]:recommendable(p).slice(0,80);
-export function suggestedAnswer(p,result){
-  const ids=result.suggestions;
-  if(!Array.isArray(ids)||!ids.length||ids.length>3||result.handoff||result.reason!=='reply')return;
+function selectedRows(p,ids){
+  if(!Array.isArray(ids)||!ids.length||ids.length>3)return;
   const options=suggestionsFor(p);
   if(ids.some(i=>!Number.isInteger(i)||i<1||i>options.length))return;
-  const picks=[...new Set(ids)].map(i=>options[i-1]);
+  return [...new Set(ids)].map(i=>options[i-1]);
+}
+export function suggestedAnswer(p,result){
+  if(result.handoff||result.reason!=='reply')return;
+  const picks=selectedRows(p,result.suggestions);
+  if(!picks)return;
   const lines=picks.map(x=>x.label+' — '+x.price);
   const intro=result.answer.trim();
   const unsafe=new RegExp(amount,'iu').test(intro)||/[$€£]|\b\d+[.,]\d\d\b/.test(intro)||
@@ -116,12 +120,38 @@ function pricePage(rows,page){
   const pages=Math.ceil(rows.length/pageSize);
   const head=pages>1?'Precios ('+page+'/'+pages+')':'Estos son los precios que tengo disponibles';
   return head+'\n'+rows.slice((page-1)*pageSize,page*pageSize).map(x=>'• '+x.label+' — '+x.price).join('\n')+
-    (page<pages?'\nEscribe MÁS para ver los siguientes.':'');
+    (page<pages?'\n'+offers.more:'');
 }
-const noPrices='Todavía no tengo precios confirmados para darte por aquí. Si quieres consultarlos con el equipo en este chat, escribe «asesor».';
-const notListed='No tengo un precio confirmado para esa opción. Escribe «precios» para ver la lista disponible o «asesor» para consultarlo con el equipo.';
+const noPrices='Todavía no tengo tarifas publicadas. '+offers.team;
+export const notListed='No tengo un precio confirmado para esa opción. '+offers.team;
+function unavailable(last){
+  if(last.endsWith(noPrices))return 'Entiendo que quieres saber cuánto cuesta. Me falta ese dato. '+offers.team;
+  if(last.endsWith(offers.team))return 'El equipo puede verificar el valor por aquí. '+offers.team;
+  return noPrices;
+}
 
 export const pricesHidden=p=>/\b(?:no (?:dar|mostrar|indicar|informar|publicar|compartir|enviar|decir|se dan|se comparten) (?:los )?precios|precios (?:solo|unicamente) (?:en|por))\b/.test(normalize([p.offering,p.details].join(' ')));
+
+// The model identifies the intent and row numbers only. Amounts, conditions,
+// the next page and the business's disclosure rules belong to this turn.
+export function priceResponse(p,history,intent,ids){
+  if(needsPriceTeam(p))return {handoff:true,reason:'staff'};
+  const last=history.at(-1)?.role==='assistant'?history.at(-1).content:'';
+  const rows=catalog(p);
+  if(!rows.length||pricesHidden(p))return unavailable(last);
+  if(intent==='unpriced')return notListed;
+  if(intent==='quote'){
+    const picks=selectedRows(p,ids);
+    if(!picks)return notListed;
+    return picks.map(x=>x.label+' — '+x.price).join('\n')+(picks.length===1?'.':'');
+  }
+  if(intent==='more'){
+    const marker=last.match(/Precios \((\d+)\/(\d+)\)/);
+    if(marker&&+marker[1]<+marker[2]&&+marker[2]===Math.ceil(rows.length/pageSize))return pricePage(rows,+marker[1]+1);
+    if(pendingOffer(history)!=='more')return '¿Qué producto o servicio te gustaría consultar?';
+  }
+  return pricePage(rows,1);
+}
 
 // Only follow the immediately preceding suggestion. The old reply identifies
 // a product by name. Its price and any other portion come from today's sheet.
@@ -190,6 +220,8 @@ function subsetOfMessage(rows,s){
 
 export function catalogAnswer(p,history,question){
   const s=normalize(question);
+  const choice=offerChoice(history,question);
+  if(choice==='prices'||choice==='more')return priceResponse(p,history,choice);
   let kind=inquiry(history,question);
   const prior=previous(history);
   if(!issue.test(s)){
@@ -216,18 +248,15 @@ export function catalogAnswer(p,history,question){
     if(brief.test(s))return 'En resumen, ofrecemos '+rows.slice(0,3).map(x=>x.label).join(', ')+'.';
     const n=6;
     return 'Estas son algunas opciones de '+p.name+'\n'+rows.slice(0,n).map(x=>'• '+x.label).join('\n')+
-      '\n'+(rows.length>n?'Tengo más opciones. ':'')+'¿Quieres ver los precios?';
+      '\n'+(rows.length>n?'Tengo más opciones. ':'')+offers.prices;
   }
   if(needsPriceTeam(p))return {handoff:true,reason:'staff'};
   const last=history.filter(x=>x.role==='assistant').at(-1)?.content||'';
   if(!rows.length || pricesHidden(p)){
     if(/\breserv(?:ar|a|as)\b/.test(s))return; // Booking fees and conditions need the full approved policy.
-    if(last.endsWith(noPrices))return 'Entiendo que quieres los valores aquí mismo. No tengo una tarifa publicada. Si escribes «asesor», el equipo podrá atenderte por este chat.';
-    if(prior?.kind==='price' && last.includes('«asesor»'))return 'Todavía no puedo confirmar el importe. Puedo darte más detalles de las opciones o pasarte con el equipo si escribes «asesor».';
-    return noPrices;
+    return unavailable(last);
   }
-  const marker=last.match(/Precios \((\d+)\/(\d+)\)/);
-  if(marker&&listNext.test(s)&&+marker[1]<+marker[2]&&+marker[2]===Math.ceil(rows.length/pageSize))return pricePage(rows,+marker[1]+1);
+  if(listNext.test(s)&&/Precios \(\d+\/\d+\)/.test(last))return priceResponse(p,history,'more');
   let keys=terms(s);
   if(brief.test(s))return 'En resumen\n'+rows.slice(0,3).map(x=>'• '+x.label+' — '+x.price).join('\n');
   if(listNext.test(s)||insist(s))keys=[];

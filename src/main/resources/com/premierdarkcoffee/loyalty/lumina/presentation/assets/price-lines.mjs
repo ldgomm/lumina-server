@@ -16,8 +16,14 @@ export function priceLines(profile) {
       if(!line || line.length>180)continue;
       const m=format.exec(line);
       if(!m)continue;
-      const label=m[1].trim(),key=words(label);
-      if(!/\p{L}/u.test(label)||/[|:$€=?<>@\[\]]|\d{7,}/.test(label)||privateTerms.test(key))continue;
+      const full=m[1].trim();
+      if(/[|:$€=?<>@\[\]]|\d{7,}/.test(full)||privateTerms.test(words(full)))continue;
+      // A sentence before an explicitly delimited item is not part of its
+      // name. Keep privacy rules for the whole line, even after a full stop.
+      const sentences=full.split(/(?<=\p{Ll}{4})[.!]\s+(?=\p{Lu})/u);
+      if(sentences.length>1&&!line.slice(m[1].length).trimStart().match(/^[|:–—-]/))continue;
+      const label=sentences.at(-1).trim(),key=words(label);
+      if(!/\p{L}/u.test(label))continue;
       if(items.has(key)&&items.get(key).price!==m[2])conflict.add(key);
       items.set(key,{key,label,price:m[2]});
     }

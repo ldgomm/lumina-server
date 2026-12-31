@@ -113,7 +113,9 @@ Configura `https://lumina.premierdarkcoffee.com/integrations/whatsapp/webhook` c
 
 En **Editar ficha**, usa una línea por producto o servicio. Incluye la presentación, la moneda y las condiciones. Un ejemplo ficticio de formato es `Servicio básico | desde USD 12.50 por sesión`. Para dos presentaciones del mismo producto, escribe un nombre distinto en cada línea. **Precios detectados** muestra las opciones identificadas en el último borrador guardado. Si dos precios se contradicen bajo el mismo nombre, corrige la ficha antes de publicarla. Comprueba los importes y pulsa **Enviar cambios a Admin**. Los precios nuevos entran en vigor cuando Admin aprueba esa versión.
 
-Prueba desde el chat con «¿Qué precios tienen?», «Aquí mismo» y el nombre de una opción. Cada página muestra hasta ocho precios y se avanza con «más». Si falta un importe, el cliente puede escribir «asesor» para pedir atención personal. Una regla expresa de derivar las consultas de precios al equipo tiene prioridad. Si una pregunta interrumpe la confirmación de una reserva en Agenda, se vuelve a mostrar el resumen antes de aceptarla.
+En WhatsApp y en el chat web, el cliente puede preguntar por el precio de la opción que acaba de ver, aunque omita el nombre. La IA interpreta la consulta y Lúmina obtiene los importes, las presentaciones y las condiciones de la ficha vigente. Si hay varias páginas de ocho precios, puede pedir el resto en sus propias palabras.
+
+Cuando falta un importe, Lúmina ofrece que lo revise el equipo. Una respuesta breve como «dale» se refiere a la última pregunta de Lúmina. Puede aceptar esa ayuda, seguir viendo precios o rechazar la propuesta sin aprender comandos. Preguntar varias veces por un valor no solicita atención personal. Las reglas expresas del negocio sobre cuándo debe intervenir su equipo se mantienen. Responder a una propuesta de ayuda o de precios nunca confirma una reserva de Agenda.
 
 ## Audios e imágenes de WhatsApp
 
@@ -161,7 +163,7 @@ El dueño configura [cuándo vuelve la IA](https://lumina.premierdarkcoffee.com/
 
 Al vencer el plazo, la IA reúne los textos, fotos y audios autorizados que sigan pendientes dentro de la ventana de WhatsApp y responde una sola vez. Si no queda nada pendiente, vuelve en silencio. No repite avisos de transferencia ni recupera archivos anteriores a la actualización. Funciona con el panel cerrado.
 
-Al volver a la IA, la solicitud anterior de hablar con una persona queda atendida. El cliente puede escribir «asesor» de nuevo cuando quiera. Un «¿aló?» al final de varios mensajes mantiene el tema pendiente. Si el cliente escribe solo «sí» y falta una pregunta de referencia, la IA pide una aclaración. Las reservas que requieren revisión, los reclamos, los archivos y los envíos por verificar conservan sus controles.
+Al volver a la IA, la solicitud anterior de hablar con una persona queda atendida. El cliente puede volver a pedir ayuda al equipo con sus propias palabras. Un «¿aló?» al final de varios mensajes mantiene el tema pendiente. Si el cliente escribe solo «sí» y falta una pregunta de referencia, la IA pide una aclaración. Las reservas que requieren revisión, los reclamos, los archivos y los envíos por verificar conservan sus controles.
 
 **Pausar indefinidamente** mantiene al equipo a cargo de ese chat incluso si responde de nuevo. **Devolver a la IA ahora** deja que la IA atienda a partir del próximo mensaje. Los envíos por verificar y las solicitudes de mesa pendientes de revisión mantienen la atención manual.
 

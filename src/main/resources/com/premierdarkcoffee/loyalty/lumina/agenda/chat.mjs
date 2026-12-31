@@ -1,5 +1,6 @@
 import { wantsOverview } from '../assistant/overview.mjs';
-import { acceptsPrices, exploring, informationRequest, inquiry, isArithmetic, isGreeting, sensitive, words } from '../assistant/catalog.mjs';
+import { exploring, informationRequest, inquiry, isArithmetic, isGreeting, sensitive, words } from '../assistant/catalog.mjs';
+import { offers, offerChoice, pendingOffer } from '../assistant/offers.mjs';
 import { privateMedia } from '../assistant/media-provider.mjs';
 import { Problem } from '../shared/domain.mjs';
 import { subjectCommand, subjectTurn, dropPart, unansweredAddition } from './subject.mjs';
@@ -142,7 +143,7 @@ const prompt='Responde CONFIRMO para continuar o NO para salir.';
 // prose that the local wizard might otherwise consume needs a separate check.
 export function lookupContext(db,job,history,now){
   const raw=job.body.trim(),s=words(raw);
-  if(!job.thread_id||!s||positive.test(s)||isGreeting(raw)||sensitive(s.replace(/\bconfirmar\b/g,''))||privateMedia(raw)||
+  if(!job.thread_id||!s||positive.test(s)||offerChoice(history,raw)||isGreeting(raw)||sensitive(s.replace(/\bconfirmar\b/g,''))||privateMedia(raw)||
     subjectCommand(raw)||noteOnly.test(s)||remindMe.test(s)||/^(?:no|salir|retomar|continuar|volver a la reserva|olvidalo|ya no|otro tema|solo en lumina|sin detalle|reintentar|mis reservas|mis citas|mis turnos)$/.test(s)||
     !db.get('SELECT 1 FROM agenda_resources WHERE company_id=?',job.company_id))return;
   const draft=db.get("SELECT json_extract(details,'$.wait') wait FROM agenda_drafts WHERE thread_id=? AND expires>?",job.thread_id,now);
@@ -156,6 +157,7 @@ export function lookupContext(db,job,history,now){
   if(draft&&!prose&&!book.test(s)&&!informationRequest(raw)&&!/\b(?:cuando|cual|cuantos|que (?:dia|hora|fecha)|olvid\w*|recuerd\w*|anotad\w*|agendad\w*|qued\w*|tengo|tenia|tocaba|resum\w*|const\w*)\b/.test(s))return;
   const question=raw.replace(/#?\b[a-f0-9]{10}\b/gi,'[referencia]').replace(/\S+@\S+|\+?\d[\d .()-]{6,}\d/g,'[dato]').slice(0,900);
   return {check:{mensaje:question,solicitudEnCurso:Boolean(draft),esperandoDetalle:draft?.wait==='note',
+    ...(pendingOffer(history)?{propuestaPendiente:offers[pendingOffer(history)]}:{}),
     conversacionRecienteSobreReservas:history.slice(-6).some(m=>m.role==='assistant'&&/#[a-f0-9]{10}\b/i.test(m.content))}};
 }
 // A note is data, never a second booking command or another source of names,
@@ -196,9 +198,15 @@ function answerFor(db,job,now,history,example=null){
   const ask=(msg,wait)=>({msg,draft:{...d,wait}});
   const unavailable=()=>{
     delete d.sentAt;delete d.start;delete d.end;
-    return ask('Falta actualizar el calendario del negocio para comprobar el cupo. La reserva aún no está confirmada. Puedes escribir REINTENTAR durante los próximos 30 minutos para continuar con tus datos, o ASESOR para pedir ayuda.','calendar');
+    return ask('Falta actualizar el calendario del negocio para comprobar el cupo. La reserva aún no está confirmada. Puedes escribir REINTENTAR durante los próximos 30 minutos para continuar con tus datos. '+offers.team,'calendar');
   };
   if(!d&&!options.length&&!db.get('SELECT 1 FROM agenda_resources WHERE company_id=?',c))return null;
+  // A yes or no belongs to the latest question. It cannot confirm, cancel
+  // or edit an interrupted booking, including a calendar retry.
+  if(d&&offerChoice(history,job.body)){
+    if(tid!==null)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=?",tid);
+    return null;
+  }
   if(d&&detail&&informationRequest(detail)){
     if(tid!==null)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=?",tid);
     return null;
@@ -231,7 +239,7 @@ function answerFor(db,job,now,history,example=null){
     delete d.interrupted;
     return ask('Aquí estoy. '+d.last.replace(/^Aquí estoy. /,''),d.wait);
   }
-  if(d?.interrupted && positive.test(s) && !acceptsPrices(history,raw)){
+  if(d?.interrupted && positive.test(s)){
     delete d.interrupted;
     return ask(d.last,d.wait);
   }
@@ -251,7 +259,7 @@ function answerFor(db,job,now,history,example=null){
   }
   if(d)delete d.interrupted;
   const reservations=()=>active(db,job,now);
-  if(!options.length)return end('Las reservas automáticas están en pausa. Si necesitas ayuda, escribe “asesor”.');
+  if(!options.length)return end('Las reservas automáticas están en pausa. '+offers.team);
   const repeated=(b,r)=>end((b.status==='pending'?'Tu solicitud ya está pendiente de aprobación.':'Esta reserva ya está confirmada.')+'\n'+describe(b,r),b);
   function alternatives(r){
     const times=nextSlots(db,r,d,d.booking,now).map(b=>b.start_at);
@@ -312,7 +320,7 @@ function answerFor(db,job,now,history,example=null){
       const list=reservations();
       const b=code?db.get(`SELECT * FROM agenda_bookings WHERE company_id=? AND thread_id=? AND status!='cancelled' AND start_at>? AND code=?`,c,tid,now,code):
         !choosing&&list.length===1&&!/#\w+|\bcodigo\s+\w+/.test(s)?list[0]:null;
-      if(!list.length)return end('No encuentro reservas futuras en este chat. Si la hiciste por otro medio, escribe “asesor”.');
+      if(!list.length)return end('No encuentro reservas futuras en este chat. '+offers.team);
       if(!b){
         if(!code&&intent)d.intent=intent.slice(0,400);
         return ask('Escribe el código de tu reserva.\n'+list.map(x=>line(db,x)).join('\n'),'chooseBooking');
@@ -370,7 +378,7 @@ function answerFor(db,job,now,history,example=null){
     const requested=/\bmesas?\b/.test(initial)?'party':/\b(?:habitaciones|habitacion|hospedaje)\b/.test(initial)||new RegExp('\\b'+num+' noches?\\b').test(initial)?'night':
       /\b(?:citas?|turnos?)\b/.test(initial)?'slot':null;
     if(requested)options=options.filter(x=>x.kind===requested);
-    if(!options.length)return end('Esa opción no está disponible para reservar por aquí. Escribe “asesor” si quieres consultar al equipo.');
+    if(!options.length)return end('Esa opción no está disponible para reservar por aquí. '+offers.team);
   }
   let r=options.find(x=>x.id===d.resource);
   if(!r&&!d.resource){
@@ -387,7 +395,7 @@ function answerFor(db,job,now,history,example=null){
     }
   }
   if(!r||d.resourceRevision&&d.resourceRevision!==r.revision)
-    return end('El horario o el servicio cambió. Vuelve a solicitar una reserva o escribe “asesor”.');
+    return end('El horario o el servicio cambió. Puedes solicitar otra reserva. '+offers.team);
   d.resource=r.id;d.resourceRevision=r.revision;
   if(d.timeOptions&&positive.test(s))return ask(d.last,d.wait);
   const confirming=d.wait==='confirm';
@@ -494,7 +502,7 @@ export function agendaTurn(db,job,now=clock(),history=[]){
   try{answer=lookupKinds.includes(job.lookup)?showBookings(db,job,job.lookup,now):answerFor(db,job,now,history);}
   catch(e){
     if(!(e instanceof Problem))throw e;
-    answer={msg:e.message+' No realicé cambios. Escribe “reservar” para empezar de nuevo.'};
+    answer={msg:e.message.endsWith(offers.team)?e.message:e.message+' No realicé cambios. Escribe “reservar” para empezar de nuevo.'};
   }
   if(!answer)return null;
   if(!answer.preserve)db.run('DELETE FROM agenda_drafts WHERE thread_id=?',job.thread_id);

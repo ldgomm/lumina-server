@@ -5,6 +5,11 @@ import {portalVersion} from '../../shared/domain.mjs';
 const areaNames={assistant:'Lúmina IA',bookings:'Agenda',wallet:'Wallet',requests:'Solicitudes',content:'Contenido',
   services:'Mis servicios',workspace:'Navegación y ayuda',platform:'Plataforma'};
 const notes={
+  '12.1.1':[
+    ['Lúmina IA · WhatsApp y chat web','Tus clientes pueden consultar precios con sus propias palabras. Lúmina usa la conversación para reconocer el producto, la presentación o el servicio.'],
+    ['Atención del equipo','Cuando falta un precio, Lúmina ofrece consultarlo. El cliente puede aceptar, rechazar o seguir preguntando sin escribir comandos.'],
+    ['Agenda · Reservas','Responder a una pregunta sobre el catálogo o la atención del equipo deja la reserva sin confirmar.']
+  ],
   '12.1.0':[
     ['Lúmina IA · Catálogo','Al pedir una recomendación por WhatsApp o en la web, verás opciones con sus precios publicados.'],
     ['Agenda · Reservas','Puedes preguntar por opciones mientras completas el motivo de una reserva. Escribe «Retomar» para volver al paso pendiente.'],

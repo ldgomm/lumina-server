@@ -7,10 +7,11 @@ import { unseal } from '../access/security.mjs';
 import { operationState } from '../businesses/operation-state.mjs';
 import { isId, requireThat, text } from '../shared/domain.mjs';
 import { handoffReply, partnerRemoved, profileFor, seconds, tokenContext } from './profile.mjs';
-import { afterInference, localReply, waitingQuestion } from './conversation.mjs';
+import { afterInference, localReply, offerReply, waitingQuestion } from './conversation.mjs';
 import { groupWaiting, optionsFor, pause, recordDraft, resume, tableDraft } from './followup.mjs';
 import { busySending, checkInboxRow, releaseIdleTeams, resumeOnTurn, teamAnswered, timedWait } from './team-return.mjs';
-import { sensitive, words } from './catalog.mjs';
+import { notListed, sensitive, words } from './catalog.mjs';
+import { offeredQuestion } from './offers.mjs';
 import { isPointer, offersOverview, wantsOverview } from './overview.mjs';
 import { ProviderFailure } from './providers.mjs';
 import { mediaReference } from './media-provider.mjs';
@@ -25,8 +26,10 @@ const requestPerson=new RegExp('\\b(?:quiero|necesito|prefiero|quisiera|atencion
 const contactPerson=new RegExp('\\b(?:pasame|comunicame|conectame|transfiereme|pasar|comunicar|conectar|transferir|hablar?|comunicarme|contactar|conversar) (?:con |a )?(?:un |una |el |la |al )?(?:'+person+'|equipo|alguien)\\b');
 function manualRequest(body){
   const s=words(body).split(/\b(?:pero|ahora si)\b/).at(-1).trim().replace(/^(?:(?:hola|por favor|porfa|otra vez) )+/,'');
+  if(/\b(?:no (?:quiero|necesito|deseo|hace falta)|sin|evita) que (?:me |nos )?(?:atienda|responda|ayude|escriba|llame)\b/.test(s))return false;
   if(/\b(?:no (?:me |quiero |necesito |hace falta |deseo |prefiero |volver a )*(?:pases|derives|transfieras|hablar|conversar|comunicarme|contactar|(?:una? )?(?:persona|asesora?|agente|humano))|ya (?:hable|me atendio|pedi|solicite)|antes (?:pedi|solicite))\b/.test(s))return false;
   return directPerson.test(s)||requestPerson.test(s)||contactPerson.test(s)||
+    /\b(?:que (?:me |nos )?(?:atienda|responda|ayude|escriba|llame)|(?:me |nos )?(?:puede|podria) (?:atender|ayudar|responder)) (?:alguien|(?:una? |el |la )?(?:equipo|persona|human[oa]|asesora?|encargad[oa]|agente))\b/.test(s)||
     /\b(?:human agent|speak to a (?:person|human))\b/.test(s);
 }
 const rows = value => Array.isArray(value) ? value : [];
@@ -61,11 +64,18 @@ export async function proposeReply(platform,profile,history,question,media=false
     const summary=await platform.answer(profile,[],question,unix,{overview:true});
     result=afterInference(summary,question,profile,draft,history,true);
   }else{
-    result=localReply(profile,history,question,draft,unix);
-    if(!result){
-      const inferred=await platform.answer(profile,history,question,unix,{lookup});
-      if(lookup&&lookupKinds.includes(inferred.lookup))return {lookup:inferred.lookup};
-      result=afterInference(inferred,question,profile,draft,history);
+    result=offerReply(profile,history,question)||localReply(profile,history,question,draft,unix);
+    // A failed word match is not proof the product is missing. Allow a
+    // semantic match, retaining the safe answer if inference is unavailable.
+    const unmatched=result?.answer===notListed&&typeof platform.answer==='function';
+    if(!result||unmatched){
+      let inferred;
+      try{inferred=await platform.answer(profile,history,question,unix,{lookup});}
+      catch(error){if(!unmatched)throw error;}
+      if(lookup&&lookupKinds.includes(inferred?.lookup))return {lookup:inferred.lookup};
+      if(!unmatched||inferred&&(['policy','person','clarify'].includes(inferred.reason)||
+          !inferred.handoff&&['prices','quote','more','unpriced'].includes(inferred.intent)))
+        result=afterInference(inferred,question,profile,draft,history);
     }
   }
   const intro = profile.returned||history.some(m=>m.role==='assistant') ? '' : 'Soy el asistente virtual de '+profile.name+'. ';
@@ -438,7 +448,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
         handoff = result.handoff;
         answer = result.answer;
         if(interrupted&&['note','confirm'].includes(interrupted.wait)&&!handoff&&answer.length<3200&&
-          !answer.endsWith('¿Quieres ver los precios?')&&!answer.includes('Escribe MÁS')&&
+          !offeredQuestion(answer)&&
           !history.at(-1)?.content.includes('Tu reserva sigue en curso.')){
           answer+='\n\nTu reserva sigue en curso. '+(interrupted.wait==='note'?
             'Puedes decirme qué quieres añadir o escribir RETOMAR para volver a la solicitud.':

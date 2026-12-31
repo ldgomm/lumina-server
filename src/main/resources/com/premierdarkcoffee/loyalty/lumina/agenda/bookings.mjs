@@ -1,6 +1,7 @@
 import {randomBytes} from 'node:crypto';
 import {choice,integer,requireThat as need,text,Problem} from '../shared/domain.mjs';
 import {operationState} from '../businesses/operation-state.mjs';
+import {offers} from '../assistant/offers.mjs';
 
 // Only these conflicts let an in-progress request choose a new start.
 // Service changes, permissions and stale calendar data are not recoverable this way.
@@ -138,7 +139,7 @@ export function remaining(db,r,start,end,except=''){
 }
 function googleActive(db,r,now){
   const link=db.get('SELECT last_sync,renew_required,token IS NOT NULL AS active FROM agenda_google WHERE company_id=?',r.company_id);
-  if(link?.active)need(!link.renew_required&&link.last_sync>=now-300,'Falta actualizar Google Calendar. Inténtalo en unos minutos o pide un asesor.',409);
+  if(link?.active)need(!link.renew_required&&link.last_sync>=now-300,'Falta actualizar Google Calendar. Inténtalo en unos minutos.',409);
   return Boolean(link?.active);
 }
 function canFit(db,r,b,except,now){
@@ -329,7 +330,7 @@ export function change(db,c,who,action,data,now=clock()){
     slot=checkSlot(db,r,data,old?.id||'',now);
     if(who.thread)need(data.start===slot.start_at && data.end===slot.end_at,'El horario cambió. Solicita la reserva de nuevo.',409);
     if(action==='move'&&who.thread&&r.mode==='review'&&old.status==='confirmed')
-      throw new Problem('Para mover esta reserva confirmada escribe “asesor”. Se mantiene tu horario.',409);
+      throw new Problem('Se mantiene tu horario. El equipo debe revisar el cambio de esta reserva. '+offers.team,409);
   }
   const bid=old?.id||id();
   if(!existing){

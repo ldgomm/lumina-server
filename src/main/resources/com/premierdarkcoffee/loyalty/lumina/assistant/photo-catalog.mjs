@@ -1,4 +1,5 @@
 import { amount } from '../presentation/assets/price-lines.mjs';
+import { offers } from './offers.mjs';
 import { recommendable, needsPriceTeam, pricesHidden, sensitive, words } from './catalog.mjs';
 
 // Use the same catalogue as the editor. The model compares the visual clues
@@ -37,7 +38,7 @@ export function photoAnswer(p,result,question){
   const prose=[text,next].join(' ');
   const unsafe=money.test(prose)||/[$€£]|\b\d+[.,]\d\d\b/.test(prose)||claim.test(words(prose));
   if(!choice||choice.match==='other')return unsafe?clarify:text;
-  if(sensitive(question))return 'Para revisar esa consulta con el equipo, escribe «asesor».';
+  if(sensitive(question))return offers.team;
   if(!['close','similar','uncertain','none'].includes(choice.match)||!Array.isArray(choice.items))return clarify;
   const rows=photoOptions(p);
   const ids=[...new Set(choice.items)];

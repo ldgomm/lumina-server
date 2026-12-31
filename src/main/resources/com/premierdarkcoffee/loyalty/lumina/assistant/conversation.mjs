@@ -1,4 +1,5 @@
-import { words, isGreeting, isSocial, isArithmetic, catalog, catalogAnswer, inquiry, sensitive, suggestedAnswer, unsupportedAmount } from './catalog.mjs';
+import { words, isGreeting, isSocial, isArithmetic, catalog, catalogAnswer, inquiry, priceResponse, pricesHidden, sensitive, suggestedAnswer, unsupportedAmount } from './catalog.mjs';
+import { offers, offerChoice, keywordPrompt } from './offers.mjs';
 import { overviewReply } from './overview.mjs';
 import { photoAnswer } from './photo-catalog.mjs';
 const fold=s=>String(s||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -111,7 +112,7 @@ function returnClarification(question,draft,history){
   if(/\b(?:anadir|agregar|incluir|sumar|quiero llevar|lo quiero|la quiero)\b/.test(s))
     return say('¿Quieres añadirlo a una reserva existente o consultar cómo pedirlo?');
   if(/\b(?:ya te|historial|hisotrial|otra vez|no mismo)\b/.test(s)||last.includes('Qué detalle te gustaría')||last.includes('Qué te gustaría hacer'))
-    return say('Aún no he registrado cambios. Si necesitas que una persona revise lo que ya enviaste, escribe «asesor».');
+    return say('Aún no he registrado cambios. '+offers.team);
   return say('¿Qué te gustaría hacer con esa opción?');
 }
 // A delayed answer to our own name question can follow the one-hour draft.
@@ -128,6 +129,16 @@ function delayedTable(history,question,unix){
 }
 const clarify=d=>d ? say('¿Me lo aclaras, por favor? '+repeat(d)) :
   say('No alcancé a entenderte. ¿Puedes decirme con otras palabras qué necesitas?');
+
+export function offerReply(p,history,question,result){
+  const choice=offerChoice(history,question,result?.intent);
+  if(choice==='team')return {handoff:true,reason:'person'};
+  if(choice==='decline')return say('De acuerdo. Si tienes otra duda, seguimos por aquí.');
+  if(choice==='prices'||choice==='more'||['prices','more','quote','unpriced'].includes(result?.intent)){
+    const reply=priceResponse(p,history,choice||result.intent,result?.suggestions);
+    return typeof reply==='string'?say(plainWhatsApp(reply,p.display_phone)):reply;
+  }
+}
 
 export function localReply(p,history,question,draft,unix) {
   const s=words(question);
@@ -208,6 +219,11 @@ export function afterInference(result,question,p,draft,history=[],overview=false
   const key=words(question);
   if(p.photo&&/\b(?:confirmad[oa]|verificad[oa]|recibimos tu pago|pago recibido|te reserve|se reservo|he registrado|he reservado|pago exitoso|pago valido)\b/.test(words(result.answer)))
     return {handoff:true,reason:'media',answer:'Necesitamos revisar esa información. El equipo puede ver tu foto en WhatsApp.'};
+  if(!p.photo&&!overview&&!sensitive(question)&&!result.handoff&&result.reason==='reply'&&result.intent){
+    const decision=offerReply(p,history,question,result);
+    if(decision)return decision;
+    if(['accept','decline'].includes(result.intent))return clarify(draft);
+  }
   // The router already handled a fresh request for a person. A model
   // prediction alone must not reopen a conversation the team just returned.
   // Agenda handles its own records first. Checking the customer's existing
@@ -218,16 +234,18 @@ export function afterInference(result,question,p,draft,history=[],overview=false
   if(p.returned&&!sensitive(question)&&(result.handoff||['person','team','policy'].includes(result.reason)||
       escalationText.test(words(result.answer))||/\b(?:te (?:dejo|paso|comunico|conecto|pongo en contacto) con|(?:paso|dejo|envio) tu (?:consulta|mensaje|solicitud)|el equipo (?:te|se))\b/.test(words(result.answer))))
     return returnClarification(question,draft,history);
+  if(result.reason==='person'&&/\b(?:no |sin |antes |ya )/.test(key)&&!sensitive(question))return clarify(draft);
   if(result.reason==='person') return {handoff:true,reason:'person'};
   if(result.reason==='policy') return {handoff:true,reason:'staff'};
   if(overview&&!result.handoff&&result.reason!=='team')return say(plainWhatsApp(overviewReply(p,history,result.answer,question),p.display_phone));
   const menu=inquiry(history,question)==='menu';
   const choice=!p.photo&&!sensitive(question)&&!overview?suggestedAnswer(p,result):null;
   const answer=polished(p.photo&&!result.handoff?photoAnswer(p,result,question):choice||result.answer,p,menu);
-  if(!result.handoff && !sensitive(question) && unsupportedAmount(p,answer))
+  if(!result.handoff && !sensitive(question) && (unsupportedAmount(p,answer)||pricesHidden(p)&&unsupportedAmount({},answer)))
     return say(/recomiend|recomend|sugier|aconsej/.test(key)||history.at(-1)?.content.includes('No tengo ese valor confirmado')?
       '¿Qué prefieres? Con una pista sobre lo que buscas puedo recomendarte una opción del catálogo.':
-      'No tengo ese valor confirmado. Escribe «precios» para consultar lo que tengo disponible o «asesor» para hablar con el equipo.');
+      'No tengo ese valor confirmado. '+offers.team);
+  if(!result.handoff&&keywordPrompt(answer))return say(offers.team);
   if(result.reason==='clarify'){
     if(answer && !result.handoff && !escalationText.test(words(answer)) && !appPitch.test(words(answer)))
       return say(answer);
