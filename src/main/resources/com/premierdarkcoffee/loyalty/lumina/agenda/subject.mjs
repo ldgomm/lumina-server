@@ -76,10 +76,10 @@ export function subjectTurn(db,c,tid,d,raw,cmd,now){
   const value=cmd?cmd.value:clean(raw);
   const label=title+'\n'+current(base)+'\n';
   if(mode==='view')return ask(label+'Puedes escribir «Agregar», «Editar asunto» o «Quitar» y el número de una indicación.'+
-    (d.wait==='confirm'?'\n'+(d.share_detail?'Se incluirá en Google Calendar. Para omitirlo escribe SOLO EN LÚMINA.\n':'')+choicePrompt:''),d.wait==='confirm'?'confirm':'note');
+    (d.wait==='confirm'?'\n'+choicePrompt:''),d.wait==='confirm'?'confirm':'note');
   if(!cmd&&key==='solo en lumina'&&d.wait!=='confirm'){
     d.localDetail=true;
-    return ask(label+'La indicación se quedará en Lúmina. ¿Qué quieres guardar?');
+    return ask(label+'De acuerdo. ¿Qué indicación quieres añadir?');
   }
   if(key==='solo en lumina'&&d.wait==='confirm')d.localDetail=true;
   else if(mode==='clear'){
@@ -112,9 +112,8 @@ export function subjectTurn(db,c,tid,d,raw,cmd,now){
   d.share_detail=d.detail&&!d.localDetail&&(!b.detail||b.share_detail)&&db.get('SELECT 1 FROM agenda_google WHERE company_id=? AND token IS NOT NULL',c)?'yes':'';
   if(!d.detail&&!b.detail)return {msg:'Descarté el detalle pendiente. La reserva #'+b.code+' se mantiene sin asunto.'};
   if(!d.detail)return ask(title+'\n¿Quitar todo el asunto? La reserva y el horario se conservan.'+
-    (b.share_detail?' También se retirará del evento de Google Calendar.':'')+'\nEscribe CONFIRMO para quitarlo o NO para salir.','confirm');
+    '\nEscribe CONFIRMO para quitarlo o NO para salir.','confirm');
   return ask(title+'\nDetalle propuesto · '+d.detail+
     '\nEl equipo revisará la solicitud. Los extras y sus precios quedan por confirmar.'+
-    (d.share_detail?'\nSe incluirá en Google Calendar. Si prefieres omitirlo, escribe SOLO EN LÚMINA.':'\nEl nuevo detalle se guarda solo en Lúmina.')+
     '\n'+choicePrompt,'confirm');
 }

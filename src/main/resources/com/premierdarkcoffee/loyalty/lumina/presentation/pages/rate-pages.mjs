@@ -41,10 +41,10 @@ function assistantCard({publicPage,signedIn,admin,assistant}) {
   const path=review?'/plans/assistant':href('AI');
   const title=admin?'Administrar Lúmina IA':review?'Ver consumo de IA':assistant?.prepared?'Continuar en Lúmina IA':publicPage&&signedIn?'Ver Lúmina IA':'Probar Lúmina IA';
   const web=assistant?.approved||assistant?.prior?'/assistant/web':href('AI_WEB');
-  const note=review?assistant.summary:'Primer mes gratis de WhatsApp, sin renovación de pago. Puedes usar el chat en tu sitio sin contratar el plan Web. Cualquier tarifa futura requerirá tu aceptación.';
+  const note=review?assistant.summary:'Comisión promocional de $5 al mes por negocio, incluso sin uso, más el consumo real de ambos canales. Tú eliges el límite de consumo. El día 1 se registra el mes anterior. La primera comisión se calcula por los días activos. Puedes usar el chat sin contratar el plan Web.';
   return `<article class="rate-card rate-assistant" data-plan="AI" id="plan-assistant" tabindex="-1">
     <div class="rate-inside"><div class="rate-heading"><span class="rate-mark" aria-hidden="true" data-mark="AI">${icon('chat')}</span>
-    <h3>Lúmina IA</h3><span class="rate-access">${review?esc(assistant.label):'Sin cobro por ahora'}</span></div>
+    <h3>Lúmina IA</h3><span class="rate-access">${review?esc(assistant.label):'Promoción'}</span></div>
     <div class="rate-channels"><strong>${assistant?.agreement?'Tu acuerdo de IA':'WhatsApp + chat web'}</strong>
     <p>${esc(note)}</p></div>
     <div class="rate-channel-links">${pill(path,title)}

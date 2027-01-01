@@ -66,6 +66,7 @@ function agreement(db,actor,code,today){
     const end=a?(a.stops_before||(plan.scheduled?a.starts_on:plan.cut)):plan.free?plan.endsBefore:null;
     return {channels,end,free:!a,legacy:!!plan.prior,trial:!!(plan.scheduled||plan.free),summary:plan.summary,
       paid:a?.id,price:a?.rate_minor,offer:a?.offer,trialBefore:plan.free?plan.endsBefore:null,
+      ...(plan.metered?{promotion:plan.period.amount}:{}),
       stop:a&&!a.stops_before?{kind:'ai',id:a.id,until:end}:null};
   }
   const rows=serviceHistory(db,{id:company}).filter(row=>row.area===code&&row.status!=='CANCELLED');

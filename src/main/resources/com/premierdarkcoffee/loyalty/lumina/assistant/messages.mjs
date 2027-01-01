@@ -1,4 +1,6 @@
 import { assistantPlan } from '../memberships/assistant-plan.mjs';
+import { customerCopy } from './customer-copy.mjs';
+import {gate,withUsage,BudgetStop,blockedStamp} from './spend.mjs';
 import { confirmReply, stageReply } from '../memberships/assistant-usage.mjs';
 import { agendaTurn, dueReminders, lookupContext, validAlert } from '../agenda/chat.mjs';
 import { lookupKinds } from '../agenda/lookup.mjs';
@@ -79,7 +81,7 @@ export async function proposeReply(platform,profile,history,question,media=false
     if(!result||unmatched){
       let inferred;
       try{inferred=await platform.answer(profile,history,question,unix,{lookup});}
-      catch(error){if(!unmatched)throw error;}
+      catch(error){if(!unmatched||error instanceof BudgetStop)throw error;}
       if(lookup&&lookupKinds.includes(inferred?.lookup))return {lookup:inferred.lookup};
       if(!unmatched||inferred&&(['policy','person','clarify'].includes(inferred.reason)||
           !inferred.handoff&&['prices','quote','more','unpriced'].includes(inferred.intent)))
@@ -87,7 +89,7 @@ export async function proposeReply(platform,profile,history,question,media=false
     }
   }
   const intro = profile.returned||history.some(m=>m.role==='assistant') ? '' : 'Soy el asistente virtual de '+profile.name+'. ';
-  return {...result,answer:intro+(result.answer || handoffText(result.reason,history,question))};
+  return {...result,answer:customerCopy(intro+(result.answer || handoffText(result.reason,history,question)))};
 }
 
 // Never queue a second handoff notice for an attachment or a request for a person.
@@ -217,7 +219,8 @@ export function teamAction(db, profile, data) {
   db.transaction(()=>{
     const thread = threadFor(db,profile,data.thread);
     requireThat(['resume','resume-inbox','reply','pin'].includes(data.action),'Acción de conversación desconocida.');
-    requireThat(profile.review_state==='APPROVED' && profile.enabled_since !== null && assistantPlan(db,profile.company_id).whatsapp && thread.human,'La conversación cambió. Vuelve a abrirla.',409);
+    const pausedReply=data.action==='reply'&&!thread.human&&data.stamp&&data.stamp===blockedStamp(db,profile.company_id,thread.id);
+    requireThat(profile.review_state==='APPROVED' && profile.enabled_since !== null && assistantPlan(db,profile.company_id).whatsapp && (thread.human||pausedReply),'La conversación cambió. Vuelve a abrirla.',409);
     if (data.action==='pin') {
       checkInboxRow(db,thread,data);
       requireThat(!busySending(db,thread.id),'Espera a que termine el envío de la respuesta.',409);
@@ -237,7 +240,7 @@ export function teamAction(db, profile, data) {
       requireThat(previous.body===body,'Esta respuesta ya se envió con otro texto.',409);
       return;
     }
-    if(data.stamp!==undefined)checkInboxRow(db,thread,data);
+    if(!pausedReply&&data.stamp!==undefined)checkInboxRow(db,thread,data);
     const queued=db.run(`INSERT INTO assistant_messages(thread_id,external_id,source,body,received,state) VALUES(?,?,'TEAM',?,?,'PENDING')
       ON CONFLICT(thread_id,external_id) DO NOTHING`,thread.id,'team:'+data.key,body,seconds());
     if(queued.changes)pause(db,thread.id,'staff');
@@ -306,12 +309,16 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
     return db.run('UPDATE assistant_messages SET state=?,available=?,claim=NULL WHERE seq=? AND claim=?',state,available,job.seq,job.claim).changes;
   }
 
-  function live(job) {
+  function live(job,authorized=false) {
     const p = profileFor(db,job.company_id);
     const t = db.get('SELECT human,last_in FROM assistant_threads WHERE id=?',job.thread_id);
     if (!p || p.review_state!=='APPROVED' || p.enabled_since === null || !p.connected || p.phone_id !== job.phone_id || !assistantPlan(db,job.company_id).whatsapp ||
       job.received < p.enabled_since || !inWindow(job.received) || operationState(db,job.company_id) !== 'ACTIVE' || !inWindow(t.last_in)) {
       update(job,'SKIPPED');
+      return null;
+    }
+    if(job.source!=='TEAM'&&gate(db,job.company_id,'whatsapp',job.thread_id,authorized)){
+      update(job,'HELD');
       return null;
     }
     if (job.source==='TEAM'&&job.external_id.startsWith('agenda:')) {
@@ -354,6 +361,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
         else if(current())result=await platform.readMedia({ref,kind:media.kind,phone:p.phone_id,current,
           token:unseal(key,tokenContext(p.company_id,p.phone_id),p.sealed_token)});
       }catch(error){
+        if(error instanceof BudgetStop){update(job,'HELD');return;}
         if(error.retry&&job.attempts<3&&current()){
           update(job,'PENDING',seconds()+sleepBackoff(job.attempts));
           return;
@@ -427,7 +435,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
             if(current.revision!==p.revision||optionsFor(db,p.company_id).version!==prefs.version){
               update(job,'PENDING');return;
             }
-            return agendaTurn(db,{...job,quoted,audio,lookup,fragment:context?.fragment},seconds(),history);
+            return agendaTurn(db,{...job,quoted,audio,lookup,fragment:context?.fragment,context:context?.context},seconds(),history);
           });
         }
         const direct=eligible?agenda(scope):null;
@@ -457,6 +465,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
         handoff = result.handoff;
         answer = reservationReminder(interrupted,result,history);
       } catch (error) {
+        if(error instanceof BudgetStop){update(job,'HELD');return;}
         if (error.retry && job.attempts < 3) {
           update(job,'PENDING',seconds()+sleepBackoff(job.attempts));
           return;
@@ -467,8 +476,9 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
       }
     }
 
+    if(job.source!=='TEAM'||job.external_id.startsWith('agenda:'))answer=customerCopy(answer);
     const sending = db.transaction(()=>{
-      const fresh = live(job);
+      const fresh = live(job,true);
       if (!fresh) return false;
       if(readable.length&&readable.some(f=>f.decision!==mediaOptions(db,fresh).id)){
         if(update(job,'HELD'))pause(db,job.thread_id,'media');
@@ -518,7 +528,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
         while (!closed) {
           const job = claimNext();
           if (!job) break;
-          await handle(job);
+          await withUsage(db,job.company_id,'whatsapp',job.thread_id,()=>handle(job));
         }
       });
       await Promise.all(workers);

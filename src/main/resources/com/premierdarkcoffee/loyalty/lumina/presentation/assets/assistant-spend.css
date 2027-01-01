@@ -1,0 +1,31 @@
+#content .spend {display:grid;gap:1rem;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#content .spend-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr));gap:1rem}
+#content .spend .card {margin:0;min-width:0}
+#content .spend-line,#content .spend-actions,#content .spend-thread,#content .spend-form {
+  display:flex;align-items:center;gap:.5rem 1rem;flex-wrap:wrap;min-width:0;max-width:100%}
+#content .spend-line,#content .spend-thread {justify-content:space-between}
+#content .spend-actions {margin-block:.75rem}
+#content .spend-actions a,#content .spend-thread a {display:inline-flex;align-items:center;min-height:2.5rem}
+#content .spend-form {align-items:end;margin:0}
+#content .spend-form label {min-width:0;flex:1 1 10rem}
+#content .spend-form input {width:100%;min-width:0}
+#content .spend-form button {min-height:2.75rem;max-width:100%;white-space:normal}
+#content .spend-thread,#content .spend-main dl>div {
+  padding:.65rem .85rem;border:1px solid var(--ui-glass-edge);border-radius:1rem;background:var(--field-face);overflow-wrap:anywhere}
+#content .spend-thread {margin-block:.55rem}
+#content .spend-thread small {display:block;font-variant-numeric:tabular-nums}
+#content .spend-main h2 {font-size:clamp(1.6rem,4vw,2.4rem);letter-spacing:-.035em;margin:.2em 0}
+#content .spend-main dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:.45rem}
+#content .spend-main dt,#content .spend small {color:var(--ui-secondary);font-size:.84rem;line-height:1.5}
+#content .spend-main dd {margin:0;font-size:1.05rem;font-weight:650}
+#content .spend-billing {border-block:1px solid var(--ui-glass-edge);padding-block:.9rem;margin-block:1rem}
+#content .spend-billing p {margin-block:.35rem}
+#content .spend-row {padding:.75rem 0;border-bottom:1px solid var(--ui-glass-edge)}
+#content .spend meter {display:block;width:100%;height:.9rem;accent-color:var(--ui-action)}
+#content .spend meter::-webkit-meter-optimum-value {background:var(--ui-action)}
+#content .spend meter::-moz-meter-bar {background:var(--ui-action)}
+@media(max-width:34rem) {
+  #content .spend-thread {padding:.45rem .6rem;gap:.25rem}
+  #content .spend-thread .spend-form button {font-size:.85rem;padding:.4rem .65rem}
+  #content .spend .spend-form,#content .spend .spend-form button {width:100%}
+}

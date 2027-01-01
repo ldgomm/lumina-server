@@ -21,7 +21,8 @@ function terms({code,billing:b}){
     facts.push(fact('Último día gratis',when(through(b.end))),fact('Al terminar la prueba',money(0)));
   }else if(b.end){
     facts.push(fact('Último día de uso',when(through(b.end))));
-    if(b.price!=null)facts.push(fact('Tarifa aceptada',money(b.price)+(b.months===12?' al año':' al mes')+
+    if(b.promotion!=null)facts.push(fact('Comisión promocional de este período',money(b.promotion)+' más el consumo real'));
+    else if(b.price!=null)facts.push(fact('Tarifa aceptada',money(b.price)+(b.months===12?' al año':' al mes')+
       (b.perBranch?' por sucursal':'')));
     if(code==='AI'&&b.paid)facts.push(fact('Se factura el',when(b.end)));
   }

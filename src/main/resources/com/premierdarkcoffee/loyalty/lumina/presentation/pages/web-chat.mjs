@@ -1,5 +1,6 @@
 import {icon} from './icons.mjs';
 import { assistantConsent,planLink } from './assistant-plan.mjs';
+import {threadPanel,spendStyle} from './assistant-spend.mjs';
 import { badge, button, card, esc, form, hidden, input, localLink, message, textarea, conversationHead, conversationTime as time } from './components.mjs';
 
 export function widget(model){
@@ -19,7 +20,7 @@ function chatBody({name,token,whatsapp,booking},preview=false){
   const jump=!whatsapp?'':preview?`<a class="jump" hidden>${action}</a>`:
     `<a class="jump" href="${esc(whatsapp)}" target="_blank" rel="noopener noreferrer"
       aria-label="Abrir WhatsApp en otra ventana, sin compartir el historial">${action}</a>`;
-  return `<header><span aria-hidden="true">${esc(Array.from(name.trim())[0]||'L')}</span><div><h1>${esc(name)}</h1><small>Asistente virtual · Lúmina IA</small></div>${jump}</header>
+  return `<header><span aria-hidden="true">${esc(Array.from(name.trim())[0]||'L')}</span><div><h1>${esc(name)}</h1><small>Asistente virtual</small></div>${jump}</header>
     <main${preview?'':' id="conversation" role="log" aria-label="Conversación" aria-live="polite" tabindex="0"'}><p class="ai">¡Hola! ¿En qué te puedo ayudar?</p>
       <div class="starters"${preview?'':' hidden'}>
         <button type="button" data-question="¿Cuáles son sus precios?">Precios</button>
@@ -32,7 +33,7 @@ function chatBody({name,token,whatsapp,booking},preview=false){
     ${preview?'<div class="chat-composer">':`<form data-session="${esc(token)}" autocomplete="off">`}<label for="consulta">Tu mensaje</label>
       <textarea id="consulta" rows="1" maxlength="1000" placeholder="Escribe aquí…" enterkeyhint="send" aria-describedby="limit" required></textarea>
       <button type="submit">Enviar</button>
-    ${preview?'</div>':'</form>'}<div class="disclosure"><small>El negocio y Lúmina procesan este chat. ${preview?'<a>Privacidad</a>':'<a href="/privacy" target="_blank" rel="noopener noreferrer">Privacidad</a>'}</small>
+    ${preview?'</div>':'</form>'}<div class="disclosure"><small>El negocio procesa este chat con asistencia de IA. ${preview?'<a>Privacidad</a>':'<a href="/privacy" target="_blank" rel="noopener noreferrer">Privacidad</a>'}</small>
       <small id="limit"><span data-count>0</span>/1000<span class="sr"> caracteres</span></small></div></footer>`;
 }
 
@@ -109,7 +110,7 @@ function settings(actor,site,origin,whatsapp,plan,quote,setup,name,receipt,check
         <p id="web-domain-hint" role="status"></p>
         <button class="secondary" type="button" data-use-domain hidden>Usar solo el dominio</button>
         <button class="secondary" type="button" data-reset-domain hidden>Conservar el actual</button>
-      </div>`+(quote?assistantConsent(quote):'')+button(site.enabled?'Guardar dominio':'Activar chat web'),'site-config');
+      </div>`+(quote?assistantConsent(quote):'')+button(site.enabled?'Guardar dominio':quote?.metered&&!plan.metered?'Contratar y activar chat web':'Activar chat web'),'site-config');
   const install=site.enabled?`<div class="web-site"><span>Dominio autorizado</span><strong>${esc(site.origin)}</strong></div>
     <div class="web-codes">
       <h3 class="web-how">${whatsapp?'Elige y copia un bloque':'Copia el bloque para tu web'}</h3>
@@ -146,9 +147,10 @@ function conversation({actor,inbox,canReply,draft,error,open}){
   const reply=reason?message(reason)+(draft?textarea('draft','Tu respuesta sin enviar','rows="3" readonly',draft):''):
     form(action,actor,fields+hidden('action','reply')+textarea('body','Responder en la web','id="chat-reply" maxlength="2000" required rows="3"',draft)+button('Enviar respuesta'),'web-answer')+
     '<p class="muted">Al responder, tu equipo toma el chat. El visitante verá la respuesta si mantiene abierta la página.</p>'+
-    (chat.human?form(action,actor,fields+hidden('action','resume')+button('Devolver a la IA','secondary'),'web-resume'):'');
-  return '<section class="card">'+conversationHead('Visitante · '+chat.id.slice(0,6),badge(state[chat.mode]),
+    (chat.human&&!chat.spend?.blocked?form(action,actor,fields+hidden('action','resume')+button('Devolver a la IA','secondary'),'web-resume'):'');
+  return '<section class="card">'+conversationHead('Visitante · '+chat.id.slice(0,6),badge(chat.spend?.blocked?'IA pausada':state[chat.mode]),
     open(null)+'#conversaciones',open(chat.id)+'#mensajes',true)+
+    threadPanel(actor,'web',chat.id,chat.spend)+
     '<ol class="web-transcript" tabindex="0" aria-label="Historial de mensajes">'+messages.map(m=>
       `<li data-from="${m.author}"><small>${authors[m.author]} · ${time(m.sent)}</small><p dir="auto">${esc(m.body)}</p></li>`).join('')+'</ol>'+
     (error?'<p class="notice" role="alert">'+esc(error)+'</p>':'')+reply+'</section>';
@@ -171,6 +173,7 @@ export function webPanels({actor,company,inbox,agency,canReply,error,draft}) {
 export function webChatPage({actor,company,name,site,inbox,origin,agency,query,canReply,whatsapp,plan,quote,receipt,setup,error,draft,activity}) {
   const {selected:chat,counts}=inbox;
   const nav=`<div class="actions">${localLink(agency?'/admin/assistant':'/assistant','← Lúmina IA')}
+    ${actor.kind==='OWNER'?localLink('/assistant/usage','Consumo y límites'):''}
     ${whatsapp?localLink('/assistant/threads','WhatsApp'):''}
     ${actor.kind==='OWNER'&&counts.all?localLink('#web-install','Instalación'):''}${badge(site.enabled?'Chat web activo':site.version?'Chat web en pausa':'Sin configurar')}</div>`;
   const {list,chat:detail}=webPanels({actor,company,inbox,agency,canReply,error,draft});
@@ -178,7 +181,7 @@ export function webChatPage({actor,company,name,site,inbox,origin,agency,query,c
   const second=detail||config||card('Mensajes',message(agency?'Abre una conversación para consultar su historial. La agencia tiene acceso de lectura.':'Abre una conversación para revisar sus mensajes.'));
   const notice=query.get('saved')==='site'?'Configuración web guardada.':query.get('saved')==='chat'?'Conversación actualizada.':'';
   return {title:'Lúmina IA · Chat web',omitCourtesy:true,notice:error||setup?'':notice,
-    sectionAssets:'<link rel="stylesheet" href="/assets/web-chat.css"><script defer src="/assets/web-chat.js"></script>',
+    sectionAssets:spendStyle+'<link rel="stylesheet" href="/assets/web-chat.css"><script defer src="/assets/web-chat.js"></script>',
     body:`<div class="web-desk"${activity?' data-activity="'+esc(activity)+'"':''}>${agency?'<h2>'+esc(name)+'</h2>':''}${nav}<div class="web-grid${chat?' web-open':config&&(!receipt||setup||!site.enabled||query.get('saved')==='site'||query.has('install'))?' web-setup':''}">
       ${list}<div id="mensajes" tabindex="-1">${second}</div></div>
       ${chat&&config?'<details class="web-add"><summary>Instalación y dominio</summary>'+config+'</details>':''}</div>`};

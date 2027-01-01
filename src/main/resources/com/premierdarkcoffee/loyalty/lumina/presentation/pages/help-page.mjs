@@ -5,6 +5,11 @@ import {portalVersion} from '../../shared/domain.mjs';
 const areaNames={assistant:'Lúmina IA',bookings:'Agenda',wallet:'Wallet',requests:'Solicitudes',content:'Contenido',
   services:'Mis servicios',workspace:'Navegación y ayuda',platform:'Plataforma'};
 const notes={
+  '12.1.3':[
+    ['Lúmina IA · Consumo','Consulta los tokens y el importe por chat, canal y día. Elige tu límite mensual o pausa la IA en una conversación o en todo el negocio.'],
+    ['Agenda · WhatsApp','Las reservas recuperan los datos que el cliente ya indicó y permiten corregir el motivo sin perder los adicionales. El cliente recibe solo el resumen de su reserva.'],
+    ['Administración · Consumo','Revisa el consumo del mes y el desglose de cada negocio. Las nuevas altas requieren aceptar la comisión promocional y el consumo.']
+  ],
   '12.1.2':[
     ['Lúmina IA · Editar ficha','Prueba una conversación completa con el borrador. Puedes alternar entre WhatsApp y chat web, continuar cada conversación o empezar otra.'],
     ['Agenda · WhatsApp','Antes de confirmar una reserva puedes corregir datos, preguntar por las opciones y añadir indicaciones. Revisa los cambios en el resumen antes de confirmar.']
@@ -97,7 +102,7 @@ export function helpPage(actor,catalog,provider) {
       ],'assistant-web');
       guide('¿Cómo se cuentan las respuestas de la IA?',[
         'Elige 7 o 30 días y revisa el detalle por canal. En WhatsApp cuentan las respuestas entregadas o leídas. En la web cuentan las que aparecen en el chat.',
-        'Las nuevas activaciones muestran el consumo sin cobro por ahora. Cualquier tarifa futura requerirá tu aceptación.'
+        'En Consumo y límites, revisa los tokens y el audio, incluidas las pruebas. En nuevas altas se aplica una comisión promocional de $5 al mes más consumo real.'
       ],'assistant-plan');
       guide('¿Cómo cancelo un servicio?',[
         'En Mis servicios, busca el servicio y pulsa «Cancelar renovación». Revisa el último día de uso y los importes antes de confirmar.',

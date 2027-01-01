@@ -41,11 +41,12 @@ export function activePeriod(row,today=localDay()) {
   return calendarPrice(start,row.months,row.rate_minor,row.stops_before);
 }
 
-export const assistantAccess='WhatsApp y chat web sin cobro por ahora. Consulta las respuestas de cada canal.';
+export const assistantAccess='Comisión promocional de $5 al mes por negocio más el consumo real de WhatsApp y chat web.';
+export const assistantFee=500;
 
 // The public selection only guides setup. Both variants share the AI service and one approved profile.
 export function assistantOffer(code) {
   if(code!=='AI' && code!=='AI_WEB') return null;
   const web=code==='AI_WEB';
-  return {code,web,trial:!web,label:web?'WhatsApp + chat web':'WhatsApp'};
+  return {code,web,trial:false,label:web?'WhatsApp + chat web':'WhatsApp'};
 }

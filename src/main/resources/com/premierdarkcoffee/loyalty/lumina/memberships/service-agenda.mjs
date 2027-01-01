@@ -21,7 +21,9 @@ export function serviceAgenda(rows, today=localDay(),assistant=null) {
   if(assistant?.agreement&&assistant.cut&&assistant.day===today){
     const {agreement:row,cut}=assistant;
     if(!cuts.has(cut))cuts.set(cut,[]);
-    cuts.get(cut).push({name:'Lúmina IA · '+assistantOffer(row.offer).label,amount:row.rate_minor});
+    cuts.get(cut).push(assistant.metered?
+      {name:'Lúmina IA · Comisión promocional sin incluir consumo',amount:assistant.period.amount}:
+      {name:'Lúmina IA · '+assistantOffer(row.offer).label,amount:row.rate_minor});
   }
   const days=Array.from(cuts,([day,lines])=>({day,lines})).sort((a,b)=>a.day.localeCompare(b.day));
   return {items,days,jobs};

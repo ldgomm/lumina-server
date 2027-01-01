@@ -30,8 +30,8 @@ try{
   const initialChecks=async form=>{
     assert.equal(await form.locator('a[href="/terms#assistant-plan"]').count(),1);
     assert.equal(await form.locator('[name=consent]').evaluate(el=>el.required&&!el.checked),true);
-    assert.match(await form.innerText(),/No autorizo cobros futuros/);
-    assert.doesNotMatch(await form.innerText(),/\$|USD|Primer cargo|plan de pago/);
+    assert.match(await form.innerText(),/comisión promocional de \$5 al mes/i);
+    assert.doesNotMatch(await form.innerText(),/Primer mes gratis|Sin cobro por ahora/);
     for(const width of [320,375,820,1280]){
       await page.setViewportSize({width,height:800});
       assert.equal(await form.locator('[name="consent"]').isChecked(),false);
@@ -42,8 +42,8 @@ try{
   await visit('/plans');
   const card=page.locator('#plan-assistant');
   assert.ok(await card.isVisible());
-  assert.match(await card.innerText(),/Sin cobro por ahora[\s\S]*WhatsApp \+ chat web[\s\S]*Primer mes gratis/i);
-  assert.doesNotMatch(await card.innerText(),/\$|USD/);
+  assert.match(await card.innerText(),/Promoción[\s\S]*WhatsApp \+ chat web[\s\S]*Comisión promocional de \$5 al mes/i);
+  assert.doesNotMatch(await card.innerText(),/Primer mes gratis|\$25/);
   assert.match(await card.textContent(),/sin contratar el plan Web/);
   const initial=await page.evaluate(()=>performance.timeOrigin);
   await page.locator('[name="rate-term"][value="12"]').check();
@@ -67,16 +67,16 @@ try{
   const count=table=>db.get('SELECT count(*) n FROM '+table).n;
   assert.equal(count('assistant_trials'),0);
   const start=page.locator('form[action="/assistant/replies"]');
-  assert.match(await start.innerText(),/Primer mes gratis.*Al terminar, no se activa ningún cobro/i);
+  assert.match(await start.innerText(),/Comisión promocional.*consumo real/i);
   await initialChecks(start);
   await start.locator('button').click();
   assert.equal(count('assistant_trials')+count('assistant_agreements')+count('assistant_charges'),0);
   await start.locator('[name=consent]').check();
   await submit(start.locator('button'));
-  assert.equal(count('assistant_trials'),1);
-  assert.equal(count('assistant_channel_terms'),1);
-  assert.equal(count('assistant_agreements')+count('assistant_charges'),0);
-  const first=db.get('SELECT * FROM assistant_trials');
+  assert.equal(count('assistant_trials'),0);
+  assert.equal(count('assistant_metered_channels'),1);
+  assert.equal(count('assistant_agreements')+count('assistant_charges'),1);
+  const first=db.get('SELECT * FROM assistant_agreements');
   await submit(page.locator('.ai-top a[href="/plans/assistant"]'));
   const terms=page.locator('.ai-membership');
   assert.match(await terms.innerText(),/Todavía no se han registrado respuestas/);
@@ -85,9 +85,10 @@ try{
   assert.equal(await terms.locator('form[action^="/plans/assistant"]').count(),0);
   await visit('/plans?kind=mix');
   const combo=page.locator('.mix-channel:visible');
-  assert.doesNotMatch(await combo.innerText(),/\$|USD/);
-  assert.equal(await combo.locator('a').getAttribute('href'),'/assistant?offer=AI_WEB');
-  await submit(combo.getByRole('link',{name:'Ver canales',exact:true}));
+  assert.match(await combo.innerText(),/Comisión promocional/i);
+  assert.equal(await combo.locator('a').getAttribute('href'),'/plans/assistant');
+  await submit(combo.getByRole('link',{name:'Ver consumo',exact:true}));
+  await visit('/assistant/web');
   await initialChecks(page.locator('form.site-config'));
   await page.locator('[name="origin"]').fill('http://cafe.example.test/carta?personal=1');
   assert.ok(!await page.locator('[name="consent"]').isChecked());
@@ -98,9 +99,9 @@ try{
   assert.equal(count('assistant_web_sites'),0);
   await page.locator('[name="consent"]').check();
   await submit(page.locator('form.site-config button[type="submit"]'));
-  assert.equal(count('assistant_channel_terms'),2);
-  assert.equal(count('assistant_agreements')+count('assistant_charges'),0);
-  assert.deepEqual(db.get('SELECT * FROM assistant_trials'),first);
+  assert.equal(count('assistant_metered_channels'),2);
+  assert.equal(count('assistant_agreements')+count('assistant_charges'),1);
+  assert.deepEqual(db.get('SELECT * FROM assistant_agreements'),first);
   assert.ok(await page.locator('#widget-code').isVisible());
   const day=localDay();
   for(const [days,n] of [[0,3],[6,9],[7,5],[29,2],[30,99]]){
@@ -111,7 +112,7 @@ try{
   const active=page.locator('.ai-period:visible');
   assert.equal(await active.count(),1);
   assert.match(await active.innerText(),/19\s+respuestas de IA/);
-  assert.doesNotMatch(await terms.innerText(),/\$|USD|Primer cargo/);
+  assert.match(await terms.innerText(),/Comisión promocional/i);
   const radio=page.getByRole('radio',{name:'30 días'});
   const graph=active.locator('.ai-trend');
   const slider=graph.getByRole('slider');
@@ -162,16 +163,20 @@ try{
     assert.match(await other.locator('.ai-period:visible').innerText(),/12\s+respuestas de IA/);
     assert.ok(await other.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   }finally{await plain.close();}
-  assert.equal(count('assistant_agreements')+count('assistant_charges'),0);
-  // Keep controls for a business that signed a monthly plan before this release.
-  const key=crypto.randomUUID();
-  db.run("INSERT INTO assistant_agreements(id,company_id,owner_id,offer,rate_minor,accepted_at,terms,fingerprint,starts_on,next_start) VALUES(?,?,?,'AI',500,?,'Acuerdo anterior','legacy',?,?)",
-    key,id,first.owner_id,new Date().toISOString(),first.ends_before,first.ends_before);
+  assert.equal(count('assistant_agreements')+count('assistant_charges'),1);
+  await visit('/assistant/usage');
+  for(const width of [320,375,820,1280]){await page.setViewportSize({width,height:800});await fit();}
+  await page.locator('[name=amount]').fill('1,25');
+  await submit(page.getByRole('button',{name:'Guardar límite'}));
+  assert.equal(db.get("SELECT limit_cents n FROM assistant_spend_controls WHERE channel='all'").n,125);
+  await submit(page.getByRole('button',{name:'Pausar IA en todo el negocio'}));
+  await submit(page.getByRole('button',{name:'Quitar pausa general'}));
   await visit('/plans/assistant');
-  await submit(page.getByText('Cancelar continuidad',{exact:true}));
+  await submit(page.getByText('Detener renovación',{exact:true}));
   const cancel=page.locator('form[action="/services/manage/ai"]');
-  assert.equal(await cancel.locator('[name=until]').inputValue(),first.ends_before);
-  assert.match(await page.locator('.sc-decision').innerText(),/Al terminar la prueba/);
+  const due=new Date(localDay()+'T00:00:00Z');due.setUTCMonth(due.getUTCMonth()+1,1);
+  assert.equal(await cancel.locator('[name=until]').inputValue(),due.toISOString().slice(0,10));
+  assert.match(await page.locator('.sc-decision').innerText(),/período|renovación/i);
   assert.equal(await cancel.locator('[name=confirm]').isChecked(),false);
   await cancel.locator('[name=confirm]').check();
   await submit(cancel.locator('button'));

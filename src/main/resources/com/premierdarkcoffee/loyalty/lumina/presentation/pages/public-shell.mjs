@@ -21,7 +21,7 @@ export function accessShell({title,description='',body,mode='login',assistantAcc
   const assistant=(web||assistantAccess==='AI')&&['login','register'].includes(mode);
   const [eyebrow,first,second,copy]=assistant?
     (web?['LÚMINA IA','WhatsApp','y chat web','Usa la misma ficha aprobada en ambos canales. El equipo puede atender cada conversación desde Lúmina.']:
-      ['LÚMINA IA','Atiende por','WhatsApp','Prepara tus servicios, precios y horarios. El primer mes gratis empieza cuando activas las respuestas por primera vez.']):
+      ['LÚMINA IA','Atiende por','WhatsApp','Prepara tus servicios, precios y horarios. Revisa la comisión promocional y el consumo antes de activar.']):
     stories[mode]||stories.login;
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="application-name" content="Lúmina ${portalVersion}"><meta name="robots" content="noindex,follow"><title>${esc(title)} · Lúmina Digital</title>${appearanceStart}<link rel="icon" href="/assets/lumina-symbol-small.webp"><link rel="stylesheet" href="/assets/homepage.css"><link rel="stylesheet" href="/assets/access.css"><script defer src="/assets/lumina.js"></script><script type="module" src="/assets/identity.js"></script>${pickerAssets(body)}${appearanceLinks}</head>
   <body class="public-access"><a class="skip-link" href="#main">Saltar al contenido</a><header class="public-header"><div class="home-container header-row">${publicBrand()}<div class="access-header-actions">${appearanceControl}<a class="access-back" href="/">Inicio ${publicArrow}</a></div></div></header>

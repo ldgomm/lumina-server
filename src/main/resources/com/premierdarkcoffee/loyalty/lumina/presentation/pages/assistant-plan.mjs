@@ -1,6 +1,7 @@
 import {assistantOffer,money,readableDay,through} from '../../memberships/rates.mjs';
 import {card,consentCheck,esc,hidden,localLink,disclosure} from './components.mjs';
 import {icon} from './icons.mjs';
+import {usd} from './assistant-spend.mjs';
 
 export const planLink=(label='Ver consumo de IA')=>localLink('/plans/assistant',label);
 
@@ -9,6 +10,7 @@ export function assistantConsent(quote){
     '<div class="ai-terms"><p class="ai-free-title"><strong>'+esc(quote.introduction)+'</strong></p>'+
     '<p>'+esc(quote.notice)+'</p>'+
     '<a href="/terms#assistant-plan" target="_blank" rel="noopener noreferrer">Leer los términos de uso</a>'+
+    (quote.metered?'<p><a href="/assistant/usage" target="_blank" rel="noopener noreferrer">Revisar mi límite de consumo antes de activar</a></p>':'')+
     consentCheck('consent',quote.consent)+'</div>';
 }
 
@@ -21,12 +23,12 @@ const numbers=new Intl.NumberFormat('es-EC');
 const count=n=>numbers.format(n);
 const label={1:'Hoy',7:'7 días',30:'30 días'};
 
-export function todayLink({whatsapp,web}){
+export function todayLink({whatsapp,web,month}){
   const total=whatsapp+web;
   return `<a class="ai-today" href="/plans/assistant">${icon('metrics')}
     <span><strong>${count(total)} ${total===1?'respuesta de IA hoy':'respuestas de IA hoy'}</strong>
     <small>WhatsApp · ${count(whatsapp)} &nbsp; Chat web · ${count(web)}</small></span>
-    <span>Ver consumo</span>${icon('chevron')}</a>`;
+    <span>Ver consumo</span>${icon('chevron')}</a>${month?localLink('/assistant/usage','Este mes · '+count(month.tokens)+' tokens · '+usd(month.cost)+' · Consumo y límites','btn secondary'):''}`;
 }
 
 function channel(name,key,n,total){
@@ -88,7 +90,7 @@ function period(usage,p){
 function dashboard(usage){
   const controls=usage.periods.map(p=>`<label><input type="radio" name="usage" value="${p.length}" aria-controls="usage-${p.length}"${p.length===30?' checked':''}><span>${label[p.length]}</span></label>`).join('');
   return `<article class="rate-card ai-report"><div class="rate-inside">
-    <p class="ai-usage-note">${icon('metrics')}<span>Consumo informativo · Sin cobro por mensaje</span></p>
+    <p class="ai-usage-note">${icon('metrics')}<span>Respuestas entregadas · La IA se mide por separado</span></p>
     <div class="rate-switch" role="radiogroup" aria-label="Período de consumo">${controls}</div>
     ${usage.periods.map(p=>period(usage,p)).join('')}
     ${disclosure('Cómo se cuentan las respuestas',
@@ -100,19 +102,21 @@ function dashboard(usage){
 
 export function assistantPlanPage(actor,company,plan,usage,history,notice,error){
   const {agreement,scheduled}=plan;
-  const title=plan.label||'Sin cobro por ahora';
-  const text=plan.summary||'Consulta cuántas respuestas envía cada canal. Cualquier tarifa futura requerirá tu aceptación.';
+  const title=plan.label||'Comisión promocional';
+  const text=plan.summary||'$5 al mes por negocio más consumo real desde la contratación. Tú eliges el límite de consumo.';
   const link=plan.paused?'/services/manage/ai':plan.prepared?'/assistant':'/assistant?offer=AI';
   const renew=agreement&&!agreement.stops_before?
     localLink('/services/manage/ai',scheduled?'Cancelar continuidad':'Detener renovación','ai-web-access'):'';
-  const signed=history.map(row=>disclosure(assistantOffer(row.offer).label+' · '+money(row.rate_minor)+' · '+readableDay(row.starts_on),
-    '<p>'+esc(row.terms)+'</p>'+(row.stops_before?'<p>'+esc(row.stops_before===row.starts_on?'Cancelado antes del inicio.':
+  const channels=row=>!row.channels?assistantOffer(row.offer).label:row.channels.includes(',')?'WhatsApp y chat web':
+    row.channels==='AI_WEB'?'Chat web':'WhatsApp';
+  const signed=history.map(row=>disclosure(channels(row)+' · '+(row.channels?'Comisión promocional de ':'')+money(row.rate_minor)+' · '+readableDay(row.starts_on),
+    '<p>'+esc(row.terms)+'</p>'+(row.additional?'<p>'+esc(row.additional)+'</p>':'')+(row.stops_before?'<p>'+esc(row.stops_before===row.starts_on?'Cancelado antes del inicio.':
       'Último día de servicio · '+readableDay(through(row.stops_before)))+'</p>':'')+
     '<p>'+esc('Cargos registrados · '+row.issued+(row.pending?' · Pendientes de envío · '+money(row.pending):''))+'</p>')).join('');
   const sectionAssets=usage.periods.some(p=>p.total>0)?
     '<link rel="stylesheet" href="/assets/assistant-usage.css"><script defer src="/assets/assistant-usage.js"></script>':'';
   return {title:'Consumo de Lúmina IA',sectionAssets,omitCourtesy:true,walletStatusBelow:true,notice,
-    body:`<section class="rate-ui rate-review ai-membership">${localLink('/plans#plan-assistant','← Paquetes y servicios')}
+    body:`<section class="rate-ui rate-review ai-membership">${localLink('/plans#plan-assistant','← Paquetes y servicios')}${plan.prepared&&!plan.paused?localLink('/assistant/usage','Consumo y límites','btn secondary'):''}
     ${error?'<p class="notice" role="alert">'+esc(error)+'</p>':''}
     <div class="rate-grid">${dashboard(usage)}
     <article class="rate-card ai-conditions"><div class="rate-inside">

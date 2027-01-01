@@ -83,12 +83,12 @@ function linePanel(actor,p,platform,prefs,plan,teamTimer) {
     controls='<p>Cuando Admin apruebe la ficha, podrás vincular WhatsApp y configurar el chat de tu página web.</p>';
   } else if (p.connected) {
     const ready = p.offering && platform.aiReady && platform.metaReady;
-    if(plan?.available&&!ready)controls+='<p>WhatsApp está disponible sin cobro por ahora. Cualquier tarifa futura requerirá tu aceptación.</p>';
+    if(plan?.available&&!ready)controls+='<p>Revisa los términos antes de activar WhatsApp.</p>';
     if(plan?.tracked&&(!open||plan.agreement))controls+='<p>'+esc(plan.summary)+'</p>';
     if(!open&&ready&&plan&&(plan.whatsapp||plan.available)){
       const q=plan.available?trialQuote(actor,p,plan):null;
       controls+=form('/assistant/replies',actor,rev(p)+hidden('mode','on')+
-        (q?assistantConsent(q):'')+button(q?.trial?'Activar respuestas y mes gratis':'Activar respuestas'),q?'ai-activation':'');
+        (q?assistantConsent(q):'')+button(q?.metered&&!plan.metered?'Contratar y activar respuestas':'Activar respuestas'),q?'ai-activation':'');
     }
     if (!p.offering) controls += '<p>Guarda los productos o servicios que puede ofrecer tu negocio.</p>';
     if (!platform.metaReady || !platform.aiReady) controls+='<p>Lúmina debe completar la conexión con '+[!platform.metaReady?'Meta':'',!platform.aiReady?'el proveedor de IA':''].filter(Boolean).join(' y ')+'.</p>';
@@ -281,7 +281,7 @@ export function assistantPage({actor,offer=null,plan=null,attention=null,profile
   const previous=attempt?compareAttempt(attempt,editorSheet(profile)):'';
   const alert=error?`<section class="notice" role="alert"><p>${esc(error)}</p>${previous}</section>`:'';
   const approved=profile.review_state==='APPROVED';
-  const selection=owner&&offer&&!approved?`<p class="ai-plan">${esc(offer.label)} · Sin cobro por ahora. Cualquier tarifa futura requerirá tu aceptación. Con tu ficha aprobada podrás conectar WhatsApp${offer.web?' y configurar el chat de tu sitio web':''}.</p>`:'';
+  const selection=owner&&offer&&!approved?`<p class="ai-plan">${esc(offer.label)} · Comisión promocional de $5 al mes más consumo real. Preparar la ficha es gratis. Con tu ficha aprobada podrás conectar WhatsApp${offer.web?' y configurar el chat de tu sitio web':''}.</p>`:'';
   const showEditor=owner && (!approved || edit);
   const editor=showEditor?profilePanel(actor,profile,values||editorSheet(profile),Boolean(values&&error&&!attempt)):'';
   const script=showEditor?'<script defer src="/assets/assistant-draft.js"></script>'+

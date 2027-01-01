@@ -8,7 +8,11 @@ import {assistantPlan,assistantCut} from '../../../../../../main/resources/com/p
 import {closeServicePeriods,syncServiceRates} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/service-charges.mjs';
 import {usageReport,countWebReply} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/assistant-usage.mjs';
 import {ingest} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/messages.mjs';
-
+const paid=w=>w.db.get('SELECT count(*) n FROM assistant_metered_channels').n;
+function previousPermission(w,channel){
+  const owner=w.db.get("SELECT id FROM accounts WHERE company_id=? AND kind='OWNER'",w.id);
+  w.db.run("INSERT INTO assistant_channel_terms VALUES(?,?,?,?,?,?,?)",randomUUID(),w.id,owner.id,channel,new Date().toISOString(),'Sin cobro por ahora','legacy');
+}
 const at=day=>Date.parse(day+'T16:30:00Z');
 const path='/plans/assistant',web='/assistant/web';
 const site={origin:'https://taller.example.test',version:'0',action:'enable'};
@@ -57,14 +61,14 @@ const countTerms=w=>w.db.get('SELECT count(*) n FROM assistant_channel_terms').n
 
 
 
-test('Lúmina IA aparece fuera de los ciclos de pago y sin tarifa ni contrato en el catálogo',async t=>{
+test('Lúmina IA publica la comisión promocional sin contratar al consultar el catálogo',async t=>{
   const w=await ready(t);
   for(const client of [w.client,w.admin,w.session()]){
     const page=await client.get(client.cookie?'/plans?months=12':'/');
     assert.equal(page.status,200);
     const card=page.body.match(/data-plan="AI"([\s\S]*?)<\/article>/)?.[1];
-    assert.match(card,/Lúmina IA[\s\S]*Sin cobro por ahora[\s\S]*WhatsApp \+ chat web[\s\S]*Primer mes gratis/);
-    assert.doesNotMatch(card,/\$|USD|\/ mes|renovación automática/);
+    assert.match(card,/Lúmina IA[\s\S]*Promoción[\s\S]*WhatsApp \+ chat web[\s\S]*Comisión promocional de \$5 al mes/);
+    assert.doesNotMatch(card,/gratis|sin cobro|\$25/i);
     assert.ok(page.body.indexOf('data-plan="AI"')<page.body.indexOf('data-cycle="1"'));
     if(client===w.admin)assert.match(card,/href="\/admin\/assistant"/);
     else if(client===w.client)assert.match(card,/href="\/assistant\?offer=AI"/);
@@ -80,6 +84,49 @@ test('Lúmina IA aparece fuera de los ciclos de pago y sin tarifa ni contrato en
   const prior=(await w.client.get('/plans')).body.match(/data-plan="AI"([\s\S]*?)<\/article>/)?.[1];
   assert.match(prior,/Acceso anterior[\s\S]+Conservas las condiciones[\s\S]+Configurar chat web/);
   assert.doesNotMatch(prior,/\$|Primer mes gratis|Ver combo/);
+});
+
+test('comisión promocional · corte común el día 1, consumo agregado una vez, baja y límite mensual independiente',async t=>{
+  const w=await ready(t,'2028-04-16');
+  const {db,id}=w;
+  assert.equal((await w.client.post('/assistant/usage',{channel:'all',action:'limit',revision:'0',amount:'10'})).status,303);
+  const opening=(await w.client.get('/assistant')).body;
+  assert.match(opening,/Comisión promocional de \$5 al mes.+\$2.50 por 15 de 30 días/);
+  assert.equal((await w.toggle('on',await useWa(w))).status,303);
+  assert.equal((await useSite(w)).status,303);
+  assert.equal(w.state().cut,'2028-05-01');
+  const key=w.state().agreement.id;
+  const add=(channel,day,cost,agreement=key)=>db.run(`INSERT INTO assistant_ai_calls
+    (channel,company_id,agreement_id,day,thread,model,kind,state,started,held,cost)
+    VALUES(?,?,?,?,'1','gpt-6.1-terra','response','settled',0,0,?)`,channel,id,agreement,day,cost);
+  add('preview','2028-04-16',300000000,null);
+  add('whatsapp','2028-04-17',204000000);
+  add('web','2028-04-30',104000000);
+  add('preview','2028-04-30',10000000);
+  add('web','2028-05-01',120000000);
+  closeServicePeriods(db,'2028-04-30');
+  assert.equal(db.get('SELECT count(*) n FROM assistant_charges').n,0);
+  w.time('2028-05-01');
+  for(let i=0;i<2;i++)closeServicePeriods(db);
+  const first=db.get('SELECT * FROM assistant_charges');
+  assert.equal(first.amount_minor,282);
+  assert.match(first.description,/Comisión promocional \$2.50 \+ consumo \$0.32/);
+  assert.equal(first.due_on,'2028-05-01');
+  assert.equal(first.service_from,'2028-04-16');
+  assert.equal(first.through_day,'2028-04-30');
+  const report=await w.client.get('/assistant/usage?month=2028-04');
+  assert.equal(report.status,200);
+  assert.match(report.body,/Importe del corte · \$2.82/);
+  assert.match(report.body,/Comisión promocional de \$2.50 por 15 de 30 días/);
+  assert.doesNotMatch(report.body,/Guardar límite/);
+  assert.equal((await w.client.post('/assistant/usage',{channel:'all',action:'limit',revision:'1',amount:'0.15'})).status,303);
+  const review=await serviceReview(w.client,'ai');
+  assert.equal(review.data.until,'2028-06-01');
+  assert.equal((await w.client.post(review.path,review.data)).status,303);
+  closeServicePeriods(db,'2028-10-01');
+  assert.deepEqual(db.all('SELECT amount_minor FROM assistant_charges ORDER BY due_on').map(r=>r.amount_minor),[282,512]);
+  assert.equal(db.get('SELECT count(*) n FROM assistant_agreements').n,1);
+  assert.equal(db.get('SELECT count(*) n FROM assistant_trials').n,0);
 });
 
 test('una prueba de WhatsApp anterior sin acuerdo firmado se conserva al pausar y termina sin cargos',async t=>{
@@ -178,16 +225,18 @@ test('el chat web se autoriza por separado sin iniciar ni habilitar WhatsApp',as
   assert.equal((await w.toggle('on')).status,400);
   assert.equal(w.db.get('SELECT count(*) n FROM assistant_trials').n,0);
   assert.equal(w.db.get('SELECT count(*) n FROM assistant_prior_access').n,0);
-  assert.equal(countTerms(w),1);
-  const row=w.db.get('SELECT * FROM assistant_channel_terms');
+  assert.equal(paid(w),1);
+  const row=w.db.get('SELECT * FROM assistant_metered_channels');
   assert.equal(row.id,form.plan_key);assert.equal(row.channel,'AI_WEB');
-  assert.match(row.terms,/chat web.+No autorizo cobros futuros/);assert.doesNotMatch(row.terms,/\$|mensual/);
+  assert.match(row.terms,/Comisión promocional de \$5.+cobro.+chat web/);assert.match(row.terms,/\$0.16 por 1 de 31 días/);
   assert.match((await w.client.get('/services')).body,/Chat web activo/);
   assert.equal((await w.toggle('on',await useWa(w))).status,303);
-  assert.equal(countTerms(w),2);
-  assert.equal(w.db.get('SELECT ends_before FROM assistant_trials').ends_before,'2028-03-01');
+  assert.equal(paid(w),2);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_trials').n,0);
   w.time('2029-05-01');closeServicePeriods(w.db);
-  assert.ok(w.state().web&&w.state().whatsapp);noCharge(w);
+  assert.ok(w.state().web&&w.state().whatsapp);
+  assert.equal(w.db.get("SELECT count(*) n FROM assistant_agreements").n,1);
+  assert.deepEqual(w.db.all('SELECT amount_minor FROM assistant_charges ORDER BY due_on LIMIT 2').map(r=>r.amount_minor),[16,500]);
 });
 
 test('el combo firmado antes del cambio conserva importe, cobertura, cancelación y ancla de febrero',async t=>{
@@ -281,8 +330,8 @@ test('si vence una prueba anterior solo una aceptación nueva habilita WhatsApp 
   assert.equal(w.state().whatsapp,true);assert.equal(w.state().free,false);
   assert.ok(w.db.get('SELECT enabled_since FROM assistant_profiles').enabled_since>previous);
   assert.deepEqual(w.db.get('SELECT * FROM assistant_trials'),first);
-  assert.equal(countTerms(w),1);
-  noCharge(w);
+  assert.equal(paid(w),1);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_charges').n,0);
 });
 
 test('reactivar solo la web al vencer el combo cierra sesiones antiguas sin encender WhatsApp',async t=>{
@@ -301,18 +350,18 @@ test('reactivar solo la web al vencer el combo cierra sesiones antiguas sin ence
   assert.equal(active.enabled,1);
   assert.ok(active.version>1);
   assert.equal(w.db.get('SELECT enabled_since FROM assistant_profiles').enabled_since,null);
-  assert.equal(w.db.get('SELECT count(*) n FROM assistant_agreements WHERE stops_before IS NULL').n,0);
-  assert.equal(countTerms(w),1);assert.equal(w.state().whatsapp,false);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_agreements WHERE stops_before IS NULL').n,1);
+  assert.equal(paid(w),1);assert.equal(w.state().whatsapp,false);
 });
 
-test('WhatsApp registra términos de uso sin acuerdo de cobro y sigue sin cargos al terminar el primer mes',async t=>{
+test('WhatsApp exige consentimiento y cobra la comisión proporcional incluso sin consumo',async t=>{
   const w=await ready(t,'2027-01-30');
   const trial=()=>useWa(w),quote=await trial();
   assert.ok(quote.fingerprint);
   const opening=(await w.client.get('/assistant')).body;
-  assert.match(opening,/Primer mes gratis de WhatsApp.+Al terminar, no se activa ningún cobro/);
-  assert.match(opening,/No autorizo cobros futuros/);
-  assert.doesNotMatch(opening,/Primer cargo|Inicio automático|\$5 al mes|\$25 al mes/);
+  assert.match(opening,/Comisión promocional de \$5 al mes por negocio.+\$0.32 por 2 de 31 días/);
+  assert.match(opening,/Acepto los términos de uso y cobro.+consumo adicional/);
+  assert.doesNotMatch(opening,/Primer mes gratis|sin cobro por ahora|\$25 al mes/i);
   assert.match(opening,/href="\/terms#assistant-plan"/);
   assert.match((await w.client.get('/terms')).body,/id="assistant-plan"/);
   assert.doesNotMatch(opening,/name="consent"[^>]*checked/);
@@ -334,24 +383,27 @@ test('WhatsApp registra términos de uso sin acuerdo de cobro y sigue sin cargos
   const rev=w.db.get('SELECT revision FROM assistant_profiles').revision;
   assert.equal((await w.toggle('on',{...form,offer:'AI_WEB',rate_minor:'1',starts_on:'2027-01-01'})).status,303);
   assert.equal((await w.client.post('/assistant/replies',{mode:'on',revision:rev,...form})).status,409);
-  const terms=w.db.get('SELECT * FROM assistant_channel_terms');
+  const terms=w.db.get('SELECT * FROM assistant_metered_channels');
   assert.equal(terms.id,form.plan_key);assert.equal(terms.channel,'AI');
-  assert.equal(terms.owner_id,w.db.get('SELECT owner_id FROM assistant_trials').owner_id);
-  assert.match(terms.terms,/Primer mes gratis.+No autorizo cobros futuros/);
-  assert.doesNotMatch(terms.terms,/\$|renovación|suscripción/);
-  assert.equal(w.db.get('SELECT ends_before FROM assistant_trials').ends_before,'2027-03-01');
-  assert.equal(w.state().free,true);
+  assert.equal(terms.owner_id,w.db.get('SELECT owner_id FROM assistant_agreements').owner_id);
+  assert.match(terms.terms,/Comisión promocional.+\$0.16 por 1 de 31 días.+renovación mensual/);
+  assert.doesNotMatch(terms.terms,/gratis|\$25/);
+  assert.equal(w.state().cut,'2027-02-01');
+  assert.equal(w.state().free,false);
   assert.equal(w.state().web,false);
   assert.equal((await w.toggle('off')).status,303);assert.equal((await w.toggle('on')).status,303);
-  assert.equal(w.db.get('SELECT count(*) n FROM assistant_trials').n,1);assert.equal(countTerms(w),1);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_trials').n,0);assert.equal(paid(w),1);
   for(const day of ['2027-02-27','2027-02-28','2027-03-01','2027-03-31','2028-05-01']){
     w.time(day);closeServicePeriods(w.db);closeServicePeriods(w.db);
-    assert.equal(w.state().free,day<'2027-03-01');
+    assert.equal(w.state().free,false);
     assert.equal(w.state().whatsapp,true);
     assert.ok(w.db.get('SELECT enabled_since FROM assistant_profiles').enabled_since);
-    noCharge(w);
+    const charges=w.db.all('SELECT * FROM assistant_charges ORDER BY due_on');
+    assert.equal(charges[0].amount_minor,16);assert.equal(charges[0].due_on,'2027-02-01');
+    assert.ok(charges.slice(1).every(c=>c.amount_minor===500&&c.due_on.endsWith('-01')));
+    assert.equal(charges.length,new Set(charges.map(c=>c.due_on)).size);
   }
-  assert.equal((await w.client.get('/services/calendar.ics')).status,409);
+  assert.equal((await w.client.get('/services/calendar.ics')).status,200);
 });
 
 test('aceptaciones caducadas, cruzadas o repetidas no autorizan el otro canal',async t=>{
@@ -371,7 +423,7 @@ test('aceptaciones caducadas, cruzadas o repetidas no autorizan el otro canal',a
   assert.equal((await w.client.post(web,{...site,...webForm})).status,409);
   const fresh=await planConsent(w.client,web);
   assert.equal((await w.client.post(web,{...site,...fresh,plan_key:first.plan_key})).status,409);
-  assert.equal(countTerms(w),1);
+  assert.equal(paid(w),1);
   const month=w.db.get('SELECT * FROM assistant_trials');
   await guide('WhatsApp activo');
   assert.equal((await w.client.post(web,{...site,...fresh})).status,303);
@@ -384,8 +436,8 @@ test('aceptaciones caducadas, cruzadas o repetidas no autorizan el otro canal',a
   assert.equal((await w.client.post(web,{version:'1',action:'pause'})).status,303);
   assert.ok(w.db.get('SELECT enabled_since FROM assistant_profiles').enabled_since);
   assert.equal((await w.client.post(web,{...site,version:'2'})).status,303);
-  assert.equal(countTerms(w),2);assert.deepEqual(w.db.get('SELECT * FROM assistant_trials'),month);
-  noCharge(w);
+  assert.equal(paid(w),2);assert.deepEqual(w.db.get('SELECT * FROM assistant_trials'),month);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_agreements').n,1);assert.equal(w.db.get('SELECT count(*) n FROM assistant_charges').n,0);
 });
 
 test('consumo por canal y fecha de Ecuador, con límites inclusivos de 7 y 30 días y datos aislados',async t=>{
@@ -423,8 +475,8 @@ test('Combinar · distingue el chat web del sitio y conserva los acuerdos privad
     return row;
   };
   const first=await message(w.client);
-  assert.match(first,/Sin cobro por ahora.*sin contratar el plan Web/);
-  assert.doesNotMatch(first,/\$|USD/);
+  assert.match(first,/Comisión promocional de \$5 al mes.*sin contratar el plan Web/);
+  assert.doesNotMatch(first,/\$25|sin cobro/);
   signed(w,'2027-02-15','AI');
   const previous=w.db.get('SELECT * FROM assistant_agreements');
   const future=await message(w.client);
@@ -433,7 +485,7 @@ test('Combinar · distingue el chat web del sitio y conserva los acuerdos privad
   assert.match(future,/href="\/plans\/assistant"/);
   assert.doesNotMatch(future,/Sin cobro por ahora|WhatsApp \+ chat web/);
   for(const row of [await message(w.admin),await message(w.session(),'/')]){
-    assert.doesNotMatch(row,/Continuidad confirmada|\$5 al mes|Plan activo/);
+    assert.doesNotMatch(row,/Continuidad confirmada|WhatsApp · \$5 al mes|Plan activo/);
   }
   w.time('2027-02-15');
   const active=await message(w.client);
@@ -445,7 +497,10 @@ test('Combinar · distingue el chat web del sitio y conserva los acuerdos privad
 
 test('Mis servicios · la baja de IA respeta el mes gratis y al terminar impide responder por ambos canales',async t=>{
   const w=await ready(t);
-  assert.equal((await w.toggle('on',await useWa(w))).status,303);
+  previousPermission(w,'AI');previousPermission(w,'AI_WEB');
+  const owner=w.db.get("SELECT id FROM accounts WHERE kind='OWNER' AND company_id=?",w.id);
+  w.db.run("INSERT INTO assistant_trials VALUES(?,?,'2027-01-15','2027-02-16')",w.id,owner.id);
+  assert.equal((await w.toggle('on')).status,303);
   assert.equal((await useSite(w)).status,303);
   const review=await serviceReview(w.client,'ai');
   const embed=w.db.get('SELECT embed_id FROM assistant_web_sites').embed_id;
@@ -497,6 +552,7 @@ test('Mis servicios · la baja de IA respeta el mes gratis y al terminar impide 
 
 test('Mis servicios · la baja del chat web sin tarifa es inmediata y conserva la instalación',async t=>{
   const w=await ready(t);
+  previousPermission(w,'AI_WEB');
   assert.equal((await useSite(w)).status,303);
   const before=w.db.get('SELECT * FROM assistant_web_sites');
   const review=await serviceReview(w.client,'ai');

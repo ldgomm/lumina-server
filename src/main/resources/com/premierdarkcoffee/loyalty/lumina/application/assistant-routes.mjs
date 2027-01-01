@@ -6,6 +6,8 @@ import { activityVersion } from '../assistant/activity.mjs';
 import { threadHistory } from '../assistant/whatsapp-history.mjs';
 import { whatsappPage, whatsappPanels, threadUrl } from '../presentation/pages/whatsapp-history.mjs';
 import {previewTurn} from '../assistant/preview.mjs';
+import {withUsage,gate,BudgetStop,monthly} from '../assistant/spend.mjs';
+import {threadSpend} from '../assistant/spend-report.mjs';
 import {reservationTest} from '../agenda/reservation-test.mjs';
 import {bookingTestPage} from '../presentation/pages/booking-test.mjs';
 import {resources} from '../agenda/bookings.mjs';
@@ -97,7 +99,7 @@ export async function assistantRoutes({db,key,platform,queue,compactPreview=fals
     const conversation=actor.kind==='OWNER'&&p.review_state!=='DRAFT'&&caseFolder(db,actor,p.company_id,'ai',p.company_id)!=='removed'?casePath('ai',p.company_id):null;
     return render(assistantPage({actor,offer,profile:p,web,canReply,attention:attentionToday(db,actor),plan:actor.kind==='OWNER'?plan:null,
       ...(actor.kind==='OWNER'&&p.review_state==='APPROVED'?{bookings:resources(db,p.company_id),google:googleStatus(db,p.company_id),
-        usage:usageToday(db,p.company_id,plan.day),media:mediaOptions(db,p)}:{}),
+        usage:{...usageToday(db,p.company_id,plan.day),month:monthly(db,p.company_id)},media:mediaOptions(db,p)}:{}),
       teamTimer,teamSaved:query.get('saved'),prefs:optionsFor(db,p.company_id),platform,conversation,threads:threads.slice(0,30),pageNo,more:threads.length>30,preview,edit:query.get('edit')==='1',notice:!extra.error&&Object.hasOwn(notices,saved)?notices[saved]:'',...extra}),status);
   };
   if (method === 'GET' && path === '/assistant') return view();
@@ -119,10 +121,11 @@ export async function assistantRoutes({db,key,platform,queue,compactPreview=fals
         active:p.enabled_since!==null&&platform.metaReady&&platform.aiReady,
         team_minutes:teamSettings(db,p.company_id).minutes,auto_minutes:optionsFor(db,p.company_id).minutes};
       const chats=threadHistory(db,profile,{...filter,thread,before},{check:activity?.check});
+      if(chats.selected)chats.selected.spend=threadSpend(db,actor,p.company_id,'whatsapp',thread);
       return {actor,profile,web:web.enabled,now:seconds(),...chats,canReply:can(actor,'AI','EDIT'),
         bookings:chats.selected&&!before?linkedBookings(db,profile,chats.selected.id):[],
         windowOpen:inWindow(chats.selected?.last_in),busy:thread&&busySending(db,thread),
-        stamp:chats.selected?.human?inboxStamp(db,thread):null,
+        stamp:chats.selected?.human?inboxStamp(db,thread):chats.selected?.spend.stamp||null,
         draft:error&&data?.action==='reply'?(data.answer||''):'',error};
     });
     if((method==='GET'||liveReply)&&!before) {
@@ -258,7 +261,9 @@ export async function assistantRoutes({db,key,platform,queue,compactPreview=fals
           optionsFor(db,p.company_id).version===prefs.version,'La ficha cambió. Vuelve a probar tu consulta.',409);
       };
       const profile={...p,...sheet,...prefs,channel,...(channel==='web'?{display_phone:undefined}:{})};
-      const result=await previewTurn(db,platform,actor,profile,useDraft?'draft':'approved',question,data.conversation,validate);
+      if(gate(db,p.company_id,'preview',channel))throw new BudgetStop();
+      const result=await withUsage(db,p.company_id,'preview',channel,()=>
+        previewTurn(db,platform,actor,profile,useDraft?'draft':'approved',question,data.conversation,validate));
       if(compactPreview)return json(res,200,result);
       return view(result,{edit:useDraft&&p.review_state==='APPROVED'});
     }

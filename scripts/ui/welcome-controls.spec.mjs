@@ -26,7 +26,7 @@ await workspaceBrowser(async({browser,page,visit,actor,business,world,resize,fit
     assert.equal(await offer.inputValue(),plan);
     await round(offer);
     const text=await page.locator('.welcome-channel:has(:checked)').innerText();
-    assert.match(text,plan==='AI'?/WhatsApp.*Sin cobro por ahora.*Primer mes gratis/s:/WhatsApp.*web.*Sin cobro por ahora/is);
+    assert.match(text,plan==='AI'?/WhatsApp.*Comisión promocional de \$5 al mes/s:/WhatsApp.*web.*Comisión promocional de \$5 al mes/is);
     if(plan==='AI_WEB')assert.doesNotMatch(text,/mes gratis/i);
     await round(radio);
     for(const sel of ['.welcome-heading h2','.welcome-options legend','.welcome-option:has(:checked) strong',

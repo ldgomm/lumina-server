@@ -2,7 +2,8 @@ import { localDay, now, uuid, isId, requireThat } from '../shared/domain.mjs';
 import { requireOperating } from '../businesses/control.mjs';
 import { assistantCut } from './assistant-plan.mjs';
 import { pauseExpiredChannels } from '../assistant/profile.mjs';
-import { rates, calendarPrice, assistantOffer, through } from './rates.mjs';
+import { rates, calendarPrice, assistantOffer, through, money } from './rates.mjs';
+import { CENT } from '../assistant/spend.mjs';
 
 function queue(db,row,from,through,due,amount) {
   const description=rates[row.area].name+' · '+(row.months?from+' – '+through:
@@ -19,14 +20,29 @@ function closeAssistantPeriods(db,today){
       AND a.next_start<? AND (a.stops_before IS NULL OR a.next_start<a.stops_before)`,today);
   for(const row of rows){
     let from=row.next_start;
+    const metered=db.get('SELECT 1 FROM assistant_metered_channels WHERE agreement_id=? AND company_id=?',row.id,row.company_id);
     while(!row.stops_before||from<row.stops_before){
-      const due=assistantCut(row.starts_on,from);
+      const period=metered?calendarPrice(from,1,row.rate_minor,row.stops_before):null;
+      const due=period?.cut||assistantCut(row.starts_on,from);
       if(due>today||row.stops_before&&due>row.stops_before)break;
       const last=through(due);
-      const description='Lúmina IA · '+assistantOffer(row.offer).label+' · '+from+' – '+last+' · '+row.id.slice(0,8);
+      let amount=row.rate_minor,label=assistantOffer(row.offer).label;
+      if(period){
+        // Never invoice a hold or an unresolved response. Allow an in-flight
+        // request spanning midnight to settle before closing the period.
+        const usage=db.get(`SELECT coalesce(sum(CASE WHEN state='settled' THEN cost ELSE 0 END),0) total,
+          count(*) FILTER(WHERE state='reserved' AND started>?) waiting
+          FROM assistant_ai_calls WHERE agreement_id=? AND company_id=? AND day BETWEEN ? AND ?`,
+          Math.floor(Date.now()/1000)-180,row.id,row.company_id,from,last);
+        if(usage.waiting)break;
+        const actual=Math.floor((usage.total+CENT/2)/CENT);
+        amount=period.amount+actual;
+        label='Comisión promocional '+money(period.amount)+' + consumo '+money(actual);
+      }
+      const description='Lúmina IA · '+label+' · '+from+' – '+last+' · '+row.id.slice(0,8);
       db.run(`INSERT INTO assistant_charges(id,company_id,agreement_id,service_from,through_day,due_on,amount_minor,description)
         VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(agreement_id,service_from) DO NOTHING`,
-        uuid(),row.company_id,row.id,from,last,due,row.rate_minor,description);
+        uuid(),row.company_id,row.id,from,last,due,amount,description);
       from=due;
     }
     if(from!==row.next_start)db.run('UPDATE assistant_agreements SET next_start=? WHERE id=?',from,row.id);

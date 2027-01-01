@@ -22,9 +22,17 @@ Al actualizar desde 4.1.0, las fichas con productos o servicios guardados aparec
 
 ## Canales y tarifas
 
-En **Paquetes y servicios** elige **Lúmina IA**. WhatsApp y el chat web están disponibles sin cobro por ahora para las nuevas activaciones. El dueño autoriza las respuestas de cada canal por separado. El chat web se integra en un sitio existente. El diseño y el alojamiento se gestionan aparte.
+En **Paquetes y servicios** elige **Lúmina IA**. Preparar la ficha o vincular una línea no genera cargos. El dueño acepta expresamente la contratación al activar el primer canal. Cada canal requiere autorización por separado. El chat web se integra en una página existente. El diseño y el alojamiento se gestionan aparte.
 
-El primer mes gratis de WhatsApp empieza al activar las respuestas. El último día de la prueba corresponde al mismo día del mes siguiente, o al último día de ese mes si es más corto. Después podrás seguir usando el canal sin cobro por ahora. No se inicia una suscripción de pago. Cualquier tarifa futura deberá presentarse por adelantado y el dueño tendrá que aceptarla expresamente. Las pruebas y los acuerdos anteriores conservan sus condiciones y fechas.
+Las nuevas altas tienen una **comisión promocional de $5 al mes por negocio**, incluso sin uso. Se suma el consumo real desde el alta, sin mínimo ni mes gratis. Al añadir el otro canal se mantiene una sola comisión. El primer día de cada mes se registra el mes anterior, sin débito bancario automático. La primera comisión se calcula por los días activos, incluido el de contratación. Si activas el 16 de abril, el 1 de mayo se registran $2,50 por 15 de 30 días más el consumo de ese período. Los acuerdos y las pruebas anteriores conservan sus condiciones.
+
+En [Consumo y límites](https://lumina.premierdarkcoffee.com/assistant/usage), el dueño ve los tokens de entrada y salida, la caché, el audio y los importes por día, tarea, canal y conversación. En cada chat puede pausar la IA o quitar esa pausa. También puede pausar las respuestas de todo el negocio. Las pausas no cancelan la comisión. Para detener la renovación se usa **Mis servicios**. Al reanudar, las pausas de atención y las revisiones pendientes siguen vigentes. La IA espera el siguiente mensaje nuevo.
+
+El límite mensual en dólares es opcional. Se renueva el día 1 según la fecha de Ecuador continental y abarca WhatsApp, web y pruebas de ficha. Un límite de $10 deja hasta $10 para consumo, aparte de la comisión. Antes de generar una respuesta, se cuentan los tokens de entrada y se reserva el máximo posible de entrada, caché y salida en la misma transacción que verifica el saldo de todo el negocio. La generación se detiene si no hay margen para la respuesta completa. Un envío incierto conserva su reserva de saldo y queda excluido del cargo. El importe de consumo confirmado se redondea al centavo una sola vez por período. No se reconstruye consumo anterior a la medición.
+
+Para [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra), cada millón de tokens cuesta $1 de entrada, $5 de salida o $0,05 de lectura en caché. La [escritura en caché](https://developers.openai.com/api/docs/guides/prompt-caching) sustituye al valor de entrada normal y cuesta $1,25 por 30 minutos o $2,50 por 12 horas. Con más de 272.000 tokens de entrada se duplica la tarifa de entrada y de caché y la salida cuesta $7,50. Las imágenes utilizan tokens de entrada. La [transcripción](https://developers.openai.com/api/docs/models/gpt-transcribe) cuesta $0,0045 por minuto. Con un límite activo solo se envían audios cuya duración máxima se puede verificar antes de transcribir.
+
+En [Administración → Consumo de IA](https://lumina.premierdarkcoffee.com/admin/assistant/usage) se puede consultar el total de todos los negocios y abrir el detalle de cada uno. Solo el dueño cambia los límites y las pausas por consumo.
 
 En [Consumo de Lúmina IA](https://lumina.premierdarkcoffee.com/plans/assistant), el dueño puede consultar las respuestas de hoy, de los últimos 7 días o de los últimos 30 días. En **Actividad diaria**, desplaza el indicador o usa las flechas para consultar un día. Elige **Ver días con actividad** para revisar la tabla. Se usa la fecha de Ecuador continental. El registro empieza con la versión 10.0.
 
@@ -62,7 +70,7 @@ En **Agenda**, una reserva que necesita aprobación conserva el aviso hasta que 
 
 En **Nueva reserva**, escribe hasta 240 caracteres en **Motivo o detalle**. Marca la casilla de Google Calendar si quieres incluirlo en el evento privado. El nombre y el contacto del cliente permanecen en Lúmina. Evita incluir datos privados en el motivo.
 
-En WhatsApp, antes de confirmar, el cliente puede escribir «Detalle cumpleaños familiar» o «Es para un aniversario». Lúmina muestra el motivo y avisa si se incluirá en Google. El cliente puede escribir **SOLO EN LÚMINA** para excluirlo del evento, **SIN DETALLE** para quitarlo o **CONFIRMO** para aceptar el resumen. Una petición completa con motivo se revisa antes de guardarse. Cambiar la hora mantiene el motivo.
+Durante una reserva por WhatsApp se puede añadir, corregir o quitar el motivo antes de confirmar. Al aceptar una propuesta de reserva se recuperan los datos ya indicados en esa conversación. El cliente revisa el resumen con el día, la hora, las personas y sus indicaciones. Una corrección del motivo conserva los adicionales. La respuesta al cliente se limita al negocio y al estado de su solicitud. Las indicaciones de gestión, el proveedor y la sincronización se consultan únicamente en el panel interno.
 
 ## Acceso continuo a Google Calendar
 

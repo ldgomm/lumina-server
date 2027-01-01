@@ -17,8 +17,8 @@ function channelChoices(selected){
     ${['AI','AI_WEB'].map(assistantOffer).map(option=>`<label class="welcome-channel">
       <input type="radio" name="offer" value="${option.code}"${selected===option.code?' checked':''}>
       <span><strong>${esc(option.label)}</strong>
-        <span class="welcome-price">Sin cobro por ahora</span>
-        <small>${option.web?'Autoriza por separado el chat de tu página.':'Primer mes gratis. Sin renovación de pago.'}</small>
+        <span class="welcome-price">Comisión promocional de $5 al mes más consumo</span>
+        <small>${option.web?'Autoriza por separado el chat de tu página.':'Revisa los importes antes de contratar.'}</small>
       </span></label>`).join('')}</fieldset>`;
 }
 
@@ -71,9 +71,9 @@ export function inactiveServicePage(actor,service) {
 }
 
 export function assistantStart(actor,offer) {
-  return card(offer.label+' · Sin cobro por ahora',
-    '<p>'+(offer.trial?'<strong>Primer mes gratis.</strong> Empieza al activar las respuestas de WhatsApp. ':'Cada canal se activa por separado. ')+
-    'Podrás ver tu consumo. Cualquier tarifa futura requerirá tu aceptación.</p>'+
+  return card(offer.label+' · Comisión promocional de $5 al mes más consumo',
+    '<p>Cada canal se activa por separado. La comisión se aplica una sola vez por negocio cada mes, '+
+    'incluso sin uso. El consumo se suma aparte desde el alta. Tú eliges el límite.</p>'+
     '<p>Prepara la ficha con tus productos, precios y horarios. Cuando Lúmina la apruebe, podrás conectar tu WhatsApp'+
     (offer.web?' y copiar el código del chat para tu página web':'')+'.</p><p>Preparar la ficha no genera cargos.</p>'+
     form('/services/activate',actor,hidden('service','AI')+hidden('offer',offer.code)+button('Preparar mi ficha'))+

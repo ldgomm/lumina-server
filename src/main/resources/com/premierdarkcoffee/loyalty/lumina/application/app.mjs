@@ -4,6 +4,9 @@ import { assistantPlanPage } from '../presentation/pages/assistant-plan.mjs';
 import { assistantOffer } from '../memberships/rates.mjs';
 import { activityQuery } from '../assistant/activity.mjs';
 import { publicChat, webChatRoutes } from './web-chat-routes.mjs';
+import { saveControl } from '../assistant/spend.mjs';
+import { spendReport } from '../assistant/spend-report.mjs';
+import { usagePage } from '../presentation/pages/assistant-spend.mjs';
 import { decodePick, acceptSelection, reviewSelection } from '../memberships/service-selection.mjs';
 import { selectionReview, resumeSelection } from '../presentation/pages/selection-pages.mjs';
 import { serviceQuote, acceptService, stopService, serviceHistory } from '../memberships/service-checkout.mjs';
@@ -162,6 +165,7 @@ const assets = {
   '/assets/assistant-return.js':['assistant-return.js','text/javascript; charset=utf-8'],
   '/assets/assistant-preview.js':['assistant-preview.js','text/javascript; charset=utf-8'],
   '/assets/assistant-usage.css':['assistant-usage.css','text/css; charset=utf-8'],
+  '/assets/assistant-spend.css':['assistant-spend.css','text/css; charset=utf-8'],
   '/assets/assistant-usage.js':['assistant-usage.js','text/javascript; charset=utf-8'],
   '/assets/assistant-draft.js':['assistant-draft.js','text/javascript; charset=utf-8'],
   '/assets/assistant-signup.js':['assistant-signup.js','text/javascript; charset=utf-8'],
@@ -893,6 +897,22 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
         }
         throw new Problem('Lúmina IA está en pausa. Revisa Mis servicios.',423);
       }
+      if(path==='/assistant/usage'||path==='/admin/assistant/usage'){
+        const query=target.searchParams;
+        requireThat(!query.has('company')&&!req.headers['x-lumina-company']&&!activity,'Abre el consumo desde tu cuenta.',403);
+        if(path==='/admin/assistant/usage'){
+          requireAgency(actor);
+          requireThat(method==='GET','Administración solo puede consultar el consumo.',403);
+        }else{
+          requireOwner(actor);
+          requireThat(!query.has('business')&&!data?.company_id&&!data?.business,'Abre el consumo desde tu cuenta.',403);
+          company=companyFor(db,actor);
+          requireOperating(db,company.id);
+          if(method==='POST')return redirect(res,saveControl(db,actor,data));
+        }
+        requireThat(method==='GET','Acción no disponible.',405);
+        return render(usagePage(actor,spendReport(db,actor,query)));
+      }
       if(['/assistant/web','/admin/assistant/web'].includes(path)){
         requireThat(!target.searchParams.has('company')&&!req.headers['x-lumina-company'],'Abre el chat desde tu espacio.',403);
         if(actor.kind!=='AGENCY')company=companyFor(db,actor);
@@ -1529,6 +1549,10 @@ export function createPortal({ db, key, loyaltyUrl, publicOrigin = null, integra
           const plan=assistantPlan(db,company.id);
           const usage=usageReport(db,company.id,plan.day);
           const history=db.all(`SELECT a.*,
+            (SELECT group_concat(m.channel) FROM assistant_metered_channels m
+              WHERE m.company_id=a.company_id AND m.agreement_id=a.id) channels,
+            (SELECT m.terms FROM assistant_metered_channels m
+              WHERE m.company_id=a.company_id AND m.agreement_id=a.id AND m.id<>a.id) additional,
             (SELECT count(*) FROM assistant_charges c WHERE c.agreement_id=a.id AND c.invoice_id IS NOT NULL) issued,
             (SELECT sum(amount_minor) FROM assistant_charges c WHERE c.agreement_id=a.id AND c.invoice_id IS NULL) pending
             FROM assistant_agreements a WHERE company_id=? ORDER BY a.accepted_at DESC,a.rowid DESC`,company.id);

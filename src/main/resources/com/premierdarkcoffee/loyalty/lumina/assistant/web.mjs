@@ -1,4 +1,6 @@
 import { countWebReply } from '../memberships/assistant-usage.mjs';
+import {customerCopy} from './customer-copy.mjs';
+import {gate,withUsage,BudgetStop} from './spend.mjs';
 import { assistantPlan,acceptAssistant } from '../memberships/assistant-plan.mjs';
 import { createHmac } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -103,7 +105,8 @@ export function openWeb(db,key,embed,referer,platform,tag) {
   return {name:profile.name,origin:site.origin,token:value+'.'+sign(key,site,value),whatsapp,booking:Boolean(whatsapp&&line.booking)};
 }
 function visibleMessages(db,id,after) {
-  return db.all('SELECT seq,author,body,sent FROM assistant_web_messages WHERE thread_id=? AND seq>? ORDER BY seq LIMIT 150',id,after);
+  return db.all('SELECT seq,author,body,sent FROM assistant_web_messages WHERE thread_id=? AND seq>? ORDER BY seq LIMIT 150',id,after)
+    .map(m=>m.author==='ai'?{...m,body:customerCopy(m.body)}:m);
 }
 const threadFor=(db,id,company)=>db.get('SELECT * FROM assistant_web_threads WHERE id=? AND company_id=?',id,company);
 const record=(db,id,author,body,message)=>db.run('INSERT INTO assistant_web_messages(thread_id,author,body,sent,message_id) VALUES(?,?,?,?,?)',id,author,body,seconds(),message);
@@ -114,7 +117,7 @@ export async function webTurn(db,key,platform,embed,data) {
   const after=integer(data.after??'0','último mensaje',{max:Number.MAX_SAFE_INTEGER});
   const snapshot=()=>{
     const current=threadFor(db,id,company);
-    return {messages:visibleMessages(db,id,after),human:Boolean(current?.human),closed:current?.revision>=60};
+    return {messages:visibleMessages(db,id,after),human:Boolean(current?.human||gate(db,company,'web',id)),closed:current?.revision>=60};
   };
   if(data.action==='updates'){
     limit(db,'chat:read:'+embed,3000,1);
@@ -155,13 +158,13 @@ export async function webTurn(db,key,platform,embed,data) {
   const {thread,history,options}=start;
   try{
     let result=null;
-    if(!thread.human){
+    if(!thread.human&&!gate(db,company,'web',id)){
       try{
         requireThat(platform.aiReady,'La IA no está disponible.',503);
-        result=await proposeReply(platform,{...profile,...options,channel:'web'},history,question,false,
-          thread.draft?JSON.parse(thread.draft):null,clock);
-      }catch{
-        result={handoff:true,answer:'El equipo puede ayudarte por aquí. Mantén esta página abierta para ver su respuesta.'};
+        result=await withUsage(db,company,'web',id,()=>proposeReply(platform,{...profile,...options,channel:'web'},history,question,false,
+          thread.draft?JSON.parse(thread.draft):null,clock));
+      }catch(error){
+        if(!(error instanceof BudgetStop))result={handoff:true,answer:'El equipo puede ayudarte por aquí. Mantén esta página abierta para ver su respuesta.'};
       }
     }
     return db.transaction(()=>{
@@ -170,6 +173,7 @@ export async function webTurn(db,key,platform,embed,data) {
         ['name','offering','voice','details','escalation'].every(k=>latest.profile[k]===profile[k]) &&
         optionsFor(db,company).version===options.version && threadFor(db,id,company)?.lease===lease,
         'El chat cambió. Vuelve a intentarlo.',409);
+      if(gate(db,company,'web',id,true))result=null;
       record(db,id,'visitor',question,data.message);
       if(result)record(db,id,'ai',result.answer,data.message);
       if(result&&!result.handoff)countWebReply(db,company);
@@ -192,11 +196,12 @@ export function webFilters(query){
 const webScope=`WITH scoped AS (
     SELECT t.id,t.last_at,t.human,t.revision,t.expires,t.web_version,t.lease_until,
       CASE WHEN t.web_version<>? OR t.expires<=? OR t.revision>=60 THEN 'closed'
-        WHEN t.human=1 THEN 'team' ELSE 'ai' END AS mode
+        WHEN t.human=1 OR ? OR EXISTS(SELECT 1 FROM assistant_spend_controls s
+         WHERE s.company_id=t.company_id AND s.channel='web' AND s.thread=t.id AND s.paused=1) THEN 'team' ELSE 'ai' END AS mode
     FROM assistant_web_threads t WHERE t.company_id=? AND t.revision>0) `;
 export function webCounts(db,company,site,now=seconds()){
   return db.get(webScope+`SELECT count(*) AS "all",count(*) FILTER (WHERE mode='team') AS team,
-    count(*) FILTER (WHERE mode='ai') AS ai,count(*) FILTER (WHERE mode='closed') AS closed FROM scoped`,site.enabled?site.version:-1,now,company);
+    count(*) FILTER (WHERE mode='ai') AS ai,count(*) FILTER (WHERE mode='closed') AS closed FROM scoped`,site.enabled?site.version:-1,now,Number(!!gate(db,company,'preview','')),company);
 }
 // Confirm reception only upon a stored visitor message for the current
 // installation. Opening the widget, previewing it or copying HTML proves nothing.
@@ -213,7 +218,7 @@ export function webReceipt(db,site){
 
 export function webInbox(db,company,site,filters,chat,{check=false}={}){
   const now=seconds(),scope=webScope;
-  const args=[site.enabled?site.version:-1,now,company];
+  const args=[site.enabled?site.version:-1,now,Number(!!gate(db,company,'preview','')),company];
   const counts=webCounts(db,company,site,now);
   const {status}=filters;
   const page=Math.min(filters.page,Math.max(0,Math.ceil(counts[status]/25)-1));

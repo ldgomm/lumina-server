@@ -1,4 +1,5 @@
 import { requireAgency } from '../access/accounts.mjs';
+import { threadSpend } from './spend-report.mjs';
 import { businessStateSql, operationLabels } from '../businesses/operation-state.mjs';
 import { choice, integer, isId, requireThat, searchText, text } from '../shared/domain.mjs';
 import { defaults, defaultTeamMinutes } from './followup.mjs';
@@ -73,5 +74,7 @@ export function agencyOverview(db,actor,platform,query) {
     requireThat(!f.thread,'Conversación no disponible.',404);
     return {f,now,profile};
   }
-  return {now,profile,...threadHistory(db,profile,f)};
+  const chats=threadHistory(db,profile,f);
+  if(chats.selected)chats.selected.spend=threadSpend(db,actor,f.business,'whatsapp',f.thread);
+  return {now,profile,...chats};
 }

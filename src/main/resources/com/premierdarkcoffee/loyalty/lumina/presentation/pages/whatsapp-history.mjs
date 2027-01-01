@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import {threadPanel,spendStyle} from './assistant-spend.mjs';
 import {dateAt,human,timeAt} from '../../agenda/bookings.mjs';
 import {receiptState} from './agenda-page.mjs';
 import { badge, button, esc, form, hidden, input, localLink, conversationTime as compactTime, conversationHead, message, textarea, timestamp } from './components.mjs';
@@ -43,7 +44,7 @@ export function threadUrl({status,q,page},thread,before,path=base) {
   return path+(thread?'/'+thread:'')+(query.size?'?'+query:'');
 }
 
-const handler=(t,p,verbose=false)=>t.human&&t.reason==='review'?badge(verbose?'IA pausada por un envío':'IA pausada'):
+const handler=(t,p,verbose=false)=>t.blocked||t.spend?.blocked?badge('IA pausada'):t.human&&t.reason==='review'?badge(verbose?'IA pausada por un envío':'IA pausada'):
   t.human?badge(verbose?'Con el equipo':'Equipo'):
   p.active?badge(verbose?'Atiende la IA':'IA','success'):badge('IA en pausa');
 function returnHint(t,p){
@@ -80,7 +81,7 @@ function people({f,counts,items,more,profile}){
     <span class="ia-row"><strong>${esc(contact(t.peer))}</strong><small>${compactTime(t.activity)}</small></span>
     <span>${handler(t,profile)} ${t.human?esc(t.reasonLabel):''}</span>
     <span class="ia-preview" dir="auto">${esc(t.preview||'Sin texto registrado')}</span>
-    ${t.human&&t.due?timer(t,profile):''}
+    ${!t.blocked&&t.human&&t.due?timer(t,profile):''}
   </a>`).join('');
   return `<section class="card ia-list" id="conversaciones">
     <div class="ia-row"><h2>Conversaciones</h2>${localLink(threadUrl(f),'Actualizar','conversation-refresh')}</div>
@@ -102,10 +103,10 @@ function composer({actor,profile:p,selected:t,f,canReply,stamp,windowOpen,busy,e
   let reason='';
   if(!canReply)reason='Tu acceso permite consultar los mensajes.';
   else if(!p.active)reason='La línea no está disponible para responder.';
-  else if(!t.human)reason='Lúmina IA atiende los próximos mensajes de este chat.';
+  else if(!t.human&&!t.spend?.blocked)reason='Lúmina IA atiende los próximos mensajes de este chat.';
   const action=threadUrl(f,null,null,'/assistant/thread')+'#mensajes';
   const context=hidden('thread',t.id)+hidden('stamp',stamp);
-  const resume=!reason&&!busy?'<div class="ia-row ia-resume">'+
+  const resume=!reason&&!busy&&!t.spend?.blocked?'<div class="ia-row ia-resume">'+
     form(action,actor,context+hidden('action','resume')+button('Devolver a la IA ahora','secondary'))+
     (t.due?form(action,actor,context+hidden('action','pin')+button('Pausar indefinidamente','secondary')):'')+'</div>':'';
   if(!reason&&!windowOpen)reason='La ventana de respuesta de WhatsApp se cerró. Espera otro mensaje del cliente.';
@@ -149,13 +150,14 @@ function conversation(model){
   if(!t)return '<section class="card ia-history"><h2>Mensajes</h2>'+message('Elige una conversación para ver el historial y quién la atiende.')+'</section>';
   return `<section class="card ia-history" id="mensajes" tabindex="-1">
     ${conversationHead(contact(t.peer),handler(t,profile,true),threadUrl(f)+'#conversaciones',threadUrl(f,t.id)+'#mensajes')}
-    ${t.human?'<div class="ia-person"><span>'+esc(t.reason==='person'?'Por solicitud del cliente':t.reasonLabel)+'</span>'+(t.due||model.busy?'':timer(t,profile))+'</div>':''}
+    ${threadPanel(model.actor,'whatsapp',t.id,t.spend)}
+    ${t.human&&!t.spend?.blocked?'<div class="ia-person"><span>'+esc(t.reason==='person'?'Por solicitud del cliente':t.reasonLabel)+'</span>'+(t.due||model.busy?'':timer(t,profile))+'</div>':''}
     ${older?localLink(threadUrl(f,t.id,older)+'#mensajes','Ver mensajes anteriores'):''}
     <div class="ia-transcript" role="region" aria-label="Historial de mensajes" tabindex="0">
       ${messages.map(turn).join('')||message('No hay texto registrado. Las respuestas desde el celular pueden pausar la IA sin guardar el mensaje.')}
     </div>
     ${t.human&&model.busy?'<p class="ia-return-explain" role="status">Enviando por WhatsApp. Ya puedes escribir el siguiente mensaje.</p>':
-      t.human?'<div class="ia-return-explain"><strong>'+
+      t.human&&!t.spend?.blocked?'<div class="ia-return-explain"><strong>'+
       (t.pinned?'Pausa indefinida':t.reason==='review'?'Entrega sin confirmar':t.due?(t.reason==='staff'?'Atención humana activa':'Esperando al negocio'):'Vuelta de la IA')+'</strong> '+
       (t.due?timer(t,profile):'')+'<p>'+esc(returnHint(t,profile))+'</p></div>':''}
     ${reservations(model)}
@@ -169,7 +171,7 @@ export function whatsappPanels(model) {
 export function whatsappPage(model){
   const {now,profile,web}=model;
   return {title:'WhatsApp',omitCourtesy:true,
-    sectionAssets:'<link rel="stylesheet" href="/assets/assistant-admin.css"><script defer src="/assets/assistant-admin.js"></script>',
+    sectionAssets:spendStyle+'<link rel="stylesheet" href="/assets/assistant-admin.css"><script defer src="/assets/assistant-admin.js"></script>',
     body:`<div class="ia-admin ia-desk" data-ia-now="${now}"${model.activity?' data-activity="'+esc(model.activity)+'"':''}>
       <div class="ia-row">${localLink('/assistant','← Lúmina IA')}<strong>${esc(profile.display_phone)}</strong>
         ${web?localLink('/assistant/web','Ver chat web'):''}</div>

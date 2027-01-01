@@ -3,6 +3,7 @@ import { can, requireAgency } from '../access/accounts.mjs';
 import { configureWeb, openWeb, webBusiness, webFilters, webInbox, webReceipt, webSite, webTurn, webWrite, widgetWhatsApp } from '../assistant/web.mjs';
 import { timestamp } from '../presentation/pages/components.mjs';
 import { activityVersion } from '../assistant/activity.mjs';
+import {threadSpend} from '../assistant/spend-report.mjs';
 import { webChatPage, webPanels, webUrl, widget } from '../presentation/pages/web-chat.mjs';
 import { json, readJson, send } from '../presentation/pages/http.mjs';
 import { versionedPage } from './public-assets.mjs';
@@ -45,7 +46,11 @@ export function webChatRoutes({db,key,actor,path,method,activity,res,query,data,
   const filters=webFilters(query);
   function view(chat,error=null,setup=null){
     requireThat(!activity||!agency&&site.enabled,'Vuelve a abrir el chat web.',409);
-    const inbox=db.readSnapshot(()=>webInbox(db,company,site,filters,chat,{check:activity?.check}));
+    const inbox=db.readSnapshot(()=>{
+      const view=webInbox(db,company,site,filters,chat,{check:activity?.check});
+      if(view.selected)view.selected.spend=threadSpend(db,actor,company,'web',view.selected.id);
+      return view;
+    });
     const canReply=!agency&&can(actor,'AI','EDIT');
     let stamp;
     if(!agency&&site.enabled&&method==='GET') {

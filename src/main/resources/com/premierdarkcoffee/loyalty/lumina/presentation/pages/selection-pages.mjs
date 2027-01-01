@@ -135,7 +135,7 @@ export function combination({day,publicPage,signedIn,admin,history,selection,ter
   const combo=assistantOffer('AI_WEB');
   const tracked=assistant?.tracked&&!admin&&!publicPage;
   const message=tracked?'Fuera de este presupuesto. '+assistant.summary:
-    'Sin cobro por ahora. Usa el chat en tu sitio sin contratar el plan Web. Consulta el consumo por canal.';
+    'Comisión promocional de $5 al mes más consumo real, fuera de este presupuesto. Usa el chat en tu sitio sin contratar el plan Web.';
   const comboHref=admin?'/admin/assistant':publicPage?(signedIn?'#service-assistant':'/register?service=AI_WEB'):'/assistant?offer=AI_WEB';
   const channelLink=tracked&&assistant.paused?localLink('/services/manage/ai','Revisar pausa'):
     tracked&&assistant.agreement?localLink('/plans/assistant','Ver consumo'):localLink(comboHref,'Ver canales');

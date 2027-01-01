@@ -1,6 +1,13 @@
 import { requireThat, searchText } from '../shared/domain.mjs';
 import { pendingDeadline, pendingSql, reasons } from './followup.mjs';
 import { teamDeadline } from './team-return.mjs';
+import {gate} from './spend.mjs';
+
+// Effective routing includes spend controls but leaves existing delivery
+// reviews and human handoff deadlines untouched.
+const pauseSql=`EXISTS(SELECT 1 FROM assistant_spend_controls s WHERE s.company_id=t.company_id
+  AND s.channel='whatsapp' AND s.thread=CAST(t.id AS TEXT) AND s.paused=1)`;
+const blockedSql=(db,company)=>gate(db,company,'preview','')?'1':pauseSql;
 
 const batchSize=24, historySize=40;
 export function phoneQuery(value) {
@@ -51,21 +58,22 @@ function history(db,p,f,check) {
 
 // All three views use the same server settings and the current line.
 // With the line paused, neither return mode is available.
-function returns(profile) {
-  if(!profile?.active)return {timed:'0',manual:'0'};
+function returns(profile,blocked) {
+  if(!profile?.active)return {timed:'0',manual:blocked};
   const conditions=[];
   if(profile.team_minutes)conditions.push("(h.reason='staff' AND a.ticket IS NOT NULL)");
   if(profile.auto_minutes)conditions.push("h.reason IN "+pendingSql);
   const timer=conditions.length?'coalesce((h.pinned=0 AND ('+conditions.join(' OR ')+')),0)':'0';
-  return {timed:'t.human=1 AND '+timer,manual:'t.human=1 AND NOT '+timer};
+  return {timed:'t.human=1 AND NOT '+blocked+' AND '+timer,manual:'('+blocked+' OR t.human=1 AND NOT '+timer+')'};
 }
 export function threadCounts(db,company,phone,q='',settings=null){
-  const modes=settings&&returns(settings);
+  const blocked=blockedSql(db,company);
+  const modes=settings&&returns(settings,blocked);
   const fields=modes?`,count(*) FILTER(WHERE ${modes.timed}) AS timed,
     count(*) FILTER(WHERE ${modes.manual}) AS manual`:'';
   const joins=modes?` LEFT JOIN assistant_return_pauses h ON h.thread_id=t.id
     LEFT JOIN assistant_team_turns a ON a.thread_id=t.id`:'';
-  const total=db.get(`SELECT count(*) AS n,count(*) FILTER(WHERE t.human=1) AS team${fields}
+  const total=db.get(`SELECT count(*) AS n,count(*) FILTER(WHERE t.human=1 OR ${blocked}) AS team${fields}
     FROM assistant_threads t${joins} WHERE t.company_id=? AND t.phone_id=?`+
     (q?' AND instr(search_text(t.peer),?)':''),company,phone,...(q?[q]:[]));
   return {all:total.n,team:total.team,ai:total.n-total.team,
@@ -83,10 +91,11 @@ export function threadHistory(db,profile,filters,{check=false}={}) {
   const n=counts[filters.status];
   const page=Math.min(filters.page,Math.max(0,Math.ceil(n/batchSize)-1));
   const f={...filters,page};
-  const modes=returns(profile);
-  const filter={all:'',team:' AND t.human=1',ai:' AND t.human=0',
+  const blocked=blockedSql(db,profile.company_id);
+  const modes=returns(profile,blocked);
+  const filter={all:'',team:' AND (t.human=1 OR '+blocked+')',ai:' AND t.human=0 AND NOT '+blocked,
     manual:' AND '+modes.manual,timed:' AND '+modes.timed}[f.status];
-  const items=db.all(threadRows+filter+condition+' ORDER BY activity DESC,t.id DESC LIMIT ? OFFSET ?',
+  const items=db.all(threadRows.replace('SELECT t.id,','SELECT '+blocked+' AS blocked,t.id,')+filter+condition+' ORDER BY activity DESC,t.id DESC LIMIT ? OFFSET ?',
     ...args,batchSize,page*batchSize);
   return {f,counts,items:items.map(t=>describe(t,profile)),more:(page+1)*batchSize<n,
     ...(f.thread?history(db,profile,f,check):{})};

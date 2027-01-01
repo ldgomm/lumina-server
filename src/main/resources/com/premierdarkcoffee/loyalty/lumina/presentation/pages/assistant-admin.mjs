@@ -1,4 +1,5 @@
 import { at, contact, timer, turn } from './whatsapp-history.mjs';
+import {threadPanel,spendStyle} from './assistant-spend.mjs';
 import { badge, button, esc, hidden, input, localLink, message, select } from './components.mjs';
 
 const path='/admin/assistant';
@@ -71,7 +72,8 @@ function messages({f,selected:t,profile:p,messages,older}) {
     <div class="ia-row"><h2>Mensajes</h2>${localLink(url(here)+'#mensajes','Actualizar')}</div>
     <div class="ia-person"><strong>${esc(contact(t.peer))}</strong>
     <span>${esc(t.reasonLabel)}${t.human&&t.since?' · Desde '+at(t.since):''}</span>
-    ${timer(t,p)}</div>
+    ${t.spend?.blocked?'':timer(t,p)}</div>
+    ${threadPanel({kind:'AGENCY'},'whatsapp',t.id,t.spend)}
     <div class="ia-row">${older?localLink(url({...here,before:older})+'#mensajes','Ver anteriores'):''}
     ${f.before?localLink(url(here)+'#mensajes','Volver a los últimos'):''}</div>
     <div class="ia-transcript" role="region" tabindex="0" aria-label="Historial de mensajes">
@@ -93,6 +95,6 @@ function details(model) {
 }
 export function agencyAssistantPage(model) {
   return {title:'Lúmina IA',omitCourtesy:true,
-    sectionAssets:'<link rel="stylesheet" href="/assets/assistant-admin.css"><script defer src="/assets/assistant-admin.js"></script>',
-    body:`<div class="ia-admin" data-ia-now="${model.now}">${model.profile?details(model):directory(model)}</div>`};
+    sectionAssets:spendStyle+'<link rel="stylesheet" href="/assets/assistant-admin.css"><script defer src="/assets/assistant-admin.js"></script>',
+    body:`<div class="ia-admin" data-ia-now="${model.now}">${localLink('/admin/assistant/usage'+(model.profile?'?business='+model.profile.company_id:''),'Consumo de IA','btn secondary')}${model.profile?details(model):directory(model)}</div>`};
 }

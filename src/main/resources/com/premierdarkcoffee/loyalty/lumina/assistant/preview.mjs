@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {customerCopy} from './customer-copy.mjs';
 import {lookupContext,previewBooking} from '../agenda/chat.mjs';
 import {requireThat} from '../shared/domain.mjs';
 import {manualRequest,disputedFee,proposeReply,reservationReminder} from './messages.mjs';
@@ -41,6 +42,7 @@ export async function previewTurn(db,platform,actor,profile,source,question,toke
   if(channel==='whatsapp'&&!manualRequest(question)&&!disputedFee(question)){
     const context=db.readSnapshot(()=>lookupContext(db,job,history,job.received,agenda));
     lookup=!!context?.ordinary;
+    job.context=context?.context;
     if(context?.check){
       job.lookup=await platform.bookingIntent?.(context.check);
       validate();fresh();
@@ -58,7 +60,7 @@ export async function previewTurn(db,platform,actor,profile,source,question,toke
   }
   validate();fresh();
   draft=result.handoff?null:result.draft===undefined?draft:result.draft;
-  const turn={question,answer:result.answer,handoff:!!result.handoff,simulation:!!result.simulation};
+  const turn={question,answer:customerCopy(result.answer),handoff:!!result.handoff,simulation:!!result.simulation};
   const updated=[...turns.slice(-19),turn];
   const conversation=randomUUID();
   if(token)forget(entries,token);

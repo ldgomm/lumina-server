@@ -1,4 +1,6 @@
 import { wantsOverview } from '../assistant/overview.mjs';
+import {customerCopy} from '../assistant/customer-copy.mjs';
+import {dialogue,priorFacts,bookingOffer} from './dialogue.mjs';
 import { exploring, informationRequest, inquiry, isArithmetic, isGreeting, sensitive, words } from '../assistant/catalog.mjs';
 import { offers, offerChoice, pendingOffer } from '../assistant/offers.mjs';
 import { privateMedia } from '../assistant/media-provider.mjs';
@@ -65,9 +67,14 @@ function parseTime(s,waiting,r,date){
 }
 
 function parseName(raw,waiting){
+  if(waiting&&/^(?:de nuevo|otra vez|cuantas veces|ya te|te dije|te repito|ya lo|como te dije|te lo dije)\b/.test(tidy(raw))){
+    const reply=raw.match(/(?:[,;:]\s*|(?:ya te dije|te repito|me llamo|mi nombre es)\s+)([^,;:]+)$/iu);
+    if(!reply)return;
+    raw=reply[1].trim();
+  }
   const prefix=raw.match(/(?:\ba nombre de|\bmi nombre es|\bme llamo|\bsoy|\bnombre *:)\s+(.+)$/iu);
   const name=(prefix?.[1]||(waiting?raw:'')).split(/[,;!?¿\n]|\s+(?:para|somos|hoy|a las?|mañana|el|fecha|hora|por favor|este|con|y somos|[0-9])\b/iu)[0].trim().replace(/\.+$/,'').trim();
-  if(namePattern.test(name)&&!book.test(tidy(name))&&!/^(?:hola|buenas|gracias|si|no|alo|como|cuanto|porque|que|donde|quiero|hay|hoy|manana|el|para|ok|a las|somos|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/.test(tidy(name)))return name;
+  if(namePattern.test(name)&&!book.test(tidy(name))&&!/^(?:hola|buenas|gracias|si|no|alo|como|cuanto|porque|que|donde|quiero|hay|hoy|manana|el|para|ok|a las|somos|lunes|martes|miercoles|jueves|viernes|sabado|domingo|ya|eres|pero|cuantas|te dije|otra vez|de nuevo|yo|oye|perdon|ahora|por favor|no entiendo)\b/.test(tidy(name)))return name;
 }
 function collect(d,raw,r,now){
   const s=tidy(raw);
@@ -82,7 +89,7 @@ function collect(d,raw,r,now){
   if(r.kind==='party'){
     const m=s.match(new RegExp('\\b'+num+'\\s*(?:personas?|comensales?|pax|adultos?|puestos?)\\b')) ||
       s.match(new RegExp('\\b(?:somos|para|seremos) '+num+'\\b(?!\\s*(?:[:/\\-]|de |h\\d|am|pm))')) ||
-      (d.wait==='units'&&s.match(new RegExp('^'+num+'(?:$|,| para | a las | hoy| manana)')));
+      (d.wait==='units'&&s.match(new RegExp('^(?:.*\\b(?:te dije|te repito|te mencione|eramos) )?'+num+'(?:$|,| para | a las | hoy| manana)')));
     if(m)d.units=quantity(m[1]);
   }else d.units=1;
   if(r.kind==='night'){
@@ -156,6 +163,10 @@ const editField=[
 // prose that the local wizard might otherwise consume needs a separate check.
 export function lookupContext(db,job,history,now,example){
   const raw=job.body.trim(),s=words(raw);
+  if(history.length&&(!job.thread_id?example===null:!db.get('SELECT 1 FROM agenda_drafts WHERE thread_id=? AND expires>?',job.thread_id,now))){
+    const context=dialogue(history,raw);
+    if(context&&db.get('SELECT 1 FROM agenda_resources WHERE company_id=?',job.company_id))return {context,check:context.check};
+  }
   if((!job.thread_id&&example===undefined)||!s||positive.test(s)||offerChoice(history,raw)||isGreeting(raw)||sensitive(s.replace(/\bconfirmar\b/g,''))||privateMedia(raw)||
     noteOnly.test(s)||remindMe.test(s)||/^(?:no|salir|retomar|continuar|volver a la reserva|olvidalo|ya no|otro tema|solo en lumina|sin detalle|reintentar|mis reservas|mis citas|mis turnos)$/.test(s)||
     !db.get('SELECT 1 FROM agenda_resources WHERE company_id=?',job.company_id))return;
@@ -212,6 +223,7 @@ function answerFor(db,job,now,history,example=null){
   let d=entry?JSON.parse(entry.details):tid===null?example:null;
   let options=availableResources(db,c);
   const fresh=!d;
+  const priorContext=fresh&&job.context?priorFacts(job.context,job.lookup):null;
   const code=s.match(/\b[a-f0-9]{10}\b/)?.[0].toUpperCase();
   const recalled=!d&&tid&&remindMe.test(s)?unansweredAddition(history):null;
   const reviewing=d?.action==='create'&&(d.wait==='confirm'||d.wait==='note');
@@ -237,9 +249,13 @@ function answerFor(db,job,now,history,example=null){
   };
   const unavailable=()=>{
     delete d.sentAt;delete d.start;delete d.end;
-    return ask('Falta actualizar el calendario del negocio para comprobar el cupo. La reserva aún no está confirmada. Puedes escribir REINTENTAR durante los próximos 30 minutos para continuar con tus datos. '+offers.team,'calendar');
+    return ask('Por ahora no puedo comprobar el cupo. La reserva sigue sin confirmar. Podemos volver a intentarlo en unos minutos. '+offers.team,'calendar');
   };
   if(!d&&!options.length&&!db.get('SELECT 1 FROM agenda_resources WHERE company_id=?',c))return null;
+  if(!d&&!newSubject&&options.length&&!code){
+    const offer=bookingOffer(history,raw);
+    if(offer)return end(offer);
+  }
   // A yes or no belongs to the latest question. It cannot confirm, cancel
   // or edit an interrupted booking, including a calendar retry.
   if(d&&(offerChoice(history,job.body)||detail&&informationRequest(detail)))return interrupt();
@@ -258,7 +274,8 @@ function answerFor(db,job,now,history,example=null){
   if(!summary&&job.lookup!=='information'&&!command&&!move.test(s)&&!cancel.test(s)&&!sensitive(raw)&&!inquiry(history,raw)&&
     /\b(?:mis (?:reservas|reservaciones|citas|turnos)|ver (?:mi )?(?:cita|reserva)|(?:tengo|tenia|tenemos) (?:(?:una?|algun[ao]?) )?(?:reservas?|reservaciones?|citas?|turnos?)|mi (?:reserva|reservacion|cita|turno))\b/.test(s))
     return showBookings(db,job,'upcoming',now);
-  if(!d&&!newSubject&&!changeByCode&&!book.test(s)&&!/\b(?:mis reservas|mis citas|mis turnos|reagendar|reprogramar|anular reserva)\b/.test(s))return null;
+  if(!d&&!newSubject&&!changeByCode&&!book.test(s)&&!priorContext?.proposal&&!/\b(?:mis reservas|mis citas|mis turnos|reagendar|reprogramar|anular reserva)\b/.test(s))return null;
+  if(!d&&!newSubject&&/\b(?:debo|obligatori[ao]|necesario|hace falta|hay que|tengo que)\b/.test(s))return null;
   if(!d&&!newSubject&&/\b(?:no quiero|sin reserva|no necesito|politicas?|anticipo|cuanto cuesta|precio|reembolso|cobran|cancelacion)\b/.test(s))return null;
   if(d&&/^(?:no|cancelar|salir|olvidalo|no gracias|ya no|dejalo|otro tema)$/.test(s))
     return end('Listo, dejé el trámite sin cambios. ¿En qué más te ayudo?');
@@ -285,12 +302,12 @@ function answerFor(db,job,now,history,example=null){
     delete d.interrupted;
     return ask(d.last,d.wait);
   }
-  if(d&&remindMe.test(s)&&!actionRequest&&!consult){
+  if(d&&remindMe.test(s)&&!actionRequest&&!consult&&(!['units','time','date','name','nights'].includes(d.wait)||
+    !/\b(?:\d+|una?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana)\b/.test(s)&&d.wait!=='name')){
     if(d.action==='note'&&d.wait==='confirm'){
       const reminder=s==='no mismo'?'El cambio sigue pendiente. Para salir sin guardarlo escribe NO.':
         'Tengo tu solicitud pendiente. Escribe CONFIRMO para guardarla o envía una corrección.';
-      return ask('Reserva #'+d.code+' · '+d.detail+'\n'+
-        (d.share_detail?'Se incluirá en Google Calendar. Para omitirlo escribe SOLO EN LÚMINA.\n':'')+reminder,'confirm');
+      return ask('Reserva #'+d.code+' · '+d.detail+'\n'+reminder,'confirm');
     }
     return ask(d.last,d.wait);
   }
@@ -308,6 +325,7 @@ function answerFor(db,job,now,history,example=null){
       '\nResponde con el número de la opción o indica otra fecha'+(r.kind==='night'?' de llegada.':' y hora.');
   }
   function anotherTime(r,reason){
+    if(/calendar|bloqueo/i.test(reason))reason='Ese horario ya no está disponible.';
     const choices=alternatives(r);
     delete d.start;delete d.end;delete d.sentAt;
     delete d.date;delete d.time;
@@ -319,7 +337,7 @@ function answerFor(db,job,now,history,example=null){
       if(d.resourceRevision!==r.revision)return end('Cambió el servicio. Inicia otra prueba con el horario actual.');
       checkSlot(db,r,d,d.booking,now);
       const pending=r.mode==='review';
-      const outcome=pending?'La solicitud quedaría pendiente de tu aprobación para ':'Con este cupo, Lúmina confirmaría la reserva para ';
+      const outcome=pending?'La solicitud quedaría pendiente de tu aprobación para ':'Con este cupo, se confirmaría la reserva para ';
       const detail=r.kind==='party'?' · '+d.units+(d.units===1?' persona':' personas'):r.kind==='night'?' · Salida '+human(d.end):'';
       return {msg:outcome+human(d.start)+detail+'. Esta prueba no guarda la reserva ni envía mensajes.',
         preview:{service:r.id,start:d.start,end:d.end,units:d.units,nights:d.nights||1,outcome:pending?'pending':'confirmed'}};
@@ -392,6 +410,16 @@ function answerFor(db,job,now,history,example=null){
   const edit=reviewing&&!command&&!detail&&!summary&&/\b(?:cambia\w*|modifica\w*|corr[ei]g\w*|otra|otro)\b/.test(s)
     ?editField.find(([pattern])=>pattern.test(words(raw))):null;
   if(d.action==='create'){
+    if(reviewing&&!command&&!detail&&!informationRequest(raw)&&!privateMedia(raw)){
+      const primary=raw.match(/^(?:(?:en realidad|te dije que|recuerda que|no)[, ]+)?(?:el |mi )?(?:motivo|asunto|plato principal|servicio principal) (?:era|es|ser[ií]a|debe ser) (.+)$/iu)?.[1]||job.lookup?.purpose;
+      if(primary&&raw.includes(primary)&&!sensitive(primary)){
+        const extras=(d.detail||'').split(' · ').filter(item=>item&&item!==d.primary&&words(item)!==words(primary));
+        const next=[primary,...extras].join(' · ');
+        if(next.length>240)return ask('La indicación completa supera 240 caracteres. ¿Puedes acortarla?',d.wait);
+        d.primary=primary;
+        command={mode:'replace',value:next};
+      }
+    }
     const skipAddition=d.wait==='note'&&d.addToDetail&&/^(?:sin detalle|sin agregar nada|dejalo asi|mejor no)$/.test(s);
     const correction=d.wait==='note'&&d.resume==='confirm'&&!command&&!detail&&
       (job.lookup==='schedule'||/^(?:(?:mejor|en realidad|ahora|al final) )?(?:somos|seremos|a nombre de|me llamo|cambia (?:la fecha|la hora|el nombre)|a las? |para (?:el |manana|pasado ))/.test(s));
@@ -428,6 +456,7 @@ function answerFor(db,job,now,history,example=null){
     }
     if(detail)d.detail=detail;
     else if(!skipAddition&&/^(?:sin motivo|sin detalle|quitar detalle|quitar motivo)$/.test(s))delete d.detail;
+    if(d.primary&&!d.detail?.split(' · ').includes(d.primary))delete d.primary;
     if(s==='solo en lumina')d.localDetail=true;
   }
   if(!d.resource&&d.action==='create'){
@@ -462,6 +491,24 @@ function answerFor(db,job,now,history,example=null){
   d.resource=r.id;d.resourceRevision=r.revision;
   if(d.timeOptions&&positive.test(s))return ask(d.last,d.wait);
   const confirming=d.wait==='confirm';
+  if(priorContext&&d.action==='create'){
+    const ctx=priorContext;
+    const date=parseDate(tidy(ctx.fecha||ctx.proposal||''),dateAt(now));
+    if(date&&date!=='invalid')d.date=date;
+    if(r.kind!=='night'){
+      const time=parseTime(tidy(ctx.hora||ctx.proposal||''),false,r,d.date);
+      if(time&&!['ambiguous','invalid'].includes(time))d.time=time;
+    }
+    if(ctx.cantidad){
+      const quantityOnly={};
+      collect(quantityOnly,ctx.cantidad,r,now);
+      if(r.kind==='party'&&quantityOnly.units)d.units=quantityOnly.units;
+      if(r.kind==='night'&&quantityOnly.nights)d.nights=quantityOnly.nights;
+    }
+    if(ctx.nombre||ctx.name)d.name=parseName(ctx.nombre||ctx.name,true);
+    if(ctx.product&&!d.detail)d.primary=d.detail=ctx.product;
+    d.fromContext=job.context.accepted||Boolean(d.date||d.time||d.units||d.nights||d.name||d.detail);
+  }
   if(d.seed){collect(d,d.seed,r,now);delete d.seed;}
   const before=JSON.stringify([d.date,d.time,d.units,d.name,d.nights,oldDetail,d.share_detail]);
   // Resolve the exact local date and time we offered. Never select by
@@ -503,9 +550,14 @@ function answerFor(db,job,now,history,example=null){
   }
   if(!d.name)return ask('¿A nombre de quién registro la reserva?','name');
   d.start=slot.start_at;d.end=slot.end_at;d.sentAt=now;
-  if(fresh&&!job.audio&&!d.detail&&directRequest(job,d,r,now))return save(r,false);
-  const occasion=d.action!=='create'?'':d.detail?'\nMotivo o detalle · '+d.detail+
-    (d.share_detail?'\nSi confirmas, el detalle se incluirá en Google Calendar del negocio. Para omitirlo del evento escribe SOLO EN LÚMINA.':'\nEste detalle se guarda solo en Lúmina.'):
+  if(fresh&&!job.audio&&!d.detail&&directRequest(job,d,r,now)){
+    const given={action:'create'};
+    collect(given,raw,r,now);
+    if(!d.fromContext||['date','time','units','nights','name'].every(k=>!d[k]||given[k]===d[k]))return save(r,false);
+  }
+  const occasion=d.action!=='create'?'':d.primary?'\nMotivo · '+d.primary+
+    (d.detail!==d.primary?'\nAdicionales · '+d.detail.split(' · ').filter(v=>v!==d.primary).join(' · '):''):
+    d.detail?'\nMotivo o detalle · '+d.detail:
     '\nPuedes cambiar los datos, añadir un detalle o preguntarme por las opciones antes de confirmar.';
   const msg=(d.action==='move'?'Nuevo horario':'Solicitud')+' · '+r.name+'\n'+d.name+' · '+human(d.start)+
     (r.kind==='party'?' · '+slot.units+(slot.units===1?' persona':' personas'):r.kind==='night'?'\nSalida '+human(d.end):'')+
@@ -569,7 +621,7 @@ export function agendaTurn(db,job,now=clock(),history=[]){
   if(prior){
     if(prior.booking_id&&byId(db,job.company_id,prior.booking_id).revision!==prior.rev)
       return 'La reserva cambió. Escribe “mis reservas” para consultar el estado actual.';
-    return prior.response;
+    return customerCopy(prior.response);
   }
   let answer;
   try{answer=lookupKinds.includes(job.lookup)?showBookings(db,job,job.lookup,now):answerFor(db,job,now,history);}
@@ -578,6 +630,7 @@ export function agendaTurn(db,job,now=clock(),history=[]){
     answer={msg:e.message.endsWith(offers.team)?e.message:e.message+' No realicé cambios. Escribe “reservar” para empezar de nuevo.'};
   }
   if(!answer)return null;
+  answer.msg=customerCopy(answer.msg);
   if(!answer.preserve)db.run('DELETE FROM agenda_drafts WHERE thread_id=?',job.thread_id);
   if(answer.draft){
     if(!answer.preservePrompt)answer.draft.last=answer.msg.slice(-2200);

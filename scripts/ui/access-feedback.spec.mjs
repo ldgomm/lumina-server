@@ -30,10 +30,10 @@ await workspaceBrowser(async({page,world,actor,browser,business,visit,resize,the
         .filter(r=>new URL(r.name).pathname==='/assets/studio-small.webp').length),1);
     }
     const offer=await form.locator('.access-help').innerText();
-    assert.match(offer,/WhatsApp.*Sin cobro por ahora.*Primer mes gratis/s);
+    assert.match(offer,/WhatsApp.*Comisión promocional de \$5 al mes/s);
     const hint=form.locator('#password-hint'),password=form.locator('[name=password]');
     assert.ok(await y(hint)>=await y(password)+(await password.boundingBox()).height+4);
-    assert.match(await page.locator('.access-story').textContent(),/activas las respuestas por primera vez/);
+    assert.match(await page.locator('.access-story').textContent(),/comisión promocional/);
     const start=await y(company),next=await y(doc);
     assert.ok(start<520,'Llega al primer campo sin desplazar la página');
     assert.ok(await meter(company).isHidden());
@@ -81,7 +81,7 @@ await workspaceBrowser(async({page,world,actor,browser,business,visit,resize,the
   await page.evaluate(()=>document.documentElement.style.fontSize='125%');
   await page.emulateMedia({forcedColors:'active'});
   await fit();
-  assert.match(await form.locator('.access-help').innerText(),/WhatsApp.*chat web.*Sin cobro por ahora/s);
+  assert.match(await form.locator('.access-help').innerText(),/WhatsApp.*chat web.*Comisión promocional de \$5 al mes/s);
   const help=page.locator('.access-help details');
   const question=help.locator('summary');
   assert.ok((await question.boundingBox()).height>=44);
