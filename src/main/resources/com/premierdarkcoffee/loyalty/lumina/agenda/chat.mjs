@@ -1,3 +1,5 @@
+import {attachFacts} from '../assistant/guided.mjs';
+import {continuing,justHello,resetTopic} from '../assistant/context.mjs';
 import { wantsOverview } from '../assistant/overview.mjs';
 import {customerCopy} from '../assistant/customer-copy.mjs';
 import {dialogue,priorFacts,bookingOffer} from './dialogue.mjs';
@@ -163,6 +165,7 @@ const editField=[
 // prose that the local wizard might otherwise consume needs a separate check.
 export function lookupContext(db,job,history,now,example){
   const raw=job.body.trim(),s=words(raw);
+  if(resetTopic(raw)||justHello(raw)||continuing(history,raw))return;
   if(history.length&&(!job.thread_id?example===null:!db.get('SELECT 1 FROM agenda_drafts WHERE thread_id=? AND expires>?',job.thread_id,now))){
     const context=dialogue(history,raw);
     if(context&&db.get('SELECT 1 FROM agenda_resources WHERE company_id=?',job.company_id))return {context,check:context.check};
@@ -179,8 +182,13 @@ export function lookupContext(db,job,history,now,example){
       db.get("SELECT 1 FROM assistant_messages WHERE thread_id=? AND seq<? AND received BETWEEN ? AND ? AND source='CUSTOMER' AND length(body)<=4 ORDER BY seq DESC LIMIT 1 OFFSET 2",
         job.thread_id,job.seq,job.received-6,job.received);
     if(fragment(s)||burst){
-      const repeat=history.at(-1)?.content.endsWith(clarify)&&job.thread_id&&
-        db.get("SELECT 1 FROM assistant_messages WHERE thread_id=? AND state='SENT' AND received>=? AND response=?",job.thread_id,now-90,clarify);
+      // Generated clarifications vary. Suppress a burst only after the
+      // immediately preceding clarification actually left this thread.
+      const repeat=job.thread_id&&db.get(`SELECT 1 FROM agenda_drafts d JOIN assistant_messages m
+        ON m.thread_id=d.thread_id AND m.seq=json_extract(d.details,'$.fragmentSeq')
+        WHERE d.thread_id=? AND m.received>=? AND m.state='SENT' AND m.seq=(
+          SELECT max(seq) FROM assistant_messages WHERE thread_id=d.thread_id AND state='SENT' AND source!='TEAM')`,
+        job.thread_id,now-90);
       return {skip:!!repeat,fragment:true};
     }
   }
@@ -222,6 +230,10 @@ function answerFor(db,job,now,history,example=null){
   const entry=tid!==null&&db.get('SELECT details FROM agenda_drafts WHERE thread_id=? AND expires>?',tid,now);
   let d=entry?JSON.parse(entry.details):tid===null?example:null;
   let options=availableResources(db,c);
+  // A conversational reset may abandon a draft, never change a booking.
+  if(resetTopic(job.body))return d?{msg:'Dejamos el trámite pendiente sin guardar. No cambié ninguna reserva.'}:null;
+  if(justHello(job.body))return d?{msg:'¡Hola! Disculpa la confusión. Podemos seguir cuando quieras.',
+    draft:{...d,interrupted:1},preservePrompt:true}:null;
   const fresh=!d;
   const priorContext=fresh&&job.context?priorFacts(job.context,job.lookup):null;
   const code=s.match(/\b[a-f0-9]{10}\b/)?.[0].toUpperCase();
@@ -244,7 +256,7 @@ function answerFor(db,job,now,history,example=null){
   const end=(msg,b=null)=>({msg,b});
   const ask=(msg,wait)=>({msg,draft:{...d,wait}});
   const interrupt=()=>{
-    if(d&&tid!==null)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=?",tid);
+    if(d&&tid!==null&&!job.inspect)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=?",tid);
     return null;
   };
   const unavailable=()=>{
@@ -263,6 +275,7 @@ function answerFor(db,job,now,history,example=null){
   if(reviewing&&!command&&!detail&&(incomplete||
     /\b(?:pierde[sn]? (?:el )?contexto|perdiste (?:el )?contexto|no (?:me )?entiende[sn]?|repites? (?:siempre )?lo mismo|sigue[s]? repitiendo)\b/.test(s))){
     d.interrupted=1;
+    if(incomplete&&job.seq)d.fragmentSeq=job.seq;
     return {msg:incomplete?clarify:'Perdón por la confusión. Sigo con tu solicitud'+
       (d.start?' para '+human(d.start):'')+(d.units&&d.units>1?' · '+d.units+' personas':'')+'. '+
       (d.addToDetail?'¿Qué quieres añadir y en qué cantidad?':'¿Qué dato quieres cambiar o qué te gustaría consultar?'),draft:d,preservePrompt:true};
@@ -280,7 +293,7 @@ function answerFor(db,job,now,history,example=null){
   if(d&&/^(?:no|cancelar|salir|olvidalo|no gracias|ya no|dejalo|otro tema)$/.test(s))
     return end('Listo, dejé el trámite sin cambios. ¿En qué más te ayudo?');
   if((d?.action==='create'&&command&&code)||(d?.action==='note'&&d.wait==='confirm'&&actionRequest)){
-    if(tid!==null)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=?",tid);
+    if(tid!==null&&!job.inspect)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=?",tid);
     return {msg:'Hay una solicitud pendiente. Escribe NO para descartarla o RETOMAR para revisarla antes de continuar.',preserve:true};
   }
   if(detail!==undefined&&(detail.length>240||/[\u0000-\u001f\u007f]/u.test(detail))){
@@ -294,9 +307,18 @@ function answerFor(db,job,now,history,example=null){
   const sideQuestion=consult||(!actionRequest&&exploring(raw))||(!command&&d?.action==='note'&&/[?¿]/.test(raw)&&!positive.test(s))||
     wantsOverview(history,raw,job.quoted) || inquiry(history,raw) || (isArithmetic(raw)&&(!d||!/^\d{1,2}[-/]\d{1,2}(?:[-/]\d{2,4})?$/.test(s))) ||
     (sensitive(raw)&&!/(?:^| )(?:cancelar|anular|confirmo|confirmar|reprogramar|agendar|reservame)\b/.test(s));
-  if(d && !detail && (isGreeting(raw)||/^(?:como|retomar|continuar|volver a la reserva)$/.test(words(raw)))){
+  if(d&&!detail&&continuing(history,raw))return interrupt();
+  if(d&&!detail&&isGreeting(raw)){
+    const repeated=isGreeting(history.at(-2)?.content)||justHello(history.at(-2)?.content);
+    const gentle=repeated||d.interrupted||d.wait==='confirm';
+    const msg=gentle?(history.at(-1)?.content.includes('cuando quieras')?
+      '¡Hola! ¿Te ayudo con otra consulta?':'¡Hola! Podemos seguir con tu solicitud cuando quieras.'):
+      'Aquí estoy. '+d.last.replace(/^Aquí estoy\. /,'');
+    return {msg,draft:gentle?{...d,interrupted:1}:d,preservePrompt:true};
+  }
+  if(d&&!detail&&/^(?:como|retomar|continuar|volver a la reserva)$/.test(words(raw))){
     delete d.interrupted;
-    return ask('Aquí estoy. '+d.last.replace(/^Aquí estoy. /,''),d.wait);
+    return ask(d.last,d.wait);
   }
   if(d?.interrupted && positive.test(s)){
     delete d.interrupted;
@@ -333,6 +355,7 @@ function answerFor(db,job,now,history,example=null){
     return ask(reason+(choices||'\n'+instruction),'date');
   }
   function save(r,remind){
+    if(job.inspect)return {operation:d.action};
     if(tid===null){
       if(d.resourceRevision!==r.revision)return end('Cambió el servicio. Inicia otra prueba con el horario actual.');
       checkSlot(db,r,d,d.booking,now);
@@ -566,6 +589,32 @@ function answerFor(db,job,now,history,example=null){
   return ask(msg,'confirm');
 }
 
+// Inspect a possible turn without obtaining a writer or mutating the draft.
+// Re-check the same proposal inside the final transaction after inference.
+export function agendaProposal(db,job,now,history){
+  if(db.get('SELECT 1 FROM agenda_turns WHERE seq=?',job.seq))return {replay:true};
+  if(lookupKinds.includes(job.lookup))return {operation:'consulta'};
+  const read={get:(...args)=>db.get(...args),all:(...args)=>db.all(...args)};
+  try{return answerFor(read,{...job,inspect:true},now,history);}
+  catch(error){
+    if(error instanceof Problem)return {operation:'revisión'};
+    throw error;
+  }
+}
+
+export function bookingGuide(plan,body){
+  if(!plan||plan.replay)return null;
+  const msg=plan.msg||'';
+  const field=plan.draft?.wait;
+  const hello=isGreeting(body)||justHello(body);
+  const block=Boolean(plan.operation||plan.preview||plan.b||!hello&&!plan.preservePrompt&&(
+    /[\n#0-9$€]|CONFIRMO|aprobación|no disponible|sin cupo|no se pudo|no puedo comprobar|no hay|reserva confirmada/i.test(msg)||
+    ['confirm','calendar','resource','choose','slot'].includes(field)));
+  return {type:hello?'saludo':'reserva',bloqueVerificado:block,
+    ...(block?{operacion:plan.operation||'presentar información verificada'}:
+      {referencia:msg,datoPendiente:field||'',...(hello?{noInsistir:Boolean(plan.draft?.interrupted)}:{})})};
+}
+
 // Owner preview has no WhatsApp thread, customer history or write capability.
 export function previewBooking(db,job,history,draft){
   const read={get:(...args)=>db.get(...args),all:(...args)=>db.all(...args)};
@@ -623,6 +672,12 @@ export function agendaTurn(db,job,now=clock(),history=[]){
       return 'La reserva cambió. Escribe “mis reservas” para consultar el estado actual.';
     return customerCopy(prior.response);
   }
+  if(job.guidance&&!job.guidance.apply){
+    if(job.fragment)db.run("UPDATE agenda_drafts SET details=json_set(details,'$.fragmentSeq',?) WHERE thread_id=?",job.seq,job.thread_id);
+    db.run("UPDATE agenda_drafts SET details=json_set(details,'$.interrupted',1) WHERE thread_id=? AND expires>?",job.thread_id,now);
+    db.run('INSERT INTO agenda_turns VALUES(?,?,NULL,NULL)',job.seq,job.guidance.text);
+    return job.guidance.text;
+  }
   let answer;
   try{answer=lookupKinds.includes(job.lookup)?showBookings(db,job,job.lookup,now):answerFor(db,job,now,history);}
   catch(e){
@@ -635,6 +690,10 @@ export function agendaTurn(db,job,now=clock(),history=[]){
   if(answer.draft){
     if(!answer.preservePrompt)answer.draft.last=answer.msg.slice(-2200);
     db.run('INSERT INTO agenda_drafts VALUES(?,?,?)',job.thread_id,now+1800,JSON.stringify(answer.draft));
+  }
+  if(job.guidance){
+    const {text,block}=job.guidance;
+    answer.msg=block?attachFacts(text,answer.msg):text;
   }
   db.run('INSERT INTO agenda_turns VALUES(?,?,?,?)',job.seq,answer.msg,answer.b?.id||null,answer.b?.revision||null);
   return answer.msg;

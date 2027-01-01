@@ -18,6 +18,9 @@
 #content .spend-main dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:.45rem}
 #content .spend-main dt,#content .spend small {color:var(--ui-secondary);font-size:.84rem;line-height:1.5}
 #content .spend-main dd {margin:0;font-size:1.05rem;font-weight:650}
+#content .spend-utc {margin-block:.6rem}
+#content .spend-utc summary {cursor:pointer;min-height:2.75rem;line-height:1.5;padding-block:.65rem;font-weight:600}
+#content .spend-utc p {font-size:.93rem;line-height:1.5;margin:.25rem 0 .65rem}
 #content .spend-billing {border-block:1px solid var(--ui-glass-edge);padding-block:.9rem;margin-block:1rem}
 #content .spend-billing p {margin-block:.35rem}
 #content .spend-row {padding:.75rem 0;border-bottom:1px solid var(--ui-glass-edge)}

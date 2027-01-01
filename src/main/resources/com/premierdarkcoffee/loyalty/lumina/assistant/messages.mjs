@@ -2,7 +2,8 @@ import { assistantPlan } from '../memberships/assistant-plan.mjs';
 import { customerCopy } from './customer-copy.mjs';
 import {gate,withUsage,BudgetStop,blockedStamp} from './spend.mjs';
 import { confirmReply, stageReply } from '../memberships/assistant-usage.mjs';
-import { agendaTurn, dueReminders, lookupContext, validAlert } from '../agenda/chat.mjs';
+import {interpretLocal} from './guided.mjs';
+import { agendaProposal, agendaTurn, bookingGuide, dueReminders, lookupContext, validAlert } from '../agenda/chat.mjs';
 import { lookupKinds } from '../agenda/lookup.mjs';
 import { randomUUID } from 'node:crypto';
 import { unseal } from '../access/security.mjs';
@@ -12,6 +13,7 @@ import { handoffReply, partnerRemoved, profileFor, seconds, tokenContext } from 
 import { afterInference, localReply, offerReply, waitingQuestion } from './conversation.mjs';
 import { groupWaiting, optionsFor, pause, recordDraft, resume, tableDraft } from './followup.mjs';
 import { busySending, checkInboxRow, releaseIdleTeams, resumeOnTurn, teamAnswered, timedWait } from './team-return.mjs';
+import {activeHistory,justHello,resetTopic} from './context.mjs';
 import { notListed, sensitive, words } from './catalog.mjs';
 import { offeredQuestion } from './offers.mjs';
 import { isPointer, offersOverview, wantsOverview } from './overview.mjs';
@@ -62,7 +64,7 @@ export function reservationReminder(interrupted,{answer,handoff},history){
 }
 
 export async function proposeReply(platform,profile,history,question,media=false,draft=null,unix=seconds(),quoted=false,lookup=false) {
-  let result;
+  let result,ground=false;
   if (media || (!profile.photo&&manualRequest(question))) result={handoff:true,reason:media?'media':'person'};
   else if(disputedFee(question))result={handoff:true,reason:'staff',
     answer:'Entiendo tu duda sobre el cargo adicional. No tengo cómo verificar por qué se añadió. Dejo la consulta al equipo para que te explique el desglose.'};
@@ -78,6 +80,7 @@ export async function proposeReply(platform,profile,history,question,media=false
     // A failed word match is not proof the product is missing. Allow a
     // semantic match, retaining the safe answer if inference is unavailable.
     const unmatched=result?.answer===notListed&&typeof platform.answer==='function';
+    ground=Boolean(result);
     if(!result||unmatched){
       let inferred;
       try{inferred=await platform.answer(profile,history,question,unix,{lookup});}
@@ -86,9 +89,13 @@ export async function proposeReply(platform,profile,history,question,media=false
       if(!unmatched||inferred&&(['policy','person','clarify'].includes(inferred.reason)||
           !inferred.handoff&&['prices','quote','more','unpriced'].includes(inferred.intent)))
         result=afterInference(inferred,question,profile,draft,history);
+      ground=Boolean(!inferred||['prices','quote','more','unpriced','accept','decline'].includes(inferred.intent));
     }
   }
-  const intro = profile.returned||history.some(m=>m.role==='assistant') ? '' : 'Soy el asistente virtual de '+profile.name+'. ';
+  // Only system safety and manual handoff notices bypass generation.
+  if((ground||result.reason==='person'&&!media)&&platform.interpret)
+    result=await interpretLocal(platform,profile,history,question,result);
+  const intro = profile.returned||justHello(question)||resetTopic(question)||history.some(m=>m.role==='assistant') ? '' : 'Soy el asistente virtual de '+profile.name+'. ';
   return {...result,answer:customerCopy(intro+(result.answer || handoffText(result.reason,history,question)))};
 }
 
@@ -263,9 +270,9 @@ function historyFor(db,job,seq,enabledSince,turn) {
         AND seq IN (SELECT value FROM json_each(?)) ORDER BY seq`,job.thread_id,cutoff,JSON.stringify(turn.ids));
       m.body=waitingQuestion([...parts.map(x=>x.body),m.body]);
     }else if(m.received<job.resumed_at)continue;
-    history.push({role:'user',content:m.body},{role:'assistant',content:m.response});
+    history.push({role:'user',content:m.body,at:m.received},{role:'assistant',content:m.response,at:m.received});
   }
-  return history;
+  return activeHistory(history,job.body,job.received);
 }
 
 export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
@@ -412,8 +419,8 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
       return;
     }
     const returned=job.resumed_at>0;
-    const history=job.source==='CUSTOMER'?historyFor(db,job,group[0]?.seq??job.seq,p.enabled_since,returnedTurns.get(job.thread_id)):[];
     if(group.length)job.body=waitingQuestion([...group.filter(m=>m.source==='CUSTOMER').map(m=>m.body),job.body]);
+    const history=job.source==='CUSTOMER'?historyFor(db,job,group[0]?.seq??job.seq,p.enabled_since,returnedTurns.get(job.thread_id)):[];
     let answer = job.body, handoff = false, reason='failure', draft;
     const prefs=optionsFor(db,p.company_id);
     if (job.source !== 'TEAM') {
@@ -427,18 +434,27 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
         const context=eligible&&!disputedFee(job.body)?lookupContext(db,job,history,seconds()):null;
         if(context?.skip){update(job,'SKIPPED');return;}
         const scope=context?.check?await platform.bookingIntent?.(context.check):null;
-        function agenda(lookup){
+        async function agenda(lookup){
+          const task={...job,quoted,audio,lookup,fragment:context?.fragment,context:context?.context};
+          const proposal=agendaProposal(db,task,seconds(),history);
+          const spec=bookingGuide(proposal,job.body);
+          if(spec){
+            const turn=await platform.interpret(p,history,job.body,spec);
+            task.guidance={...turn,block:spec.bloqueVerificado};
+          }
           return db.transaction(()=>{
             if(!db.get("SELECT 1 FROM assistant_messages WHERE seq=? AND state='WORKING' AND claim=?",job.seq,job.claim))return;
-            const current=live(job);
+            const current=live(job,Boolean(spec));
             if(!current)return;
-            if(current.revision!==p.revision||optionsFor(db,p.company_id).version!==prefs.version){
+            const again=agendaProposal(db,task,seconds(),history);
+            if(current.revision!==p.revision||optionsFor(db,p.company_id).version!==prefs.version||
+              JSON.stringify(bookingGuide(again,job.body))!==JSON.stringify(spec)||Boolean(again?.replay)!==Boolean(proposal?.replay)){
               update(job,'PENDING');return;
             }
-            return agendaTurn(db,{...job,quoted,audio,lookup,fragment:context?.fragment,context:context?.context},seconds(),history);
+            return agendaTurn(db,task,seconds(),history);
           });
         }
-        const direct=eligible?agenda(scope):null;
+        const direct=eligible?await agenda(scope):null;
         if(direct===undefined)return;
         const interrupted=eligible&&!direct&&db.get("SELECT json_extract(details,'$.wait') wait FROM agenda_drafts WHERE thread_id=? AND expires>? AND json_extract(details,'$.interrupted')=1",job.thread_id,seconds());
         if(direct&&db.get(`SELECT 1 FROM agenda_turns t JOIN agenda_exports e ON e.booking_id=t.booking_id
@@ -456,7 +472,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
           await proposeReply(platform,{...p,...prefs,returned,photo,...(interrupted?{tables_mode:'off',interrupted:true}:{})},history,job.body,job.source==='MEDIA',
           tableDraft(db,job.thread_id),job.received,quoted,Boolean(context?.ordinary));
         if(result.lookup){
-          const text=agenda(result.lookup);
+          const text=await agenda(result.lookup);
           if(!text)return;
           result=localAnswer(text);
         }

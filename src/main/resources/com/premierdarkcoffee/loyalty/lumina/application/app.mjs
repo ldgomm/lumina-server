@@ -165,6 +165,7 @@ const assets = {
   '/assets/assistant-return.js':['assistant-return.js','text/javascript; charset=utf-8'],
   '/assets/assistant-preview.js':['assistant-preview.js','text/javascript; charset=utf-8'],
   '/assets/assistant-usage.css':['assistant-usage.css','text/css; charset=utf-8'],
+  '/assets/assistant-spend.js':['assistant-spend.js','text/javascript; charset=utf-8'],
   '/assets/assistant-spend.css':['assistant-spend.css','text/css; charset=utf-8'],
   '/assets/assistant-usage.js':['assistant-usage.js','text/javascript; charset=utf-8'],
   '/assets/assistant-draft.js':['assistant-draft.js','text/javascript; charset=utf-8'],

@@ -10,6 +10,7 @@ import { operationState } from '../businesses/operation-state.mjs';
 import { choice, event, integer, isId, requireThat, text, uuid } from '../shared/domain.mjs';
 import { seconds } from './profile.mjs';
 import { optionsFor } from './followup.mjs';
+import {activeHistory} from './context.mjs';
 import { proposeReply } from './messages.mjs';
 
 export function webSite(db,company,plan) {
@@ -150,9 +151,11 @@ export async function webTurn(db,key,platform,embed,data) {
     limit(db,'chat:turns:'+embed,100,10);
     limit(db,'chat:day:'+company,600,1440);
     db.run('UPDATE assistant_web_threads SET lease=?,lease_until=? WHERE id=?',lease,clock+90,id);
-    const history=db.all(`SELECT author,body FROM assistant_web_messages WHERE thread_id=? ORDER BY seq DESC LIMIT 12`,id)
-      .reverse().map(m=>({role:m.author==='visitor'?'user':'assistant',content:m.body}));
-    return {thread,history,options:optionsFor(db,company)};
+    const recent=db.all(`SELECT author,body,sent FROM assistant_web_messages WHERE thread_id=? ORDER BY seq DESC LIMIT 12`,id)
+      .reverse().map(m=>({role:m.author==='visitor'?'user':'assistant',content:m.body,at:m.sent}));
+    const history=activeHistory(recent,question,clock);
+    const draft=thread.draft&&clock-thread.last_at<3600?thread.draft:null;
+    return {thread:{...thread,draft},history,options:optionsFor(db,company)};
   });
   if(!start)return snapshot();
   const {thread,history,options}=start;

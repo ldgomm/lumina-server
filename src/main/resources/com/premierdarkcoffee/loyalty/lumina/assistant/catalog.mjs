@@ -10,7 +10,7 @@ export const catalog=profile=>priceLines(profile).items;
 export const recommendable=p=>catalog(p).filter(row=>!/\b(?:recargo|anticipo|pago|whatsapp)\b/.test(row.key));
 
 const hi=/^(?:(?:he+y+|ey+|hola+|holi+s*|alo+|buenas?|buenos dias|buen dia|buenas tardes|buenas noches|sigues ahi|estas ahi|me escuchas|hay alguien ahi|hello|hi)(?: |$)){1,6}$/;
-const social=/^(?:(?:hola+|he+y+|buenas) )?(?:como estas?|como les va|como estan|que tal|como te va|que mas|como andas)$/;
+const social=/^(?:(?:hola+|he+y+|buenas) )?(?:como estas?|como les va|como estan|que tal|como te va|que mas|como andas|como vamos|como va todo|que tal todo|todo bien)$/;
 export const isGreeting=q=>hi.test(words(q))||social.test(words(q));
 export const isSocial=q=>social.test(words(q));
 export const isArithmetic=q=>/^(?:(?:hola|oye|hey)[ ,!]+)?[¿¡ ]*(?:(?:cu[aá]nto (?:es|da|suma|son|ser[ií]a)|calcula(?:me)?|resuelve|dime cu[aá]nto es)\s*)?[-+]?\d+(?:[.,]\d+)?(?:\s*(?:[+×÷*/x−-]|m[aá]s|menos|por|entre)\s*\d+(?:[.,]\d+)?)+[ ?=!.]*$/iu.test(String(q).trim());

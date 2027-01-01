@@ -1,3 +1,4 @@
+import {acceptRate,agreementRate,priceFor,spendSum} from '../memberships/assistant-pricing.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { localDay, Problem, requireThat } from '../shared/domain.mjs';
 import { requireOperating } from '../businesses/control.mjs';
@@ -21,7 +22,7 @@ export function control(db,company,channel='all',thread=''){
     {paused:0,limit_cents:null,revision:0};
 }
 export function monthly(db,company,month=localDay().slice(0,7)){
-  return db.get(`SELECT coalesce(sum(cost),0) cost,coalesce(sum(held),0) held,
+  return db.get(`SELECT ${spendSum} cost,coalesce(sum(held),0) held,
     coalesce(sum(input+output),0) tokens FROM assistant_ai_calls
     WHERE company_id=? AND day BETWEEN ? AND ?`,company,month+'-01',month+'-31');
 }
@@ -55,6 +56,7 @@ export function saveControl(db,actor,data){
     requireThat(valid,'No se encontró esta conversación.',404);
     const old=control(db,company,channel,thread);
     requireThat(String(old.revision)===data.revision,'El control cambió. Actualiza la página antes de continuar.',409);
+    if(channel==='all'&&data.action==='accept-rate')return acceptRate(db,actor,data);
     let {paused,limit_cents}=old;
     if(data.action==='pause'||data.action==='resume')paused=Number(data.action==='pause');
     else if(channel==='all'&&data.action==='limit'){
@@ -119,6 +121,12 @@ function authorize(scope,kind,model,maximum){
     const global=control(db,company);
     if(operationState(db,company)!=='ACTIVE'||servicePaused(db,company,'AI',day))throw new BudgetStop();
     if(global.paused||control(db,company,channel,thread).paused)throw new BudgetStop();
+    const agreement=db.get(`SELECT a.id FROM assistant_agreements a WHERE a.company_id=? AND a.starts_on<=?
+      AND (a.stops_before IS NULL OR a.stops_before>?) AND EXISTS(SELECT 1 FROM assistant_metered_channels m
+        WHERE m.agreement_id=a.id AND m.company_id=a.company_id AND (?='preview' OR m.channel=?))`,
+      company,day,day,channel,channel==='web'?'AI_WEB':'AI');
+    const percent=terra(model)?agreementRate(db,company,agreement?.id):100;
+    if(maximum!==null)maximum=Math.ceil(priceFor(maximum,percent));
     if(global.limit_cents!==null){
       const used=monthly(db,company,day.slice(0,7));
       if(!natural(maximum))throw new BudgetStop('No se puede verificar el coste máximo de este archivo o modelo.');
@@ -130,12 +138,8 @@ function authorize(scope,kind,model,maximum){
         return null;
       }
     }
-    const agreement=db.get(`SELECT a.id FROM assistant_agreements a WHERE a.company_id=? AND a.starts_on<=?
-      AND (a.stops_before IS NULL OR a.stops_before>?) AND EXISTS(SELECT 1 FROM assistant_metered_channels m
-        WHERE m.agreement_id=a.id AND m.company_id=a.company_id AND (?='preview' OR m.channel=?))`,
-      company,day,day,channel,channel==='web'?'AI_WEB':'AI');
-    return db.run(`INSERT INTO assistant_ai_calls(company_id,channel,thread,day,started,model,kind,state,held,agreement_id)
-      VALUES(?,?,?,?,?,?,?,'reserved',?,?)`,company,channel,thread,day,now(),model,kind,maximum??0,agreement?.id??null).lastInsertRowid;
+    return db.run(`INSERT INTO assistant_ai_calls(company_id,channel,thread,day,started,model,kind,state,held,agreement_id,rate_percent)
+      VALUES(?,?,?,?,?,?,?,'reserved',?,?,?)`,company,channel,thread,day,now(),model,kind,maximum??0,agreement?.id??null,percent).lastInsertRowid;
   });
 }
 export async function meter(url,options,send){

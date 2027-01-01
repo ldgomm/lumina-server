@@ -30,7 +30,7 @@ function closeAssistantPeriods(db,today){
       if(period){
         // Never invoice a hold or an unresolved response. Allow an in-flight
         // request spanning midnight to settle before closing the period.
-        const usage=db.get(`SELECT coalesce(sum(CASE WHEN state='settled' THEN cost ELSE 0 END),0) total,
+        const usage=db.get(`SELECT coalesce(sum(cost*rate_percent) FILTER(WHERE state='settled'),0)/100.0 total,
           count(*) FILTER(WHERE state='reserved' AND started>?) waiting
           FROM assistant_ai_calls WHERE agreement_id=? AND company_id=? AND day BETWEEN ? AND ?`,
           Math.floor(Date.now()/1000)-180,row.id,row.company_id,from,last);

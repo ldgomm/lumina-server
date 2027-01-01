@@ -86,6 +86,85 @@ test('Lúmina IA publica la comisión promocional sin contratar al consultar el 
   assert.doesNotMatch(prior,/\$|Primer mes gratis|Ver combo/);
 });
 
+import {meter,monthly,withUsage,BudgetStop} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/spend.mjs';
+const sampleUsage={input_tokens:100000,output_tokens:0};
+function measured(w,channel,respond=()=>({usage:sampleUsage}),count=100000,output=500){
+  return withUsage(w.db,w.id,channel,'1',()=>meter('/responses',
+    {body:JSON.stringify({model:'gpt-6.1-terra',input:[],max_output_tokens:output})},
+    async url=>url.endsWith('input_tokens')?{input_tokens:count}:respond()));
+}
+
+test('tarifa Terra · precio final aceptado, doble canal, caché, audio y corte mensual sin redondeo por mensaje',async t=>{
+  const w=await ready(t,'2027-01-01');
+  const html=(await w.client.get('/assistant')).body;
+  for(const price of ['$1,37','$6,85','$0,0685','$1,7125','$3,425','$10,275','$0,0045'])assert.ok(html.includes(price),price);
+  assert.equal((await w.toggle('on',await useWa(w))).status,303);
+  assert.equal((await useSite(w)).status,303);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_terra_terms').n,1);
+  assert.equal(w.state().ratePercent,137);
+  await measured(w,'whatsapp');
+  await measured(w,'web',()=>({usage:{input_tokens:1,output_tokens:0,input_tokens_details:{cached_tokens:1}}}));
+  await measured(w,'preview',()=>({usage:{input_tokens:1,output_tokens:0,input_tokens_details:{cache_write_tokens:1}}}));
+  assert.equal(monthly(w.db,w.id).cost,137001781);
+  const audio=new FormData();
+  audio.set('model','gpt-transcribe');
+  await withUsage(w.db,w.id,'whatsapp','1',()=>meter('/audio/transcriptions',{body:audio},async()=>({duration:60})));
+  assert.equal(monthly(w.db,w.id).cost,141501781);
+  const page=(await w.client.get('/assistant/usage')).body;
+  assert.match(page,/0,141501781/);
+  assert.doesNotMatch(page,/Costo estimado de OpenAI|aceptar nueva tarifa|37%/i);
+  const admin=(await w.admin.get('/admin/assistant/usage?business='+w.id)).body;
+  assert.match(admin,/0,1045013/);assert.match(admin,/0,141501781/);
+  w.time('2027-02-01');closeServicePeriods(w.db);closeServicePeriods(w.db);
+  assert.deepEqual(w.db.all('SELECT amount_minor FROM assistant_charges').map(r=>r.amount_minor),[514]);
+});
+
+test('tarifa Terra · el acuerdo anterior y el consumo en curso solo cambian hacia adelante con consentimiento',async t=>{
+  const w=await ready(t,'2027-01-01'),{db,id}=w;
+  const before=signed(w,'2027-01-01');
+  db.run("INSERT INTO assistant_metered_channels SELECT id,company_id,id,owner_id,offer,accepted_at,terms,fingerprint FROM assistant_agreements");
+  const signedRow=db.get('SELECT * FROM assistant_agreements');
+  assert.equal(w.state().ratePercent,100);
+  assert.equal((await useSite(w)).status,303);
+  assert.equal(w.state().ratePercent,100);
+  const path='/assistant/usage';
+  const choice={...await planConsent(w.client,path),channel:'all',revision:'0',action:'accept-rate'};
+  assert.equal(choice.plan_key,before.plan_key);
+  assert.equal((await w.client.post(path,{...choice,consent:'no'})).status,400);
+  assert.equal((await w.client.post(path,{...choice,fingerprint:'stale'})).status,409);
+  assert.equal(w.state().ratePercent,100);
+  let finish;
+  const first=measured(w,'whatsapp',()=>new Promise(resolve=>{finish=resolve;}));
+  assert.equal((await w.client.post(path,choice)).status,303);
+  finish({usage:sampleUsage});await first;
+  assert.equal((await w.client.post(path,choice)).status,409);
+  assert.equal(w.state().ratePercent,137);
+  await measured(w,'web');
+  assert.deepEqual(db.all('SELECT rate_percent FROM assistant_ai_calls ORDER BY id').map(r=>r.rate_percent),[100,137]);
+  assert.equal(monthly(db,id).cost,237000000);
+  assert.deepEqual(db.get('SELECT * FROM assistant_agreements'),signedRow);
+  w.time('2027-02-01');closeServicePeriods(db);
+  assert.equal(db.get('SELECT amount_minor FROM assistant_charges').amount_minor,524);
+});
+
+test('tarifa Terra · uso informativo sin cobro y tope aplicado al precio de Lúmina antes de generar',async t=>{
+  const w=await ready(t);
+  const p={channel:'all',action:'limit',revision:'0',amount:'0.01'};
+  assert.equal((await w.client.post('/assistant/usage',p)).status,303);
+  let calls=0;
+  await assert.rejects(measured(w,'preview',()=>{calls++;},1000,1000),BudgetStop);
+  assert.equal(calls,0);
+  assert.equal((await w.client.post('/assistant/usage',{...p,revision:'1',amount:'10'})).status,303);
+  await measured(w,'preview');
+  const row=w.db.get('SELECT * FROM assistant_ai_calls');
+  assert.equal(row.agreement_id,null);
+  assert.equal(row.rate_percent,137);
+  assert.equal(monthly(w.db,w.id).cost,137000000);
+  assert.match((await w.client.get('/assistant/usage')).body,/informativa/);
+  w.time('2027-02-01');closeServicePeriods(w.db);
+  noCharge(w);
+});
+
 test('comisión promocional · corte común el día 1, consumo agregado una vez, baja y límite mensual independiente',async t=>{
   const w=await ready(t,'2028-04-16');
   const {db,id}=w;

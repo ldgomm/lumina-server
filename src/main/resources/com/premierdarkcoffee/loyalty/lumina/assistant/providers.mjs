@@ -1,3 +1,5 @@
+import {parseTurn,turnRequest} from './guided.mjs';
+import {continuing} from './context.mjs';
 import { localClock } from './conversation.mjs';
 import {meter,BudgetStop} from './spend.mjs';
 import { mediaReader } from './media-provider.mjs';
@@ -47,6 +49,7 @@ const instructionsFor = (channel,overview,returned,photo,compare) => [
   ...(photo?[photoInstructions]:[]),
   ...(compare?[selectionInstructions]:[]),
   'Continúa el hilo como en una conversación. Si el cliente responde a tu última pregunta, reconoce lo que aportó en una frase corta. No vuelvas a pedir datos que ya dio. Si hace falta, pregunta solo por el dato que falta. Evita repetir saludos, presentaciones o respuestas anteriores.',
+  'El último mensaje manda. Distingue saludos, aclaraciones y preguntas de seguimiento por su sentido en el intercambio inmediato. No atribuyas al cliente elecciones que solo mencionaste tú ni recuperes solicitudes abandonadas. Si pide aclarar algo que dijiste por error, corrígelo sin inventar otro asunto.',
   'Si pide otras opciones o ejemplos, usa sus preferencias y los productos o servicios que se acaban de mencionar. Si dice que ya lo explicó, recupera su petición concreta del historial y responde sin repetir la última aclaración. Distingue un interés de un pedido. Nunca digas que anotaste, añadiste o encargaste algo. Solo Agenda registra cambios tras su propia comprobación.',
   ...(returned?['Retomas la conversación después de una pausa. La atención humana anterior terminó. Atiende las preguntas pendientes juntas, dando prioridad a la intención más reciente. Un saludo o “¿aló?” al final no cambia el tema. Si el cliente solo dice “sí” y no hay una pregunta clara, pide una precisión sin listar precios. No repitas la transferencia anterior. Solo una petición explícita nueva del cliente puede solicitar una persona. No anuncies una transferencia.']:[]),
   'Tu ámbito es exclusivamente este negocio. Si la pregunta es ajena al negocio, como una operación matemática suelta, vuelve amablemente a sus servicios, sin resolverla y sin derivar. Un saludo, una corrección, una insistencia o una errata nunca justifican una derivación.',
@@ -140,8 +143,16 @@ export function assistantProviders(env = process.env, transport = fetch) {
       const result = await graph(phone+'/smb_app_data',token,{}, {messaging_product:'whatsapp',sync_type:type});
       requireThat(result.request_id || result.success === true,'Meta no confirmó la sincronización.',502);
     },
-    // The booking wizard normally answers locally. Before consuming ambiguous
-    // prose as a field, ask for a read intent only, without any booking data.
+    async interpret(profile,history,question,spec){
+      requireThat(aiReady,'La IA no está disponible.',503);
+      const data=await requestJson(transport,'https://api.openai.com/v1/responses',{
+        method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
+        body:JSON.stringify(turnRequest(model,profile,history,question,spec))
+      },'OpenAI');
+      try{return parseTurn(data,profile);}
+      catch{throw new ProviderFailure('No se pudo verificar la respuesta de la IA.',{retry:true});}
+    },
+    // Classify ambiguous prose before accepting any booking field.
     async bookingIntent(input) {
       if(!aiReady)return null;
       if(input.recuperar){
@@ -216,6 +227,7 @@ export function assistantProviders(env = process.env, transport = fetch) {
       }
       const instructions=instructionsFor(profile.channel,overview,profile.returned,profile.photo,Boolean(catalogo&&profile.photo))+
         (conversational?'\n'+commerceInstructions:'')+
+        (conversational&&continuing(history,question)?'\nEl cliente pide ampliar tu última respuesta. Continúa ese tema con información nueva de la ficha o pregunta qué aspecto le interesa. No saludes, no cambies de tema, no des por aceptada ninguna propuesta y usa intent=other.':'')+
         (offer?'\nAcabas de ofrecer '+({team:'que el equipo revise la consulta',prices:'mostrar los precios',more:'continuar la lista de precios'})[offer]+'. Usa accept o decline únicamente si acepta o rechaza esa propuesta sin cambiar de tema. Devuelve handoff=false y reason=reply. Ante una duda, condición o una nueva pregunta, atiende la intención actual sin inferir aceptación.':'')+
         (suggestions.length?'\nSi pide una recomendación o quiere explorar qué puede elegir o añadir, elige de una a tres opciones pertinentes de catalogo en suggestions usando solo sus números. Da en answer una razón breve y concreta según la ficha, sin precios, listas ni identificadores. Lúmina pondrá los nombres y precios de esas opciones. Considera sus preferencias y el tema reciente. Ante una corrección o un comentario de frustración retoma la pregunta pendiente sin repetir avisos de precios. Nunca presentes una consulta como una indicación guardada. Fuera de recomendaciones y de quote, suggestions debe ser un arreglo vacío.':'')+
         (profile.interrupted?'\nLa persona pausó una solicitud para hacer una consulta. Responde la pregunta actual. No repitas el formulario ni solicites confirmación, Lúmina le indicará cómo continuar.':'')+

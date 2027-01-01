@@ -4,6 +4,7 @@ import {pauseEnded} from '../assistant/channels.mjs';
 import {requireOwner} from '../access/accounts.mjs';
 import {requireOperating} from '../businesses/control.mjs';
 import {dateOnly,event,isId,localDay,now,requireThat,uuid} from '../shared/domain.mjs';
+import {agreementRate,rateText,recordRate,terraPercent} from './assistant-pricing.mjs';
 import {assistantOffer,assistantFee,calendarPrice,money,readableDay,through} from './rates.mjs';
 
 // End-exclusive local dates. Preserve the original billing day across short months.
@@ -49,7 +50,7 @@ function acceptedAccess(db,company,day){
       const wa=permissions.some(p=>p.channel==='AI'),site=permissions.some(p=>p.channel==='AI_WEB');
       const start=agreement.starts_on>day.slice(0,7)+'-01'?agreement.starts_on:day.slice(0,7)+'-01';
       const period=calendarPrice(start,1,agreement.rate_minor,agreement.stops_before);
-      return {...info,metered:true,whatsapp:wa,web:site,available:!wa,period,cut:period.cut,
+      return {...info,metered:true,ratePercent:agreementRate(db,company,agreement.id),whatsapp:wa,web:site,available:!wa,period,cut:period.cut,
         label:agreement.stops_before?'Sin renovación':'Comisión promocional',
         summary:(wa&&site?'WhatsApp y chat web':wa?'WhatsApp':'Chat web')+' · Comisión promocional de '+
           money(agreement.rate_minor)+' al mes por negocio, incluso sin uso. El '+readableDay(period.cut)+
@@ -96,8 +97,7 @@ function channelTerms(actor,profile,plan,code){
     'Las respuestas '+channel+' están disponibles sin cobro por ahora.';
   const notice=metered?'El día 1 se registra el mes anterior. Próximo corte el '+readableDay(period.cut)+
     '. El consumo empieza hoy, sin mínimo. El límite que elijas solo cubre el uso de IA, incluidas las pruebas, imágenes y notas de voz. '+
-    'Por un millón de tokens de Terra en USD, entrada $1, salida $5, lectura en caché $0,05 y escritura $1,25 o $2,50 según duración. '+
-    'Con más de 272.000 tokens de entrada se duplica la tarifa de entrada y la salida cuesta $7,50. Audio $0,0045 por minuto. '+
+    rateText(plan.ratePercent??terraPercent)+' '+
     'Pausar la IA conserva la comisión. Puedes detener la renovación en Mis servicios. Los cambios de tarifa requieren tu aceptación. Sin débito bancario automático.':
     'El consumo es informativo. Cualquier tarifa futura se mostrará antes de aplicarse y requerirá tu aceptación.';
   const consent=metered?(plan.metered?'Autorizo las respuestas '+channel+' y el cobro de su consumo según mi acuerdo vigente.':
@@ -137,6 +137,7 @@ function saveTerms(db,actor,plan,data,q){
       VALUES(?,?,?,?,?,?,?,?,?,?)`,key,id,actor.id,q.offer.code,assistantFee,at,q.terms,q.fingerprint,plan.day,plan.day);
     db.run(`INSERT INTO assistant_metered_channels(id,company_id,agreement_id,owner_id,channel,accepted_at,terms,fingerprint)
       VALUES(?,?,?,?,?,?,?,?)`,key,id,agreement,actor.id,q.offer.code,at,q.terms,q.fingerprint);
+    if(!plan.agreement)recordRate(db,actor,agreement,q.terms,q.fingerprint,at);
     event(db,actor,id,'SERVICE','AI','TARIFA_IA_ACEPTADA',q.offer.code+' · '+key,'AI');
     return;
   }

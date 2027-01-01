@@ -1,4 +1,5 @@
 import { words, isGreeting, isSocial, isArithmetic, catalog, catalogAnswer, inquiry, priceResponse, pricesHidden, sensitive, suggestedAnswer, unsupportedAmount } from './catalog.mjs';
+import {continuing,hasTopic,justHello,resetTopic} from './context.mjs';
 import { offers, offerChoice, keywordPrompt } from './offers.mjs';
 import { overviewReply } from './overview.mjs';
 import { photoAnswer } from './photo-catalog.mjs';
@@ -108,12 +109,10 @@ function returnClarification(question,draft,history){
   if(/\b(?:horarios?|abren|cierran|atienden)\b/.test(s))return say('¿Para qué día quieres consultar el horario?');
   if(/\b(?:precios?|opciones|costos?|cuanto|cuesta)\b/.test(s))return say('¿Qué opción te interesa? Así puedo revisar los detalles que tengo.');
   if(/\b(?:reserva|reservar|cita|mesa)\b/.test(s))return say('¿Quieres hacer una reserva nueva o consultar una que ya tienes?');
-  const last=history.at(-1)?.content||'';
   if(/\b(?:anadir|agregar|incluir|sumar|quiero llevar|lo quiero|la quiero)\b/.test(s))
     return say('¿Quieres añadirlo a una reserva existente o consultar cómo pedirlo?');
-  if(/\b(?:ya te|historial|hisotrial|otra vez|no mismo)\b/.test(s)||last.includes('Qué detalle te gustaría')||last.includes('Qué te gustaría hacer'))
-    return say('Aún no he registrado cambios. '+offers.team);
-  return say('¿Qué te gustaría hacer con esa opción?');
+  if(!hasTopic(history))return say('Perdón, creo que te entendí mal. ¿En qué te ayudo?');
+  return say('Perdón, no quiero suponer lo que necesitas. ¿Qué parte te gustaría aclarar?');
 }
 // A delayed answer to our own name question can follow the one-hour draft.
 // Recover only the immediately preceding, dated request in this chat. Never
@@ -142,6 +141,14 @@ export function offerReply(p,history,question,result){
 
 export function localReply(p,history,question,draft,unix) {
   const s=words(question);
+  if(resetTopic(question))return say(draft?'Dejamos la solicitud sin enviar. ¿En qué más te ayudo?':
+    'De acuerdo, dejamos ese tema aquí. No cambié ninguna reserva ni pedido.',null);
+  if(justHello(question))return say('¡Hola! Disculpa la confusión. ¿Cómo estás?');
+  // Keep an open-ended follow-up with its topic. It is not acceptance of an offer.
+  if(continuing(history,question)){
+    if(history.at(-1)?.content.endsWith(offers.more))return offerReply(p,history,'Sí');
+    return null;
+  }
   const sheet=words([p.offering,p.details].join(' '));
   const mode=p.tables_mode||'auto';
   const differentSector=/\b(?:consultorio|clinica|odontolog\w*|peluqueria|muebleria|mobiliario|veterinaria|barberia|ferreteria|dentista|inmobiliaria|repuestos)\b/.test(sheet);
@@ -165,8 +172,16 @@ export function localReply(p,history,question,draft,unix) {
   const correction=corrections.test(s);
   const lastReservation=history.slice(-6).some(m=>m.role==='user' && tableIntent(words(m.content)));
   if(isArithmetic(question)&&!(current&&/^\d{1,2}[-/]\d{1,2}(?:[-/]\d{2,4})?$/.test(question.trim())))return say('Puedo ayudarte con consultas sobre '+p.name+'. ¿Qué te gustaría saber del negocio?');
-  if(isGreeting(question))return say(current?'Aquí estoy. '+repeat(current):isSocial(question)?
-    '¡Muy bien, gracias! ¿En qué te puedo ayudar?':'¡Hola! Aquí estoy. ¿En qué te ayudo?');
+  if(isGreeting(question)){
+    if(current)return say(isGreeting(history.at(-2)?.content)?
+      '¡Hola! Cuando quieras seguimos con la solicitud. También puedes hacerme otra consulta.':'Aquí estoy. '+repeat(current));
+    if(/^como vamos$/.test(s)&&hasTopic(history))return null;
+    if(isSocial(question))return say(isSocial(history.at(-2)?.content)?
+      '¡Todo bien por aquí! ¿Y tú, cómo vas?':'¡Muy bien, gracias! ¿En qué te puedo ayudar?');
+    return say('¡Hola! Aquí estoy. ¿En qué te ayudo?');
+  }
+  if(!hasTopic(history)&&/^(?:cual opcion|de que (?:opcion )?hablas|que hablas|a que te refieres)$/.test(s))
+    return say('Perdón por la confusión. ¿Qué te gustaría saber?');
   if(/^(?:bueno|ok|vale|gracias|muchas gracias|listo|de acuerdo|entendido)$/.test(s))
     return say(current?'De acuerdo. '+repeat(current):s.includes('gracias')?'¡Con gusto!':'Aquí sigo si tienes otra consulta.');
   const quote=catalogAnswer(p,history,question);

@@ -1,8 +1,10 @@
 import {randomUUID} from 'node:crypto';
 import {customerCopy} from './customer-copy.mjs';
-import {lookupContext,previewBooking} from '../agenda/chat.mjs';
+import {attachFacts} from './guided.mjs';
+import {bookingGuide,lookupContext,previewBooking} from '../agenda/chat.mjs';
 import {requireThat} from '../shared/domain.mjs';
 import {manualRequest,disputedFee,proposeReply,reservationReminder} from './messages.mjs';
+import {activeHistory} from './context.mjs';
 import {seconds} from './profile.mjs';
 
 // The browser only carries an opaque continuation. Never accept a transcript,
@@ -26,18 +28,23 @@ export async function previewTurn(db,platform,actor,profile,source,question,toke
   }
   fresh();
   const turns=old?.turns||[];
-  const history=turns.slice(channel==='web'?-6:-8).flatMap(t=>[
+  const history=activeHistory(turns.slice(channel==='web'?-6:-8).flatMap(t=>[
     {role:'user',content:t.question},{role:'assistant',content:t.answer}
-  ]);
+  ]),question);
   let draft=structuredClone(old?.draft||null),agenda=structuredClone(old?.agenda||null);
   let result,lookup=false;
   const job={company_id,thread_id:null,body:question,received:seconds()};
-  function simulate(){
+  async function simulate(){
     const direct=db.readSnapshot(()=>previewBooking(db,job,history,agenda));
     if(!direct)return;
-    agenda=direct.draft;
+    const spec=bookingGuide(direct,question);
+    const turn=await platform.interpret(profile,history,question,spec);
+    validate();fresh();
+    if(turn.apply)agenda=direct.draft;
+    else if(agenda)agenda.interrupted=1;
     const intro=history.length?'':'Soy el asistente virtual de '+profile.name+'. ';
-    return {answer:intro+direct.msg,simulation:true,draft:null};
+    const answer=turn.apply&&spec.bloqueVerificado?attachFacts(turn.text,direct.msg):turn.text;
+    return {answer:intro+answer,simulation:true,draft:null};
   }
   if(channel==='whatsapp'&&!manualRequest(question)&&!disputedFee(question)){
     const context=db.readSnapshot(()=>lookupContext(db,job,history,job.received,agenda));
@@ -47,7 +54,7 @@ export async function previewTurn(db,platform,actor,profile,source,question,toke
       job.lookup=await platform.bookingIntent?.(context.check);
       validate();fresh();
     }
-    result=simulate();
+    result=await simulate();
   }
   if(!result){
     if(agenda)agenda.interrupted=1;
@@ -55,7 +62,7 @@ export async function previewTurn(db,platform,actor,profile,source,question,toke
       history,question,false,draft,job.received,false,lookup);
     if(lookup&&result.lookup){
       job.lookup=result.lookup;
-      result=simulate();
+      result=await simulate();
     }else result={...result,answer:reservationReminder(agenda,result,history)};
   }
   validate();fresh();

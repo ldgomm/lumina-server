@@ -5,6 +5,11 @@ import {portalVersion} from '../../shared/domain.mjs';
 const areaNames={assistant:'Lúmina IA',bookings:'Agenda',wallet:'Wallet',requests:'Solicitudes',content:'Contenido',
   services:'Mis servicios',workspace:'Navegación y ayuda',platform:'Plataforma'};
 const notes={
+  '12.1.4':[
+    ['Lúmina IA · Conversaciones','Un saludo después de una hora de inactividad abre una nueva conversación. Al pedir más información, el asistente continúa con el tema que estaban tratando.'],
+    ['Agenda · WhatsApp','Puedes saludar o hacer otra consulta durante una reserva sin repetir el formulario. Para seguir, envía el dato pendiente.'],
+    ['Consumo de IA · Negocio y Administración','Consulta los consumos por día UTC y los tokens de entrada sin caché. Revisa la tarifa de Lúmina al contratar. Los acuerdos vigentes conservan su tarifa hasta que su dueño acepte un cambio.']
+  ],
   '12.1.3':[
     ['Lúmina IA · Consumo','Consulta los tokens y el importe por chat, canal y día. Elige tu límite mensual o pausa la IA en una conversación o en todo el negocio.'],
     ['Agenda · WhatsApp','Las reservas recuperan los datos que el cliente ya indicó y permiten corregir el motivo sin perder los adicionales. El cliente recibe solo el resumen de su reserva.'],

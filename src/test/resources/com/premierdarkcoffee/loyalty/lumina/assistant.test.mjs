@@ -21,7 +21,7 @@ const lines={
   '402':{waba:'202',code:'fake-code-B',display_phone_number:'+1 202 555 0102'},
 };
 function fixture() {
-  const f={calls:[],prompts:[],intents:[],sends:[],pending:false,coexist:false,codes:[],failSend:false,answerHook:null,
+  const f={calls:[],prompts:[],guided:[],intents:[],sends:[],pending:false,coexist:false,codes:[],failSend:false,answerHook:null,
     files:new Map(),downloads:[],read:[],requests:[]};
   const transport=async(input,options)=>{
     const url=new URL(input);
@@ -44,6 +44,15 @@ function fixture() {
     if (u.hostname==='api.openai.com') {
       if(u.pathname.endsWith('/input_tokens'))return Response.json({input_tokens:400});
       const usage={input_tokens:400,output_tokens:50};
+      if(body.text?.format?.name==='guided_reply'){
+        f.guided.push(body);
+        const tool=JSON.parse(body.input[0].content);
+        const answer=tool.type==='atención personal'&&!tool.bloqueVerificado?'Claro. Te dejo con el equipo.':
+          tool.bloqueVerificado?'Te comparto los datos.':tool.referencia||
+          (tool.type==='saludo'?'¡Hola! Aquí estoy. Muy bien, gracias. ¿En qué te ayudo?':'De acuerdo, dejamos el tema anterior.');
+        const result=await f.guideForTest?.(body,tool)??{decision:'seguir',answer};
+        return Response.json({status:'completed',usage,output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]});
+      }
       if(body.text?.format?.name==='booking_context'){
         const result=await f.contextForTest?.(body)??{};
         return Response.json({status:'completed',usage,output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]});
@@ -777,6 +786,220 @@ async function automated(t,kind,mode='auto',extra={},offering='Ofrecemos atenci�
 import {meter,withUsage,terraCost,gate,monthly,BudgetStop} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/spend.mjs';
 import {customerCopy} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/customer-copy.mjs';
 
+import {spendReport} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/spend-report.mjs';
+import {activeHistory} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/context.mjs';
+
+test('hilo de atención · un saludo abre un nuevo tema sin borrar la conversación ni perder una respuesta tardía',async t=>{
+  const {w,b,send,rows}=await automated(t,'party');
+  const past='Me interesa el diseño azul ultramar';
+  const old=[{role:'user',content:past,at:10},{role:'assistant',content:'¿Qué tamaño?',at:11}];
+  assert.equal(activeHistory(old,'El más pequeño',46000).length,2);
+  assert.equal(activeHistory(old,'Hola',3610).length,2);
+  assert.deepEqual(activeHistory(old,'¡Buenos días!',3611),[]);
+  w.f.replyForTest=()=>({answer:'El diseño anterior era azul ultramar.',reason:'reply',handoff:false});
+  await send(past);
+  const then=stamp()-13*3600;
+  w.db.run('UPDATE assistant_profiles SET enabled_since=? WHERE company_id=?',then-30,b.id);
+  w.db.run('UPDATE assistant_messages SET received=?',then);
+  w.db.run('UPDATE assistant_threads SET last_in=?,resumed_at=? WHERE company_id=?',then,then-10,b.id);
+  const n=w.f.prompts.length;
+  for(const q of ['Hola','Qué tal','¿Cómo vamos?','Cuál opción','No no cancela todo eso','¿Qué hablas?','Solo estoy diciendo hola']){
+    const answer=await send(q);
+    assert.doesNotMatch(answer,/ultramar|esa opción|equipo|registrado cambios|derivar|cancelé/i);
+  }
+  assert.equal(w.f.prompts.length,n);
+  w.f.replyForTest=()=>({answer:'Ofrecemos talleres de pintura.',reason:'reply',handoff:false});
+  await send('Háblame del lugar');
+  assert.doesNotMatch(JSON.stringify(w.f.prompts.at(-1).input),/ultramar|cancela todo/);
+  w.f.replyForTest=()=>({answer:'También hay un taller de dibujo.',reason:'reply',handoff:false});
+  assert.match(await send('Que mas?'),/dibujo/);
+  const last=w.f.prompts.at(-1);
+  assert.match(last.instructions,/ampliar tu última respuesta/);
+  assert.deepEqual(last.input.slice(-3).map(m=>m.content),['Háblame del lugar','Ofrecemos talleres de pintura.','Que mas?']);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_messages WHERE body=?',past).n,1);
+  assert.equal(rows().length,0);
+});
+
+test('hilo de atención · saludo repetido, consulta lateral y dato pendiente sin aprobar ni cancelar una reserva',async t=>{
+  const {w,send,rows}=await automated(t,'party');
+  await send('Quiero reservar una mesa para mañana a las 13:00');
+  const read=()=>JSON.parse(w.db.get('SELECT details FROM agenda_drafts').details);
+  assert.equal(read().wait,'units');
+  const before=read();
+  assert.match(await send('Hola'),/personas/);
+  assert.doesNotMatch(await send('¡Hola!'),/personas/);
+  assert.equal(read().last,before.last);
+  assert.match(await send('Dos personas'),/nombre/);
+  assert.match(await send('Andrea'),/CONFIRMO/);
+  assert.doesNotMatch(await send('Hola'),/CONFIRMO|Andrea/);
+  assert.match(await send('Sí'),/CONFIRMO/);
+  assert.equal(rows().length,0);
+  w.f.replyForTest=()=>({answer:'Hay terraza.',reason:'reply',handoff:false});
+  assert.match(await send('¿Cómo es el lugar?'),/terraza/);
+  w.f.replyForTest=()=>({answer:'También hay jardín.',reason:'reply',handoff:false});
+  assert.match(await send('¿Y qué más?'),/jardín/);
+  assert.equal(read().name,'Andrea');
+  assert.equal(read().units,2);
+  assert.equal(read().date,before.date);
+  assert.match(await send('Retomar'),/Andrea.+2 personas/);
+  assert.match(await send('Confirmo'),/Reserva confirmada/);
+  assert.equal(rows().length,1);
+  const saved=rows()[0];
+  await send('No, no, cancela todo eso');
+  assert.deepEqual(rows(),[saved]);
+  await send('Quiero reservar otra mesa para mañana a las 15:00');
+  await send('Empecemos de cero');
+  assert.equal(w.db.get('SELECT count(*) n FROM agenda_drafts').n,0);
+  assert.deepEqual(rows(),[saved]);
+});
+
+test('hilo de atención · web y las dos pruebas de ficha conservan el tema hasta un reinicio explícito',async t=>{
+  const w=await world(t),a=await business(w,1,'Taller artesanal');
+  await enable(a);
+  assert.equal((await setupWeb(a)).status,303);
+  const v=await visitor(w,a);
+  for(const channel of ['web real','web','whatsapp']){
+    let token='';
+    async function ask(q){
+      if(channel==='web real')return (await (await v.send(q)).json()).messages.at(-1).body;
+      const result=JSON.parse((await tryMessage(a,q,token,channel)).body);
+      token=result.conversation;return result.answer;
+    }
+    w.f.replyForTest=()=>({answer:'Tenemos cursos de mosaico.',reason:'reply',handoff:false});
+    await ask('Háblame del espacio');
+    w.f.replyForTest=()=>({answer:'Además, enseñamos grabado.',reason:'reply',handoff:false});
+    assert.match(await ask('¿Qué más?'),/grabado/);
+    assert.match(JSON.stringify(w.f.prompts.at(-1).input),/mosaico/);
+    await ask('Olvida lo anterior');
+    await ask('¿Cómo llego al local?');
+    assert.doesNotMatch(JSON.stringify(w.f.prompts.at(-1).input),/mosaico|grabado/);
+  }
+  assert.equal(w.f.sends.length,0);
+});
+
+test('medición IA · doce solicitudes de Terra se concilian en nanodólares antes de redondear',()=>{
+  const calls=[
+    [4521,0,4518,276,7030500],[4423,1683,2737,233,4673400],[4418,1683,2732,100,4002150],
+    [4325,1683,2639,170,4235900],[4350,0,4347,83,5851750],[4206,1683,2520,70,3587150],
+    [4235,1683,2549,206,4303400],[4286,1683,2600,124,3957150],[4308,1683,2622,92,3824650],
+    [4328,1683,2642,65,3714650],[463,0,0,69,808000],[646,0,0,43,861000]
+  ];
+  let nano=0,tokens=0;
+  for(const [input,cached,written,output,expected] of calls){
+    const result=terraCost({input_tokens:input,output_tokens:output,
+      input_tokens_details:{cached_tokens:cached,cache_write_tokens:written,cache_write_tokens_details:{ttl_30m_tokens:written}}});
+    assert.equal(result.cost,expected);
+    nano+=result.cost;tokens+=result.input+result.output;
+  }
+  assert.equal(tokens,46040);
+  assert.equal(nano,46849700);
+});
+
+test('medición IA · UTC incluye la tarde anterior, separa empresas y deja el mes de Ecuador intacto',async t=>{
+  const w=await world(t),a=await business(w,1,'Taller'),b=await business(w,2,'Estudio');
+  const insert=(c,day,utc,cost)=>w.db.run("INSERT INTO assistant_ai_calls(company_id,channel,thread,day,started,model,kind,state,input,cost,held) VALUES(?,'web','1',?,?,'gpt-6.1-terra','business_reply','settled',?,?,0)",
+    c.id,day,Date.parse(utc)/1000,cost/1000,cost);
+  insert(a,'2024-12-31','2024-12-31T23:59:59Z',3000);
+  insert(a,'2024-12-31','2025-01-01T00:00:00Z',7000);
+  insert(a,'2025-01-01','2025-01-01T05:00:00Z',11000);
+  insert(a,'2025-01-31','2025-02-01T00:00:00Z',13000);
+  insert(b,'2025-01-01','2025-01-01T07:00:00Z',17000);
+  const query=new URLSearchParams('month=2025-01');
+  const report=spendReport(w.db,{kind:'OWNER',company_id:a.id},query);
+  assert.equal(report.total.cost,24000);
+  assert.deepEqual(report.utcDays.map(r=>[r.day,r.calls,r.cost]),[['2025-01-01',2,18000]]);
+  assert.equal(spendReport(w.db,{kind:'AGENCY'},query).utcDays[0].cost,35000);
+  query.set('business',a.id);
+  assert.equal(spendReport(w.db,{kind:'AGENCY'},query).utcDays[0].cost,18000);
+  const page=await a.client.get('/assistant/usage?month=2025-01');
+  assert.equal(page.status,200);
+  assert.match(page.body,/Consumo de Lúmina por día UTC/);
+  assert.doesNotMatch(page.body,/Costo estimado de OpenAI/);
+  assert.match((await w.admin.get('/admin/assistant/usage?month=2025-01')).body,/Comparar por día UTC con OpenAI/);
+  assert.match(page.body,/01\/01\/2025 UTC/);
+  assert.match(page.body,/0,000018/);
+  assert.doesNotMatch(page.body,/0,000035/);
+});
+
+test('lectura por Terra · saludo y catálogo se interpretan y cada mensaje queda en el chat y en el contador',async t=>{
+  const {w,b,send}=await automated(t,'party','auto',{},'Clase de cerámica | $12\nEsmaltado | $4');
+  const user=['HOla','Que ofreces?'];
+  const answers=['Qué gusto saludarte, ¿cómo te va?','Puedes probar cerámica y esmaltado. ¿Quieres conocer los precios?'];
+  w.f.guideForTest=(body,tool)=>{
+    assert.equal(body.model,'gpt-6.1-terra');assert.equal(body.store,false);
+    const i=user.indexOf(body.input.at(-1).content);
+    assert.ok(i>=0);
+    if(!i)assert.equal(tool.referencia,undefined);
+    else assert.ok(body.input.at(-2).content.includes(answers[0]));
+    return {decision:'seguir',answer:answers[i]};
+  };
+  for(let i=0;i<2;i++)assert.ok((await send(user[i])).endsWith(answers[i]));
+  assert.deepEqual(w.f.guided.map(g=>g.input.at(-1).content),user);
+  const events=w.db.all('SELECT * FROM assistant_ai_calls');
+  assert.equal(events.length,2);
+  assert.ok(events.every(c=>c.state==='settled'&&c.kind==='guided_reply'&&c.rate_percent===137));
+  const report=spendReport(w.db,{kind:'OWNER',company_id:b.id},new URLSearchParams());
+  assert.equal(report.total.received,2);assert.equal(report.total.replied,2);assert.equal(report.total.calls,2);
+  assert.equal(report.total.providerCost,1300000);assert.equal(report.total.cost,1781000);
+  assert.equal(report.rows[0].received,2);assert.equal(report.rows[0].calls,2);
+  const html=(await b.client.get('/assistant/usage')).body;
+  assert.match(html,/Mensajes recibidos<\/dt><dd>2/);
+  assert.match(html,/Llamadas de IA<\/dt><dd>2/);
+  assert.match(html,/Último mensaje/);
+  assert.match(html,/assistant-spend.js/);
+  const thread=(await b.client.get('/assistant/threads/'+events[0].thread)).body;
+  assert.match(thread,/2 recibidos · 2 respuestas automáticas · 2 llamadas de IA/);
+  assert.match(thread,/0,001781/);
+});
+
+test('lectura por Terra · el modelo puede frenar un cambio, el saldo impide guardar y el texto de la IA no autoriza una reserva',async t=>{
+  const {w,b,send,rows}=await automated(t,'party');
+  await send('Quiero reservar una mesa para dos mañana a las 13:00');
+  await send('Andrea');
+  const request=()=>w.db.get('SELECT details FROM agenda_drafts')?.details;
+  assert.equal(JSON.parse(request()).wait,'confirm');
+  w.f.guideForTest=()=>({decision:'aclarar',answer:'¿Quieres revisar algo antes de seguir?'});
+  assert.match(await send('Confirmo'),/revisar algo/);
+  assert.equal(rows().length,0);
+  assert.equal(JSON.parse(request()).interrupted,1);
+  w.f.guideForTest=()=>({decision:'seguir',answer:'Repasemos los datos.'});
+  await send('Retomar');
+  const n=w.f.guided.length,draft=request();
+  w.db.run("UPDATE assistant_ai_calls SET cost=0,rate_percent=100");
+  const limit=await b.client.post('/assistant/usage',{action:'limit',channel:'all',revision:'0',amount:'0.00'});
+  assert.equal(limit.status,303);
+  await webhook(w,batch('401',[message('no-funds','Confirmo')]));
+  await until(()=>w.db.get("SELECT state FROM assistant_messages WHERE external_id='no-funds'")?.state==='HELD');
+  assert.equal(request(),draft);
+  assert.equal(w.f.guided.length,n);assert.equal(rows().length,0);
+});
+
+test('lectura por Terra · chat web e historial de ficha con respuestas únicas y chats sin consumo visibles',async t=>{
+  const w=await world(t),a=await business(w,1,'Cursos | $10');
+  await enable(a);
+  assert.equal((await setupWeb(a)).status,303);
+  const v=await visitor(w,a);
+  w.f.guideForTest=body=>({decision:'seguir',answer:'Te escucho en '+JSON.parse(body.input[0].content).canal+'.'});
+  const first=await (await v.send('Buenas')).json();
+  assert.match(first.messages.at(-1).body,/Te escucho en web/);
+  for(const c of ['whatsapp','web']){
+    const result=await tryMessage(a,'Hola','',c);
+    assert.equal(result.status,200);
+    assert.ok(JSON.parse(result.body).answer.includes('Te escucho en '+c));
+  }
+  assert.equal(w.f.guided.length,3);
+  assert.equal((await a.client.post('/assistant/usage',{channel:'all',action:'pause',revision:'0'})).status,303);
+  await webhook(w,batch('401',[message('paused-hello','Hola')]));
+  await until(()=>w.db.get("SELECT state FROM assistant_messages WHERE external_id='paused-hello'")?.state==='HELD');
+  const m=spendReport(w.db,{kind:'OWNER',company_id:a.id},new URLSearchParams());
+  assert.equal(m.total.received,2);assert.equal(m.total.replied,1);
+  assert.equal(m.total.calls,3);
+  assert.equal(m.rows.find(x=>x.channel==='whatsapp').calls,0);
+  assert.equal(m.rows.find(x=>x.channel==='whatsapp').received,1);
+  assert.equal(m.rows.find(x=>x.channel==='web').replied,1);
+  assert.equal(w.f.sends.length,0);
+});
+
 test('medición IA · entrada normal, caché, escrituras, razonamiento y umbral largo sin redondear por chat',()=>{
   const usage={input_tokens:100,output_tokens:10,output_tokens_details:{reasoning_tokens:8},
     input_tokens_details:{cached_tokens:50,cache_write_tokens:30,cache_write_tokens_details:{ttl_30m_tokens:20,ttl_12h_tokens:10}}};
@@ -791,7 +1014,7 @@ test('medición IA · entrada normal, caché, escrituras, razonamiento y umbral 
 
 test('medición IA · dos canales simultáneos comparten el último centavo y un envío incierto conserva su reserva',async t=>{
   const w=await world(t),a=await business(w,1,'Pintura'),b=await business(w,2,'Papel');
-  const cap={channel:'all',action:'limit',revision:'0',amount:'0,01'};
+  const cap={channel:'all',action:'limit',revision:'0',amount:'0,02'};
   assert.equal((await a.client.post('/assistant/usage',cap)).status,303);
   assert.equal((await a.client.post('/assistant/usage',cap)).status,409);
   const request={body:JSON.stringify({model:'gpt-6.1-terra',input:[],max_output_tokens:1000})};
@@ -802,12 +1025,12 @@ test('medición IA · dos canales simultáneos comparten el último centavo y un
   await until(()=>!!release);
   await assert.rejects(call('whatsapp',()=>{sent++;}),BudgetStop);
   assert.equal(sent,1);
-  assert.equal(monthly(w.db,a.id).held,7500000);
+  assert.equal(monthly(w.db,a.id).held,10275000);
   release({usage:{input_tokens:1000,output_tokens:10}});
   await pending;
-  assert.equal(monthly(w.db,a.id).cost,1050000);
+  assert.equal(monthly(w.db,a.id).cost,1438500);
   await assert.rejects(call('preview',()=>{throw new Error('red');}),/red/);
-  assert.equal(monthly(w.db,a.id).held,7500000);
+  assert.equal(monthly(w.db,a.id).held,10275000);
   await assert.rejects(call('web',()=>{sent++;}),BudgetStop);
   assert.equal(sent,1);
   assert.equal(monthly(w.db,b.id).cost,0);
@@ -1117,7 +1340,7 @@ test('atención · secuencia del chat, menú breve, interrupción, precios con e
     ['Hey',/Hola/],['Asi no?',/Disculpa/],['Como estas?',/bien/],['Cual es el menú?',/Café/],
     ['Un resumen',/En resumen/],['Cuanto es 3+5?',/negocio/],['Cuales son los precios?',/Pan — \$0.45/],
     ['Aquí quiero los precios',/Café — \$1.20/],['Quiero que me digas losp recios en este chat',/Té — \$2.00/],
-    ['¿Y el té?',/^Té — \$2.00/],['Bueno',/Aquí sigo/],['Hey',/Hola/]
+    ['¿Y el té?',/^Te comparto los datos\.\nTé — \$2\.00\.$/],['Bueno',/Aquí sigo/],['Hey',/Hola/]
   ];
   const payload=batch('401',transcript.map(([q],i)=>message('real-'+i,q)));
   await webhook(w,payload);await webhook(w,payload);
@@ -1277,7 +1500,7 @@ test('intención comercial · el modelo indica la presentación por significado 
     const h=[{role:'user',content:'Me interesa que el auto quede brillante.'},{role:'assistant',content:'Tenemos pulido.'}];
     for(const q of ['¿Y en cuánto me saldría dejarlo así?', '¿Cuánto me cuesta recuperar el brillo?']){
       const r=await proposeReply(platform,p,h,q);
-      assert.equal(r.answer,'Pulido — desde USD 14.50 por sesión.');
+      assert.equal(r.answer,'Te comparto los datos.\nPulido — desde USD 14.50 por sesión.');
       assert.equal(r.handoff,false);
     }
     assert.ok(state.prompts.at(-1).text.format.schema.required.includes('intent'));
@@ -2994,7 +3217,7 @@ test('foto y carta · usa los acompañamientos y conserva el plato al preguntar 
   assert.match(prompt.instructions,/incluso sin pregunta/);
   assert.deepEqual(JSON.parse(prompt.input[0].content).catalogo,[[1,'Parrillada Serrana individual'],[2,'Parrillada Brasa individual'],
     [3,'Parrillada Serrana para dos'],[4,'Parrillada Brasa para dos'],[5,'Sopa']]);
-  assert.equal(await sendFile(w,message('971','¿Y para dos?')),'Parrillada Brasa para dos — $24.00');
+  assert.equal(await sendFile(w,message('971','¿Y para dos?')),'Te comparto los datos.\nParrillada Brasa para dos — $24.00');
   assert.equal(w.f.prompts.length,1);
   assert.equal(w.db.get('SELECT count(*) n FROM agenda_turns').n,0);
   assert.equal(w.db.get('SELECT human FROM assistant_threads').human,0);
@@ -3049,7 +3272,7 @@ test('catálogo visual · dos negocios con el mismo índice no comparten product
   w.f.vision={category:'subject',description:'una mochila azul con un bolsillo frontal'};
   w.f.replyForTest=()=>recommend('similar',[1],'Por el cierre frontal, te recomiendo esta opción.');
   assert.match(await sendFile(w,attachment(w,'981','image')),/Mochila pequeña — \$14/);
-  assert.equal(await sendFile(w,message('982','¿Y la grande?')),'Mochila grande — $23');
+  assert.equal(await sendFile(w,message('982','¿Y la grande?')),'Te comparto los datos.\nMochila grande — $23');
   w.f.vision={category:'subject',description:'una trenza recogida'};
   w.f.replyForTest=()=>recommend('similar',[1],'Podemos ofrecerte un estilo similar.');
   assert.match(await sendFile(w,attachment(w,'983','image'),'402'),/Servicio de peinado — \$19/);
@@ -3376,10 +3599,14 @@ test('revisión final · una ráfaga de fragmentos no repite el resumen ni bloqu
   await send('¿Podría reservar para 2 personas mañana a las 13:00 a nombre de Clara?');
   const noise=['ds','dfv','v','da','da','ewr','wer','wr','sdf','f','sd','fsd','vdf','vdf','ew'];
   const before=w.f.sends.length;
+  const calls=w.f.guided.length;
+  w.f.guideForTest=()=>({decision:'aclarar',answer:'Te sigo leyendo. Conservo los datos. ¿Qué quieres revisar?'});
   await webhook(w,batch('401',noise.map((body,i)=>message('fragment-'+i,body))));
   await until(()=>w.db.get("SELECT count(*) n FROM assistant_messages WHERE external_id LIKE 'fragment-%' AND state IN ('SENT','SKIPPED')").n===noise.length);
   assert.equal(w.f.sends.length,before+1);
-  assert.match(w.f.sends.at(-1).body.text.body,/Conservo los datos/);
+  assert.match(w.f.sends.at(-1).body.text.body,/Te sigo leyendo. Conservo los datos/);
+  assert.equal(w.f.guided.length,calls+1);
+  w.f.guideForTest=null;
   assert.equal(w.db.get('SELECT human FROM assistant_threads').human,0);
   assert.match(await send('Al final somos tres personas'),/13:00 · 3 personas/);
   assert.equal(rows().length,0);
