@@ -19,7 +19,10 @@ async function world(t,existing=false,date='2026-11-20'){
   return {body:{coveredUntil:'2027-02-01',version:active?1:0,accepted:active,recurring:active,legacy:false,trialUntil:active?'2026-12-31':null,nextChargeOn:active?'2027-01-01':null,cycle,unitMinor:cycle==='ANNUAL'?5000:499,periodMinor:cycle==='ANNUAL'?5000:499,monthlyMinor:499,branches:[{name:'Principal'}],agreement:active?{ownerName:'Dueño de Ejemplo',activationOn:date,acceptedAt:date+'T15:00:00Z',terms:'Condiciones aceptadas de prueba'}:null}};
  }});
  const w=await portal(t,loyalty.origin,{platformToken:loyalty.platformToken});
- const admin=await agency(w),o=await owner(w,'Ejemplo',1,{category:'CAFE'});
+ // These subscriptions belong to the launch cohort. A new trial would
+ // mask the existing order or agreement after the January cutoff.
+ const admin=await agency(w),o=await owner(w,'Ejemplo',1,{category:'CAFE'},{activeTrial:false});
+ assert.equal(w.db.get('SELECT count(*) n FROM wallet_trials WHERE company_id=?',o.id).n,0);
  if(returning)t.mock.timers.setTime(Date.parse('2027-01-01T05:01:00Z'));
  return {...w,...o,admin,calls,loyalty};
 }
