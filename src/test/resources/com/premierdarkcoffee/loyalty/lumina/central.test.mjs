@@ -7,7 +7,7 @@ import { fakeLoyalty } from './loyalty-fixture.mjs';
 import { localDay, uuid } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/shared/domain.mjs';
 import { walletSections } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/wallet/access-policy.mjs';
 const data={catalog_version:'SIMPLE',name:'Contenido y fidelización',term:'MONTHLY',price_type:'FIXED',price:'100.25',VIDEO:'2',WALLET:'1',wallet_gift:'yes',confirm_offer:'yes',description:'Dos videos y configuración de fidelización.'};
-async function setup(t,configuration={}){const l=await fakeLoyalty(t,null,configuration),w=await portal(t,l.origin,{platformToken:l.platformToken}),admin=await agency(w),a=await owner(w,'Negocio central','1');return {...w,...a,admin,l};}
+async function setup(t,configuration={},activeTrial=true){const l=await fakeLoyalty(t,null,configuration),w=await portal(t,l.origin,{platformToken:l.platformToken}),admin=await agency(w),a=await owner(w,'Negocio central','1',{},{activeTrial});return {...w,...a,admin,l};}
 const provider=(path,id)=>'/agency'+path+'?company='+id;
 async function api(w,actor,path,method='GET',body,headers={}){const r=await fetch(w.origin+path,{method,headers:{Cookie:actor.cookie,Origin:w.origin,'X-Lumina-CSRF':actor.csrf,'Content-Type':'application/json',...headers},body:body===undefined?undefined:JSON.stringify(body),redirect:'manual'});return {status:r.status,body:await r.text()};}
 
@@ -104,7 +104,7 @@ test('el alta suma al corte solo el cargo de Wallet confirmado para las sucursal
  const offer={hash:'alta-enero',inBase:false,amountMinor:161,from:'2027-01-22',through:'2027-01-31',cut:'2027-02-01',months:1,branchesAfter:2,renewalMinor:1000};
  const forecast={cut:offer.cut,due:'2027-02-15',branches:1,lines:[{walletMinor:500,otherMinor:3000}]};
  let reads=0,quoted=offer,revision=0;
- const w=await setup(t,{branchOffer:()=>quoted,outlook:()=>{reads++;return {...forecast,revision};}});
+ const w=await setup(t,{branchOffer:()=>quoted,outlook:()=>{reads++;return {...forecast,revision};}},false);
  const route='/management-api/api/staff/branch-directory';
  const get=async suffix=>{const r=await api(w,w.client,route+suffix);assert.equal(r.status,200,r.body);return JSON.parse(r.body);};
  const startingReads=reads;assert.ok((await get('?q=Centro')).items);assert.equal(reads,startingReads);
@@ -141,7 +141,7 @@ test('el alta suma al corte solo el cargo de Wallet confirmado para las sucursal
 
 test('una sucursal comparte la fecha final de la prueba del negocio incluso al cruzar medianoche en Ecuador',async t=>{
  t.mock.timers.enable({apis:['Date'],now:new Date('2027-02-11T04:59:59Z')});
- const w=await setup(t);w.db.run("INSERT INTO wallet_trials(company_id,started_on,ends_before) VALUES(?,'2027-01-10','2027-02-11')",w.id);
+ const w=await setup(t,{},false);w.db.run("INSERT INTO wallet_trials(company_id,started_on,ends_before) VALUES(?,'2027-01-10','2027-02-11')",w.id);
  const route='/management-api/api/staff/branch-directory?opening=1';
  const get=async()=>{const r=await api(w,w.client,route);assert.equal(r.status,200,r.body);return JSON.parse(r.body);};
  const before=await get();assert.equal(before.branchOffer,null);assert.deepEqual(before.opening,{trialThrough:'2027-02-10'});
@@ -203,7 +203,7 @@ test('no hay activación alternativa sin aceptación; la propuesta conjunta acti
 
 test('cancelar un servicio no revoca Wallet ni los demás contratos y el historial no vende otro plan',async t=>{
  t.mock.timers.enable({apis:['Date'],now:new Date('2027-01-22T16:00:00Z')});
- const w=await setup(t);await w.admin.post(provider('/businesses/verify',w.id));await w.admin.post('/plans',data);const plan=w.db.get('SELECT id FROM plans').id;
+ const w=await setup(t,{},false);await w.admin.post(provider('/businesses/verify',w.id));await w.admin.post('/plans',data);const plan=w.db.get('SELECT id FROM plans').id;
  const a=await acceptedContract(w,w.admin,w.client,w.id,plan);await w.admin.post('/plans',{name:'Solo fotos adicionales',term:'MONTHLY',price:'20',PHOTO:'1',wallet:'NONE'});const content=w.db.get("SELECT id FROM plans WHERE name='Solo fotos adicionales'").id,b=await acceptedContract(w,w.admin,w.client,w.id,content);await w.client.get('/wallet');const before=w.db.all('SELECT * FROM wallet_access');
  assert.equal((await w.admin.post(provider('/plans/cancel',w.id),{contract:a.id,reason:'Cancelación acordada para la prueba.'})).status,303);assert.equal(w.db.get('SELECT ends_before FROM wallet_schedules WHERE id=?',a.id).ends_before,a.ends_before);assert.equal(w.db.get('SELECT cancelled_at FROM contracts WHERE id=?',b.id).cancelled_at,null);
  assert.equal((await w.client.get('/wallet')).status,200);assert.deepEqual(w.db.all('SELECT * FROM wallet_access'),before);const page=await w.client.get('/management/history');assert.match(page.body,/acuerdos anteriores de Wallet/);assert.match(page.body,/Toda contratación nueva/);assert.doesNotMatch(page.body,/membership.*form|name="price"/);

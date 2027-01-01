@@ -6,7 +6,7 @@ import { createPortal } from '../../../../../../main/resources/com/premierdarkco
 import { setupCode } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/access/accounts.mjs';
 import { openDatabase } from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/infrastructure/database.mjs';
 
-import {trialEnd} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/trial.mjs';
+import {paidFrom,trialEnd} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/trial.mjs';
 
 // Model a trial that began on a previous release without a payment agreement.
 // Exercise the actual resume/stop routes without granting new customers that flow.
@@ -78,7 +78,7 @@ export function documentFor(alias) {
  return body+(10-total%10)%10;
 }
 // Existing workflow fixtures explicitly opt into all services. New onboarding is tested separately.
-export async function owner(world, name, identifier, override = {}) {
+export async function owner(world, name, identifier, override = {}, {activeTrial=true} = {}) {
   const client=world.session(),document=documentFor('negocio'+identifier+'@example.test');
   const response=await client.post('/register',{company:name,name:'Dueño de '+name,document,ruc:document+'001',
     phone:'0991234567',password,consent:'yes',...override});
@@ -86,7 +86,11 @@ export async function owner(world, name, identifier, override = {}) {
   const id=world.db.get('SELECT id FROM companies WHERE name=?',name).id;
   world.db.run('UPDATE accounts SET welcome_done=1 WHERE company_id=?',id);
   for(const service of ['SOCIAL','WALLET','MAPS','WEB','BRAND'])world.db.run("INSERT INTO company_services VALUES(?,?,'ACTIVE',NULL,?)",id,service,new Date().toISOString());
-  // Simulate an already opted-in account for historical production/authorization tests.
+  // The flag alone covered pre-upgrade businesses only through December 2026.
+  // Set up a real trial period when the scenario requires an active Wallet.
+  // Tests of legacy expiry or a specific trial supply their own timeline.
+  const day=localDay();
+  if(activeTrial && day>=paidFrom)priorWalletTrial(world.db,id,day);
   await client.get('/wallet');
   await client.get('/home');
   return {client,id};

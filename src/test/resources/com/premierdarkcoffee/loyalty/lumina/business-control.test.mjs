@@ -6,7 +6,7 @@ import {fakeLoyalty} from './loyalty-fixture.mjs';
 import {businessControl,requestBusinessChange,createBusinessControlSync,requireOperating} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/businesses/control.mjs';
 import {paymentInput,chargeInput} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/billing/payment-input.mjs';
 const newId=randomUUID;
-async function world(t,{walletCharges=false}={}){
+async function world(t,{walletCharges=false,activeTrial=true}={}){
  const accesses=new Map(),replies=new Map(),calls=[],rows=new Map();let fail=false,drop=false;
  const state=id=>{if(!accesses.has(id))accesses.set(id,{state:'ACTIVE',version:1});return accesses.get(id);};
  const account=(id,offset=0)=>{
@@ -37,7 +37,7 @@ async function world(t,{walletCharges=false}={}){
   }else result={id:newId()};
   replies.set(key,result);if(drop){drop=false;return {drop:true};}return {body:result};
  }});
- const w=await portal(t,loyalty.origin,{platformToken:loyalty.platformToken});const admin=await agency(w),o=await owner(w,'Primer negocio',1),other=await owner(w,'Segundo negocio',2);
+ const w=await portal(t,loyalty.origin,{platformToken:loyalty.platformToken});const admin=await agency(w),o=await owner(w,'Primer negocio',1,{},{activeTrial}),other=await owner(w,'Segundo negocio',2);
  const actor=w.db.get("SELECT * FROM accounts WHERE kind='AGENCY'");
  return {...w,...o,other,admin,actor,loyalty,calls,accesses,rows,base:'/admin/businesses/'+o.id,
   outage:value=>{fail=value;},drop:()=>{drop=true;},account,receipt,
@@ -45,7 +45,7 @@ async function world(t,{walletCharges=false}={}){
 }
 test('agency has an administration entry while owner and collaborator cannot administer businesses',async t=>{
  t.mock.timers.enable({apis:['Date'],now:new Date('2028-02-10T17:00:00Z')});
- const w=await world(t);const member=await colleague(w,w.client,{name:'Persona',document:'1738277993',view:['WALLET']});
+ const w=await world(t,{activeTrial:false});const member=await colleague(w,w.client,{name:'Persona',document:'1738277993',view:['WALLET']});
  w.db.run("INSERT INTO wallet_trials(company_id,started_on,ends_before) VALUES(?,'2028-02-10','2028-03-11')",w.id);
  const directory=await w.admin.get('/businesses');
  assert.match(directory.body,new RegExp(w.base));assert.ok(directory.body.includes(w.base+'?view=wallet'));

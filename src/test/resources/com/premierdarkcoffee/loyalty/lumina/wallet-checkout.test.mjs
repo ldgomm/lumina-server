@@ -900,7 +900,7 @@ test('cada cargo enlaza sus abonos y el comprobante compartido desde el corte de
  }},'2027-02-09T15:00:00Z');
  tenant=w.native.business.id;w.db.run('UPDATE companies SET loyalty_tenant=? WHERE id=?',tenant,w.id);
  const businessBase='/admin/businesses/'+w.id,segment='/charges/'+charge+'/payments';
- const other=await owner(w,'Otro negocio','comprobantes'),foreign=[...w.native.businesses.keys()].find(id=>id!==tenant);
+ const other=await owner(w,'Otro negocio','comprobantes',{},{activeTrial:false}),foreign=[...w.native.businesses.keys()].find(id=>id!==tenant);
  w.db.run('UPDATE companies SET loyalty_tenant=? WHERE id=?',foreign,other.id);
  const staff=await colleague(w,w.client,{name:'Asistente',document:documentFor('abonos-restringidos'),'WALLET.VIEW':'yes'});
  const baseline=w.native.calls.length;
@@ -968,7 +968,7 @@ test('los cortes de Wallet son privados, de lectura y están limitados a meses d
  let reads=0;const seen=[];
  const w=await world(t,{outlook:(tenant,cut)=>{reads++;seen.push(tenant);return {cut,revision:0,lines:[],bills:[]};}});
  w.db.run('UPDATE companies SET loyalty_tenant=? WHERE id=?',w.native.business.id,w.id);
- const second=await owner(w,'Negocio vecino','cortes'),other=second.id;
+ const second=await owner(w,'Negocio vecino','cortes',{},{activeTrial:false}),other=second.id;
  const neighbor=[...w.native.businesses.keys()].find(id=>id!==w.native.business.id);
  w.db.run('UPDATE companies SET loyalty_tenant=? WHERE id=?',neighbor,other);
  const path='/billing?view=cuts';

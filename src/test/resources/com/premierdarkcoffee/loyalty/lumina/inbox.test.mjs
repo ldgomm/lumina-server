@@ -6,8 +6,8 @@ import { agency, colleague, documentFor, owner, portal, priorWalletTrial } from 
 const field=(html,name)=>html.match(new RegExp('name="'+name+'" value="([^"]+)"'))?.[1];
 const records=body=>body.match(/<ul class="inbox-records">[\s\S]*?<\/ul>/)?.[0]||'';
 const labelLink=(body,title)=>records(body).includes('>'+title+'</a>');
-async function setup(t) {
-  const w=await portal(t),admin=await agency(w),b=await owner(w,'Taller de prueba','inbox');
+async function setup(t,activeTrial=true) {
+  const w=await portal(t),admin=await agency(w),b=await owner(w,'Taller de prueba','inbox',{},{activeTrial});
   assert.equal((await admin.post('/agency/businesses/verify?company='+b.id)).status,303);
   return {...w,...b,admin};
 }
@@ -350,7 +350,7 @@ test('a new message in another tab keeps the draft and requires review, while a 
 });
 
 test('non-urgent notices leave the request task visible and the owner can navigate without scripts',async t=>{
-  const w=await setup(t);
+  const w=await setup(t,false);
   // A fresh month is not the last week of the legacy December entitlement.
   priorWalletTrial(w.db,w.id);
   const choices=(await w.client.get('/requests/new')).body;

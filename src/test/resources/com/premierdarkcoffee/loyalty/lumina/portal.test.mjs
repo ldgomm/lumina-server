@@ -84,7 +84,7 @@ test('membresía Premium y paquete individual mantienen precio, cupos y cotizaci
   const loyalty=await fakeLoyalty(t);
   const world = await portal(t,loyalty.origin,{platformToken:loyalty.platformToken});
   const admin = await agency(world);
-  const {client,id} = await owner(world,'Negocio de planes','4');
+  const {client,id} = await owner(world,'Negocio de planes','4',{},{activeTrial:false});
   await admin.post(selected('/businesses/verify',id));
   assert.equal(nextMonth('2028-01-31'),'2028-02-29');
   assert.equal((await admin.post('/plans',{name:'Premium',term:'MONTHLY',price:'375.25',wallet:'GIFT',REEL:'1',WEB:'1'})).status,303);

@@ -8,6 +8,7 @@ import {assistantPlan,assistantCut} from '../../../../../../main/resources/com/p
 import {closeServicePeriods,syncServiceRates} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/service-charges.mjs';
 import {usageReport,countWebReply} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/memberships/assistant-usage.mjs';
 import {ingest} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/messages.mjs';
+// AI plan tests must also prove that no Wallet trial was created.
 const paid=w=>w.db.get('SELECT count(*) n FROM assistant_metered_channels').n;
 function previousPermission(w,channel){
   const owner=w.db.get("SELECT id FROM accounts WHERE company_id=? AND kind='OWNER'",w.id);
@@ -20,7 +21,7 @@ async function ready(t,day='2027-01-15'){
   t.mock.timers.enable({apis:['Date'],now:at(day)});
   const world=await portal(t,undefined,{}, {assistant:{aiReady:true,metaReady:true}});
   const {db}=world,admin=await agency(world);
-  const {id,client}=await owner(world,'El Café de la Esquina','whatsapp-plan');
+  const {id,client}=await owner(world,'El Café de la Esquina','whatsapp-plan',{},{activeTrial:false});
   const prepare=await client.post('/services/activate',{service:'AI',offer:'AI'});
   assert.equal(prepare.location,'/assistant?offer=AI');
   assert.equal((await client.post('/assistant/profile',{revision:'1',offering:'Café | $2'})).status,303);
@@ -237,7 +238,7 @@ test('solo el dueño puede ver el consumo y una oferta retirada nunca permite co
   const form=await useWa(w);assert.ok(form.fingerprint);
   assert.equal((await w.admin.get(path)).status,403);
   assert.equal((await w.admin.post(path,form)).status,403);
-  const outsider=await owner(w,'Otros Servicios','otro-plan');
+  const outsider=await owner(w,'Otros Servicios','otro-plan',{},{activeTrial:false});
   assert.equal((await outsider.client.post(path,form)).status,409);
   const member=await colleague(w,w.client,{name:'Lucía',document:documentFor('ai-analista'),'AI.VIEW':'yes'});
   assert.equal((await member.session.get(path)).status,403);
@@ -529,7 +530,7 @@ test('consumo por canal y fecha de Ecuador, con límites inclusivos de 7 y 30 d�
   const report=usageReport(db,id);
   assert.equal(report.today,'2028-02-29');assert.equal(report.from,'2028-01-31');
   assert.deepEqual(report.periods.map(p=>[p.whatsapp,p.web,p.total]),[[0,2,2],[0,17,17],[0,25,25]]);
-  const outsider=await owner(w,'Otra tienda','informe');
+  const outsider=await owner(w,'Otra tienda','informe',{},{activeTrial:false});
   assert.equal(usageReport(db,outsider.id).periods.at(-1).total,0);
   const page=await w.client.get(path);
   assert.equal(page.status,200);
