@@ -95,6 +95,11 @@ export function resume(db,id,at=seconds(),mode='manual') {
     }
   }
   if(mode!=='incoming')db.run('DELETE FROM assistant_waiting WHERE thread_id=? AND reply_seq IS NULL',id);
+  // Meta timestamps have second precision. A previous handoff and the
+  // first answer after a manual resume can have exactly the same time.
+  db.run(`INSERT INTO assistant_return_boundaries(thread_id,since,last_sent)
+    VALUES(?,?,(SELECT coalesce(max(seq),0) FROM assistant_messages WHERE thread_id=? AND state='SENT'))
+    ON CONFLICT(thread_id) DO UPDATE SET since=excluded.since,last_sent=excluded.last_sent`,id,at,id);
   db.run('UPDATE assistant_threads SET human=0,resumed_at=? WHERE id=?',at,id);
   db.run('DELETE FROM assistant_pauses WHERE thread_id=?',id);
   db.run('DELETE FROM assistant_table_drafts WHERE thread_id=?',id);

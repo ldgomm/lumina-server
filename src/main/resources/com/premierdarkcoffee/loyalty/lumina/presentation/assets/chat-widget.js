@@ -19,6 +19,49 @@
   log.addEventListener('scroll',()=>{if(unread&&atEnd())indicate(0);},{passive:true});
   let after=0,pending=null,active=null,closed=false,mode=false,timer;
   let interrupted=false;
+  // The device holds a random capability, never personal data or session tokens.
+  const remember=document.querySelector('[data-remember]');
+  const localKey=remember&&'chat-memory-v1:'+location.pathname;
+  let device,forgetting=false;
+  if(remember){
+    try{
+      device=window.localStorage.getItem(localKey)||undefined;
+      remember.checked=Boolean(device);
+      remember.closest('label').hidden=false;
+    }catch{}
+    remember.addEventListener('change',async()=>{
+      if(remember.checked){
+        try{
+          const fresh=crypto.randomUUID();
+          window.localStorage.setItem(localKey,fresh);
+          device=fresh;
+          note.textContent='Se recordarán tu nombre y gustos desde tu próximo mensaje. Desmarca para borrarlos.';
+        }catch{remember.checked=false;note.textContent='Este navegador solo permite recordar durante el chat.';}
+        return;
+      }
+      if(!device)return;
+      forgetting=true;
+      remember.disabled=button.disabled=true;
+      try{
+        const response=await fetch(location.pathname,{method:'POST',credentials:'omit',cache:'no-store',
+          headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(12000),
+          body:JSON.stringify({token:form.dataset.session,action:'forget',device})});
+        if(!response.ok||!(await response.json()).forgotten)throw Error();
+        device=undefined;
+        window.localStorage.removeItem(localKey);
+        note.textContent='Nombre y gustos olvidados. El historial de este chat se conserva.';
+      }catch{
+        remember.checked=Boolean(device);
+        note.textContent='No se pudo confirmar el borrado. Recarga la página y vuelve a intentarlo.';
+      }finally{forgetting=false;connection();}
+    });
+    window.addEventListener('storage',event=>{
+      if(event.key===localKey||event.key===null){
+        device=event.newValue||undefined;
+        remember.checked=Boolean(device);
+      }
+    });
+  }
   // A first receipt can arrive while the reply still holds its 90 s lease.
   // Only read acknowledgements. Sending always requires a visitor action.
   const delays=[4000,8000,15000,30000,35000];
@@ -73,8 +116,9 @@
   }
   function connection(){
     progress();
+    if(remember)remember.disabled=forgetting||Boolean(pending)||Boolean(active?.turn)||offline();
     if(closed)return;
-    button.disabled=offline()||Boolean(active?.turn);
+    button.disabled=forgetting||offline()||Boolean(active?.turn);
     if(offline()){
       clearTimeout(timer);
       note.textContent=pending?'Sin conexión. Comprobaremos el envío al volver.':
@@ -135,6 +179,7 @@
     if(turn)nextCheck=delays.length;
     else if(verify&&nextCheck<delays.length)nextCheck++;
     active=request;
+    if(remember&&turn)remember.disabled=true;
     clearTimeout(timer);
     const timeout=setTimeout(()=>request.controller.abort(),turn?65000:12000);
     if(turn){
@@ -217,11 +262,11 @@
   form.addEventListener('submit',event=>{
     event.preventDefault();
     const body=field.value.trim();
-    if(!body||closed||active?.turn||offline())return;
+    if(!body||closed||forgetting||active?.turn||offline())return;
     if(pending?.body!==body){
       provisional?.remove();
       provisional=null;
-      pending={message:crypto.randomUUID(),body};
+      pending={message:crypto.randomUUID(),body,...(device?{device}:{})};
     }
     original=field.value;
     begin();

@@ -82,7 +82,7 @@ function extract(text,draft,unix) {
     if(!suffix||(Number(tm[1])>=1&&Number(tm[1])<=12)) out.time=tm[1]+':'+(/^\d\d$/.test(tm[2])?tm[2]:'00')+(suffix?' '+suffix:tm[2]?.startsWith('de la')?' '+tm[2]:'');
   }
   const count=lower.match(/\b(\d{1,3}|[a-z]+)\s+(?:personas?|comensales|pax)\b/) ||
-      lower.match(/\b(?:somos|seremos|iremos|para)\s+(\d{1,3}|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\b(?!\s*(?:[:h/.-]\d|de [a-z]|[ap]\.?m))/) ||
+      lower.match(/\b(?:somos|seremos|vamos|iremos|para)\s+(\d{1,3}|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\b(?!\s*(?:[:h/.-]\d|de [a-z]|[ap]\.?m))/) ||
       (expected==='party' && lower.match(/^(\d{1,3}|[a-z]+)$/));
   if(count) {
     const size=Number(count[1])||partyWords[count[1]];
@@ -243,12 +243,12 @@ export function afterInference(result,question,p,draft,history=[],overview=false
   // prediction alone must not reopen a conversation the team just returned.
   // Agenda handles its own records first. Checking the customer's existing
   // appointment outside Agenda is a new verification, not a request for staff.
-  if(p.returned&&result.handoff&&result.reason!=='person'&&/^(?:tengo (?:una )?(?:cita|reserva|turno)|(?:pueden )?verificar mi (?:cita|reserva|turno))$/.test(key))
+  if((p.returned||p.protectReturn)&&result.handoff&&result.reason!=='person'&&/^(?:tengo (?:una )?(?:cita|reserva|turno)|(?:pueden )?verificar mi (?:cita|reserva|turno))$/.test(key))
     return {handoff:true,reason:'question'};
-  if(p.returned&&sensitive(question)&&result.reason==='person')return {handoff:true,reason:'staff'};
-  if(p.returned&&!sensitive(question)&&(result.handoff||['person','team','policy'].includes(result.reason)||
+  if((p.returned||p.protectReturn)&&sensitive(question)&&result.reason==='person')return {handoff:true,reason:'staff'};
+  if((p.returned||p.protectReturn)&&!sensitive(question)&&(result.handoff||['person','team','policy'].includes(result.reason)||
       escalationText.test(words(result.answer))||/\b(?:te (?:dejo|paso|comunico|conecto|pongo en contacto) con|(?:paso|dejo|envio) tu (?:consulta|mensaje|solicitud)|el equipo (?:te|se))\b/.test(words(result.answer))))
-    return returnClarification(question,draft,history);
+    return {...returnClarification(question,draft,history),rephrase:true};
   if(result.reason==='person'&&/\b(?:no |sin |antes |ya )/.test(key)&&!sensitive(question))return clarify(draft);
   if(result.reason==='person') return {handoff:true,reason:'person'};
   if(result.reason==='policy') return {handoff:true,reason:'staff'};

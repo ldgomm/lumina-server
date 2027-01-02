@@ -1,3 +1,4 @@
+import {clientMemory,historyCut} from './memory.mjs';
 import { countWebReply } from '../memberships/assistant-usage.mjs';
 import {customerCopy} from './customer-copy.mjs';
 import {gate,withUsage,BudgetStop} from './spend.mjs';
@@ -133,6 +134,17 @@ export async function webTurn(db,key,platform,embed,data) {
     }
     return result;
   }
+  requireThat(data.device===undefined||isId(data.device),'Revisa la opción para recordar este dispositivo.');
+  const identity=data.device?[site.embed_id,site.origin,data.device]:null;
+  if(data.action==='forget'){
+    requireThat(identity,'Falta el identificador de este dispositivo.');
+    limit(db,'chat:forget:'+embed,100,10);
+    return db.transaction(()=>{
+      const last=db.get('SELECT max(seq) seq FROM assistant_web_messages WHERE thread_id=?',id);
+      clientMemory(db,key,company,'web',id,identity,'').forget(last.seq||0);
+      return {forgotten:true};
+    });
+  }
   requireThat(data.action==='send'&&isId(data.message),'Revisa el mensaje.');
   const question=text(data.body,'mensaje',1,1000);
   const lease=uuid(),clock=seconds();
@@ -151,7 +163,7 @@ export async function webTurn(db,key,platform,embed,data) {
     limit(db,'chat:turns:'+embed,100,10);
     limit(db,'chat:day:'+company,600,1440);
     db.run('UPDATE assistant_web_threads SET lease=?,lease_until=? WHERE id=?',lease,clock+90,id);
-    const recent=db.all(`SELECT author,body,sent FROM assistant_web_messages WHERE thread_id=? ORDER BY seq DESC LIMIT 12`,id)
+    const recent=db.all(`SELECT author,body,sent FROM assistant_web_messages WHERE thread_id=? AND seq>? ORDER BY seq DESC LIMIT 48`,id,historyCut(db,company,'web',id))
       .reverse().map(m=>({role:m.author==='visitor'?'user':'assistant',content:m.body,at:m.sent}));
     const history=activeHistory(recent,question,clock);
     const draft=thread.draft&&clock-thread.last_at<3600?thread.draft:null;
@@ -160,14 +172,15 @@ export async function webTurn(db,key,platform,embed,data) {
   if(!start)return snapshot();
   const {thread,history,options}=start;
   try{
+    const memory=clientMemory(db,key,company,'web',id,identity,question,history);
     let result=null;
     if(!thread.human&&!gate(db,company,'web',id)){
       try{
         requireThat(platform.aiReady,'La IA no está disponible.',503);
-        result=await withUsage(db,company,'web',id,()=>proposeReply(platform,{...profile,...options,channel:'web'},history,question,false,
-          thread.draft?JSON.parse(thread.draft):null,clock));
+        result=await withUsage(db,company,'web',id,()=>proposeReply(platform,{...profile,...options,channel:'web',memory},history,question,false,
+          thread.draft?JSON.parse(thread.draft):null,clock),{message:data.message});
       }catch(error){
-        if(!(error instanceof BudgetStop))result={handoff:true,answer:'El equipo puede ayudarte por aquí. Mantén esta página abierta para ver su respuesta.'};
+        if(!(error instanceof BudgetStop))result={handoff:true};
       }
     }
     return db.transaction(()=>{
@@ -178,7 +191,11 @@ export async function webTurn(db,key,platform,embed,data) {
         'El chat cambió. Vuelve a intentarlo.',409);
       if(gate(db,company,'web',id,true))result=null;
       record(db,id,'visitor',question,data.message);
-      if(result)record(db,id,'ai',result.answer,data.message);
+      if(result?.answer){
+        requireThat(memory.current(),'Tus preferencias cambiaron. Vuelve a enviar el mensaje.',409);
+        const reply=record(db,id,'ai',result.answer,data.message);
+        memory.commit(reply.lastInsertRowid);
+      }
       if(result&&!result.handoff)countWebReply(db,company);
       const draft=result?.handoff?null:result?.draft===undefined?thread.draft:JSON.stringify(result.draft);
       db.run(`UPDATE assistant_web_threads SET last_at=?,lease=NULL,lease_until=0,human=?,draft=?,revision=revision+1 WHERE id=?`,

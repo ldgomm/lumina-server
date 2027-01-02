@@ -8,6 +8,8 @@ const sums=`${spendSum} cost,coalesce(sum(cost),0) providerCost,
   count(*) FILTER(WHERE state='settled' AND rate_percent=137) currentRate,coalesce(sum(held),0) held,coalesce(sum(input),0) input,
   coalesce(sum(output),0) output,coalesce(sum(cached),0) cached,coalesce(sum(written),0) written,
   coalesce(sum(seconds),0) seconds,count(*) calls,count(*) FILTER(WHERE state IN ('reserved','unknown')) pending,
+  count(*) FILTER(WHERE issue IS NOT NULL) discarded,
+  count(*) FILTER(WHERE attempt>1) retried,
   count(*) FILTER(WHERE state='rejected') rejected`;
 
 // Delivered texts, customer messages and model calls are distinct units.

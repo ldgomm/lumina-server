@@ -21,7 +21,7 @@ function chatBody({name,token,whatsapp,booking},preview=false){
     `<a class="jump" href="${esc(whatsapp)}" target="_blank" rel="noopener noreferrer"
       aria-label="Abrir WhatsApp en otra ventana, sin compartir el historial">${action}</a>`;
   return `<header><span aria-hidden="true">${esc(Array.from(name.trim())[0]||'L')}</span><div><h1>${esc(name)}</h1><small>Asistente virtual</small></div>${jump}</header>
-    <main${preview?'':' id="conversation" role="log" aria-label="Conversación" aria-live="polite" tabindex="0"'}><p class="ai">¡Hola! ¿En qué te puedo ayudar?</p>
+    <main${preview?'':' id="conversation" role="log" aria-label="Conversación" aria-live="polite" tabindex="0"'}>
       <div class="starters"${preview?'':' hidden'}>
         <button type="button" data-question="¿Cuáles son sus precios?">Precios</button>
         <button type="button" data-question="¿Qué horarios tienen?">Horarios</button>
@@ -29,6 +29,7 @@ function chatBody({name,token,whatsapp,booking},preview=false){
         ${reserve}
       </div></main>
     <footer>${preview?'':'<button type="button" data-latest aria-controls="conversation" hidden></button>'}
+    ${preview?'':'<label class="remember" hidden><input type="checkbox" data-remember autocomplete="off"><span>Recordarme en este dispositivo<small>Nombre y gustos · Desmarca para borrar</small></span></label>'}
     <p role="status">Evita datos sensibles. Recargar inicia otro chat.</p>
     ${preview?'<div class="chat-composer">':`<form data-session="${esc(token)}" autocomplete="off">`}<label for="consulta">Tu mensaje</label>
       <textarea id="consulta" rows="1" maxlength="1000" placeholder="Escribe aquí…" enterkeyhint="send" aria-describedby="limit" required></textarea>

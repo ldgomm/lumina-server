@@ -5,6 +5,11 @@ import {portalVersion} from '../../shared/domain.mjs';
 const areaNames={assistant:'Lúmina IA',bookings:'Agenda',wallet:'Wallet',requests:'Solicitudes',content:'Contenido',
   services:'Mis servicios',workspace:'Navegación y ayuda',platform:'Plataforma'};
 const notes={
+  '12.1.5':[
+    ['Lúmina IA · Memoria','El asistente recuerda el nombre y los gustos que el cliente comparte en WhatsApp. En la web el visitante decide si quiere que lo recuerden en ese dispositivo. Puede corregir sus preferencias o pedir que se olviden.'],
+    ['Conversaciones · WhatsApp y web','El asistente conserva más intercambios, distingue las correcciones de las consultas y puede retomar el tema después de una interrupción. Un saludo también pasa por la IA.'],
+    ['Consumo · Negocio y Administración','En el consumo del chat puedes revisar cuántas respuestas se descartaron y cuántas llamadas correspondieron a reintentos.']
+  ],
   '12.1.4':[
     ['Lúmina IA · Conversaciones','Un saludo después de una hora de inactividad abre una nueva conversación. Al pedir más información, el asistente continúa con el tema que estaban tratando.'],
     ['Agenda · WhatsApp','Puedes saludar o hacer otra consulta durante una reserva sin repetir el formulario. Para seguir, envía el dato pendiente.'],

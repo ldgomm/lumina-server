@@ -10,7 +10,7 @@ Admin abre **Solicitudes**, elige la pestaña **IA** y pulsa **Revisar ficha** p
 
 En **Editar ficha → Probar conversación**, el dueño prueba el borrador guardado. Desde el panel principal prueba la ficha aprobada. Selecciona WhatsApp o Chat web y escribe como un cliente. Puedes continuar con otra pregunta, cambiar de canal y volver al hilo anterior. **Nueva conversación** empieza de cero en el canal elegido. Editar la ficha reinicia los dos hilos.
 
-Usa datos ficticios. La prueba usa el proveedor de IA y mantiene hasta 20 intercambios en memoria. Como en los canales reales, la IA recibe el contexto reciente. Si recargas la página, cambia la versión de la ficha o pasan 30 minutos sin actividad, empieza otra prueba. Las simulaciones no se envían a clientes, no generan consumo facturable y no crean reservas ni eventos.
+Usa datos ficticios. La prueba usa el proveedor de IA y mantiene hasta 24 intercambios en memoria. Como en los canales reales, la IA recibe el contexto reciente. Si recargas la página, cambia la versión de la ficha o pasan 30 minutos sin actividad, empieza otra prueba. Las simulaciones no se envían a clientes, no generan consumo facturable y no crean reservas ni eventos.
 
 En WhatsApp, prueba a pedir una reserva, indicar la fecha, hora y nombre, preguntar por opciones y añadir una indicación antes de confirmar. La simulación consulta los horarios del negocio y muestra qué ocurriría al confirmar. Los extras son indicaciones para que el negocio las revise. El chat web mantiene su propia conversación y las funciones disponibles en ese canal.
 
@@ -19,6 +19,20 @@ Si ves **Entrega sin confirmar**, revisa en WhatsApp si llegó el mensaje antes 
 Al abrir el título de una solicitud, el negocio y Lúmina pueden responder en la misma conversación. Si un mensaje requiere respuesta, la bandeja muestra a quién le toca responder. A las 24 horas aparece el aviso **Sin respuesta**. Cada parte puede archivar la conversación, moverla a su papelera o restaurarla. Una respuesta nueva devuelve las conversaciones archivadas a la bandeja.
 
 Al actualizar desde 4.1.0, las fichas con productos o servicios guardados aparecen en revisión. Los formularios vacíos siguen como borradores. Las líneas que ya habían atendido conservan su configuración y su estado de respuestas. Un envío que nunca llegó al servidor carece de un registro para recuperar.
+
+## Contexto y preferencias en 12.1.5
+
+En cada turno de atención automática, la IA interpreta la consulta y redacta la respuesta, incluso cuando el cliente solo saluda. Para importes y resultados de Agenda se conservan los datos verificados del negocio. Una preferencia o una pregunta no autoriza compras ni cambios en una reserva. Si una redacción falla la validación, se permite una corrección antes de dejar la consulta para revisión.
+
+El hilo reciente conserva hasta 24 intercambios, con un límite de tamaño. Una pequeña selección de referencias del cliente ayuda a recuperar temas que salieron de esa ventana. Es temporal y se separa por chat. Un saludo después de una hora abre otro hilo. El cliente también puede pedir empezar de nuevo.
+
+La personalización se guarda por separado. Una persona puede decir «Me llamo Inés y me gusta el pastel de naranja», volver otro día y pedir una recomendación. El nombre y los gustos declarados se cifran y se conservan sin caducidad automática. No se importan conversaciones antiguas para construir perfiles. Las pausas manuales y los límites de consumo siguen aplicándose.
+
+- En WhatsApp la memoria pertenece al chat de ese negocio y esa línea.
+- En la web, **Recordarme en este dispositivo** está desmarcado inicialmente. Al elegirlo, el navegador guarda un identificador aleatorio. En la siguiente visita el chat empieza vacío y el negocio puede personalizar sus respuestas. En equipos compartidos conviene dejarlo desmarcado.
+- Para corregir el nombre o un gusto, basta con explicar el cambio. Para borrar la personalización, pide al asistente que olvide tus datos o desmarca la casilla antes de borrar los datos de navegación. Esto conserva la conversación y las reservas registradas. Los canales se mantienen separados.
+
+Cada llamada nueva deja una referencia al mensaje, su intento y, cuando corresponde, el motivo del descarte. Los reintentos forman parte del total. Los mensajes de atención manual y las pausas pueden no tener llamadas de IA. Las pruebas de ficha usan una conversación temporal y separada.
 
 ## Canales y tarifas
 

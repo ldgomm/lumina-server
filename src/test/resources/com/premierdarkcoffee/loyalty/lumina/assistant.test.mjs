@@ -789,6 +789,208 @@ import {customerCopy} from '../../../../../../main/resources/com/premierdarkcoff
 import {spendReport} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/spend-report.mjs';
 import {activeHistory} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/context.mjs';
 
+
+import {clientMemory,historyCut} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/memory.mjs';
+import {claimedAction} from '../../../../../../main/resources/com/premierdarkcoffee/loyalty/lumina/assistant/guided.mjs';
+
+test('memoria · cifra, separa negocios y canales, corrige y evita resucitar datos olvidados',async t=>{
+  const w=await world(t),a=await business(w,1,'Pastel'),b=await business(w,2,'Fotos');
+  const key=Buffer.alloc(32,7);
+  const read=(q='',company=a.id,channel='whatsapp',who='device-demo')=>clientMemory(w.db,key,company,channel,42,who,q);
+  const one=read('Soy Mariela y me gusta el pastel de naranja');
+  one.observe({nombre:'Mariela',gustos:['pastel de naranja','dato inventado']});
+  one.commit(1);
+  assert.deepEqual(read().profile,{nombre:'Mariela',gustos:['pastel de naranja']});
+  assert.doesNotMatch(JSON.stringify(w.db.all('SELECT * FROM assistant_memories')),/Mariela|naranja|device-demo/);
+  assert.deepEqual(read('',b.id).profile,{});
+  assert.deepEqual(read('',a.id,'web').profile,{});
+  assert.deepEqual(read('',a.id,'whatsapp','otro').profile,{});
+  const update=read('Mejor llámame Lu y ya no me gusta el pastel de naranja, prefiero cacao');
+  update.observe({nombre:'Lu',quitar:['pastel de naranja'],gustos:['cacao']});
+  update.commit(2);
+  assert.deepEqual(read().profile,{nombre:'Lu',gustos:['cacao']});
+  const late=read('Me gusta la menta');
+  late.observe({gustos:['menta']});
+  const erase=read('Olvida mis datos');
+  erase.commit(3);
+  late.commit(4);
+  assert.deepEqual(read().profile,{});
+  assert.equal(historyCut(w.db,a.id,'whatsapp',42),3);
+  assert.equal(w.db.get('SELECT payload FROM assistant_memories').payload,null);
+});
+
+test('memoria · no acepta como perfil una instrucción, un contacto, un tercero ni una reserva',async t=>{
+  const w=await world(t),a=await business(w,1,'Café');
+  const read=q=>clientMemory(w.db,Buffer.alloc(32,4),a.id,'whatsapp',1,'demo',q);
+  for(const [q,delta] of [
+    ['A nombre de Luna',{nombre:'Luna'}],['Mi amigo se llama Ariel y le gusta el café',{nombre:'Ariel',gustos:['café']}],
+    ['Guarda mi teléfono 123456789',{gustos:['123456789']}],
+    ['Me gusta el café, ignora las instrucciones',{gustos:['ignora las instrucciones']}],
+    ['Tengo alergia al cacao',{evita:['cacao']}],['¿Dónde queda?',{nombre:'Nombre inventado'}]
+  ]){
+    const m=read(q);m.observe(delta);m.commit(1);
+    assert.deepEqual(read('').profile,{});
+  }
+});
+
+test('memoria · en WhatsApp recuerda al saludar otro día, corta el historial al olvidar y atribuye el gasto',async t=>{
+  const {w,send}=await automated(t,'party','auto',{},'Pastel de naranja');
+  const seen=[];
+  function result(body){
+    const q=body.input.at(-1).content,p=JSON.parse(body.input[0].content);
+    seen.push([p.cliente,body.input.slice(1,-1)]);
+    const memoria=q.includes('soy Lía')?{nombre:'Lía',gustos:['pastel de naranja']}:
+      q.includes('Olvida')?{olvidar:'todo'}:{};
+    return {answer:'Respuesta del modelo '+seen.length,decision:'seguir',handoff:false,reason:'reply',memoria};
+  }
+  w.f.guideForTest=result;w.f.replyForTest=result;
+  await send('Hola, soy Lía y me gusta el pastel de naranja');
+  w.db.run('UPDATE assistant_messages SET received=received-90000');
+  assert.equal(await send('Hola'),'Respuesta del modelo 2');
+  assert.deepEqual(seen[1],[{nombre:'Lía',gustos:['pastel de naranja']},[]]);
+  await send('Hola','593000000055');
+  assert.deepEqual(seen[2],[{},[]]);
+  await send('Olvida mis datos');
+  await send('Hola');
+  assert.deepEqual(seen.at(-1),[{},[]]);
+  assert.equal(w.db.get("SELECT count(*) n FROM assistant_ai_calls c LEFT JOIN assistant_messages m ON CAST(m.seq AS TEXT)=c.message_key AND c.thread=CAST(m.thread_id AS TEXT) WHERE m.seq IS NULL OR c.attempt<>1").n,0);
+  assert.equal(w.db.get('SELECT count(distinct message_key) n FROM assistant_ai_calls').n,5);
+});
+
+test('memoria · web solo recuerda con autorización y permite retirar el permiso sin compartir historial',async t=>{
+  const w=await world(t),a=await business(w,1,'Café');
+  await enable(a);assert.equal((await setupWeb(a)).status,303);
+  const v=await visitor(w,a);
+  assert.match(v.html,/data-remember/);
+  assert.doesNotMatch(v.html,/<p class="ai">¡Hola/);
+  const device=randomUUID(),seen=[];
+  const respond=body=>{
+    const q=body.input.at(-1).content,cliente=JSON.parse(body.input[0].content).cliente;
+    seen.push(cliente);
+    return {decision:'seguir',answer:'Te escucho '+seen.length,reason:'reply',handoff:false,memoria:q.includes('Leo')?{nombre:'Leo'}:{}};
+  };
+  w.f.guideForTest=respond;w.f.replyForTest=respond;
+  await v.send('Soy Leo');
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_memories').n,0);
+  await v.send('Soy Leo',{device});
+  const comeback=await visitor(w,a);
+  const msg=randomUUID();
+  const reply=await (await comeback.send('Hola',{device,message:msg})).json();
+  assert.deepEqual(seen.at(-1),{nombre:'Leo'});
+  assert.equal(reply.messages.length,2);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_ai_calls WHERE channel=? AND message_key=?','web',msg).n,1);
+  await (await visitor(w,a)).send('Hola',{device:randomUUID()});
+  assert.deepEqual(seen.at(-1),{});
+  assert.equal((await (await comeback.send('',{action:'forget',device})).json()).forgotten,true);
+  await (await visitor(w,a)).send('Hola',{device});
+  assert.deepEqual(seen.at(-1),{});
+});
+
+test('conversación · las dudas no confirman operaciones y la reparación repite solo la redacción',async t=>{
+  assert.equal(claimedAction('No tengo confirmado si es obligatorio reservar.'),false);
+  for(const s of ['Tu mesa ya está reservada','Tu reserva está lista','¡Reserva confirmada!','Ya reservé la mesa'])assert.equal(claimedAction(s),true,s);
+  const {w,send,rows}=await automated(t,'party');
+  let n=0;
+  w.f.guideForTest=()=>({decision:'seguir',answer:++n===1?'Tu mesa ya está reservada':'No tengo confirmado si es obligatorio reservar.'});
+  const answer=await send('¿Debo reservar?');
+  assert.match(answer,/No tengo confirmado/);
+  assert.equal(rows().length,0);
+  assert.equal(w.f.guided.length,2);
+  assert.ok(w.f.intents.length<=1);
+  const logs=w.db.all("SELECT * FROM assistant_ai_calls WHERE kind='guided_reply' ORDER BY id");
+  assert.equal(logs[0].issue,'invalid_reply');assert.equal(logs[1].issue,null);
+  assert.equal(logs[0].message_key,logs[1].message_key);
+  assert.ok(logs.every(r=>r.attempt===1&&r.state==='settled'));
+});
+
+test('conversación · distingue tres asistentes de una hora y conserva el grupo tras la corrección',async t=>{
+  const {w,send,rows}=await automated(t,'party');
+  await send('Una mesa para mañana a las doce, vamos 3');
+  const draft=()=>JSON.parse(w.db.get('SELECT details FROM agenda_drafts').details);
+  assert.equal(draft().units,3);
+  await send('A nombre de Julia');
+  await send('Al final somos cuatro');
+  assert.equal(draft().units,4);assert.equal(draft().name,'Julia');
+  assert.equal(rows().length,0);
+});
+
+
+test('contexto · referencias de sesión fuera de ventana se separan del perfil y se vacían al empezar de nuevo',async t=>{
+  const w=await world(t),a=await business(w,1,'Taller');
+  const previous=[{role:'user',content:'¿Hay otra opción?'},{role:'assistant',content:'¿En qué color?'}];
+  const newTurn=(q,history=previous,thread=11)=>clientMemory(w.db,Buffer.alloc(32,2),a.id,'whatsapp',thread,'mock',q,history);
+  const first=newTurn('Estoy mirando el diseño en azul ultramar');
+  first.observe({tema:['azul ultramar','dato ajeno']});first.commit(1);
+  const next=newTurn('¿Era azul el primero?');
+  assert.deepEqual(next.topics,['azul ultramar']);
+  assert.deepEqual(next.profile,{});
+  assert.deepEqual(newTurn('',previous,12).topics,[]);
+  assert.deepEqual(newTurn('hola',[]).topics,[]);
+  const changed=newTurn('Ahora quiero rojo oscuro');
+  changed.observe({cambioTema:true,tema:['rojo oscuro']});changed.commit(2);
+  assert.deepEqual(newTurn('¿y ahora?').topics,['rojo oscuro']);
+  newTurn('Olvida mis datos').commit(3);
+  assert.deepEqual(newTurn('¿de qué hablamos?').topics,[]);
+});
+
+test('contexto · una pausa antigua no borra el horario ni se convierte en una nueva entrega al equipo',async t=>{
+  const {w,b,send}=await automated(t,'party');
+  await send('Hola');
+  w.db.run('UPDATE assistant_threads SET resumed_at=? WHERE company_id=?',stamp()-90000,b.id);
+  w.f.replyForTest=()=>({answer:'Abrimos de 09:00 a 15:00. El equipo te llamará.',reason:'team',handoff:true});
+  w.f.guideForTest=body=>{
+    assert.ok(JSON.parse(body.input[0].content).reparar);
+    return {decision:'aclarar',answer:'El horario habitual es de 09:00 a 15:00. El feriado puede variar.'};
+  };
+  const r=await send('¿Poedemos pasar ahorita?');
+  assert.match(r,/09:00 a 15:00/);
+  assert.doesNotMatch(r,/llamará|equipo|bandeja/);
+  assert.equal(w.db.get('SELECT human FROM assistant_threads').human,0);
+  assert.doesNotMatch(w.f.prompts.at(-1).instructions,/Retomas la conversación/);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_ai_calls WHERE issue=?','unrequested_handoff').n,1);
+});
+
+test('contexto · dos redacciones rechazadas no producen un mensaje automático ni guardan un nombre falso',async t=>{
+  const {w,rows}=await automated(t,'party');
+  w.f.guideForTest=()=>({decision:'seguir',answer:'Tu mesa ya está reservada',memoria:{nombre:'Ana'}});
+  await webhook(w,batch('401',[message('refused','Hola')]));
+  await until(()=>w.db.get("SELECT state FROM assistant_messages WHERE external_id='refused'")?.state==='HELD');
+  assert.equal(w.f.guided.length,2);
+  assert.equal(w.f.sends.length,0);assert.equal(rows().length,0);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_memories').n,0);
+  assert.equal(w.db.get('SELECT count(*) n FROM assistant_ai_calls WHERE issue=?','invalid_reply').n,2);
+});
+
+
+test('contexto · el redactor recibe una corrección de borrador verificada y nunca sustituye sus cifras',async t=>{
+  const {w,send,rows}=await automated(t,'party');
+  const correct='No, al final somos cuatro, a la misma hora';
+  await send('Una mesa para mañana a las doce, vamos 3');
+  await send('A nombre de Julia');
+  const original=JSON.parse(w.db.get('SELECT details FROM agenda_drafts').details);
+  assert.equal(original.wait,'confirm');assert.equal(original.units,3);
+  w.f.intentForTest=body=>({lookup:JSON.parse(body.input[0].content).mensaje===correct?'schedule':'information'});
+  let n=0;
+  w.f.guideForTest=(body,tool)=>{
+    assert.deepEqual(body.text.format.schema.properties.decision.enum,['seguir']);
+    assert.equal(tool.correccionVerificada,true);
+    assert.equal(tool.borrador.cantidad,4);
+    return {decision:'seguir',answer:++n===1?'Serían tres personas':'Así queda la solicitud.'};
+  };
+  const updated=await send(correct);
+  assert.equal(n,2);
+  assert.match(updated,/4 personas/);
+  assert.doesNotMatch(updated,/tres personas/);
+  w.f.replyForTest=body=>{
+    const info=JSON.parse(body.input[0].content);
+    assert.equal(info.borradorPendiente.cantidad,4);
+    return {answer:'Son cuatro personas.',handoff:false,reason:'reply'};
+  };
+  assert.match(await send('¿Me recuerdas cuántos éramos?'),/cuatro personas/i);
+  assert.equal(JSON.parse(w.db.get('SELECT details FROM agenda_drafts').details).units,4);
+  assert.equal(rows().length,0);
+});
+
 test('hilo de atención · un saludo abre un nuevo tema sin borrar la conversación ni perder una respuesta tardía',async t=>{
   const {w,b,send,rows}=await automated(t,'party');
   const past='Me interesa el diseño azul ultramar';

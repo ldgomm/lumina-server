@@ -1,11 +1,12 @@
+import {clientMemory,historyCut} from './memory.mjs';
 import { assistantPlan } from '../memberships/assistant-plan.mjs';
 import { customerCopy } from './customer-copy.mjs';
-import {gate,withUsage,BudgetStop,blockedStamp} from './spend.mjs';
+import {gate,withUsage,BudgetStop,blockedStamp,markIssue} from './spend.mjs';
 import { confirmReply, stageReply } from '../memberships/assistant-usage.mjs';
 import {interpretLocal} from './guided.mjs';
-import { agendaProposal, agendaTurn, bookingGuide, dueReminders, lookupContext, validAlert } from '../agenda/chat.mjs';
+import { agendaProposal, agendaTurn, bookingGuide, pendingBooking, dueReminders, lookupContext, validAlert } from '../agenda/chat.mjs';
 import { lookupKinds } from '../agenda/lookup.mjs';
-import { randomUUID } from 'node:crypto';
+import { createHash,randomUUID } from 'node:crypto';
 import { unseal } from '../access/security.mjs';
 import { operationState } from '../businesses/operation-state.mjs';
 import { isId, requireThat, text } from '../shared/domain.mjs';
@@ -13,9 +14,8 @@ import { handoffReply, partnerRemoved, profileFor, seconds, tokenContext } from 
 import { afterInference, localReply, offerReply, waitingQuestion } from './conversation.mjs';
 import { groupWaiting, optionsFor, pause, recordDraft, resume, tableDraft } from './followup.mjs';
 import { busySending, checkInboxRow, releaseIdleTeams, resumeOnTurn, teamAnswered, timedWait } from './team-return.mjs';
-import {activeHistory,justHello,resetTopic} from './context.mjs';
+import {activeHistory} from './context.mjs';
 import { notListed, sensitive, words } from './catalog.mjs';
-import { offeredQuestion } from './offers.mjs';
 import { isPointer, offersOverview, wantsOverview } from './overview.mjs';
 import { ProviderFailure } from './providers.mjs';
 import { mediaReference } from './media-provider.mjs';
@@ -55,14 +55,6 @@ function handoffText(reason,history,question){
   return handoffReply;
 }
 
-export function reservationReminder(interrupted,{answer,handoff},history){
-  if(!['note','confirm'].includes(interrupted?.wait)||handoff||answer.length>=3200||
-    offeredQuestion(answer)||history.at(-1)?.content.includes('Tu reserva sigue en curso.'))return answer;
-  return answer+'\n\nTu reserva sigue en curso. '+(interrupted.wait==='note'?
-    'Dime qué quieres añadir o vuelve al resumen de la solicitud.':
-    'Puedes pedirme un cambio o volver a ver el resumen.');
-}
-
 export async function proposeReply(platform,profile,history,question,media=false,draft=null,unix=seconds(),quoted=false,lookup=false) {
   let result,ground=false;
   if (media || (!profile.photo&&manualRequest(question))) result={handoff:true,reason:media?'media':'person'};
@@ -92,11 +84,12 @@ export async function proposeReply(platform,profile,history,question,media=false
       ground=Boolean(!inferred||['prices','quote','more','unpriced','accept','decline'].includes(inferred.intent));
     }
   }
-  // Only system safety and manual handoff notices bypass generation.
-  if((ground||result.reason==='person'&&!media)&&platform.interpret)
+  // Tool output is evidence. Let the model phrase the response, even for
+  // greetings, clarification after a pause and requests for a person.
+  if(result.rephrase)markIssue('unrequested_handoff');
+  if(!media&&!profile.photo&&(ground||result.rephrase||result.handoff)&&platform.interpret)
     result=await interpretLocal(platform,profile,history,question,result);
-  const intro = profile.returned||justHello(question)||resetTopic(question)||history.some(m=>m.role==='assistant') ? '' : 'Soy el asistente virtual de '+profile.name+'. ';
-  return {...result,answer:customerCopy(intro+(result.answer || handoffText(result.reason,history,question)))};
+  return {...result,answer:customerCopy(result.answer || handoffText(result.reason,history,question))};
 }
 
 // Never queue a second handoff notice for an attachment or a request for a person.
@@ -257,8 +250,8 @@ export function teamAction(db, profile, data) {
 function historyFor(db,job,seq,enabledSince,turn) {
   const cutoff=Math.max(seconds()-day+1,enabledSince);
   const messages=db.all(`SELECT seq,body,response,received FROM assistant_messages
-    WHERE thread_id=? AND seq<? AND received>=? AND source='CUSTOMER' AND state='SENT'
-    ORDER BY seq DESC LIMIT 8`,job.thread_id,seq,cutoff).reverse();
+    WHERE thread_id=? AND seq<? AND received>=? AND source='CUSTOMER' AND state='SENT' AND seq>?
+    ORDER BY seq DESC LIMIT 24`,job.thread_id,seq,cutoff,Math.max(job.previous||0,historyCut(db,job.company_id,'whatsapp',job.thread_id))).reverse();
   const history = [];
   for (const m of messages) {
     if(!m.response)continue;
@@ -278,6 +271,21 @@ function historyFor(db,job,seq,enabledSince,turn) {
 export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
   // Bounded, per worker. No extra copy of chat text or change to the transcript.
   const returnedTurns=new Map();
+  // Keep only a successful classification for a transient drafting retry.
+  // Invalidate it if even one input, draft or configuration item changed.
+  const classifications=new Map();
+  async function classification(job,check,p,prefs){
+    if(!check||!platform.bookingIntent)return null;
+    const key=createHash('sha256').update(JSON.stringify([job.thread_id,job.resumed_at,p.revision,prefs.version,check])).digest('hex');
+    const hit=classifications.get(job.seq);
+    if(hit?.key===key&&hit.expires>seconds())return hit.value;
+    const value=await platform.bookingIntent(check);
+    if(value!=null){
+      if(classifications.size>=128)classifications.delete(classifications.keys().next().value);
+      classifications.set(job.seq,{key,value,expires:seconds()+90});
+    }
+    return value;
+  }
   let draining;
   let again = false;
   let closed = false;
@@ -288,6 +296,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
       if(platform.aiReady && seconds()-lastReturn>=5){releaseIdleTeams(db);lastReturn=seconds();}
       if(seconds()-lastReminders>=30){dueReminders(db);lastReminders=seconds();}
       if(seconds()-lastCleanup>=300) {
+        for(const [id,entry] of classifications)if(entry.expires<=seconds())classifications.delete(id);
         db.run('DELETE FROM assistant_table_drafts WHERE expires<=?',seconds());
         db.run('DELETE FROM agenda_drafts WHERE expires<=?',seconds());
         db.run(`DELETE FROM assistant_waiting_media WHERE seq IN (
@@ -418,9 +427,18 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
       if(update(job,'HELD'))pause(db,job.thread_id,'media');
       return;
     }
-    const returned=job.resumed_at>0;
+    const boundary=job.resumed_at&&db.get('SELECT last_sent FROM assistant_return_boundaries WHERE thread_id=? AND since=?',
+      job.thread_id,job.resumed_at);
+    job.previous=boundary?.last_sent||0;
+    const returned=job.resumed_at>seconds()-day&&!db.get(`SELECT 1 FROM assistant_messages
+      WHERE thread_id=? AND source='CUSTOMER' AND state='SENT' AND received>=? AND seq>? AND seq<? LIMIT 1`,
+      job.thread_id,boundary?0:job.resumed_at,job.previous,job.seq);
     if(group.length)job.body=waitingQuestion([...group.filter(m=>m.source==='CUSTOMER').map(m=>m.body),job.body]);
     const history=job.source==='CUSTOMER'?historyFor(db,job,group[0]?.seq??job.seq,p.enabled_since,returnedTurns.get(job.thread_id)):[];
+    if(job.source==='CUSTOMER'&&!photo&&!person&&!review&&!unread&&!manualRequest(job.body)&&!disputedFee(job.body)){
+      p.memory=clientMemory(db,key,job.company_id,'whatsapp',job.thread_id,
+        [job.phone_id,job.thread_id,job.peer],job.body,history);
+    }
     let answer = job.body, handoff = false, reason='failure', draft;
     const prefs=optionsFor(db,p.company_id);
     if (job.source !== 'TEAM') {
@@ -433,7 +451,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
         const eligible=job.source==='CUSTOMER'&&!photo&&!person&&!review&&!unread&&!manualRequest(job.body);
         const context=eligible&&!disputedFee(job.body)?lookupContext(db,job,history,seconds()):null;
         if(context?.skip){update(job,'SKIPPED');return;}
-        const scope=context?.check?await platform.bookingIntent?.(context.check):null;
+        const scope=await classification(job,context?.check,p,prefs);
         async function agenda(lookup){
           const task={...job,quoted,audio,lookup,fragment:context?.fragment,context:context?.context};
           const proposal=agendaProposal(db,task,seconds(),history);
@@ -456,10 +474,10 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
         }
         const direct=eligible?await agenda(scope):null;
         if(direct===undefined)return;
-        const interrupted=eligible&&!direct&&db.get("SELECT json_extract(details,'$.wait') wait FROM agenda_drafts WHERE thread_id=? AND expires>? AND json_extract(details,'$.interrupted')=1",job.thread_id,seconds());
+        const interrupted=eligible&&!direct&&db.get("SELECT details FROM agenda_drafts WHERE thread_id=? AND expires>? AND json_extract(details,'$.interrupted')=1",job.thread_id,seconds());
         if(direct&&db.get(`SELECT 1 FROM agenda_turns t JOIN agenda_exports e ON e.booking_id=t.booking_id
           WHERE t.seq=? AND e.company_id=? AND e.dirty=1`,job.seq,job.company_id))wakeCalendar();
-        const localAnswer=text=>({answer:(returned||history.some(m=>m.role==='assistant')?'':'Soy el asistente virtual de '+p.name+'. ')+text,handoff:false,draft:null});
+        const localAnswer=text=>({answer:text,handoff:false,draft:null});
         let result=person?{handoff:true,reason:'person',answer:handoffText('person',history,job.body)}:
           // A private file remains for review. It is not a staff reply and
           // cannot start the second timer or block the next conversation.
@@ -469,7 +487,8 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
             'No logré entender bien la nota de voz. ¿Me lo puedes escribir o enviar otro audio?':
             'No distingo bien la foto. ¿Me cuentas qué te gustaría consultar o me envías una imagen más clara?'}:
           direct?localAnswer(direct):
-          await proposeReply(platform,{...p,...prefs,returned,photo,...(interrupted?{tables_mode:'off',interrupted:true}:{})},history,job.body,job.source==='MEDIA',
+          await proposeReply(platform,{...p,...prefs,returned,protectReturn:job.resumed_at>0,photo,
+            ...(interrupted?{tables_mode:'off',interrupted:true,pendingBooking:pendingBooking(JSON.parse(interrupted.details))}:scope==='information'?{tables_mode:'off'}:{})},history,job.body,job.source==='MEDIA',
           tableDraft(db,job.thread_id),job.received,quoted,Boolean(context?.ordinary));
         if(result.lookup){
           const text=await agenda(result.lookup);
@@ -479,19 +498,32 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
         reason=result.reason;
         draft=result.draft;
         handoff = result.handoff;
-        answer = reservationReminder(interrupted,result,history);
+        answer = result.answer;
+        if(person||review||unread){
+          const notice=await platform.interpret(p,history,person?'Solicitud de atención personal':unread?'Archivo ilegible':'Archivo privado',
+            {type:'aviso',bloqueVerificado:false,referencia:answer});
+          answer=notice.text;
+        }
       } catch (error) {
-        if(error instanceof BudgetStop){update(job,'HELD');return;}
+        if(error instanceof BudgetStop){classifications.delete(job.seq);update(job,'HELD');return;}
         if (error.retry && job.attempts < 3) {
           update(job,'PENDING',seconds()+sleepBackoff(job.attempts));
           return;
         }
-        handoff = !(error instanceof ProviderFailure)||!returned||job.source!=='CUSTOMER'||sensitive(job.body)||disputedFee(job.body)||manualRequest(job.body);
-        answer = handoff?(returned||history.some(m=>m.role==='assistant')?'':'Soy el asistente virtual de '+p.name+'. ')+handoffReply:
-          'En este momento no pude consultar esa información. ¿Puedes volver a preguntarme en un momento?';
+        classifications.delete(job.seq);
+        // Never send a fabricated reply on failure. Keep the inbound question
+        // available to the operator and to the first turn after resumption.
+        db.transaction(()=>{
+          if(!update(job,'HELD'))return;
+          pause(db,job.thread_id,reason);
+          if(job.attempts<3)waitForTeam(db,job.thread_id,job.seq,job.body,
+            job.source==='CUSTOMER'&&!photo&&!review&&!person&&!unread,job.received);
+        });
+        return;
       }
     }
 
+    classifications.delete(job.seq);
     if(job.source!=='TEAM'||job.external_id.startsWith('agenda:'))answer=customerCopy(answer);
     const sending = db.transaction(()=>{
       const fresh = live(job,true);
@@ -517,6 +549,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
       db.transaction(()=>{
         const accepted=db.run("UPDATE assistant_messages SET state='SENT',outbound_id=?,claim=NULL WHERE seq=? AND claim=?",id,job.seq,job.claim);
         const earlyAck=!accepted.changes && db.get("SELECT 1 FROM assistant_messages WHERE seq=? AND state='SENT' AND outbound_id=?",job.seq,id);
+        if(accepted.changes || earlyAck)p.memory?.commit(job.seq);
         if(accepted.changes || earlyAck)db.run('DELETE FROM assistant_waiting WHERE thread_id=? AND reply_seq=?',job.thread_id,job.seq);
         if((accepted.changes || earlyAck) && job.source==='TEAM' && job.external_id.startsWith('team:'))
           teamAnswered(db,job.thread_id,seconds(),job.seq);
@@ -544,7 +577,7 @@ export function assistantQueue(db,key,platform,wakeCalendar=()=>{}) {
         while (!closed) {
           const job = claimNext();
           if (!job) break;
-          await withUsage(db,job.company_id,'whatsapp',job.thread_id,()=>handle(job));
+          await withUsage(db,job.company_id,'whatsapp',job.thread_id,()=>handle(job),{message:String(job.seq),attempt:job.attempts});
         }
       });
       await Promise.all(workers);

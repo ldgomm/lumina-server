@@ -29,6 +29,8 @@ export function threadPanel(actor,c,id,s){
   const toggle=owner?controls(actor,s,s.paused?'resume':'pause',s.paused?'Quitar pausa de este chat':'Pausar IA en este chat','',c,id):'';
   return '<div class="spend-thread"><div>'+warning+'<small>Este mes · '+
     (owner?localLink(path,total):esc(total))+(s.seconds?' · '+count(s.seconds)+' s de audio':'')+
+    (s.discarded?' · '+count(s.discarded)+' respuestas descartadas':'')+
+    (s.retried?' · '+count(s.retried)+' llamadas en reintentos':'')+
     (s.pending?' · '+s.pending+' pendientes':'')+'</small></div>'+toggle+'</div>';
 }
 
@@ -133,9 +135,10 @@ export function usagePage(actor,m){
     '<dl class="spend-traffic">'+metric('Mensajes recibidos',count(t.received))+metric('Respuestas automáticas',count(t.replied))+
     metric('Llamadas de IA',count(t.calls))+'</dl>'+
     (t.latest?'<small>Último mensaje · '+esc(lastTime.format(t.latest*1000))+'</small>':'')+
-    '<p>WhatsApp y web cuentan los mensajes de clientes por separado. Una respuesta puede necesitar varias llamadas de IA. El consumo también incluye pruebas de ficha. Los mensajes en pausa no generan consumo al recibirse.</p>'+
+    '<p>WhatsApp y web cuentan los mensajes de clientes por separado. Una respuesta puede necesitar varias llamadas de IA. Las respuestas descartadas por validación y los reintentos se cuentan dentro de las llamadas. El consumo también incluye pruebas de ficha. Los mensajes en pausa no generan consumo al recibirse.</p>'+
     '<dl>'+metric('Tokens',count(t.input+t.output))+metric('Entrada',count(t.input))+metric('Salida',count(t.output))+
     metric('Entrada sin caché',count(t.input-t.cached-t.written))+metric('Lectura en caché',count(t.cached))+metric('Escritura en caché',count(t.written))+metric('Audio',count(t.seconds)+' s')+
+    metric('Respuestas descartadas',count(t.discarded))+metric('Llamadas en reintentos',count(t.retried))+
     metric('Llamadas pendientes',count(t.pending))+metric('Rechazadas',count(t.rejected))+'</dl>'+
     (t.pending?'<p role="status">Pendiente de confirmar · '+esc(usd(t.held))+' reservado. El importe reservado se excluye del consumo confirmado.</p>':'')+
     billingView(m)+'<small>La entrada incluye los tokens sin caché y las lecturas y escrituras en caché. Cada token se cuenta una sola vez.</small>'+

@@ -90,6 +90,12 @@ class ProductionTests(unittest.TestCase):
                 self.assertNotIn('agenda-details',p.PG_EXTENSIONS)
                 self.assertEqual(db.execute("SELECT checksum FROM lumina_extensions WHERE name='agenda-details'").fetchone(),(p.file_digest(p.SQL_ROOT/details),))
                 db.execute('SELECT detail,share_detail FROM agenda_bookings LIMIT 0')
+                memory='lumina/infrastructure/extensions/assistant-memory.sql'
+                self.assertIn(memory,p.MEMBERSHIP_SQL)
+                self.assertNotIn('assistant-memory',p.PG_EXTENSIONS)
+                self.assertEqual(db.execute("SELECT checksum FROM lumina_extensions WHERE name='assistant-memory'").fetchone(),(p.file_digest(p.SQL_ROOT/memory),))
+                self.assertEqual(db.execute('SELECT count(*) FROM assistant_memories').fetchone(),(0,))
+                db.execute('SELECT message_key,attempt,issue FROM assistant_ai_calls LIMIT 0')
                 terra='lumina/infrastructure/extensions/assistant-terra.sql'
                 self.assertIn(terra,p.MEMBERSHIP_SQL)
                 self.assertNotIn('assistant-terra',p.PG_EXTENSIONS)

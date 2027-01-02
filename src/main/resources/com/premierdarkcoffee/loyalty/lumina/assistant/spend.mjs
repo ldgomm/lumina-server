@@ -6,8 +6,12 @@ import { operationState } from '../businesses/operation-state.mjs';
 import { servicePaused } from '../businesses/service-pause-state.mjs';
 
 const scopes=new AsyncLocalStorage();
-export const withUsage=(db,company,channel,thread,work)=>
-  scopes.run({db,company,channel,thread:String(thread)},work);
+export const withUsage=(db,company,channel,thread,work,{message=null,attempt=1}={})=>
+  scopes.run({db,company,channel,thread:String(thread),message,attempt},work);
+export function markIssue(issue){
+  const ctx=scopes.getStore();
+  if(ctx?.last)ctx.db.run('UPDATE assistant_ai_calls SET issue=? WHERE id=? AND issue IS NULL',issue,ctx.last);
+}
 export const CENT=10_000_000;
 const now=()=>Math.floor(Date.now()/1000);
 const natural=n=>Number.isSafeInteger(n)&&n>=0;
@@ -138,8 +142,8 @@ function authorize(scope,kind,model,maximum){
         return null;
       }
     }
-    return db.run(`INSERT INTO assistant_ai_calls(company_id,channel,thread,day,started,model,kind,state,held,agreement_id,rate_percent)
-      VALUES(?,?,?,?,?,?,?,'reserved',?,?,?)`,company,channel,thread,day,now(),model,kind,maximum??0,agreement?.id??null,percent).lastInsertRowid;
+    return db.run(`INSERT INTO assistant_ai_calls(company_id,channel,thread,day,started,model,kind,state,held,agreement_id,rate_percent,message_key,attempt)
+      VALUES(?,?,?,?,?,?,?,'reserved',?,?,?,?,?)`,company,channel,thread,day,now(),model,kind,maximum??0,agreement?.id??null,percent,scope.message,scope.attempt).lastInsertRowid;
   });
 }
 export async function meter(url,options,send){
@@ -174,6 +178,7 @@ export async function meter(url,options,send){
   }
   const id=authorize(scope,kind,model,maximum);
   if(!id)throw new BudgetStop('No hay margen para cubrir la respuesta completa. Revisa el consumo de IA.');
+  scope.last=id;
   let result;
   try{result=await send(url,options);}
   catch(e){

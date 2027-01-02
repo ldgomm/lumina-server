@@ -90,7 +90,7 @@ function collect(d,raw,r,now){
   }
   if(r.kind==='party'){
     const m=s.match(new RegExp('\\b'+num+'\\s*(?:personas?|comensales?|pax|adultos?|puestos?)\\b')) ||
-      s.match(new RegExp('\\b(?:somos|para|seremos) '+num+'\\b(?!\\s*(?:[:/\\-]|de |h\\d|am|pm))')) ||
+      s.match(new RegExp('\\b(?:somos|para|seremos|vamos|iremos) '+num+'\\b(?!\\s*(?:[:/\\-]|de |h\\d|am|pm))')) ||
       (d.wait==='units'&&s.match(new RegExp('^(?:.*\\b(?:te dije|te repito|te mencione|eramos) )?'+num+'(?:$|,| para | a las | hoy| manana)')));
     if(m)d.units=quantity(m[1]);
   }else d.units=1;
@@ -264,6 +264,9 @@ function answerFor(db,job,now,history,example=null){
     return ask('Por ahora no puedo comprobar el cupo. La reserva sigue sin confirmar. Podemos volver a intentarlo en unos minutos. '+offers.team,'calendar');
   };
   if(!d&&!options.length&&!db.get('SELECT 1 FROM agenda_resources WHERE company_id=?',c))return null;
+  // Questions about booking policy are answered from the sheet. They
+  // neither request a slot nor authorize an operation.
+  if(!d&&!newSubject&&!code&&job.lookup==='information')return null;
   if(!d&&!newSubject&&options.length&&!code){
     const offer=bookingOffer(history,raw);
     if(offer)return end(offer);
@@ -445,7 +448,7 @@ function answerFor(db,job,now,history,example=null){
     }
     const skipAddition=d.wait==='note'&&d.addToDetail&&/^(?:sin detalle|sin agregar nada|dejalo asi|mejor no)$/.test(s);
     const correction=d.wait==='note'&&d.resume==='confirm'&&!command&&!detail&&
-      (job.lookup==='schedule'||/^(?:(?:mejor|en realidad|ahora|al final) )?(?:somos|seremos|a nombre de|me llamo|cambia (?:la fecha|la hora|el nombre)|a las? |para (?:el |manana|pasado ))/.test(s));
+      (job.lookup==='schedule'||/^(?:(?:mejor|en realidad|ahora|al final) )?(?:somos|seremos|vamos|iremos|a nombre de|me llamo|cambia (?:la fecha|la hora|el nombre)|a las? |para (?:el |manana|pasado ))/.test(s));
     if(summary||skipAddition||correction||edit){
       if(!correction&&!edit)raw='';
       d.wait=d.resume==='confirm'||d.wait==='confirm'?undefined:d.resume;
@@ -534,6 +537,7 @@ function answerFor(db,job,now,history,example=null){
   }
   if(d.seed){collect(d,d.seed,r,now);delete d.seed;}
   const before=JSON.stringify([d.date,d.time,d.units,d.name,d.nights,oldDetail,d.share_detail]);
+  const originalSchedule=JSON.stringify([d.date,d.time,d.units,d.name,d.nights]);
   // Resolve the exact local date and time we offered. Never select by
   // position in a newly queried list, which could book a different time.
   const option=raw&&Array.isArray(d.timeOptions)&&['time','date'].includes(d.wait)?optionNumber(s):null;
@@ -586,7 +590,17 @@ function answerFor(db,job,now,history,example=null){
     (r.kind==='party'?' · '+slot.units+(slot.units===1?' persona':' personas'):r.kind==='night'?'\nSalida '+human(d.end):'')+
     occasion+(r.mode==='review'?'\nRequiere aprobación del equipo.':'')+'\n'+prompt+
     (d.start>now+3600&&d.action==='create'?'\nCon CONFIRMO CON RECORDATORIO te avisaremos una hora antes si WhatsApp permite el envío.':'');
-  return ask(msg,'confirm');
+  // The intent pass and the availability check agree on a correction.
+  // This can only change an unsubmitted draft. Never authorize a booking,
+  // cancellation or other operation from the wording of a reply.
+  const revised=reviewing&&d.action==='create'&&job.lookup==='schedule'&&!command&&!detail&&
+    originalSchedule!==JSON.stringify([d.date,d.time,d.units,d.name,d.nights]);
+  return {...ask(msg,'confirm'),revised};
+}
+
+export function pendingBooking(d){
+  if(!d||d.action!=='create')return;
+  return {fecha:d.date,hora:d.time,cantidad:d.units,noches:d.nights,pendiente:true};
 }
 
 // Inspect a possible turn without obtaining a writer or mutating the draft.
@@ -610,7 +624,9 @@ export function bookingGuide(plan,body){
   const block=Boolean(plan.operation||plan.preview||plan.b||!hello&&!plan.preservePrompt&&(
     /[\n#0-9$€]|CONFIRMO|aprobación|no disponible|sin cupo|no se pudo|no puedo comprobar|no hay|reserva confirmada/i.test(msg)||
     ['confirm','calendar','resource','choose','slot'].includes(field)));
+  const draft=block&&field==='confirm'&&!plan.b&&!plan.operation&&!plan.preview&&pendingBooking(plan.draft);
   return {type:hello?'saludo':'reserva',bloqueVerificado:block,
+    ...(draft?{borrador:draft,correccionVerificada:!!plan.revised}:{}),
     ...(block?{operacion:plan.operation||'presentar información verificada'}:
       {referencia:msg,datoPendiente:field||'',...(hello?{noInsistir:Boolean(plan.draft?.interrupted)}:{})})};
 }

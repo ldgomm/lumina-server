@@ -197,7 +197,7 @@ function previewPanel(actor,p,platform,preview,useDraft) {
     '<p data-preview-empty'+(ready?' hidden':'')+'>Guarda la información del negocio para probar una respuesta.</p>'+
     '<div data-preview-ready'+(ready?'':' hidden')+'>'+controls+'</div>',
     (useDraft?'Prueba tu borrador guardado. Al editar la ficha se reinician las pruebas. ':'Prueba la ficha aprobada. ')+
-    'Cada canal conserva su conversación en esta página durante 30 minutos de inactividad. La prueba no envía mensajes ni crea reservas.');
+    'Cada canal conserva su conversación en esta página durante 30 minutos de inactividad. La prueba no envía mensajes ni crea reservas. Prueba con un nombre ficticio y un gusto, corrígelos y pregunta qué recuerda. Esta prueba nunca modifica la memoria de clientes reales.');
 }
 
 function teamInbox({actor,profile,threads,pageNo,canReply,teamTimer,teamSaved,teamError,prefs,platform}) {

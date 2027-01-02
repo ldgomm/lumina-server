@@ -1,7 +1,9 @@
-import {parseTurn,turnRequest} from './guided.mjs';
+import {memoryFormat,memoryRules} from './memory.mjs';
+import {privateCopy} from './customer-copy.mjs';
+import {claimedAction,parseTurn,turnRequest} from './guided.mjs';
 import {continuing} from './context.mjs';
 import { localClock } from './conversation.mjs';
-import {meter,BudgetStop} from './spend.mjs';
+import {meter,BudgetStop,markIssue} from './spend.mjs';
 import { mediaReader } from './media-provider.mjs';
 import { comparisonSchema, photoInstructions, photoOptions, selectionInstructions } from './photo-catalog.mjs';
 import { lookupInstructions, lookupKinds, lookupSchema } from '../agenda/lookup.mjs';
@@ -62,7 +64,7 @@ const instructionsFor = (channel,overview,returned,photo,compare) => [
   'Ya atiendes por WhatsApp en la línea del negocio. Resuelve aquí. Nunca reenvíes al mismo número, ni sugieras abrir WhatsApp para continuar. Solo texto claro y enlaces externos de la ficha en URL simple, sin Markdown.',
   'Si te corrigen, reconoce el error y continúa. Si el mensaje es confuso, parece un error de escritura o falta un dato del cliente, pide UNA aclaración breve, reason=clarify, handoff=false. No prometas pasar el chat al equipo.',
   'Si preguntan por ahora u hoy, compara el horario de la ficha con la hora de referencia de Ecuador cuando corresponda. Explica el horario habitual. No garantices disponibilidad en tiempo real.',
-  'Usa reason=reply y handoff=false para información conocida. Si el cliente pide atención humana, usa reason=person y handoff=true. En situaciones que el negocio pide derivar explícitamente o reclamos, usa reason=policy y handoff=true. Si el equipo debe ejecutar una acción o hay que comprobar una solicitud concreta, usa reason=team y handoff=true. Si faltan datos informativos, explica el límite y pide una precisión útil con reason=clarify y handoff=false.',
+  'Usa reason=reply y handoff=false para información conocida. Si el cliente pide atención humana, usa reason=person y handoff=true. En situaciones que el negocio pide derivar explícitamente o reclamos, usa reason=policy y handoff=true. Si el equipo debe ejecutar una acción o hay que comprobar una solicitud concreta, usa reason=team y handoff=true. Una simple pregunta de horario, feriado o necesidad de reservar se responde con el horario o condiciones que constan, delimitando la incertidumbre y sin transferencia. No repitas horarios ante preguntas ajenas al horario. Si faltan datos informativos, explica el límite y pide una precisión útil con reason=clarify y handoff=false.',
   channel==='web'?'La web permite enviar consultas al equipo. No prometas reservas automáticas, notificaciones ni contacto posterior.':
   'Agenda gestiona las reservas y citas en este chat. No crees ni confirmes reservas, no pidas datos de reserva por iniciativa propia ni anuncies derivaciones en el texto.',
   'En una consulta clínica limita tu respuesta a información administrativa. No pidas datos de tarjetas ni contraseñas.',
@@ -74,6 +76,12 @@ const commerceInstructions=[
   'Si quiere una lista general de valores, usa prices. Para continuar una lista de precios usa more. Si quiere saber cuánto le saldría una opción concreta, incluso por referencia al turno anterior, usa quote y señala en suggestions los números de una a tres filas correspondientes de catalogo. Nunca incluyas importes en answer. Lúmina los toma de las filas elegidas.',
   'Si la opción o presentación solicitada carece de precio o no figura en catalogo, usa unpriced. No sustituyas por otra similar ni calcules totales. Si la referencia es ambigua pregunta qué opción quiere, con other y reason=clarify. Para prices, quote, more y unpriced devuelve handoff=false y reason=reply. Respeta siempre las situaciones de atención personal indicadas por el negocio.',
 ].join('\n');
+
+function repeated(history,q,answer){
+  const normalize=v=>v?.trim().toLowerCase().replace(/[¡!¿?.,]/g,'');
+  return answer&&history.length>=2&&normalize(history.at(-2).content)===normalize(q)&&
+    normalize(history.at(-1).content)===normalize(answer);
+}
 
 export function assistantProviders(env = process.env, transport = fetch) {
   const appId = env.LUMINA_META_APP_ID;
@@ -145,12 +153,20 @@ export function assistantProviders(env = process.env, transport = fetch) {
     },
     async interpret(profile,history,question,spec){
       requireThat(aiReady,'La IA no está disponible.',503);
-      const data=await requestJson(transport,'https://api.openai.com/v1/responses',{
-        method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
-        body:JSON.stringify(turnRequest(model,profile,history,question,spec))
-      },'OpenAI');
-      try{return parseTurn(data,profile);}
-      catch{throw new ProviderFailure('No se pudo verificar la respuesta de la IA.',{retry:true});}
+      for(let retry=0;retry<2;retry++){
+        const data=await requestJson(transport,'https://api.openai.com/v1/responses',{
+          method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
+          body:JSON.stringify(turnRequest(model,profile,history,question,retry?{...spec,reparar:true}:spec))
+        },'OpenAI',18000);
+        try{
+          const result=parseTurn(data,profile,spec);
+          if(!retry&&!spec.bloqueVerificado&&repeated(history,question,result.text)){
+            markIssue('repeated');continue;
+          }
+          return result;
+        }catch{markIssue('invalid_reply');}
+      }
+      throw new ProviderFailure('No se pudo verificar la respuesta de la IA.');
     },
     // Classify ambiguous prose before accepting any booking field.
     async bookingIntent(input) {
@@ -184,7 +200,7 @@ export function assistantProviders(env = process.env, transport = fetch) {
       try{
         const data=await requestJson(transport,'https://api.openai.com/v1/responses',{
           method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
-          body:JSON.stringify({model,instructions:lookupInstructions+'\nDurante una reserva distingue aportar datos de pedir información. Usa information si responde a propuestaPendiente, busca opciones, recomendaciones, explicaciones o ayuda para decidir, incluso sin signos de pregunta, con una corrección o con frustración. Preguntar qué se puede agregar nunca es pedir agregarlo. Para datos que no tengan una categoría específica usa other. Si dudas entre guardar texto o contestar una consulta, elige information.\n'+review,
+          body:JSON.stringify({model,instructions:lookupInstructions+'\nSi pregunta si reservar es obligatorio, conveniente o necesario, usa information. Durante una reserva distingue aportar datos de pedir información. Usa information si responde a propuestaPendiente, busca opciones, recomendaciones, explicaciones o ayuda para decidir, incluso sin signos de pregunta, con una corrección o con frustración. Preguntar qué se puede agregar nunca es pedir agregarlo. Para datos que no tengan una categoría específica usa other. Si dudas entre guardar texto o contestar una consulta, elige information.\n'+review,
             store:false,max_output_tokens:256,
             input:[{role:'user',content:JSON.stringify(input)}],text:{format}}),
         },'OpenAI',8000);
@@ -204,7 +220,7 @@ export function assistantProviders(env = process.env, transport = fetch) {
       const suggestions=!profile.photo&&!overview?suggestionsFor(profile):[];
       const options=profile.photo?photoOptions(profile):suggestions;
       const catalogo=options.length?options.map((row,i)=>[i+1,row.label]):undefined;
-      const input = [{role:'user',content:JSON.stringify({negocio:profile.name,oferta:profile.offering,informacion:profile.details,tono:profile.voice,derivacion:profile.escalation,horaEcuadorContinental:localClock(unix),catalogo})},...history,{role:'user',content:question}];
+      const input = [{role:'user',content:JSON.stringify({negocio:profile.name,oferta:profile.offering,informacion:profile.details,tono:profile.voice,derivacion:profile.escalation,horaEcuadorContinental:localClock(unix),catalogo,borradorPendiente:profile.pendingBooking,cliente:profile.memory?.profile,temasAnteriores:profile.memory?.topics})},...history,{role:'user',content:question}];
       const format = {type:'json_schema',name:'business_reply',strict:true,schema:{type:'object',properties:{answer:{type:'string'},handoff:{type:'boolean'},reason:{type:'string',enum:['reply','clarify','team','person','policy']}},required:['answer','handoff','reason'],additionalProperties:false}};
       if(catalogo&&profile.photo){
         format.schema.properties.comparison=comparisonSchema;
@@ -225,28 +241,35 @@ export function assistantProviders(env = process.env, transport = fetch) {
         format.schema.properties.lookup=lookupSchema;
         format.schema.required.push('lookup');
       }
-      const instructions=instructionsFor(profile.channel,overview,profile.returned,profile.photo,Boolean(catalogo&&profile.photo))+
+      memoryFormat(format,profile);
+      const instructions=memoryRules(profile)+'\n'+instructionsFor(profile.channel,overview,profile.returned,profile.photo,Boolean(catalogo&&profile.photo))+
         (conversational?'\n'+commerceInstructions:'')+
         (conversational&&continuing(history,question)?'\nEl cliente pide ampliar tu última respuesta. Continúa ese tema con información nueva de la ficha o pregunta qué aspecto le interesa. No saludes, no cambies de tema, no des por aceptada ninguna propuesta y usa intent=other.':'')+
         (offer?'\nAcabas de ofrecer '+({team:'que el equipo revise la consulta',prices:'mostrar los precios',more:'continuar la lista de precios'})[offer]+'. Usa accept o decline únicamente si acepta o rechaza esa propuesta sin cambiar de tema. Devuelve handoff=false y reason=reply. Ante una duda, condición o una nueva pregunta, atiende la intención actual sin inferir aceptación.':'')+
         (suggestions.length?'\nSi pide una recomendación o quiere explorar qué puede elegir o añadir, elige de una a tres opciones pertinentes de catalogo en suggestions usando solo sus números. Da en answer una razón breve y concreta según la ficha, sin precios, listas ni identificadores. Lúmina pondrá los nombres y precios de esas opciones. Considera sus preferencias y el tema reciente. Ante una corrección o un comentario de frustración retoma la pregunta pendiente sin repetir avisos de precios. Nunca presentes una consulta como una indicación guardada. Fuera de recomendaciones y de quote, suggestions debe ser un arreglo vacío.':'')+
-        (profile.interrupted?'\nLa persona pausó una solicitud para hacer una consulta. Responde la pregunta actual. No repitas el formulario ni solicites confirmación, Lúmina le indicará cómo continuar.':'')+
+        (profile.interrupted?'\nLa persona ha hecho una consulta durante una solicitud pendiente. Cuando pregunten por lo que consta actualmente usa los datos verificados de borradorPendiente por encima de cualquier cifra del historial. Una corrección que todavía no figura es solo una propuesta. Responde la pregunta actual y recuerda lo que ya corrigió. Si corresponde, ofrece continuar al final sin repetir el formulario ni pedir confirmación.':'')+
         (canRead?'\n'+lookupInstructions+'\nSi lookup es distinto de other, devuelve answer vacío, handoff=false y reason=reply. Lúmina consultará la Agenda directamente.':'');
-      const data = await requestJson(transport,'https://api.openai.com/v1/responses',{
-        method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
-        body:JSON.stringify({model,instructions,input,store:false,max_output_tokens:900,text:{format}}),
-      },'OpenAI');
-      try {
+      for(let retry=0;retry<2;retry++){
+        const data = await requestJson(transport,'https://api.openai.com/v1/responses',{
+          method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
+          body:JSON.stringify({model,instructions:instructions+(retry?'\nVuelve a interpretar el último turno. Responde con otra explicación concreta. No afirmes gestiones, confirmaciones ni datos internos.':''),input,store:false,max_output_tokens:1000,text:{format}}),
+        },'OpenAI',18000);
+        try {
         if (data.status !== 'completed') throw Error();
         const output = data.output.flatMap(item=>item.type === 'message' ? item.content : []).find(item=>item.type === 'output_text');
         const result = JSON.parse(output.text);
+        if(!profile.photo&&(privateCopy(result.answer)||claimedAction(result.answer)))throw Error();
+        if(!retry&&repeated(history,question,result.answer)){markIssue('repeated');continue;}
+        profile.memory?.observe(result.memoria);
         if(canRead&&lookupKinds.includes(result.lookup)&&result.handoff===false)return {lookup:result.lookup};
         const intent=conversational&&format.schema.properties.intent.enum.includes(result.intent)?result.intent:'other';
         if (typeof result.handoff !== 'boolean' || typeof result.answer !== 'string' || (!result.handoff && !result.answer.trim() && result.reason!=='clarify'&&intent==='other')) throw Error();
         return {handoff:result.handoff,answer:result.answer.trim().slice(0,3400),reason:result.reason,
           ...(intent==='other'?{}:{intent}),
           ...(catalogo&&profile.photo?{comparison:result.comparison}:{}),...(suggestions.length?{suggestions:result.suggestions}:{})};
-      } catch { throw new ProviderFailure('La IA no pudo preparar una respuesta verificable.'); }
+        }catch{markIssue('invalid_reply');}
+      }
+      throw new ProviderFailure('La IA no pudo preparar una respuesta verificable.');
     },
     async send({waba,phone,token,peer,body,reference}) {
       const recipient = /^\d+$/.test(peer) ? {to:peer} : {recipient:peer};

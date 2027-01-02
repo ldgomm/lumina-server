@@ -28,5 +28,11 @@ export function activeHistory(messages,question,received){
     previous=m.at;
   }
   if(boundary(question,received))return [];
+  // Keep whole turns and cap both context and cost on unusually long chats.
+  let size=0;
+  for(let i=messages.length-1;i>=first;i--){
+    size+=messages[i].content.length;
+    if(messages[i].role==='user'&&size>14000&&i<messages.length-2){first=i+2;break;}
+  }
   return messages.slice(first).map(({role,content})=>({role,content}));
 }

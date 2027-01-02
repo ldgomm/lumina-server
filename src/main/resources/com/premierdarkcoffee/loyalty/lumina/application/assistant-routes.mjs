@@ -32,7 +32,7 @@ import { assistantPage, signupPage } from '../presentation/pages/assistant-page.
 import { reviewDetailPage, reviewPath } from '../presentation/pages/assistant-review-pages.mjs';
 import { json, readBytes, send } from '../presentation/pages/http.mjs';
 import { assistantStart, inactiveServicePage } from '../presentation/pages/welcome-pages.mjs';
-import { choice, integer, Problem, requireThat, text } from '../shared/domain.mjs';
+import { choice, integer, Problem, requireThat, text, uuid } from '../shared/domain.mjs';
 
 export async function assistantWebhook({db,platform,queue,req,res,target}) {
   requireThat(platform.secret && platform.verifyToken,'La conexión con WhatsApp está pendiente.',503);
@@ -263,7 +263,7 @@ export async function assistantRoutes({db,key,platform,queue,compactPreview=fals
       const profile={...p,...sheet,...prefs,channel,...(channel==='web'?{display_phone:undefined}:{})};
       if(gate(db,p.company_id,'preview',channel))throw new BudgetStop();
       const result=await withUsage(db,p.company_id,'preview',channel,()=>
-        previewTurn(db,platform,actor,profile,useDraft?'draft':'approved',question,data.conversation,validate));
+        previewTurn(db,platform,actor,profile,useDraft?'draft':'approved',question,data.conversation,validate),{message:uuid()});
       if(compactPreview)return json(res,200,result);
       return view(result,{edit:useDraft&&p.review_state==='APPROVED'});
     }

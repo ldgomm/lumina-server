@@ -1,9 +1,10 @@
+import {previewMemory} from './memory.mjs';
 import {randomUUID} from 'node:crypto';
 import {customerCopy} from './customer-copy.mjs';
 import {attachFacts} from './guided.mjs';
-import {bookingGuide,lookupContext,previewBooking} from '../agenda/chat.mjs';
+import {bookingGuide,lookupContext,pendingBooking,previewBooking} from '../agenda/chat.mjs';
 import {requireThat} from '../shared/domain.mjs';
-import {manualRequest,disputedFee,proposeReply,reservationReminder} from './messages.mjs';
+import {manualRequest,disputedFee,proposeReply} from './messages.mjs';
 import {activeHistory} from './context.mjs';
 import {seconds} from './profile.mjs';
 
@@ -28,7 +29,12 @@ export async function previewTurn(db,platform,actor,profile,source,question,toke
   }
   fresh();
   const turns=old?.turns||[];
-  const history=activeHistory(turns.slice(channel==='web'?-6:-8).flatMap(t=>[
+  let memory=old?.memory,cut=old?.cut||0;
+  profile={...profile,memory:previewMemory(memory,question,next=>{
+    memory=next.data;
+    if(next.cut)cut=turns.length+1;
+  })};
+  const history=activeHistory(turns.slice(cut).flatMap(t=>[
     {role:'user',content:t.question},{role:'assistant',content:t.answer}
   ]),question);
   let draft=structuredClone(old?.draft||null),agenda=structuredClone(old?.agenda||null);
@@ -42,9 +48,8 @@ export async function previewTurn(db,platform,actor,profile,source,question,toke
     validate();fresh();
     if(turn.apply)agenda=direct.draft;
     else if(agenda)agenda.interrupted=1;
-    const intro=history.length?'':'Soy el asistente virtual de '+profile.name+'. ';
     const answer=turn.apply&&spec.bloqueVerificado?attachFacts(turn.text,direct.msg):turn.text;
-    return {answer:intro+answer,simulation:true,draft:null};
+    return {answer,simulation:true,draft:null};
   }
   if(channel==='whatsapp'&&!manualRequest(question)&&!disputedFee(question)){
     const context=db.readSnapshot(()=>lookupContext(db,job,history,job.received,agenda));
@@ -58,21 +63,23 @@ export async function previewTurn(db,platform,actor,profile,source,question,toke
   }
   if(!result){
     if(agenda)agenda.interrupted=1;
-    result=await proposeReply(platform,agenda?{...profile,tables_mode:'off',interrupted:true}:profile,
+    result=await proposeReply(platform,agenda?{...profile,tables_mode:'off',interrupted:true,pendingBooking:pendingBooking(agenda)}:job.lookup==='information'?{...profile,tables_mode:'off'}:profile,
       history,question,false,draft,job.received,false,lookup);
     if(lookup&&result.lookup){
       job.lookup=result.lookup;
       result=await simulate();
-    }else result={...result,answer:reservationReminder(agenda,result,history)};
+    }
   }
   validate();fresh();
   draft=result.handoff?null:result.draft===undefined?draft:result.draft;
   const turn={question,answer:customerCopy(result.answer),handoff:!!result.handoff,simulation:!!result.simulation};
-  const updated=[...turns.slice(-19),turn];
+  profile.memory.commit();
+  const updated=[...turns.slice(-23),turn];
+  cut=Math.max(0,cut-(turns.length+1-updated.length));
   const conversation=randomUUID();
   if(token)forget(entries,token);
   if(entries.size>=256)forget(entries,entries.keys().next().value);
   const timer=setTimeout(()=>entries.delete(conversation),lifetime*1000).unref();
-  entries.set(conversation,{scope,expires:seconds()+lifetime,turns:updated,draft,agenda,timer});
+  entries.set(conversation,{scope,expires:seconds()+lifetime,turns:updated,draft,agenda,timer,memory,cut});
   return {channel,source,conversation,turns:updated,...turn};
 }
